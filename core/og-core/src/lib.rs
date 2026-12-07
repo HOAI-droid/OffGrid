@@ -7,6 +7,7 @@
 //! * [`wire`]     – Mesh-Kopf (10 B), Rahmenarten, Fragmente
 //! * [`content`]  – Inhaltstypen (Text, Status, Sticker, Position, ...)
 //! * [`pack`]     – Text-Codec `og-pack` (Kontextmodell + arithmetische Codierung, nur Ganzzahlen)
+//! * [`link`]     – BLE-Verbindungsschicht: Stuecke, HELLO
 //! * [`mesh`]     – Knoten: Weiterleitung, Quittungen, Speichern und Weiterleiten, Trace, SOS
 //! * [`sim`]      – Mesh-Simulator fuer Tests ohne Funk
 //!
@@ -17,6 +18,7 @@
 pub mod content;
 pub mod crypto;
 pub mod identity;
+pub mod link;
 pub mod mesh;
 pub mod pack;
 pub mod sim;

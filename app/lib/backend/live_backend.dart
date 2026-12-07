@@ -1,0 +1,398 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:og_ble/og_ble.dart';
+
+import '../src/rust/api/demo.dart' as demo show SendInfo, packedSize;
+import '../src/rust/api/radio.dart' as rs;
+import 'backend.dart';
+import 'storage.dart';
+
+/// Echter Knoten: Rust-Kern (`Radio`) + Bluetooth ([BleTransport]).
+///
+/// * Findet OffGrid-Geraete, verbindet sich (nur einer von zwei Geraeten tut das,
+///   entschieden ueber die Node-ID im Werbe-Namen).
+/// * Jede Verbindung stellt sich per HELLO vor -> Liste "in der naehe".
+/// * Kontakte werden von Hand hinzugefuegt (Fingerabdruck vergleichen).
+///   Nachrichten an Kontakte laufen ueber beliebig viele Handys (Mesh).
+class LiveBackend extends Backend {
+  LiveBackend._(this.radio, this.ble, this.kv, this._contacts, {DateTime Function()? clock})
+      : _clock = clock ?? DateTime.now;
+
+  final rs.Radio radio;
+  final BleTransport ble;
+  final KeyValueStore kv;
+  final DateTime Function() _clock;
+  final List<Contact> _contacts;
+  final _nearby = <int, Nearby>{};
+  final _linkDevice = <int, String>{};
+  final _attempt = <String, DateTime>{};
+  final _hold = <int, DateTime>{};
+  final _held = <rs.Chunk>[];
+  final _pending = <MeshEv>[];
+  final _log = <String>[];
+  StreamSubscription<BleEvent>? _sub;
+  BleState _state = BleState.unknown;
+  int _txFrames = 0, _txBytes = 0;
+
+  /// Laedt (oder erzeugt) Identitaet, Profil und Kontakte und startet Bluetooth.
+  static Future<LiveBackend> open({
+    required BleTransport ble,
+    required KeyValueStore kv,
+    required SecretStore secret,
+    DateTime Function()? clock,
+    String defaultName = 'nomade',
+  }) async {
+    var s = await secret.read();
+    if (s == null) {
+      s = rs.newSecret();
+      await secret.write(s);
+    }
+    final p = jsonDecode(await kv.read('profile') ?? '{}') as Map<String, dynamic>;
+    final name = p['name'] as String? ?? defaultName;
+    var r = rs.Radio(secret: s, name: name, logoStyle: 0, logoVariant: 0);
+    // ohne gespeichertes Profil: Logo aus dem eigenen Schluessel ableiten
+    final k = r.key();
+    final ls = p['ls'] as int? ?? int.parse(k.substring(0, 2), radix: 16) % 12;
+    final lv = p['lv'] as int? ?? int.parse(k.substring(2, 5), radix: 16);
+    r = rs.Radio(secret: s, name: name, logoStyle: ls, logoVariant: lv);
+    final me = Contact(
+      index: 0,
+      name: name,
+      handle: r.handle(),
+      fingerprint: r.fingerprint(),
+      logoStyle: ls,
+      logoVariant: lv,
+      hops: 0,
+      key: r.key(),
+    );
+    final saved = jsonDecode(await kv.read('contacts') ?? '[]') as List<dynamic>;
+    final contacts = [me];
+    for (final j in saved) {
+      final c = Contact.fromJson(contacts.length, j as Map<String, dynamic>);
+      try {
+        r.addContact(key: c.key);
+        contacts.add(c);
+      } catch (_) {}
+    }
+    final b = LiveBackend._(r, ble, kv, contacts, clock: clock);
+    b._sub = ble.events.listen(b._onBle);
+    await ble.start(r.advName());
+    b._say('gestartet als ${r.handle()} (${r.advName()})');
+    return b;
+  }
+
+  BigInt get _now => BigInt.from(_clock().millisecondsSinceEpoch);
+
+  void _say(String s) {
+    final t = _clock();
+    _log.add('${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:'
+        '${t.second.toString().padLeft(2, '0')} $s');
+    if (_log.length > 60) _log.removeAt(0);
+  }
+
+  // ------------------------------------------------------------------ Backend
+
+  @override
+  bool get live => true;
+
+  @override
+  String get engine => 'og-core · ble';
+
+  @override
+  List<Contact> get contacts => _contacts;
+
+  @override
+  List<Nearby> get nearby => _nearby.values.toList();
+
+  @override
+  List<String> get log => _log;
+
+  @override
+  String get status {
+    final st = switch (_state) {
+      BleState.on => 'an',
+      BleState.off => 'aus',
+      BleState.unauthorized => 'nicht erlaubt',
+      BleState.unsupported => 'nicht vorhanden',
+      BleState.unknown => '...',
+    };
+    return 'bluetooth $st · ${_nearby.length} in der naehe';
+  }
+
+  @override
+  int packedSize(String text) => demo.packedSize(text: text);
+
+  int _peerIndex(String key) => _contacts.indexWhere((c) => c.key == key);
+
+  Sent _sent(demo.SendInfo s) =>
+      Sent(msgId: s.msgId, textBytes: s.textBytes, packedBytes: s.packedBytes, wireBytes: s.wireBytes);
+
+  @override
+  Sent sendText(int peer, String text) {
+    final s = radio.sendText(to: _contacts[peer].key, text: text, nowMs: _now);
+    _flush();
+    return _sent(s);
+  }
+
+  @override
+  Sent sendSticker(int peer, int sticker) {
+    final s = radio.sendSticker(to: _contacts[peer].key, sticker: sticker, nowMs: _now);
+    _flush();
+    return _sent(s);
+  }
+
+  @override
+  void markRead(int msgId) {
+    radio.markRead(msgId: msgId, nowMs: _now);
+    _flush();
+  }
+
+  @override
+  void addContact(String key) {
+    if (_peerIndex(key) >= 0) return;
+    final n = _nearby.values.where((n) => n.key == key).firstOrNull;
+    if (n == null) return;
+    radio.addContact(key: key);
+    _contacts.add(Contact(
+      index: _contacts.length,
+      key: key,
+      name: n.name,
+      handle: n.handle,
+      fingerprint: n.fingerprint,
+      logoStyle: n.logoStyle,
+      logoVariant: n.logoVariant,
+      hops: 1,
+    ));
+    _say('kontakt: ${n.handle}');
+    _saveContacts();
+    _pending.add(const MeshEv(EvKind.changed));
+  }
+
+  @override
+  void setProfile(String name, int logoStyle, int logoVariant) {
+    radio.setProfile(name: name, logoStyle: logoStyle, logoVariant: logoVariant);
+    _contacts[0] = _contacts[0].copyWith(name: name, handle: radio.handle(), logoStyle: logoStyle, logoVariant: logoVariant);
+    kv.write('profile', jsonEncode({'name': name, 'ls': logoStyle, 'lv': logoVariant}));
+    _flush();
+    _pending.add(const MeshEv(EvKind.changed));
+  }
+
+  void _saveContacts() => kv.write('contacts', jsonEncode([for (final c in _contacts.skip(1)) c.toJson()]));
+
+  @override
+  List<MeshEv> step(int ms) {
+    radio.tick(nowMs: _now);
+    for (final e in radio.takeEvents()) {
+      _onRadio(e);
+    }
+    _flush();
+    final out = List.of(_pending);
+    _pending.clear();
+    return out;
+  }
+
+  @override
+  Stats get stats => Stats(txFrames: _txFrames, txBytes: _txBytes, stored: radio.stored());
+
+  @override
+  Future<void> dispose() async {
+    await _sub?.cancel();
+    await ble.stop();
+  }
+
+  // -------------------------------------------------------------- Rust -> App
+
+  void _onRadio(rs.RadioEvent e) {
+    switch (e.kind) {
+      case rs.RadioEventKind.neighbor:
+        _nearby[e.link] = Nearby(
+          link: e.link,
+          key: e.key,
+          name: e.name,
+          handle: e.handle,
+          fingerprint: e.fingerprint,
+          logoStyle: e.logoStyle,
+          logoVariant: e.logoVariant,
+          rssi: _nearby[e.link]?.rssi ?? -70,
+        );
+        // Profil eines Kontakts aktualisieren (Name/Logo einmalig per HELLO)
+        final i = _peerIndex(e.key);
+        if (i > 0) {
+          _contacts[i] = _contacts[i].copyWith(
+              name: e.name, handle: e.handle, logoStyle: e.logoStyle, logoVariant: e.logoVariant, hops: 1);
+          _saveContacts();
+        }
+        _say('hallo von ${e.handle}');
+        _pending.add(const MeshEv(EvKind.changed));
+      case rs.RadioEventKind.neighborGone:
+        _nearby.remove(e.link);
+        _pending.add(const MeshEv(EvKind.changed));
+      case rs.RadioEventKind.message:
+        final i = _peerIndex(e.key);
+        if (i <= 0) return;
+        if (_contacts[i].hops != e.hops) {
+          _contacts[i] = _contacts[i].copyWith(hops: e.hops);
+          _saveContacts();
+        }
+        _pending.add(MeshEv(EvKind.message, peer: i, msgId: e.msgId, text: e.text, hops: e.hops));
+      case rs.RadioEventKind.delivered:
+        _pending.add(MeshEv(EvKind.delivered, msgId: e.msgId));
+      case rs.RadioEventKind.read:
+        _pending.add(MeshEv(EvKind.read, msgId: e.msgId));
+    }
+  }
+
+  void _flush() {
+    final now = _clock();
+    _hold.removeWhere((_, t) => !now.isBefore(t));
+    final all = [..._held, ...radio.takeChunks()];
+    _held.clear();
+    for (final c in all) {
+      if (_hold.containsKey(c.link)) {
+        _held.add(c);
+        continue;
+      }
+      _txFrames++;
+      _txBytes += c.data.length;
+      ble.send(c.link, c.data);
+    }
+  }
+
+  // --------------------------------------------------------------- BLE -> App
+
+  void _onBle(BleEvent e) {
+    switch (e) {
+      case BleStateChanged(:final state):
+        _state = state;
+        _say('bluetooth: ${state.name}');
+        _pending.add(const MeshEv(EvKind.changed));
+      case BleFound(:final device, :final name):
+        if (name == null || _linkDevice.containsValue(device)) return;
+        if (!radio.shouldConnect(peerAdvName: name)) return;
+        final last = _attempt[device];
+        final now = _clock();
+        if (last != null && now.difference(last).inSeconds < 8) return;
+        _attempt[device] = now;
+        _say('verbinde mit $name');
+        ble.connect(device);
+      case BleLinkUp(:final link, :final chunk, :final device, :final central):
+        if (device != null) _linkDevice[link] = device;
+        // Wer angenommen hat (Peripheral), wartet kurz: die Gegenseite meldet die
+        // Verbindung oft erst nach der ersten Benachrichtigung.
+        if (!central) _hold[link] = _clock().add(const Duration(milliseconds: 400));
+        radio.linkUp(link: link, chunk: chunk, nowMs: _now);
+        _say('verbindung $link (${central ? 'ich' : 'gegenseite'}, $chunk b)');
+        _flush();
+      case BleLinkDown(:final link):
+        _linkDevice.remove(link);
+        _hold.remove(link);
+        _held.removeWhere((c) => c.link == link);
+        radio.linkDown(link: link);
+        _say('verbindung $link getrennt');
+      case BleData(:final link, :final data):
+        radio.onChunk(link: link, data: data, nowMs: _now);
+      case BleRssi(:final link, :final rssi):
+        radio.setRssi(link: link, rssi: rssi);
+        final n = _nearby[link];
+        if (n != null) {
+          _nearby[link] = n.withRssi(rssi);
+          _pending.add(const MeshEv(EvKind.changed));
+        }
+      case BleLog(:final text):
+        _say(text);
+    }
+  }
+}
+
+/// Zwei (oder mehr) Geraete im Speicher verbunden, ohne Funk. Fuer Tests.
+class LoopbackAir {
+  final _devices = <_LoopBle>[];
+  int _nextLink = 1;
+
+  BleTransport device() {
+    final d = _LoopBle(this, 'dev${_devices.length}');
+    _devices.add(d);
+    return d;
+  }
+
+  final _apart = <(String, String)>{};
+
+  /// Alle sehen alle (Werbung), ausser getrennte Paare.
+  void announceAll() {
+    for (final a in _devices) {
+      for (final b in _devices) {
+        if (a != b && a.running && b.running && !_apart.contains((a.id, b.id))) {
+          a.ctl.add(BleFound(b.id, b.name, -60));
+        }
+      }
+    }
+  }
+
+  /// Zwei Handys ausser Reichweite bringen.
+  void separate(LiveBackend a, LiveBackend b) {
+    final x = a.ble as _LoopBle, y = b.ble as _LoopBle;
+    _apart
+      ..add((x.id, y.id))
+      ..add((y.id, x.id));
+    disconnect(x, y);
+  }
+
+  void _connect(_LoopBle from, String toId) {
+    final to = _devices.firstWhere((d) => d.id == toId);
+    final la = _nextLink++, lb = _nextLink++;
+    from.peers[la] = (to, lb);
+    to.peers[lb] = (from, la);
+    to.ctl.add(BleLinkUp(lb, 182));
+    from.ctl.add(BleLinkUp(la, 182, device: toId, central: true));
+  }
+
+  void disconnect(BleTransport a, BleTransport b) {
+    final x = a as _LoopBle, y = b as _LoopBle;
+    for (final e in x.peers.entries.where((e) => e.value.$1 == y).toList()) {
+      x.peers.remove(e.key);
+      y.peers.remove(e.value.$2);
+      x.ctl.add(BleLinkDown(e.key));
+      y.ctl.add(BleLinkDown(e.value.$2));
+    }
+  }
+}
+
+class _LoopBle implements BleTransport {
+  _LoopBle(this.air, this.id);
+  final LoopbackAir air;
+  final String id;
+  final ctl = StreamController<BleEvent>.broadcast();
+  final peers = <int, (_LoopBle, int)>{};
+  String? name;
+  bool running = false;
+
+  @override
+  Stream<BleEvent> get events => ctl.stream;
+
+  @override
+  Future<void> start(String name) async {
+    this.name = name;
+    running = true;
+    ctl.add(const BleStateChanged(BleState.on));
+  }
+
+  @override
+  Future<void> stop() async => running = false;
+
+  @override
+  Future<void> connect(String device) async => air._connect(this, device);
+
+  @override
+  Future<void> disconnect(int link) async {
+    final p = peers[link];
+    if (p != null) air.disconnect(this, p.$1);
+  }
+
+  @override
+  Future<void> send(int link, Uint8List data) async {
+    final p = peers[link];
+    if (p != null) p.$1.ctl.add(BleData(p.$2, Uint8List.fromList(data)));
+  }
+}

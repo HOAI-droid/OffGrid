@@ -258,6 +258,25 @@ farbe  m B   optional: 3 bit (8 farbtöne) je 2x2-zeichen-block, lauflängen-cod
   ```
 - **iOS-Hintergrund:** Scannen geht nur mit Service-UUID und deutlich langsamer. Das Begleitgerät übernimmt das Speichern, während das iPhone schläft.
 
+#### 6.1.1 BLE-Verbindungsschicht (umgesetzt in `og-core/src/link.rs`)
+
+- **UUIDs:** Dienst `4F470001-2C7A-4B8E-9F3D-6F6666677264`, RX `…0002` (Central schreibt ohne Antwort), TX `…0003` (Peripheral benachrichtigt).
+- **Jedes Handy ist beides:** Es wirbt als Peripheral und sucht als Central.
+- **Werbe-Name `og` + Node-ID (6 Hex-Zeichen):**
+  - iOS setzt ihn als lokalen Namen.
+  - Android kann den Namen nicht frei setzen und schickt ihn in den Herstellerdaten der Scan-Antwort (Kennung `0xFFFF`).
+- **Nur eine Verbindung pro Paar:** Es verbindet sich das Gerät mit der kleineren Node-ID.
+- **Stücke:** `[kopf 1 B][daten]`, Kopf = `ende (1 bit) | folge (7 bit)`.
+  - Die Stückgröße ergibt sich aus der MTU (iOS meist 182 B, mindestens 20 B).
+  - Fehlt ein Stück, wird nur dieses Paket verworfen. Die Mesh-Schicht wiederholt es.
+- **Pakete:** `0x01 HELLO` und `0x02 FRAME` (Mesh-Rahmen).
+  - HELLO (ca. 40 B): `version 1 B`, `öffentlicher Schlüssel 32 B`, `logo 2 B`, `profil-version 1 B`, `name`.
+  - Direkt nach dem Verbinden schickt jede Seite ihr HELLO. Daraus entsteht die Liste „in der Nähe“.
+- **Kontakt:** Ein Kontakt wird nur von Hand hinzugefügt, nach dem Vergleich der Fingerabdrücke. Nachrichten von Nicht-Kontakten kann der Knoten nicht entschlüsseln; er leitet sie nur weiter.
+- **Offen:**
+  - Das HELLO verrät den öffentlichen Schlüssel allen in Reichweite. Später könnte es nur noch Kontakten gegenüber vollständig sein.
+  - Im iOS-Hintergrund fehlt der Werbe-Name. Dann kann sich nur das andere Gerät verbinden.
+
 ### 6.2 WLAN
 
 | Paar | Verfahren |

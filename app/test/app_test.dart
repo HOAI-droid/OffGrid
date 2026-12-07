@@ -5,6 +5,7 @@ import 'package:offgrid/art/logos.dart';
 import 'package:offgrid/art/stickers.dart';
 import 'package:offgrid/ascii/theme.dart';
 import 'package:offgrid/backend/backend.dart';
+import 'package:offgrid/backend/session.dart';
 import 'package:offgrid/main.dart';
 
 Future<void> loadFonts() async {
@@ -23,8 +24,8 @@ Future<void> phone(WidgetTester t) async {
 
 Future<ChatStore> pumpApp(WidgetTester t, Stage stage) async {
   await phone(t);
-  final store = ChatStore(FakeBackend(), autoTick: false);
-  await t.pumpWidget(OffGridApp(store: store, stage: stage));
+  final store = ChatStore(FakeBackend(), autoTick: false, clock: () => DateTime(2026, 12, 7, 12, 40));
+  await t.pumpWidget(OffGridApp(session: Session.fixed(store), stage: stage));
   return store;
 }
 
@@ -120,7 +121,7 @@ void main() {
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/me.png'));
     await t.tap(find.text('3 mesh'));
     await frames(t, 10);
-    expect(find.textContaining('rahmen gesendet'), findsOneWidget);
+    expect(find.textContaining('gesendet'), findsOneWidget);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/mesh.png'));
     await t.tap(find.text('!sos'));
     await frames(t, 10);

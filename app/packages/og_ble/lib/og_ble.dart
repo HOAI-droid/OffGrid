@@ -1,0 +1,138 @@
+/// BLE-Transport fuer OffGrid (PROTOKOLL.md, Abschnitt 6.1).
+///
+/// Jedes Handy ist gleichzeitig Central (sucht, verbindet) und Peripheral
+/// (wirbt, nimmt Verbindungen an). Das Plugin bewegt nur Bytes; Zerlegen,
+/// HELLO und Mesh macht der Rust-Kern.
+///
+/// GATT-Dienst `OG`:
+///   * RX  – Central schreibt (ohne Antwort) Stuecke an das Peripheral
+///   * TX  – Peripheral sendet Stuecke per Notification an den Central
+library;
+
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+
+/// UUIDs des OffGrid-Dienstes ("4F47" = "OG").
+class OgUuids {
+  static const service = '4F470001-2C7A-4B8E-9F3D-6F6666677264';
+  static const rx = '4F470002-2C7A-4B8E-9F3D-6F6666677264';
+  static const tx = '4F470003-2C7A-4B8E-9F3D-6F6666677264';
+}
+
+/// Zustand des Bluetooth-Adapters.
+enum BleState { unknown, on, off, unauthorized, unsupported }
+
+sealed class BleEvent {
+  const BleEvent();
+}
+
+class BleStateChanged extends BleEvent {
+  const BleStateChanged(this.state);
+  final BleState state;
+}
+
+/// Ein OffGrid-Geraet wirbt in der Naehe.
+class BleFound extends BleEvent {
+  const BleFound(this.device, this.name, this.rssi);
+  /// Geraete-Kennung der Plattform (iOS: UUID, Android: Adresse).
+  final String device;
+  /// Werbe-Name, z. B. `og9b6e01` (kann im iOS-Hintergrund fehlen).
+  final String? name;
+  final int rssi;
+}
+
+/// Verbindung steht, Daten koennen fliessen.
+class BleLinkUp extends BleEvent {
+  const BleLinkUp(this.link, this.chunk, {this.device, this.central = false});
+  final int link;
+  /// Nutzbare Bytes pro Schreibvorgang.
+  final int chunk;
+  final String? device;
+  /// true: ich habe verbunden (Central), false: der andere hat sich verbunden.
+  final bool central;
+}
+
+class BleLinkDown extends BleEvent {
+  const BleLinkDown(this.link);
+  final int link;
+}
+
+class BleData extends BleEvent {
+  const BleData(this.link, this.data);
+  final int link;
+  final Uint8List data;
+}
+
+class BleRssi extends BleEvent {
+  const BleRssi(this.link, this.rssi);
+  final int link;
+  final int rssi;
+}
+
+class BleLog extends BleEvent {
+  const BleLog(this.text);
+  final String text;
+}
+
+BleEvent? parseEvent(Object? raw) {
+  if (raw is! Map) return null;
+  final m = raw.cast<Object?, Object?>();
+  int i(String k) => (m[k] as num?)?.toInt() ?? 0;
+  switch (m['e']) {
+    case 'state':
+      return BleStateChanged(BleState.values.firstWhere((s) => s.name == m['state'], orElse: () => BleState.unknown));
+    case 'found':
+      return BleFound(m['device'] as String, m['name'] as String?, i('rssi'));
+    case 'up':
+      return BleLinkUp(i('link'), i('chunk'), device: m['device'] as String?, central: m['central'] == true);
+    case 'down':
+      return BleLinkDown(i('link'));
+    case 'data':
+      return BleData(i('link'), m['data'] as Uint8List);
+    case 'rssi':
+      return BleRssi(i('link'), i('rssi'));
+    case 'log':
+      return BleLog('${m['text']}');
+  }
+  return null;
+}
+
+/// Schnittstelle, damit die App in Tests einen Ersatz benutzen kann.
+abstract class BleTransport {
+  Stream<BleEvent> get events;
+  /// Werben (mit [name]) und suchen starten.
+  Future<void> start(String name);
+  Future<void> stop();
+  Future<void> connect(String device);
+  Future<void> disconnect(int link);
+  /// Ein Stueck senden (hoechstens `chunk` Bytes). Das Plugin puffert, wenn noetig.
+  Future<void> send(int link, Uint8List data);
+}
+
+/// Echte Umsetzung ueber CoreBluetooth (iOS) bzw. android.bluetooth.
+class OgBle implements BleTransport {
+  static const _m = MethodChannel('offgrid/ble');
+  static const _e = EventChannel('offgrid/ble/events');
+
+  Stream<BleEvent>? _events;
+
+  @override
+  Stream<BleEvent> get events =>
+      _events ??= _e.receiveBroadcastStream().map(parseEvent).where((e) => e != null).cast<BleEvent>();
+
+  @override
+  Future<void> start(String name) => _m.invokeMethod('start', {'name': name});
+
+  @override
+  Future<void> stop() => _m.invokeMethod('stop');
+
+  @override
+  Future<void> connect(String device) => _m.invokeMethod('connect', {'device': device});
+
+  @override
+  Future<void> disconnect(int link) => _m.invokeMethod('disconnect', {'link': link});
+
+  @override
+  Future<void> send(int link, Uint8List data) => _m.invokeMethod('send', {'link': link, 'data': data});
+}

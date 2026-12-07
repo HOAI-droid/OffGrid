@@ -52,13 +52,18 @@ const profileInfo = {
 
 class SetupScreen extends StatefulWidget {
   const SetupScreen({super.key, required this.onDone});
-  final VoidCallback onDone;
+  /// Mit dem gewaehlten Namen.
+  final ValueChanged<String> onDone;
 
   @override
   State<SetupScreen> createState() => _SetupScreenState();
 }
 
 class _SetupScreenState extends State<SetupScreen> {
+  final _name = TextEditingController();
+
+  void _done() => widget.onDone(_name.text);
+
   String? cont, country, state;
   String profile = 'normal';
   double progress = -1;
@@ -81,6 +86,7 @@ class _SetupScreenState extends State<SetupScreen> {
 
   @override
   void dispose() {
+    _name.dispose();
     _dl?.cancel();
     super.dispose();
   }
@@ -122,6 +128,24 @@ class _SetupScreenState extends State<SetupScreen> {
           const SizedBox(height: 4),
           Text('welt ist immer dabei. je naeher an dir, desto genauer.', style: ogStyle(11, Og.dim)),
           const SizedBox(height: 10),
+          HatchPanel(
+            title: '0 dein name',
+            child: TextField(
+              controller: _name,
+              maxLength: 24,
+              style: ogStyle(14, Og.bright),
+              cursorColor: a,
+              decoration: InputDecoration(
+                isDense: true,
+                counterText: '',
+                hintText: 'z. b. anna (nicht eindeutig, das ist ok)',
+                hintStyle: ogStyle(12, Og.faint),
+                prefixText: '> ',
+                prefixStyle: ogStyle(14, a),
+                border: InputBorder.none,
+              ),
+            ),
+          ),
           OgButton('[ gps: standort bestimmen ]', onTap: gps, semantic: 'Standort per GPS bestimmen'),
           HatchPanel(
             title: '1 kontinent',
@@ -169,9 +193,9 @@ class _SetupScreenState extends State<SetupScreen> {
                 style: ogStyle(12, a)),
             const SizedBox(height: 8),
           ],
-          if (progress >= 1) OgButton('[ fertig ]', onTap: widget.onDone, filled: true),
+          if (progress >= 1) OgButton('[ fertig ]', onTap: _done, filled: true),
           const SizedBox(height: 8),
-          if (progress < 0) Center(child: TextButton(onPressed: widget.onDone, child: Text('ueberspringen', style: ogStyle(11, Og.dim)))),
+          if (progress < 0) Center(child: TextButton(onPressed: _done, child: Text('ueberspringen', style: ogStyle(11, Og.dim)))),
         ],
       ),
     );

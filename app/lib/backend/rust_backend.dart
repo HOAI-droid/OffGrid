@@ -3,7 +3,7 @@ import 'backend.dart';
 
 /// Kern in Rust (og-core): echte Kompression, Verschluesselung, Mesh-Weiterleitung.
 /// Funk ist noch simuliert (Demo-Mesh: ich - ben - anna, ich - cara - camp).
-class RustBackend implements Backend {
+class RustBackend extends Backend {
   RustBackend([int seed = 7]) : _m = rs.DemoMesh(seed: BigInt.from(seed)) {
     contacts = [
       for (final p in _m.peers())
@@ -23,6 +23,9 @@ class RustBackend implements Backend {
 
   @override
   late final List<Contact> contacts;
+
+  @override
+  String get status => "simulation: ich - ben - anna, ich - cara - camp";
 
   @override
   String get engine => 'og-core';

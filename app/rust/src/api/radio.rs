@@ -1,0 +1,480 @@
+//! Echter Knoten fuer echte Verbindungen (BLE). Die App liefert Bytes von der
+//! nativen BLE-Schicht hierher und schreibt die zurueckgegebenen Stuecke raus.
+//!
+//! Ablauf pro Verbindung:
+//!   link_up(link, stueckgroesse)  -> HELLO + Mesh-Abgleich gehen raus
+//!   on_chunk(link, bytes)         -> Pakete zusammensetzen, ans Mesh geben
+//!   tick(now) alle ~50 ms         -> Wiederholungen, Weiterleitung, Quittungen
+//!   take_chunks() / take_events() -> rausschreiben / anzeigen
+
+use crate::api::demo::SendInfo;
+use flutter_rust_bridge::frb;
+use og_core::content::Content;
+use og_core::identity::{Identity, Logo, PublicId};
+use og_core::link::{self, Hello, LinkCodec, Packet};
+use og_core::mesh::{Action, Config, Event, LinkId, Node, RxInfo};
+use rand_core::{OsRng, RngCore};
+use std::collections::BTreeMap;
+
+/// Ein Stueck fuer die BLE-Schicht.
+#[derive(Clone, Debug)]
+pub struct Chunk {
+    pub link: u32,
+    pub data: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RadioEventKind {
+    /// Nachbar hat sich vorgestellt (HELLO).
+    Neighbor,
+    /// Verbindung weg.
+    NeighborGone,
+    Message,
+    Delivered,
+    Read,
+}
+
+/// Ereignis fuer die App. Nicht jedes Feld ist bei jeder Art gesetzt.
+#[derive(Clone, Debug)]
+pub struct RadioEvent {
+    pub kind: RadioEventKind,
+    pub link: u32,
+    /// oeffentlicher Schluessel als Hex (64 Zeichen)
+    pub key: String,
+    pub name: String,
+    pub handle: String,
+    pub fingerprint: String,
+    pub logo_style: u8,
+    pub logo_variant: u16,
+    pub msg_id: u32,
+    pub text: String,
+    pub hops: u8,
+}
+
+impl RadioEvent {
+    fn new(kind: RadioEventKind) -> Self {
+        Self {
+            kind,
+            link: 0,
+            key: String::new(),
+            name: String::new(),
+            handle: String::new(),
+            fingerprint: String::new(),
+            logo_style: 0,
+            logo_variant: 0,
+            msg_id: 0,
+            text: String::new(),
+            hops: 0,
+        }
+    }
+}
+
+struct LinkState {
+    codec: LinkCodec,
+    peer: Option<Hello>,
+    rssi: i16,
+}
+
+#[frb(opaque)]
+pub struct Radio {
+    node: Node,
+    hello: Hello,
+    links: BTreeMap<LinkId, LinkState>,
+    out: Vec<Chunk>,
+    events: Vec<RadioEvent>,
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn unhex32(s: &str) -> Option<[u8; 32]> {
+    if s.len() != 64 || !s.is_ascii() {
+        return None;
+    }
+    let mut o = [0u8; 32];
+    for (i, b) in o.iter_mut().enumerate() {
+        *b = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).ok()?;
+    }
+    Some(o)
+}
+
+fn peer_key(s: &str) -> anyhow::Result<PublicId> {
+    let k = PublicId(unhex32(s).ok_or_else(|| anyhow::anyhow!("schluessel ungueltig"))?);
+    k.verifying_key().map_err(|e| anyhow::anyhow!("schluessel ungueltig: {e:?}"))?;
+    Ok(k)
+}
+
+/// Neuer geheimer Schluessel (32 B) aus dem Zufallsgenerator des Systems.
+#[frb(sync)]
+pub fn new_secret() -> Vec<u8> {
+    let mut s = vec![0u8; 32];
+    OsRng.fill_bytes(&mut s);
+    s
+}
+
+impl Radio {
+    #[frb(sync)]
+    pub fn new(secret: Vec<u8>, name: String, logo_style: u8, logo_variant: u16) -> anyhow::Result<Radio> {
+        let s: [u8; 32] = secret.try_into().map_err(|_| anyhow::anyhow!("schluessel muss 32 B haben"))?;
+        let id = Identity::from_secret(s);
+        let logo = Logo::new(logo_style, logo_variant & 0x0fff).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        let hello = Hello { key: id.public(), logo, profile_version: 1, name };
+        Ok(Radio {
+            node: Node::new(id, Box::new(OsRng), Config::default()),
+            hello,
+            links: BTreeMap::new(),
+            out: vec![],
+            events: vec![],
+        })
+    }
+
+    #[frb(sync)]
+    pub fn key(&self) -> String {
+        hex(&self.hello.key.0)
+    }
+
+    #[frb(sync)]
+    pub fn handle(&self) -> String {
+        self.hello.key.handle(&self.hello.name)
+    }
+
+    #[frb(sync)]
+    pub fn fingerprint(&self) -> String {
+        self.hello.key.fingerprint()
+    }
+
+    /// Name fuer die BLE-Werbung, z. B. `og9b6e01`.
+    #[frb(sync)]
+    pub fn adv_name(&self) -> String {
+        link::adv_name(self.node.node_id().0)
+    }
+
+    /// Soll ich mich mit dem Geraet mit diesem Werbe-Namen verbinden?
+    /// (Nur einer von beiden baut die Verbindung auf.)
+    #[frb(sync)]
+    pub fn should_connect(&self, peer_adv_name: String) -> bool {
+        match link::parse_adv_name(&peer_adv_name) {
+            Some(p) => link::should_connect(self.node.node_id().0, p),
+            None => false,
+        }
+    }
+
+    /// Profil aendern (Name/Logo). Neue Verbindungen sehen es sofort.
+    #[frb(sync)]
+    pub fn set_profile(&mut self, name: String, logo_style: u8, logo_variant: u16) {
+        if let Ok(l) = Logo::new(logo_style, logo_variant & 0x0fff) {
+            self.hello.logo = l;
+        }
+        self.hello.name = name;
+        self.hello.profile_version = self.hello.profile_version.wrapping_add(1);
+        let p = Packet::Hello(self.hello.clone());
+        for (&id, l) in &mut self.links {
+            for data in l.codec.split(&p) {
+                self.out.push(Chunk { link: id, data });
+            }
+        }
+    }
+
+    #[frb(sync)]
+    pub fn add_contact(&mut self, key: String) -> anyhow::Result<()> {
+        let k = peer_key(&key)?;
+        self.node.add_contact(k);
+        Ok(())
+    }
+
+    /// Neue Verbindung. `chunk` = nutzbare Bytes pro BLE-Schreibvorgang.
+    #[frb(sync)]
+    pub fn link_up(&mut self, link: u32, chunk: u32, now_ms: u64) {
+        let mut codec = LinkCodec::new(chunk as usize);
+        for data in codec.split(&Packet::Hello(self.hello.clone())) {
+            self.out.push(Chunk { link, data });
+        }
+        self.links.insert(link, LinkState { codec, peer: None, rssi: -70 });
+        self.node.link_up(link, now_ms);
+        self.pump();
+    }
+
+    #[frb(sync)]
+    pub fn set_chunk(&mut self, link: u32, chunk: u32) {
+        if let Some(l) = self.links.get_mut(&link) {
+            l.codec.set_chunk(chunk as usize);
+        }
+    }
+
+    #[frb(sync)]
+    pub fn set_rssi(&mut self, link: u32, rssi: i16) {
+        if let Some(l) = self.links.get_mut(&link) {
+            l.rssi = rssi;
+        }
+    }
+
+    #[frb(sync)]
+    pub fn link_down(&mut self, link: u32) {
+        if let Some(l) = self.links.remove(&link) {
+            self.node.link_down(link);
+            let mut e = RadioEvent::new(RadioEventKind::NeighborGone);
+            e.link = link;
+            if let Some(h) = l.peer {
+                e.key = hex(&h.key.0);
+                e.name = h.name;
+            }
+            self.events.push(e);
+        }
+    }
+
+    /// Bytes von der BLE-Schicht.
+    #[frb(sync)]
+    pub fn on_chunk(&mut self, link: u32, data: Vec<u8>, now_ms: u64) {
+        let Some(l) = self.links.get_mut(&link) else { return };
+        let rssi = l.rssi;
+        match l.codec.push(&data) {
+            Some(Ok(Packet::Hello(h))) => {
+                let mut e = RadioEvent::new(RadioEventKind::Neighbor);
+                e.link = link;
+                e.key = hex(&h.key.0);
+                e.handle = h.key.handle(&h.name);
+                e.fingerprint = h.key.fingerprint();
+                e.logo_style = h.logo.style;
+                e.logo_variant = h.logo.variant;
+                e.name = h.name.clone();
+                l.peer = Some(h);
+                self.events.push(e);
+            }
+            Some(Ok(Packet::Frame(f))) => {
+                let rx = RxInfo { rssi, snr_q: 20, transport: 0 };
+                let _ = self.node.on_frame(link, &f, rx, now_ms);
+                self.pump();
+            }
+            _ => {}
+        }
+    }
+
+    #[frb(sync)]
+    pub fn tick(&mut self, now_ms: u64) {
+        self.node.tick(now_ms);
+        self.pump();
+    }
+
+    #[frb(sync)]
+    pub fn send_text(&mut self, to: String, text: String, now_ms: u64) -> anyhow::Result<SendInfo> {
+        let k = peer_key(&to)?;
+        let (raw, packed) = og_core::pack::sizes(&text);
+        let c = Content::Text(text);
+        let body = c.encode().len();
+        let id = self.node.send(&k, &c, now_ms).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        self.pump();
+        Ok(SendInfo {
+            msg_id: u32::from_be_bytes(id),
+            text_bytes: raw as u32,
+            packed_bytes: packed as u32,
+            wire_bytes: (28 + body) as u32,
+        })
+    }
+
+    /// Sticker aus dem eingebauten Katalog: 1 Byte Inhalt.
+    #[frb(sync)]
+    pub fn send_sticker(&mut self, to: String, sticker: u8, now_ms: u64) -> anyhow::Result<SendInfo> {
+        let k = peer_key(&to)?;
+        let c = Content::Sticker(sticker);
+        let body = c.encode().len();
+        let id = self.node.send(&k, &c, now_ms).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        self.pump();
+        Ok(SendInfo { msg_id: u32::from_be_bytes(id), text_bytes: 0, packed_bytes: 1, wire_bytes: (28 + body) as u32 })
+    }
+
+    #[frb(sync)]
+    pub fn mark_read(&mut self, msg_id: u32, now_ms: u64) {
+        self.node.mark_read(msg_id.to_be_bytes(), now_ms);
+        self.pump();
+    }
+
+    #[frb(sync)]
+    pub fn take_chunks(&mut self) -> Vec<Chunk> {
+        std::mem::take(&mut self.out)
+    }
+
+    #[frb(sync)]
+    pub fn take_events(&mut self) -> Vec<RadioEvent> {
+        std::mem::take(&mut self.events)
+    }
+
+    /// Bytes, die gerade fuer fremde Nachrichten gespeichert sind.
+    #[frb(sync)]
+    pub fn stored(&self) -> u32 {
+        self.node.stored() as u32
+    }
+
+    fn emit(&mut self, link: LinkId, frame: &[u8]) {
+        if let Some(l) = self.links.get_mut(&link) {
+            for data in l.codec.split(&Packet::Frame(frame.to_vec())) {
+                self.out.push(Chunk { link, data });
+            }
+        }
+    }
+
+    fn pump(&mut self) {
+        for a in self.node.take_actions() {
+            match a {
+                Action::Send { link, frame } => self.emit(link, &frame),
+                Action::Broadcast { frame, except } => {
+                    let ids: Vec<_> = self.links.keys().copied().filter(|&l| Some(l) != except).collect();
+                    for l in ids {
+                        self.emit(l, &frame);
+                    }
+                }
+            }
+        }
+        for ev in self.node.take_events() {
+            let e = match ev {
+                Event::Message { from, msg_id, content, hops } => {
+                    let mut e = RadioEvent::new(RadioEventKind::Message);
+                    e.key = hex(&from.0);
+                    e.msg_id = u32::from_be_bytes(msg_id);
+                    e.hops = hops;
+                    e.text = match content {
+                        Content::Text(t) => t,
+                        Content::Sticker(n) => format!("[sticker:{n}]"),
+                        other => format!("[{:?}]", other.type_byte()),
+                    };
+                    e
+                }
+                Event::Delivered { msg_id } => {
+                    let mut e = RadioEvent::new(RadioEventKind::Delivered);
+                    e.msg_id = u32::from_be_bytes(msg_id);
+                    e
+                }
+                Event::Read { msg_id } => {
+                    let mut e = RadioEvent::new(RadioEventKind::Read);
+                    e.msg_id = u32::from_be_bytes(msg_id);
+                    e
+                }
+                _ => continue,
+            };
+            self.events.push(e);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn radio(seed: u8, name: &str) -> Radio {
+        Radio::new(vec![seed; 32], name.into(), 6, 0x123).unwrap()
+    }
+
+    /// Kette von Radios, verbunden ueber "BLE" (Stuecke direkt weiterreichen).
+    struct Air {
+        r: Vec<Radio>,
+        /// (a, link-id bei a) <-> (b, link-id bei b)
+        wires: Vec<((usize, u32), (usize, u32))>,
+        now: u64,
+        chunk: u32,
+    }
+
+    impl Air {
+        fn new(names: &[&str], chunk: u32) -> Self {
+            let r = names.iter().enumerate().map(|(i, n)| radio(i as u8 + 1, n)).collect();
+            Air { r, wires: vec![], now: 1_796_601_600_000, chunk }
+        }
+        fn connect(&mut self, a: usize, b: usize) {
+            let (la, lb) = (100 + b as u32, 100 + a as u32);
+            self.wires.push(((a, la), (b, lb)));
+            let now = self.now;
+            self.r[a].link_up(la, self.chunk, now);
+            self.r[b].link_up(lb, self.chunk, now);
+        }
+        fn run(&mut self, ms: u64) -> Vec<Vec<RadioEvent>> {
+            let mut ev = vec![vec![]; self.r.len()];
+            let end = self.now + ms;
+            while self.now < end {
+                self.now += 50;
+                for _ in 0..4 {
+                    for i in 0..self.r.len() {
+                        for c in self.r[i].take_chunks() {
+                            for &((a, la), (b, lb)) in &self.wires {
+                                let now = self.now;
+                                if a == i && la == c.link {
+                                    self.r[b].on_chunk(lb, c.data.clone(), now);
+                                } else if b == i && lb == c.link {
+                                    self.r[a].on_chunk(la, c.data.clone(), now);
+                                }
+                            }
+                        }
+                    }
+                }
+                for (i, r) in self.r.iter_mut().enumerate() {
+                    r.tick(self.now);
+                    ev[i].extend(r.take_events());
+                }
+            }
+            ev
+        }
+    }
+
+    #[test]
+    fn hello_shows_neighbor() {
+        let mut air = Air::new(&["ich", "anna"], 20);
+        air.connect(0, 1);
+        let ev = air.run(200);
+        let n = ev[0].iter().find(|e| e.kind == RadioEventKind::Neighbor).expect("hello");
+        assert_eq!(n.name, "anna");
+        assert_eq!(n.key, air.r[1].key());
+        assert!(n.handle.starts_with("anna#"));
+        assert_eq!(n.logo_style, 6);
+    }
+
+    #[test]
+    fn three_phones_in_a_row() {
+        // ich -- ben -- anna ; ich und anna kennen sich, ben ist nur Relais
+        let mut air = Air::new(&["ich", "ben", "anna"], 23);
+        let (k0, k2) = (air.r[0].key(), air.r[2].key());
+        air.r[0].add_contact(k2.clone()).unwrap();
+        air.r[2].add_contact(k0.clone()).unwrap();
+        air.connect(0, 1);
+        air.connect(1, 2);
+        air.run(500);
+        let info = air.r[0].send_text(k2, "hallo anna, ueber ben".into(), air.now).unwrap();
+        let ev = air.run(5000);
+        let m = ev[2].iter().find(|e| e.kind == RadioEventKind::Message).expect("angekommen");
+        assert_eq!(m.text, "hallo anna, ueber ben");
+        assert_eq!(m.key, k0);
+        assert_eq!(m.hops, 2);
+        assert!(ev[1].iter().all(|e| e.kind != RadioEventKind::Message), "relais liest nicht mit");
+        assert!(ev[0].iter().any(|e| e.kind == RadioEventKind::Delivered && e.msg_id == info.msg_id));
+        let id = m.msg_id;
+        air.r[2].mark_read(id, air.now);
+        let ev = air.run(5000);
+        assert!(ev[0].iter().any(|e| e.kind == RadioEventKind::Read && e.msg_id == info.msg_id));
+    }
+
+    #[test]
+    fn store_and_forward_when_peer_comes_later() {
+        let mut air = Air::new(&["ich", "ben", "anna"], 182);
+        let k2 = air.r[2].key();
+        let k0 = air.r[0].key();
+        air.r[0].add_contact(k2.clone()).unwrap();
+        air.r[2].add_contact(k0).unwrap();
+        air.connect(0, 1);
+        air.run(300);
+        air.r[0].send_text(k2, "bin vorgegangen".into(), air.now).unwrap();
+        air.run(3000);
+        // ben trifft spaeter anna
+        air.connect(1, 2);
+        let ev = air.run(5000);
+        assert!(ev[2].iter().any(|e| e.kind == RadioEventKind::Message && e.text == "bin vorgegangen"));
+    }
+
+    #[test]
+    fn bad_keys_are_errors() {
+        let mut r = radio(1, "x");
+        assert!(r.add_contact("zz".into()).is_err());
+        assert!(r.send_text("00".repeat(32), "x".into(), 0).is_err() || r.add_contact("00".repeat(32)).is_err());
+        assert!(Radio::new(vec![1; 5], "x".into(), 0, 0).is_err());
+        assert_eq!(new_secret().len(), 32);
+        let a = radio(1, "a");
+        let b = radio(2, "b");
+        assert!(a.should_connect(b.adv_name()) ^ b.should_connect(a.adv_name()));
+    }
+}

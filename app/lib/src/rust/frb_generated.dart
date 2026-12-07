@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/demo.dart';
+import 'api/radio.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -69,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 545291309;
+  int get rustContentHash => -636685399;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -103,7 +104,94 @@ abstract class RustLibApi extends BaseApi {
     required BigInt ms,
   });
 
+  void crateApiRadioRadioAddContact({required Radio that, required String key});
+
+  String crateApiRadioRadioAdvName({required Radio that});
+
+  String crateApiRadioRadioFingerprint({required Radio that});
+
+  String crateApiRadioRadioHandle({required Radio that});
+
+  String crateApiRadioRadioKey({required Radio that});
+
+  void crateApiRadioRadioLinkDown({required Radio that, required int link});
+
+  void crateApiRadioRadioLinkUp({
+    required Radio that,
+    required int link,
+    required int chunk,
+    required BigInt nowMs,
+  });
+
+  void crateApiRadioRadioMarkRead({
+    required Radio that,
+    required int msgId,
+    required BigInt nowMs,
+  });
+
+  Radio crateApiRadioRadioNew({
+    required List<int> secret,
+    required String name,
+    required int logoStyle,
+    required int logoVariant,
+  });
+
+  void crateApiRadioRadioOnChunk({
+    required Radio that,
+    required int link,
+    required List<int> data,
+    required BigInt nowMs,
+  });
+
+  SendInfo crateApiRadioRadioSendSticker({
+    required Radio that,
+    required String to,
+    required int sticker,
+    required BigInt nowMs,
+  });
+
+  SendInfo crateApiRadioRadioSendText({
+    required Radio that,
+    required String to,
+    required String text,
+    required BigInt nowMs,
+  });
+
+  void crateApiRadioRadioSetChunk({
+    required Radio that,
+    required int link,
+    required int chunk,
+  });
+
+  void crateApiRadioRadioSetProfile({
+    required Radio that,
+    required String name,
+    required int logoStyle,
+    required int logoVariant,
+  });
+
+  void crateApiRadioRadioSetRssi({
+    required Radio that,
+    required int link,
+    required int rssi,
+  });
+
+  bool crateApiRadioRadioShouldConnect({
+    required Radio that,
+    required String peerAdvName,
+  });
+
+  int crateApiRadioRadioStored({required Radio that});
+
+  List<Chunk> crateApiRadioRadioTakeChunks({required Radio that});
+
+  List<RadioEvent> crateApiRadioRadioTakeEvents({required Radio that});
+
+  void crateApiRadioRadioTick({required Radio that, required BigInt nowMs});
+
   Future<void> crateApiDemoInitApp();
+
+  Uint8List crateApiRadioNewSecret();
 
   int crateApiDemoPackedSize({required String text});
 
@@ -114,6 +202,12 @@ abstract class RustLibApi extends BaseApi {
   get rust_arc_decrement_strong_count_DemoMesh;
 
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_DemoMeshPtr;
+
+  RustArcIncrementStrongCountFnType get rust_arc_increment_strong_count_Radio;
+
+  RustArcDecrementStrongCountFnType get rust_arc_decrement_strong_count_Radio;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_RadioPtr;
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -299,6 +393,628 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "DemoMesh_step", argNames: ["that", "ms"]);
 
   @override
+  void crateApiRadioRadioAddContact({
+    required Radio that,
+    required String key,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          sse_encode_String(key, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiRadioRadioAddContactConstMeta,
+        argValues: [that, key],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioAddContactConstMeta =>
+      const TaskConstMeta(
+        debugName: "Radio_add_contact",
+        argNames: ["that", "key"],
+      );
+
+  @override
+  String crateApiRadioRadioAdvName({required Radio that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioAdvNameConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioAdvNameConstMeta =>
+      const TaskConstMeta(debugName: "Radio_adv_name", argNames: ["that"]);
+
+  @override
+  String crateApiRadioRadioFingerprint({required Radio that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioFingerprintConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioFingerprintConstMeta =>
+      const TaskConstMeta(debugName: "Radio_fingerprint", argNames: ["that"]);
+
+  @override
+  String crateApiRadioRadioHandle({required Radio that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioHandleConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioHandleConstMeta =>
+      const TaskConstMeta(debugName: "Radio_handle", argNames: ["that"]);
+
+  @override
+  String crateApiRadioRadioKey({required Radio that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioKeyConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioKeyConstMeta =>
+      const TaskConstMeta(debugName: "Radio_key", argNames: ["that"]);
+
+  @override
+  void crateApiRadioRadioLinkDown({required Radio that, required int link}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          sse_encode_u_32(link, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioLinkDownConstMeta,
+        argValues: [that, link],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioLinkDownConstMeta => const TaskConstMeta(
+    debugName: "Radio_link_down",
+    argNames: ["that", "link"],
+  );
+
+  @override
+  void crateApiRadioRadioLinkUp({
+    required Radio that,
+    required int link,
+    required int chunk,
+    required BigInt nowMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          sse_encode_u_32(link, serializer);
+          sse_encode_u_32(chunk, serializer);
+          sse_encode_u_64(nowMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioLinkUpConstMeta,
+        argValues: [that, link, chunk, nowMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioLinkUpConstMeta => const TaskConstMeta(
+    debugName: "Radio_link_up",
+    argNames: ["that", "link", "chunk", "nowMs"],
+  );
+
+  @override
+  void crateApiRadioRadioMarkRead({
+    required Radio that,
+    required int msgId,
+    required BigInt nowMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          sse_encode_u_32(msgId, serializer);
+          sse_encode_u_64(nowMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioMarkReadConstMeta,
+        argValues: [that, msgId, nowMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioMarkReadConstMeta => const TaskConstMeta(
+    debugName: "Radio_mark_read",
+    argNames: ["that", "msgId", "nowMs"],
+  );
+
+  @override
+  Radio crateApiRadioRadioNew({
+    required List<int> secret,
+    required String name,
+    required int logoStyle,
+    required int logoVariant,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(secret, serializer);
+          sse_encode_String(name, serializer);
+          sse_encode_u_8(logoStyle, serializer);
+          sse_encode_u_16(logoVariant, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiRadioRadioNewConstMeta,
+        argValues: [secret, name, logoStyle, logoVariant],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioNewConstMeta => const TaskConstMeta(
+    debugName: "Radio_new",
+    argNames: ["secret", "name", "logoStyle", "logoVariant"],
+  );
+
+  @override
+  void crateApiRadioRadioOnChunk({
+    required Radio that,
+    required int link,
+    required List<int> data,
+    required BigInt nowMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          sse_encode_u_32(link, serializer);
+          sse_encode_list_prim_u_8_loose(data, serializer);
+          sse_encode_u_64(nowMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioOnChunkConstMeta,
+        argValues: [that, link, data, nowMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioOnChunkConstMeta => const TaskConstMeta(
+    debugName: "Radio_on_chunk",
+    argNames: ["that", "link", "data", "nowMs"],
+  );
+
+  @override
+  SendInfo crateApiRadioRadioSendSticker({
+    required Radio that,
+    required String to,
+    required int sticker,
+    required BigInt nowMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          sse_encode_String(to, serializer);
+          sse_encode_u_8(sticker, serializer);
+          sse_encode_u_64(nowMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_send_info,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiRadioRadioSendStickerConstMeta,
+        argValues: [that, to, sticker, nowMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioSendStickerConstMeta =>
+      const TaskConstMeta(
+        debugName: "Radio_send_sticker",
+        argNames: ["that", "to", "sticker", "nowMs"],
+      );
+
+  @override
+  SendInfo crateApiRadioRadioSendText({
+    required Radio that,
+    required String to,
+    required String text,
+    required BigInt nowMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          sse_encode_String(to, serializer);
+          sse_encode_String(text, serializer);
+          sse_encode_u_64(nowMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_send_info,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiRadioRadioSendTextConstMeta,
+        argValues: [that, to, text, nowMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioSendTextConstMeta => const TaskConstMeta(
+    debugName: "Radio_send_text",
+    argNames: ["that", "to", "text", "nowMs"],
+  );
+
+  @override
+  void crateApiRadioRadioSetChunk({
+    required Radio that,
+    required int link,
+    required int chunk,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          sse_encode_u_32(link, serializer);
+          sse_encode_u_32(chunk, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioSetChunkConstMeta,
+        argValues: [that, link, chunk],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioSetChunkConstMeta => const TaskConstMeta(
+    debugName: "Radio_set_chunk",
+    argNames: ["that", "link", "chunk"],
+  );
+
+  @override
+  void crateApiRadioRadioSetProfile({
+    required Radio that,
+    required String name,
+    required int logoStyle,
+    required int logoVariant,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          sse_encode_String(name, serializer);
+          sse_encode_u_8(logoStyle, serializer);
+          sse_encode_u_16(logoVariant, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioSetProfileConstMeta,
+        argValues: [that, name, logoStyle, logoVariant],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioSetProfileConstMeta =>
+      const TaskConstMeta(
+        debugName: "Radio_set_profile",
+        argNames: ["that", "name", "logoStyle", "logoVariant"],
+      );
+
+  @override
+  void crateApiRadioRadioSetRssi({
+    required Radio that,
+    required int link,
+    required int rssi,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          sse_encode_u_32(link, serializer);
+          sse_encode_i_16(rssi, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioSetRssiConstMeta,
+        argValues: [that, link, rssi],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioSetRssiConstMeta => const TaskConstMeta(
+    debugName: "Radio_set_rssi",
+    argNames: ["that", "link", "rssi"],
+  );
+
+  @override
+  bool crateApiRadioRadioShouldConnect({
+    required Radio that,
+    required String peerAdvName,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          sse_encode_String(peerAdvName, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioShouldConnectConstMeta,
+        argValues: [that, peerAdvName],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioShouldConnectConstMeta =>
+      const TaskConstMeta(
+        debugName: "Radio_should_connect",
+        argNames: ["that", "peerAdvName"],
+      );
+
+  @override
+  int crateApiRadioRadioStored({required Radio that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioStoredConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioStoredConstMeta =>
+      const TaskConstMeta(debugName: "Radio_stored", argNames: ["that"]);
+
+  @override
+  List<Chunk> crateApiRadioRadioTakeChunks({required Radio that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_chunk,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioTakeChunksConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioTakeChunksConstMeta =>
+      const TaskConstMeta(debugName: "Radio_take_chunks", argNames: ["that"]);
+
+  @override
+  List<RadioEvent> crateApiRadioRadioTakeEvents({required Radio that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_radio_event,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioTakeEventsConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioTakeEventsConstMeta =>
+      const TaskConstMeta(debugName: "Radio_take_events", argNames: ["that"]);
+
+  @override
+  void crateApiRadioRadioTick({required Radio that, required BigInt nowMs}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+            that,
+            serializer,
+          );
+          sse_encode_u_64(nowMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioRadioTickConstMeta,
+        argValues: [that, nowMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioRadioTickConstMeta =>
+      const TaskConstMeta(debugName: "Radio_tick", argNames: ["that", "nowMs"]);
+
+  @override
   Future<void> crateApiDemoInitApp() {
     return handler.executeNormal(
       NormalTask(
@@ -307,7 +1023,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 27,
             port: port_,
           );
         },
@@ -326,13 +1042,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "init_app", argNames: []);
 
   @override
+  Uint8List crateApiRadioNewSecret() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiRadioNewSecretConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRadioNewSecretConstMeta =>
+      const TaskConstMeta(debugName: "new_secret", argNames: []);
+
+  @override
   int crateApiDemoPackedSize({required String text}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -356,6 +1094,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get rust_arc_decrement_strong_count_DemoMesh => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh;
 
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_Radio => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_Radio => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio;
+
+  @protected
+  AnyhowException dco_decode_AnyhowException(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return AnyhowException(raw as String);
+  }
+
   @protected
   DemoMesh
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
@@ -363,6 +1115,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return DemoMeshImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  Radio
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RadioImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -375,12 +1136,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Radio
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RadioImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   DemoMesh
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return DemoMeshImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  Radio
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RadioImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -393,15 +1172,54 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Radio
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RadioImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as String;
   }
 
   @protected
+  bool dco_decode_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as bool;
+  }
+
+  @protected
+  Chunk dco_decode_chunk(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return Chunk(
+      link: dco_decode_u_32(arr[0]),
+      data: dco_decode_list_prim_u_8_strict(arr[1]),
+    );
+  }
+
+  @protected
+  int dco_decode_i_16(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
   int dco_decode_i_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
+  }
+
+  @protected
+  List<Chunk> dco_decode_list_chunk(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_chunk).toList();
   }
 
   @protected
@@ -417,9 +1235,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<int> dco_decode_list_prim_u_8_loose(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as List<int>;
+  }
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  List<RadioEvent> dco_decode_list_radio_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_radio_event).toList();
   }
 
   @protected
@@ -475,6 +1305,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RadioEvent dco_decode_radio_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    return RadioEvent(
+      kind: dco_decode_radio_event_kind(arr[0]),
+      link: dco_decode_u_32(arr[1]),
+      key: dco_decode_String(arr[2]),
+      name: dco_decode_String(arr[3]),
+      handle: dco_decode_String(arr[4]),
+      fingerprint: dco_decode_String(arr[5]),
+      logoStyle: dco_decode_u_8(arr[6]),
+      logoVariant: dco_decode_u_16(arr[7]),
+      msgId: dco_decode_u_32(arr[8]),
+      text: dco_decode_String(arr[9]),
+      hops: dco_decode_u_8(arr[10]),
+    );
+  }
+
+  @protected
+  RadioEventKind dco_decode_radio_event_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RadioEventKind.values[raw as int];
+  }
+
+  @protected
   SendInfo dco_decode_send_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -525,12 +1382,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_String(deserializer);
+    return AnyhowException(inner);
+  }
+
+  @protected
   DemoMesh
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return DemoMeshImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  Radio
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return RadioImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -549,12 +1425,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Radio
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return RadioImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   DemoMesh
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return DemoMeshImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  Radio
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return RadioImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -573,6 +1473,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Radio
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return RadioImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_list_prim_u_8_strict(deserializer);
@@ -580,9 +1492,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool sse_decode_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  Chunk sse_decode_chunk(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_link = sse_decode_u_32(deserializer);
+    var var_data = sse_decode_list_prim_u_8_strict(deserializer);
+    return Chunk(link: var_link, data: var_data);
+  }
+
+  @protected
+  int sse_decode_i_16(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getInt16();
+  }
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getInt32();
+  }
+
+  @protected
+  List<Chunk> sse_decode_list_chunk(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Chunk>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_chunk(deserializer));
+    }
+    return ans_;
   }
 
   @protected
@@ -610,10 +1554,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  List<RadioEvent> sse_decode_list_radio_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RadioEvent>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_radio_event(deserializer));
+    }
+    return ans_;
   }
 
   @protected
@@ -677,6 +1640,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RadioEvent sse_decode_radio_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_radio_event_kind(deserializer);
+    var var_link = sse_decode_u_32(deserializer);
+    var var_key = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_handle = sse_decode_String(deserializer);
+    var var_fingerprint = sse_decode_String(deserializer);
+    var var_logoStyle = sse_decode_u_8(deserializer);
+    var var_logoVariant = sse_decode_u_16(deserializer);
+    var var_msgId = sse_decode_u_32(deserializer);
+    var var_text = sse_decode_String(deserializer);
+    var var_hops = sse_decode_u_8(deserializer);
+    return RadioEvent(
+      kind: var_kind,
+      link: var_link,
+      key: var_key,
+      name: var_name,
+      handle: var_handle,
+      fingerprint: var_fingerprint,
+      logoStyle: var_logoStyle,
+      logoVariant: var_logoVariant,
+      msgId: var_msgId,
+      text: var_text,
+      hops: var_hops,
+    );
+  }
+
+  @protected
+  RadioEventKind sse_decode_radio_event_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return RadioEventKind.values[inner];
+  }
+
+  @protected
   SendInfo sse_decode_send_info(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_msgId = sse_decode_u_32(deserializer);
@@ -727,9 +1726,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  bool sse_decode_bool(SseDeserializer deserializer) {
+  void sse_encode_AnyhowException(
+    AnyhowException self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getUint8() != 0;
+    sse_encode_String(self.message, serializer);
   }
 
   @protected
@@ -741,6 +1743,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as DemoMeshImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+    Radio self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as RadioImpl).frbInternalSseEncode(move: true),
       serializer,
     );
   }
@@ -760,6 +1775,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+    Radio self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as RadioImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
     DemoMesh self,
     SseSerializer serializer,
@@ -767,6 +1795,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as DemoMeshImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+    Radio self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as RadioImpl).frbInternalSseEncode(move: false),
       serializer,
     );
   }
@@ -785,15 +1826,56 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
+    Radio self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as RadioImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(utf8.encoder.convert(self), serializer);
   }
 
   @protected
+  void sse_encode_bool(bool self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_chunk(Chunk self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.link, serializer);
+    sse_encode_list_prim_u_8_strict(self.data, serializer);
+  }
+
+  @protected
+  void sse_encode_i_16(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putInt16(self);
+  }
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putInt32(self);
+  }
+
+  @protected
+  void sse_encode_list_chunk(List<Chunk> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_chunk(item, serializer);
+    }
   }
 
   @protected
@@ -818,6 +1900,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_prim_u_8_loose(
+    List<int> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putUint8List(
+      self is Uint8List ? self : Uint8List.fromList(self),
+    );
+  }
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
@@ -825,6 +1919,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_list_radio_event(
+    List<RadioEvent> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_radio_event(item, serializer);
+    }
   }
 
   @protected
@@ -865,6 +1971,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_8(self.logoStyle, serializer);
     sse_encode_u_16(self.logoVariant, serializer);
     sse_encode_u_8(self.hops, serializer);
+  }
+
+  @protected
+  void sse_encode_radio_event(RadioEvent self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_radio_event_kind(self.kind, serializer);
+    sse_encode_u_32(self.link, serializer);
+    sse_encode_String(self.key, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.handle, serializer);
+    sse_encode_String(self.fingerprint, serializer);
+    sse_encode_u_8(self.logoStyle, serializer);
+    sse_encode_u_16(self.logoVariant, serializer);
+    sse_encode_u_32(self.msgId, serializer);
+    sse_encode_String(self.text, serializer);
+    sse_encode_u_8(self.hops, serializer);
+  }
+
+  @protected
+  void sse_encode_radio_event_kind(
+    RadioEventKind self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -910,12 +2041,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
   }
-
-  @protected
-  void sse_encode_bool(bool self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putUint8(self ? 1 : 0);
-  }
 }
 
 @sealed
@@ -956,4 +2081,125 @@ class DemoMeshImpl extends RustOpaque implements DemoMesh {
   /// Simulation `ms` Millisekunden weiterlaufen lassen; liefert neue Ereignisse fuer mich.
   List<MeshEvent> step({required BigInt ms}) =>
       RustLib.instance.api.crateApiDemoDemoMeshStep(that: this, ms: ms);
+}
+
+@sealed
+class RadioImpl extends RustOpaque implements Radio {
+  // Not to be used by end users
+  RadioImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  RadioImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_Radio,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_Radio,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_RadioPtr,
+  );
+
+  void addContact({required String key}) =>
+      RustLib.instance.api.crateApiRadioRadioAddContact(that: this, key: key);
+
+  /// Name fuer die BLE-Werbung, z. B. `og9b6e01`.
+  String advName() =>
+      RustLib.instance.api.crateApiRadioRadioAdvName(that: this);
+
+  String fingerprint() =>
+      RustLib.instance.api.crateApiRadioRadioFingerprint(that: this);
+
+  String handle() => RustLib.instance.api.crateApiRadioRadioHandle(that: this);
+
+  String key() => RustLib.instance.api.crateApiRadioRadioKey(that: this);
+
+  void linkDown({required int link}) =>
+      RustLib.instance.api.crateApiRadioRadioLinkDown(that: this, link: link);
+
+  /// Neue Verbindung. `chunk` = nutzbare Bytes pro BLE-Schreibvorgang.
+  void linkUp({required int link, required int chunk, required BigInt nowMs}) =>
+      RustLib.instance.api.crateApiRadioRadioLinkUp(
+        that: this,
+        link: link,
+        chunk: chunk,
+        nowMs: nowMs,
+      );
+
+  void markRead({required int msgId, required BigInt nowMs}) => RustLib
+      .instance
+      .api
+      .crateApiRadioRadioMarkRead(that: this, msgId: msgId, nowMs: nowMs);
+
+  /// Bytes von der BLE-Schicht.
+  void onChunk({
+    required int link,
+    required List<int> data,
+    required BigInt nowMs,
+  }) => RustLib.instance.api.crateApiRadioRadioOnChunk(
+    that: this,
+    link: link,
+    data: data,
+    nowMs: nowMs,
+  );
+
+  /// Sticker aus dem eingebauten Katalog: 1 Byte Inhalt.
+  SendInfo sendSticker({
+    required String to,
+    required int sticker,
+    required BigInt nowMs,
+  }) => RustLib.instance.api.crateApiRadioRadioSendSticker(
+    that: this,
+    to: to,
+    sticker: sticker,
+    nowMs: nowMs,
+  );
+
+  SendInfo sendText({
+    required String to,
+    required String text,
+    required BigInt nowMs,
+  }) => RustLib.instance.api.crateApiRadioRadioSendText(
+    that: this,
+    to: to,
+    text: text,
+    nowMs: nowMs,
+  );
+
+  void setChunk({required int link, required int chunk}) => RustLib.instance.api
+      .crateApiRadioRadioSetChunk(that: this, link: link, chunk: chunk);
+
+  /// Profil aendern (Name/Logo). Neue Verbindungen sehen es sofort.
+  void setProfile({
+    required String name,
+    required int logoStyle,
+    required int logoVariant,
+  }) => RustLib.instance.api.crateApiRadioRadioSetProfile(
+    that: this,
+    name: name,
+    logoStyle: logoStyle,
+    logoVariant: logoVariant,
+  );
+
+  void setRssi({required int link, required int rssi}) => RustLib.instance.api
+      .crateApiRadioRadioSetRssi(that: this, link: link, rssi: rssi);
+
+  /// Soll ich mich mit dem Geraet mit diesem Werbe-Namen verbinden?
+  /// (Nur einer von beiden baut die Verbindung auf.)
+  bool shouldConnect({required String peerAdvName}) => RustLib.instance.api
+      .crateApiRadioRadioShouldConnect(that: this, peerAdvName: peerAdvName);
+
+  /// Bytes, die gerade fuer fremde Nachrichten gespeichert sind.
+  int stored() => RustLib.instance.api.crateApiRadioRadioStored(that: this);
+
+  List<Chunk> takeChunks() =>
+      RustLib.instance.api.crateApiRadioRadioTakeChunks(that: this);
+
+  List<RadioEvent> takeEvents() =>
+      RustLib.instance.api.crateApiRadioRadioTakeEvents(that: this);
+
+  void tick({required BigInt nowMs}) =>
+      RustLib.instance.api.crateApiRadioRadioTick(that: this, nowMs: nowMs);
 }

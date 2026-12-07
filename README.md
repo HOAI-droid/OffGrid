@@ -1,18 +1,115 @@
-# OffGrid
+<p align="center">
+  <img src="docs/img/banner.png" alt="OffGrid – Messenger ohne Netz" width="100%">
+</p>
 
-Messenger ohne Mobilfunknetz: Handy zu Handy über Bluetooth und WLAN, später LoRa
-über gekoppelte Funkmodule (Heltec V3, XIAO ESP32-S3 + SX1262). Multihop-Mesh,
-Ende-zu-Ende-verschlüsselt, Nachrichten bleiben bis zu 24 h im Netz, bis sie
-zugestellt sind. Oberfläche komplett im ASCII-Stil.
+<p align="center">
+  <b>Schreiben, wenn kein Netz da ist.</b><br>
+  Handy zu Handy über Bluetooth, WLAN und LoRa – verschlüsselt, über viele Geräte hinweg.
+</p>
+
+<p align="center">
+  <a href="https://github.com/HOAI-droid/OffGrid/releases/latest"><b>⬇&nbsp;Download (iOS&nbsp;/&nbsp;Android)</b></a>
+  &nbsp;·&nbsp;
+  <a href="docs/PROTOKOLL.md">Protokoll</a>
+  &nbsp;·&nbsp;
+  <a href="#fahrplan">Fahrplan</a>
+</p>
+
+> **Stand:** frühe Entwicklung. Es gibt noch keine fertige Version zum Herunterladen.
+> Sobald die erste Testversion da ist (TestFlight für iPhone, APK für Android),
+> erscheint sie unter dem Download-Link oben.
+
+---
+
+## Worum geht es?
+
+**OffGrid** ist ein Messenger für Orte und Momente ohne Mobilfunk: Festival, Wandern,
+Camping, Stromausfall, Katastrophenfall.
+
+- **Ohne Netz:** Handys sprechen direkt miteinander, per Bluetooth und WLAN.
+  Später kommt LoRa über kleine Funkmodule dazu, mit Reichweiten im Kilometerbereich.
+- **Mesh:** Ist der Empfänger zu weit weg, reichen andere OffGrid-Handys die Nachricht
+  weiter. Sie können sie dabei nicht lesen.
+- **Wartet geduldig:** Ist der Empfänger gerade nicht erreichbar, bleibt die Nachricht
+  bis zu 24 h im Netz und kommt an, sobald ein Weg frei wird.
+- **Ende-zu-Ende verschlüsselt:** X25519 + ChaCha20-Poly1305, Signaturen mit Ed25519.
+  Kontakte werden persönlich per Fingerabdruck bestätigt.
+- **Winzige Nachrichten:** Ein eigener Text-Codec spart ca. 60 % der Bytes. Sticker und
+  Profil-Logos sind in jeder App eingebaut und kosten 1 bzw. 2 Byte.
+- **Alles in ASCII:** Die Oberfläche besteht komplett aus animiertem Text, wie ein
+  Terminal, aber bunt.
+
+## Screenshots
+
+Echte Bildschirme der App (automatisch aus den Tests erzeugt):
+
+| Chats | Chat | Ich | Einrichtung |
+|:---:|:---:|:---:|:---:|
+| <img src="app/test/goldens/chats.png" width="190"> | <img src="app/test/goldens/chat.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> | <img src="app/test/goldens/setup.png" width="190"> |
+
+## Was schon drin ist
+
+**Kern (Rust, `core/og-core`)**
+- ✅ Identität: Schlüsselpaar, Handle `name#7f3a`, Fingerabdruck, Profil-Logo in 2 Byte
+- ✅ Verschlüsselung mit täglich wechselndem Schlüssel; der Absender bleibt für Weiterleiter verborgen
+- ✅ Mesh: gesteuertes Fluten, gelernte Wege, Wiederholung bei Verlust, Sprunggrenze
+- ✅ Quittungen: *zugestellt* und *gelesen*
+- ✅ Speichern und Weiterleiten bis 24 h, Abgleich beim Treffen (Bloom-Filter)
+- ✅ Notruf (SOS) signiert an alle, Traceroute
+- ✅ Inhalte: Text, Status, Sticker, Position, Treffpunkt, Kontakt, Umfrage, Sensor, Bild, Sprache, Profil
+- ✅ Text-Codec `og-pack` (Kontext-Mischung, ca. 3,1 Bit pro Zeichen)
+- ✅ Bluetooth-Verbindungsschicht: Zerlegen in BLE-Pakete, HELLO mit Profil
+- ✅ Simulator für Netze mit vielen Knoten
+
+**App (Flutter, iOS und Android)**
+- ✅ ASCII-Engine: animierte Text-Ebenen, Entschlüsselungs-Effekt, Scanlines, Akzentfarben
+- ✅ Einrichtung: Name, Region (Kontinent → Land → Bundesland), Kartenprofil
+- ✅ Chats mit Quittungen `~ > >> >>>`, Byte-Anzeige beim Tippen
+- ✅ 36 animierte Sticker, 12 animierte Profil-Logos
+- ✅ **Bluetooth Handy zu Handy:** Geräte in der Nähe finden, Kontakt per Fingerabdruck
+  hinzufügen, Nachrichten auch über andere Handys weiterleiten lassen
+- ✅ Demo-Modus mit simulierten Kontakten, zum Ausprobieren ohne zweites Handy
+- ✅ Schlüssel im Schlüsselbund (Keychain/Keystore), Kontakte und Chats gespeichert
+
+## Fahrplan
+
+1. ✅ Rust-Kern mit Tests und Mesh-Simulator
+2. ✅ Flutter-App-Gerüst mit ASCII-Engine, Screens, Simulationsmodus
+3. ✅ Bluetooth Handy zu Handy (iOS und Android) – *Test auf echten Geräten steht aus*
+4. ⏳ Mesh über Bluetooth im Alltag: Hintergrundbetrieb, Akku, viele Geräte
+5. ⏳ WLAN: Fotos, Sprache und Kartenpakete von Handy zu Handy
+6. ⏳ Alle Inhaltstypen in der App: Foto → ASCII, Sprachnachrichten, Umfragen, Sensoren, SOS, Karte mit GPS
+7. ⏳ Erste Testversion (TestFlight / APK) → [Download](https://github.com/HOAI-droid/OffGrid/releases/latest)
+8. ⏳ Firmware für LoRa-Begleiter (Heltec V3, XIAO ESP32-S3 + SX1262), eigenes Funkprotokoll neben Meshtastic
+
+Später: Funkgeräte (UV-K5) und Empfänger (ATS-20+) als Notfallweg, Gruppen, Offline-Karten zum Tauschen.
+
+## Wie es funktioniert
+
+```
+  App (Flutter, ASCII)          ┐
+  ─────────────────────────────  │  auf jedem Handy
+  og-core (Rust)                 │
+    Inhalte · og-pack · Krypto   │
+    Mesh: weiterleiten, merken   │
+  ─────────────────────────────  ┘
+  Transporte:  Bluetooth · WLAN · LoRa · Funk
+```
+
+Eine Nachricht kostet auf der Luft **28 Byte Verwaltung** plus Inhalt. Ein typischer
+Satz ist nach dem Packen 15–40 Byte groß. Details stehen in [`docs/PROTOKOLL.md`](docs/PROTOKOLL.md).
+
+## Für Entwickler
 
 | Ordner | Inhalt |
 |---|---|
 | `docs/PROTOKOLL.md` | Protokoll-Entwurf OGP v0.1 (Formate, Krypto, Funk, Karten) |
-| `core/` | Rust-Kern: Identität, Krypto, Mesh, Nachrichtenformate, Text-Codec, Simulator |
-| `app/` | Flutter-App (iOS zuerst, Android): ASCII-Oberfläche, Rust-Kern über `flutter_rust_bridge` |
-| `app/rust/` | Brücke App ↔ Kern (Demo-Mesh mit simulierten Kontakten) |
+| `core/` | Rust-Kern: Identität, Krypto, Mesh, Inhalte, Text-Codec, BLE-Verbindungsschicht, Simulator |
+| `app/` | Flutter-App (iOS zuerst, Android) |
+| `app/rust/` | Brücke App ↔ Kern (`flutter_rust_bridge`): Demo-Mesh und echter Funk-Knoten |
+| `app/packages/og_ble/` | Bluetooth für iOS (Swift, CoreBluetooth) und Android (Kotlin) |
 
-## Kern bauen und testen
+Kern testen:
 
 ```bash
 cd core
@@ -20,16 +117,20 @@ cargo test
 cargo run --release --example demo
 ```
 
-## App starten
-
-Voraussetzungen: Flutter ≥ 3.50, Rust (stable). Für iOS: Mac mit Xcode.
-Die Rust-Bibliothek wird beim Bauen automatisch mitkompiliert (cargokit).
+App bauen (Flutter ≥ 3.50, Rust stable; für iOS ein Mac mit Xcode). Die
+Rust-Bibliothek wird beim Bauen automatisch mitkompiliert.
 
 ```bash
 cd app
 flutter pub get
-flutter run            # iPhone/Simulator oder Android-Gerät
-flutter test           # Widget-Tests + Screenshots (test/goldens)
+flutter run
+```
+
+Tests der App (die Funk-Tests brauchen die Rust-Bibliothek für den Rechner):
+
+```bash
+cd app/rust && cargo build && cd ..
+flutter test
 ```
 
 Nach Änderungen an `app/rust/src/api/` die Dart-Bindungen neu erzeugen:
@@ -39,17 +140,7 @@ cargo install flutter_rust_bridge_codegen --version 2.13.0
 cd app && flutter_rust_bridge_codegen generate
 ```
 
-Im Moment läuft der Funk simuliert: Das Demo-Mesh (`ich – ben – anna`,
-`ich – cara – camp`) nutzt echte Verschlüsselung, Kompression, Weiterleitung
-und Quittungen aus `og-core`; die Kontakte antworten automatisch.
-
-## Fahrplan
-
-1. ✅ Rust-Kern mit Tests und Mesh-Simulator
-2. ✅ Flutter-App-Gerüst mit ASCII-Engine, Screens aus dem Prototyp, Simulationsmodus
-3. Bluetooth Handy zu Handy (zuerst iOS)
-4. Multihop + Speichern und Weiterleiten über Bluetooth
-5. WLAN: Fotos, Sprache, Kartenpakete von Handy zu Handy
-6. Alle Inhaltstypen (Foto→ASCII, Codec2, Sticker, Umfrage, Sensoren, SOS)
-7. Beta (TestFlight / Play)
-8. Firmware für LoRa-Begleiter
+**Bluetooth ausprobieren:** App auf zwei Handys starten, unter *3 mesh* den Modus
+*funk* wählen. Die Handys erscheinen gegenseitig unter *in der nähe*. Auf beiden
+*+ kontakt* drücken und den Fingerabdruck vergleichen, dann kann man schreiben.
+Mit einem dritten Handy dazwischen läuft die Nachricht über das mittlere Gerät.

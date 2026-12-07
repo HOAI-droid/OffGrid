@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:og_ble/og_ble.dart';
 
 import 'ascii/theme.dart';
-import 'backend/backend.dart';
-import 'backend/rust_backend.dart';
+import 'backend/session.dart';
+import 'backend/storage.dart';
 import 'screens/boot.dart';
 import 'screens/setup.dart';
 import 'screens/shell.dart';
@@ -10,25 +11,27 @@ import 'src/rust/frb_generated.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  Backend backend;
+  var rust = true;
   try {
     await RustLib.init();
-    backend = RustBackend();
   } catch (e) {
-    // ohne kompilierte Rust-Bibliothek (z. B. Vorschau): Ersatz
-    debugPrint('og-core nicht geladen, nutze FakeBackend: $e');
-    backend = FakeBackend();
+    // ohne kompilierte Rust-Bibliothek (z. B. Vorschau): Ersatz ohne Funk
+    debugPrint('og-core nicht geladen: $e');
+    rust = false;
   }
-  runApp(OffGridApp(store: ChatStore(backend)));
+  final session = Session(kv: FileStore(), secret: KeychainSecret(), ble: OgBle(), rust: rust);
+  await session.init();
+  runApp(OffGridApp(session: session, setupDone: await session.setupDone));
 }
 
 enum Stage { boot, setup, app }
 
 class OffGridApp extends StatefulWidget {
-  const OffGridApp({super.key, required this.store, this.stage = Stage.boot, this.settings});
-  final ChatStore store;
+  const OffGridApp({super.key, required this.session, this.stage = Stage.boot, this.settings, this.setupDone = false});
+  final Session session;
   final Stage stage;
   final OgSettings? settings;
+  final bool setupDone;
 
   @override
   State<OffGridApp> createState() => _OffGridAppState();
@@ -46,10 +49,11 @@ class _OffGridAppState extends State<OffGridApp> {
 
   @override
   Widget build(BuildContext context) {
+    final s = widget.session;
     return OgScope(
       settings: settings,
       child: ListenableBuilder(
-        listenable: settings,
+        listenable: Listenable.merge([settings, s]),
         builder: (context, _) => MaterialApp(
           title: 'OffGrid',
           debugShowCheckedModeBanner: false,
@@ -74,11 +78,16 @@ class _OffGridAppState extends State<OffGridApp> {
             resizeToAvoidBottomInset: true,
             body: switch (stage) {
               Stage.boot => BootScreen(
-                  engine: widget.store.backend.engine,
-                  onEnter: () => setState(() => stage = Stage.setup),
+                  engine: s.store.backend.engine,
+                  onEnter: () => setState(() => stage = widget.setupDone ? Stage.app : Stage.setup),
                 ),
-              Stage.setup => SetupScreen(onDone: () => setState(() => stage = Stage.app)),
-              Stage.app => Shell(store: widget.store),
+              Stage.setup => SetupScreen(
+                  onDone: (name) async {
+                    await s.finishSetup(name);
+                    setState(() => stage = Stage.app);
+                  },
+                ),
+              Stage.app => Shell(session: s),
             },
           ),
         ),

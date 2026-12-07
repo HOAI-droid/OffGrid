@@ -22,6 +22,11 @@ jobs:
         working-directory: app/rust
       - run: cargo clippy -- -D warnings
         working-directory: app/rust
+      # Bibliothek fuer die Funk-Tests (test/live_test.dart)
+      - run: cargo build
+        working-directory: app/rust
       - run: flutter pub get
       - run: flutter analyze
+      - run: flutter analyze
+        working-directory: app/packages/og_ble
       - run: flutter test

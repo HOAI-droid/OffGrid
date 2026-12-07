@@ -1,0 +1,272 @@
+//! Verbindungsschicht fuer BLE (PROTOKOLL.md, Abschnitt 6.1.1).
+//!
+//! BLE uebertraegt pro Schreibvorgang nur wenige Bytes (iOS ab 20 B, meist
+//! 182-244 B). Diese Schicht zerlegt Pakete in Stuecke, setzt sie wieder
+//! zusammen und kennt zwei Paketarten:
+//!
+//! * `HELLO` – direkt nach dem Verbinden: oeffentlicher Schluessel, Logo, Name.
+//!   So sieht man, wer in der Naehe ist, und kann ihn als Kontakt hinzufuegen.
+//! * `FRAME` – ein Mesh-Rahmen (siehe [`crate::wire`]).
+//!
+//! Stueck: `[kopf 1 B][daten]`, Kopf = `ende(1 bit) | folge(7 bit)`.
+//! Alle Stuecke eines Pakets tragen dieselbe Folgenummer; das letzte setzt `ende`.
+//! Ein Stueck mit neuer Folgenummer verwirft ein halbes altes Paket.
+
+use crate::identity::{Logo, PublicId};
+use crate::util::{put_short_str, Reader};
+use crate::{Error, Result};
+
+/// Groesstes Paket (Mesh-Rahmen sind kleiner, HELLO ca. 60 B).
+pub const MAX_PACKET: usize = 2048;
+/// Kleinste nutzbare Stueckgroesse (BLE 4.0 ohne MTU-Aushandlung: 20 B).
+pub const MIN_CHUNK: usize = 20;
+/// Version des HELLO.
+pub const HELLO_VERSION: u8 = 1;
+
+const END: u8 = 0x80;
+
+pub mod ty {
+    pub const HELLO: u8 = 0x01;
+    pub const FRAME: u8 = 0x02;
+}
+
+/// Oeffentliches Profil eines Nachbarn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hello {
+    pub key: PublicId,
+    pub logo: Logo,
+    pub profile_version: u8,
+    pub name: String,
+}
+
+impl Hello {
+    pub fn encode(&self) -> Vec<u8> {
+        let mut v = vec![ty::HELLO, HELLO_VERSION];
+        v.extend_from_slice(&self.key.0);
+        v.extend_from_slice(&self.logo.to_bytes());
+        v.push(self.profile_version);
+        put_short_str(&mut v, &self.name);
+        v
+    }
+
+    fn decode(body: &[u8]) -> Result<Self> {
+        let mut r = Reader::new(body);
+        if r.u8()? != HELLO_VERSION {
+            return Err(Error::Invalid("hello-version"));
+        }
+        let key = PublicId(r.array()?);
+        key.verifying_key()?; // gueltiger Punkt?
+        let logo = Logo::from_bytes(r.array()?);
+        let profile_version = r.u8()?;
+        let name = r.short_str()?;
+        Ok(Self { key, logo, profile_version, name })
+    }
+}
+
+/// Ein ganzes Paket der Verbindungsschicht.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Packet {
+    Hello(Hello),
+    Frame(Vec<u8>),
+}
+
+impl Packet {
+    pub fn encode(&self) -> Vec<u8> {
+        match self {
+            Packet::Hello(h) => h.encode(),
+            Packet::Frame(f) => {
+                let mut v = Vec::with_capacity(f.len() + 1);
+                v.push(ty::FRAME);
+                v.extend_from_slice(f);
+                v
+            }
+        }
+    }
+
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        match buf.first() {
+            Some(&ty::HELLO) => Ok(Packet::Hello(Hello::decode(&buf[1..])?)),
+            Some(&ty::FRAME) => Ok(Packet::Frame(buf[1..].to_vec())),
+            Some(&t) => Err(Error::Unknown(t)),
+            None => Err(Error::Truncated),
+        }
+    }
+}
+
+/// Zerlegen und Zusammensetzen fuer eine Verbindung.
+#[derive(Debug)]
+pub struct LinkCodec {
+    /// Nutzbare Bytes pro BLE-Schreibvorgang (inkl. unseres 1-B-Kopfs).
+    chunk: usize,
+    tx_seq: u8,
+    rx_seq: Option<u8>,
+    rx_buf: Vec<u8>,
+}
+
+impl LinkCodec {
+    pub fn new(chunk: usize) -> Self {
+        Self { chunk: chunk.clamp(MIN_CHUNK, 512), tx_seq: 0, rx_seq: None, rx_buf: vec![] }
+    }
+
+    pub fn set_chunk(&mut self, chunk: usize) {
+        self.chunk = chunk.clamp(MIN_CHUNK, 512);
+    }
+
+    pub fn chunk(&self) -> usize {
+        self.chunk
+    }
+
+    /// Paket in Stuecke zerlegen.
+    pub fn split(&mut self, p: &Packet) -> Vec<Vec<u8>> {
+        let data = p.encode();
+        let seq = self.tx_seq;
+        self.tx_seq = (self.tx_seq + 1) & 0x7f;
+        let n = self.chunk - 1;
+        let parts: Vec<&[u8]> = data.chunks(n).collect();
+        let last = parts.len() - 1;
+        parts
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let mut v = Vec::with_capacity(c.len() + 1);
+                v.push(seq | if i == last { END } else { 0 });
+                v.extend_from_slice(c);
+                v
+            })
+            .collect()
+    }
+
+    /// Ein Stueck aufnehmen; liefert ein Paket, sobald es vollstaendig ist.
+    pub fn push(&mut self, chunk: &[u8]) -> Option<Result<Packet>> {
+        let (&h, data) = chunk.split_first()?;
+        let seq = h & 0x7f;
+        if self.rx_seq != Some(seq) {
+            self.rx_buf.clear();
+            self.rx_seq = Some(seq);
+        }
+        if self.rx_buf.len() + data.len() > MAX_PACKET {
+            self.rx_buf.clear();
+            self.rx_seq = None;
+            return Some(Err(Error::Invalid("paket zu gross")));
+        }
+        self.rx_buf.extend_from_slice(data);
+        if h & END == 0 {
+            return None;
+        }
+        self.rx_seq = None;
+        let buf = std::mem::take(&mut self.rx_buf);
+        Some(Packet::decode(&buf))
+    }
+}
+
+/// Wer baut die Verbindung auf? Damit zwei Handys, die sich gegenseitig sehen,
+/// nur *eine* Verbindung aufbauen: der mit der kleineren Node-ID verbindet sich
+/// (als Central), der andere wartet (als Peripheral).
+pub fn should_connect(my_node_id: [u8; 3], peer_node_id: [u8; 3]) -> bool {
+    my_node_id < peer_node_id
+}
+
+/// Name in der BLE-Werbung: `og` + Node-ID als Hex (8 Zeichen, passt immer).
+pub fn adv_name(node_id: [u8; 3]) -> String {
+    format!("og{:02x}{:02x}{:02x}", node_id[0], node_id[1], node_id[2])
+}
+
+/// Node-ID aus dem Werbe-Namen lesen.
+pub fn parse_adv_name(name: &str) -> Option<[u8; 3]> {
+    let h = name.strip_prefix("og")?;
+    if h.len() != 6 {
+        return None;
+    }
+    let b = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
+    Some([b(0)?, b(2)?, b(4)?])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::identity::Identity;
+
+    fn hello() -> Hello {
+        Hello {
+            key: Identity::from_secret([7; 32]).public(),
+            logo: Logo::new(6, 0xb6e).unwrap(),
+            profile_version: 1,
+            name: "anna".into(),
+        }
+    }
+
+    #[test]
+    fn hello_roundtrip_and_size() {
+        let h = hello();
+        let e = h.encode();
+        assert!(e.len() <= 45, "{}", e.len());
+        assert_eq!(Packet::decode(&e).unwrap(), Packet::Hello(h));
+    }
+
+    #[test]
+    fn split_and_join_all_sizes() {
+        for chunk in [20, 23, 100, 182, 244, 512] {
+            let mut a = LinkCodec::new(chunk);
+            let mut b = LinkCodec::new(chunk);
+            for len in [0, 1, 18, 19, 20, 250, 1000] {
+                let p = Packet::Frame((0..len).map(|i| i as u8).collect());
+                let parts = a.split(&p);
+                assert!(parts.iter().all(|c| c.len() <= chunk));
+                let mut got = None;
+                for (i, c) in parts.iter().enumerate() {
+                    let r = b.push(c);
+                    if i + 1 < parts.len() {
+                        assert!(r.is_none());
+                    } else {
+                        got = r;
+                    }
+                }
+                assert_eq!(got.unwrap().unwrap(), p, "chunk {chunk} len {len}");
+            }
+        }
+    }
+
+    #[test]
+    fn lost_chunk_drops_only_that_packet() {
+        let mut a = LinkCodec::new(20);
+        let mut b = LinkCodec::new(20);
+        let p1 = Packet::Frame(vec![1; 60]);
+        let p2 = Packet::Frame(vec![2; 60]);
+        let c1 = a.split(&p1);
+        let c2 = a.split(&p2);
+        // vom ersten Paket fehlt das letzte Stueck
+        for c in &c1[..c1.len() - 1] {
+            assert!(b.push(c).is_none());
+        }
+        let mut last = None;
+        for c in &c2 {
+            last = b.push(c);
+        }
+        assert_eq!(last.unwrap().unwrap(), p2);
+    }
+
+    #[test]
+    fn garbage_is_rejected() {
+        let mut b = LinkCodec::new(20);
+        assert!(b.push(&[]).is_none());
+        assert!(b.push(&[END, 0x77]).unwrap().is_err());
+        assert!(b.push(&[END, ty::HELLO, 9]).unwrap().is_err());
+        // zu gross
+        let mut r = None;
+        for _ in 0..200 {
+            r = b.push(&[5; 20]);
+            if r.is_some() {
+                break;
+            }
+        }
+        assert!(r.unwrap().is_err());
+    }
+
+    #[test]
+    fn one_connection_per_pair() {
+        let (x, y) = ([1, 2, 3], [1, 2, 4]);
+        assert!(should_connect(x, y) ^ should_connect(y, x));
+        assert_eq!(parse_adv_name(&adv_name([0x9b, 0x6e, 0x01])), Some([0x9b, 0x6e, 0x01]));
+        assert_eq!(parse_adv_name("anna"), None);
+    }
+}

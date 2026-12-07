@@ -639,8 +639,10 @@ dependencies = [
 name = "og_bridge"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "flutter_rust_bridge",
  "og-core",
+ "rand_core",
 ]
 
 [[package]]

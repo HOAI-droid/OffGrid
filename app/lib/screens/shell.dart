@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../ascii/theme.dart';
-import '../backend/backend.dart';
+import '../backend/session.dart';
 import 'chat.dart';
 import 'chats.dart';
 import 'map.dart';
@@ -12,8 +12,8 @@ import 'sos.dart';
 /// Haupt-Rahmen: Inhalt oben, Navigationsleiste unten – immer sichtbar,
 /// auch im geoeffneten Chat.
 class Shell extends StatefulWidget {
-  const Shell({super.key, required this.store});
-  final ChatStore store;
+  const Shell({super.key, required this.session});
+  final Session session;
 
   @override
   State<Shell> createState() => _ShellState();
@@ -24,21 +24,23 @@ class _ShellState extends State<Shell> {
 
   void go(int t) {
     setState(() => tab = t);
-    if (t != 0) widget.store.openChat(null);
+    if (t != 0) widget.session.store.openChat(null);
   }
 
   @override
   Widget build(BuildContext context) {
-    final s = widget.store;
+    final s = widget.session.store;
     return ListenableBuilder(
       listenable: s,
       builder: (context, _) {
+        // ein Chat wurde von woanders geoeffnet (z. B. aus "in der naehe")
+        if (s.open != null && tab != 0) tab = 0;
         final Widget body = switch (tab) {
           0 when s.open != null => ChatScreen(store: s, peer: s.open!, onBack: () => s.openChat(null)),
-          0 => ChatsScreen(store: s),
+          0 => ChatsScreen(store: s, onFindPeople: () => go(2)),
           1 => const MapScreen(),
-          2 => MeshScreen(store: s),
-          3 => MeScreen(me: s.backend.contacts.first),
+          2 => MeshScreen(session: widget.session),
+          3 => MeScreen(store: s),
           _ => SosScreen(onCancel: () => go(0)),
         };
         return Column(

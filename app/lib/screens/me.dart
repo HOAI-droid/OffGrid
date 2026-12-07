@@ -7,16 +7,43 @@ import '../backend/backend.dart';
 import 'shell.dart';
 
 class MeScreen extends StatefulWidget {
-  const MeScreen({super.key, required this.me});
-  final Contact me;
+  const MeScreen({super.key, required this.store});
+  final ChatStore store;
 
   @override
   State<MeScreen> createState() => _MeScreenState();
 }
 
 class _MeScreenState extends State<MeScreen> {
-  late int style = widget.me.logoStyle;
-  late int variant = widget.me.logoVariant;
+  Contact get me => widget.store.backend.contacts.first;
+  late int style = me.logoStyle;
+  late int variant = me.logoVariant;
+
+  /// Logo/Name an den Kern geben (geht per HELLO an Nachbarn).
+  void _apply({String? name}) => widget.store.setProfile(name ?? me.name, style, variant);
+
+  Future<void> _rename(Color a) async {
+    final c = TextEditingController(text: me.name);
+    final n = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Og.bg,
+        shape: RoundedRectangleBorder(side: BorderSide(color: a.o(.5))),
+        title: Text('> name', style: ogStyle(14, a, bold: true)),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          maxLength: 24,
+          style: ogStyle(14, Og.bright),
+          cursorColor: a,
+          onSubmitted: (v) => Navigator.pop(context, v),
+          decoration: const InputDecoration(border: InputBorder.none, counterText: ''),
+        ),
+        actions: [OgButton('ok', onTap: () => Navigator.pop(context, c.text), filled: true, minHeight: 40)],
+      ),
+    );
+    if (n != null && n.trim().isNotEmpty) setState(() => _apply(name: n.trim()));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -31,8 +58,20 @@ class _MeScreenState extends State<MeScreen> {
             children: [
               Center(child: LogoView(style: style, variant: variant, fontSize: 7)),
               const SizedBox(height: 6),
-              Center(child: DecodeText(widget.me.handle, style: ogStyle(16, Og.bright, bold: true))),
-              Center(child: Text(widget.me.fingerprint, style: ogStyle(11, Og.dim))),
+              Center(
+                child: Semantics(
+                  button: true,
+                  label: 'Name aendern',
+                  child: InkWell(
+                    onTap: () => _rename(a),
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: DecodeText('${me.handle} ~', style: ogStyle(16, Og.bright, bold: true)),
+                    ),
+                  ),
+                ),
+              ),
+              Center(child: Text(me.fingerprint, style: ogStyle(11, Og.dim))),
               const SizedBox(height: 4),
               Center(
                 child: Text('logo: ${logoStyles[style]} · v${variant.toRadixString(16)} · 2 b, einmal uebertragen',
@@ -52,7 +91,10 @@ class _MeScreenState extends State<MeScreen> {
                         selected: k == style,
                         label: 'Logo-Stil ${logoStyles[k]}',
                         child: InkWell(
-                          onTap: () => setState(() => style = k),
+                          onTap: () => setState(() {
+                            style = k;
+                            _apply();
+                          }),
                           child: Container(
                             margin: const EdgeInsets.all(2),
                             decoration: BoxDecoration(
@@ -75,7 +117,10 @@ class _MeScreenState extends State<MeScreen> {
               Row(children: [
                 Expanded(
                   child: OgButton('[ # neue variante ]',
-                      onTap: () => setState(() => variant = (variant * 2654435761 + 12345) & 0xfff)),
+                      onTap: () => setState(() {
+                        variant = (variant * 2654435761 + 12345) & 0xfff;
+                        _apply();
+                      })),
                 ),
               ]),
               HatchPanel(

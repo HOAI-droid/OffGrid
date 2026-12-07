@@ -1,0 +1,118 @@
+// Zwei bzw. drei Handys mit echtem Rust-Kern, verbunden ueber ein Bluetooth-Ersatz
+// im Speicher (LoopbackAir). Prueft: finden, verbinden, HELLO, Kontakt,
+// Nachricht, Quittungen, Sticker, Speichern.
+//
+// Braucht die Rust-Bibliothek fuer den Rechner:  cd rust && cargo build
+import 'dart:io';
+
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:offgrid/backend/backend.dart';
+import 'package:offgrid/backend/live_backend.dart';
+import 'package:offgrid/backend/storage.dart';
+import 'package:offgrid/src/rust/frb_generated.dart';
+
+const _lib = 'rust/target/debug/libog_bridge.so';
+
+void main() {
+  final have = File(_lib).existsSync();
+
+  setUpAll(() async {
+    if (have) await RustLib.init(externalLibrary: ExternalLibrary.open(_lib));
+  });
+
+  // gemeinsame, simulierte Uhr
+  var now = DateTime(2026, 12, 7, 12);
+  DateTime clock() => now;
+
+  Future<LiveBackend> phone(LoopbackAir air, String name, {KeyValueStore? kv, SecretStore? secret}) => LiveBackend.open(
+      ble: air.device(), kv: kv ?? MemStore(), secret: secret ?? MemSecret(), defaultName: name, clock: clock);
+
+  /// Simulation laufen lassen, Ereignisse je Handy sammeln.
+  Future<List<List<MeshEv>>> run(LoopbackAir air, List<LiveBackend> ps, int ms) async {
+    final ev = [for (final _ in ps) <MeshEv>[]];
+    for (var t = 0; t < ms; t += 50) {
+      now = now.add(const Duration(milliseconds: 50));
+      if (t % 1000 == 0) air.announceAll();
+      for (var i = 0; i < ps.length; i++) {
+        ev[i].addAll(ps[i].step(50));
+      }
+      await Future<void>.delayed(Duration.zero);
+    }
+    return ev;
+  }
+
+  test('zwei handys: finden, kontakt, nachricht, zugestellt, gelesen', () async {
+    final air = LoopbackAir();
+    final anna = await phone(air, 'anna');
+    final ben = await phone(air, 'ben');
+    await run(air, [anna, ben], 1500);
+
+    printOnFailure('anna: ${anna.log.join("\n")}\nben: ${ben.log.join("\n")}');
+    // HELLO: beide sehen sich, genau eine Verbindung
+    expect(anna.nearby.map((n) => n.name), ['ben']);
+    expect(ben.nearby.map((n) => n.name), ['anna']);
+    expect(anna.nearby.single.key, ben.contacts.first.key);
+
+    // Kontakt beidseitig
+    anna.addContact(anna.nearby.single.key);
+    ben.addContact(ben.nearby.single.key);
+    expect(anna.contacts.length, 2);
+    expect(anna.contacts[1].handle, ben.contacts.first.handle);
+
+    final s = anna.sendText(1, 'hallo ben, hoerst du mich?');
+    var ev = await run(air, [anna, ben], 2000);
+    final m = ev[1].where((e) => e.kind == EvKind.message).single;
+    expect(m.text, 'hallo ben, hoerst du mich?');
+    expect(m.peer, 1);
+    expect(m.hops, 1);
+    expect(ev[0].any((e) => e.kind == EvKind.delivered && e.msgId == s.msgId), isTrue);
+
+    ben.markRead(m.msgId);
+    ev = await run(air, [anna, ben], 2000);
+    expect(ev[0].any((e) => e.kind == EvKind.read && e.msgId == s.msgId), isTrue);
+
+    // Sticker: 1 Byte Inhalt
+    final st = ben.sendSticker(1, 7);
+    expect(st.wireBytes, lessThan(32));
+    ev = await run(air, [anna, ben], 2000);
+    expect(ev[0].any((e) => e.kind == EvKind.message && e.text == '[sticker:7]'), isTrue);
+  }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+
+  test('drei handys in reihe: ben leitet weiter, liest aber nicht mit', () async {
+    final air = LoopbackAir();
+    final anna = await phone(air, 'anna');
+    final ben = await phone(air, 'ben');
+    final cara = await phone(air, 'cara');
+    await run(air, [anna, ben, cara], 1500);
+    // anna und cara kennen sich (vorher getroffen), dann getrennt
+    anna.addContact(anna.nearby.firstWhere((n) => n.name == 'cara').key);
+    cara.addContact(cara.nearby.firstWhere((n) => n.name == 'anna').key);
+    air.separate(anna, cara);
+    await run(air, [anna, ben, cara], 500);
+    expect(anna.nearby.map((n) => n.name), ['ben']);
+
+    anna.sendText(1, 'treffpunkt nordtor');
+    final ev = await run(air, [anna, ben, cara], 3000);
+    final m = ev[2].where((e) => e.kind == EvKind.message).single;
+    expect(m.text, 'treffpunkt nordtor');
+    expect(m.hops, 2);
+    expect(ev[1].where((e) => e.kind == EvKind.message), isEmpty);
+  }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+
+  test('identitaet und kontakte bleiben nach neustart', () async {
+    final air = LoopbackAir();
+    final kv = MemStore(), secret = MemSecret();
+    final anna = await phone(air, 'anna', kv: kv, secret: secret);
+    final ben = await phone(air, 'ben');
+    await run(air, [anna, ben], 1500);
+    anna.addContact(anna.nearby.single.key);
+    anna.setProfile('anna', 6, 0x9b6);
+    await anna.dispose();
+
+    final again = await LiveBackend.open(ble: LoopbackAir().device(), kv: kv, secret: secret);
+    expect(again.contacts.first.key, anna.contacts.first.key);
+    expect(again.contacts.first.logoStyle, 6);
+    expect(again.contacts.map((c) => c.name), ['anna', 'ben']);
+  }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+}

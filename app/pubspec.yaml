@@ -38,6 +38,10 @@ dependencies:
   og_bridge:
     path: rust_builder
   flutter_rust_bridge: 2.13.0
+  og_ble:
+    path: packages/og_ble
+  path_provider: ^2.1.6
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:
