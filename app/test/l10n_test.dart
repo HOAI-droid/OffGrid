@@ -3,6 +3,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:offgrid/art/logos.dart';
 import 'package:offgrid/art/stickers.dart';
+import 'package:offgrid/backend/phrases.dart';
 import 'package:offgrid/l10n/strings.dart';
 
 void main() {
@@ -25,7 +26,12 @@ void main() {
       expect(x.compass.length, 8, reason: why);
       expect(x.receipts.length, 4, reason: why);
       expect(x.sosCodes.length, 6, reason: why);
-      expect(x.attachMenu.length, 6, reason: why);
+      expect(x.attachMenu.length, 7, reason: why);
+      expect(x.phraseCats.length, PhraseCat.values.length, reason: why);
+      expect(x.phrases.keys.toSet(), {for (final d in phraseCatalog) d.code}, reason: why);
+      for (final d in phraseCatalog) {
+        expect(x.phrases[d.code]!.contains('#'), d.hasNum, reason: '$why ${d.code}');
+      }
       expect(x.stickerNames.length, stickers.length, reason: why);
       expect(x.logoNames.length, logoStyles.length, reason: why);
       expect(x.accentNames.length, 5, reason: why);
@@ -52,7 +58,8 @@ void main() {
         x.status('on', ' · wifi 10.0.0.2', 1), x.radioUnavailable('x'), x.logLink(3, true, 182),
         x.total(80), x.download(80), x.sumVoice(3), x.chatWith('ben', 0),
         ...x.tabs, ...x.receipts, ...x.sosCodes, ...x.attachMenu, ...x.stickerNames, ...x.logoNames,
-        ...x.accentNames, ...x.profileNames.values, ...x.profileInfo.values, ...x.places.values,
+        ...x.accentNames, ...x.phraseCats, ...x.phrases.values, x.phrasesTitle, x.phraseHint, x.phrasePicked(3, 33),
+        ...x.profileNames.values, ...x.profileInfo.values, ...x.places.values,
       ];
       for (final t in all) {
         expect(t.trim(), isNotEmpty, reason: l.name);
@@ -72,6 +79,17 @@ void main() {
     expect(tr.sosCodes.first, 'yardım');
     expect(tr.tabs.last, '4 ben');
     expect(tr.noGps, 'gps yok');
+  });
+
+  test('notfallbausteine: feste nummern, eindeutig, unter 128', () {
+    final codes = [for (final d in phraseCatalog) d.code];
+    expect(codes.toSet().length, codes.length);
+    expect(codes.every((c) => c > 0 && c < 128), isTrue);
+    // die nummern sind protokoll: diese duerfen sich nie aendern
+    expect(phraseDef(2)!.hasNum, isTrue);
+    expect(phraseDef(20)!.cat, PhraseCat.need);
+    expect(phraseDef(85)!.cat, PhraseCat.answer);
+    expect(phraseBytes(const [(2, 4), (20, null), (84, 300)]), 2 + 1 + 3);
   });
 
   test('wechseln wirkt sofort', () {

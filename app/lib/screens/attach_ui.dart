@@ -123,6 +123,8 @@ class AttachBody extends StatelessWidget {
           (m.out ? '' : distanceFrom(store, x.lat, x.lon), small),
           (tr.onMap, ogStyle(10, a)),
         ]));
+      case AttachKind.phrases:
+        return PhrasesView(x, color: c);
       case AttachKind.poll:
         return _PollView(m: m, store: store, peer: peer);
       case AttachKind.sensor:
@@ -247,7 +249,7 @@ class _VoiceViewState extends State<VoiceView> {
 
 // ------------------------------------------------------------------ menue
 
-enum AttachAction { position, meet, poll, photo, voice, sensors }
+enum AttachAction { phrases, position, meet, poll, photo, voice, sensors }
 
 class AttachMenu extends StatelessWidget {
   const AttachMenu({super.key, required this.onPick});
@@ -302,6 +304,153 @@ InputDecoration _field(String hint, Color a) => InputDecoration(
       border: InputBorder.none,
       counterText: '',
     );
+
+/// Farbe je Gruppe: Gefahr und Gesundheit rot, Bedarf bernstein.
+Color phraseColor(PhraseCat? cat, Color normal) => switch (cat) {
+      PhraseCat.danger || PhraseCat.health => Og.red,
+      PhraseCat.need => Og.amber,
+      _ => normal,
+    };
+
+/// Notfallbausteine in einer Blase, jeder in der eigenen Sprache des Lesers.
+class PhrasesView extends StatelessWidget {
+  const PhrasesView(this.a, {super.key, this.color = Og.text});
+  final Attach a;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final (code, n) in a.phrases)
+        Builder(builder: (context) {
+          final d = phraseDef(code);
+          final col = phraseColor(d?.cat, color);
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 1),
+            child: Text('${phraseMark[d?.cat] ?? '?'} ${phraseText(code, n)}',
+                style: ogStyle(13, col, bold: d?.cat == PhraseCat.danger || d?.cat == PhraseCat.health)),
+          );
+        }),
+    ]);
+  }
+}
+
+/// Notfallbausteine waehlen: Gruppe → Baustein antippen, Zahlen mit - / +.
+Future<Attach?> composePhrases(BuildContext context) {
+  final a = OgScope.of(context).accent;
+  var cat = PhraseCat.situation;
+  final picked = <(int, int?)>[];
+  return ogDialog<Attach>(
+    context,
+    tr.phrasesTitle,
+    (context, set) {
+      void toggle(PhraseDef d) => set(() {
+            final i = picked.indexWhere((p) => p.$1 == d.code);
+            if (i >= 0) {
+              picked.removeAt(i);
+            } else if (picked.length < maxPhrases) {
+              picked.add((d.code, d.def));
+            }
+          });
+      void step(int i, int by) => set(() {
+            final (c, n) = picked[i];
+            picked[i] = (c, ((n ?? 0) + by).clamp(0, 9999));
+          });
+      Widget small(String t, VoidCallback on, String sem) => Semantics(
+            button: true,
+            label: sem,
+            child: InkWell(
+              onTap: on,
+              child: Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(border: Border.all(color: a.o(.4))),
+                child: Text(t, style: ogStyle(14, a, bold: true)),
+              ),
+            ),
+          );
+      return SizedBox(
+        width: 320,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(tr.phraseHint, style: ogStyle(10, Og.dim)),
+          const SizedBox(height: 6),
+          // gewaehlt
+          for (var i = 0; i < picked.length; i++)
+            Builder(builder: (context) {
+              final (code, n) = picked[i];
+              final d = phraseDef(code)!;
+              final big = (d.def ?? 0) >= 15 ? 5 : 1;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(children: [
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      child: InkWell(
+                        onTap: () => toggle(d),
+                        child: Text('${phraseMark[d.cat]} ${phraseText(code, n)}',
+                            style: ogStyle(12, phraseColor(d.cat, Og.bright), bold: true)),
+                      ),
+                    ),
+                  ),
+                  if (d.hasNum) ...[
+                    small('-', () => step(i, -big), '-$big'),
+                    const SizedBox(width: 4),
+                    small('+', () => step(i, big), '+$big'),
+                  ],
+                ]),
+              );
+            }),
+          if (picked.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2, bottom: 6),
+              child: Text(tr.phrasePicked(picked.length, 29 + phraseBytes(picked)), style: ogStyle(10, a)),
+            ),
+          // gruppen
+          Wrap(spacing: 4, runSpacing: 4, children: [
+            for (final c in PhraseCat.values)
+              Semantics(
+                button: true,
+                selected: c == cat,
+                child: InkWell(
+                  onTap: () => set(() => cat = c),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                    decoration: BoxDecoration(color: c == cat ? a.o(.14) : null, border: Border.all(color: c == cat ? a : a.o(.25))),
+                    child: Text(c == cat ? '> ${tr.phraseCats[c.index]}' : tr.phraseCats[c.index],
+                        style: ogStyle(12, c == cat ? Og.bright : Og.mid)),
+                  ),
+                ),
+              ),
+          ]),
+          const SizedBox(height: 6),
+          for (final d in phraseCatalog.where((d) => d.cat == cat))
+            Semantics(
+              button: true,
+              selected: picked.any((p) => p.$1 == d.code),
+              child: InkWell(
+                onTap: () => toggle(d),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Text(
+                    '${picked.any((p) => p.$1 == d.code) ? '>' : phraseMark[d.cat]} ${phraseText(d.code, d.def)}',
+                    style: ogStyle(13, picked.any((p) => p.$1 == d.code) ? a : phraseColor(d.cat, Og.text)),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      );
+    },
+    actions: (context) => [
+      OgButton(tr.send, filled: true, minHeight: 40, onTap: () {
+        if (picked.isEmpty) return;
+        Navigator.pop(context, Attach.phrases(picked));
+      }),
+    ],
+  );
+}
 
 /// Umfrage erstellen: Frage + 2 bis 8 Antworten.
 Future<Attach?> composePoll(BuildContext context) {
@@ -371,7 +520,9 @@ Future<Attach?> composeMeet(BuildContext context, Fix here, DateTime now) {
 Future<Attach?> composePhoto(BuildContext context, Backend b, Rgba img) {
   var cols = 64;
   var color = true;
-  Attach make() => b.photo(img.pixels, img.width, img.height, cols: cols, levels: 16, color: color);
+  var contrast = 1.0, bright = 0.0;
+  Attach make() => b.photo(img.pixels, img.width, img.height,
+      cols: cols, levels: 16, color: color, contrast: contrast, brightness: bright);
   var cur = make();
   return ogDialog<Attach>(
     context,
@@ -393,12 +544,84 @@ Future<Attach?> composePhoto(BuildContext context, Backend b, Rgba img) {
               })),
         ]),
         const SizedBox(height: 6),
+        // Kontrast 0,5..3 in Schritten von 0,25; Helligkeit -0,5..0,5 in 0,1
+        AsciiStepper(
+          label: tr.contrast,
+          value: (contrast - .5) / 2.5,
+          onStep: (d) => set(() {
+            contrast = (contrast + d * .25).clamp(.5, 3.0);
+            cur = make();
+          }),
+          onReset: () => set(() {
+            contrast = 1;
+            cur = make();
+          }),
+        ),
+        AsciiStepper(
+          label: tr.brightness,
+          value: (bright + .5),
+          onStep: (d) => set(() {
+            bright = ((bright + d * .1) * 10).round().clamp(-5, 5) / 10;
+            cur = make();
+          }),
+          onReset: () => set(() {
+            bright = 0;
+            cur = make();
+          }),
+        ),
+        const SizedBox(height: 6),
         Text(tr.photoSize(cur.width, cur.height, cur.data.length + 33), style: ogStyle(11, Og.mid)),
         if (cur.data.length > 1500) Text(tr.photoBig, style: ogStyle(10, Og.amber)),
       ]),
     ),
     actions: (context) => [OgButton(tr.send, filled: true, minHeight: 40, onTap: () => Navigator.pop(context, cur))],
   );
+}
+
+/// Regler im Terminal-Stil: "kontrast  [-] ######.... [+]". Antippen des
+/// Balkens setzt zurueck.
+class AsciiStepper extends StatelessWidget {
+  const AsciiStepper({super.key, required this.label, required this.value, required this.onStep, this.onReset});
+  final String label;
+
+  /// 0..1
+  final double value;
+  final ValueChanged<int> onStep;
+  final VoidCallback? onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    final n = (value.clamp(0, 1) * 12).round();
+    Widget btn(String t, int d) => Semantics(
+          button: true,
+          label: '$label $t',
+          child: InkWell(
+            onTap: () => onStep(d),
+            child: Container(
+              width: 40,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(border: Border.all(color: a.o(.4))),
+              child: Text(t, style: ogStyle(14, a, bold: true)),
+            ),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(children: [
+        SizedBox(width: 96, child: Text(label, style: ogStyle(11, Og.mid), overflow: TextOverflow.ellipsis)),
+        btn('-', -1),
+        Expanded(
+          child: InkWell(
+            onTap: onReset,
+            child: Center(child: Text('${'#' * n}${'.' * (12 - n)}', style: ogStyle(12, a))),
+          ),
+        ),
+        btn('+', 1),
+      ]),
+    );
+  }
 }
 
 /// Sprachnachricht aufnehmen (max. 30 s), anhoeren, senden.

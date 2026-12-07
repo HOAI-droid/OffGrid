@@ -81,8 +81,45 @@ fn hue_of(r: f64, g: f64, b: f64) -> u8 {
 }
 
 /// RGBA-Pixel (z. B. aus Kamera oder Galerie) in ASCII-Zellen umrechnen:
+/// Bildregler des Absenders. Wirkt nach dem automatischen Strecken.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Adjust {
+    /// 1 = automatisch, mehr = haerter (0,25 .. 4)
+    pub contrast: f64,
+    /// -1 .. 1, 0 = unveraendert
+    pub brightness: f64,
+}
+
+impl Default for Adjust {
+    fn default() -> Self {
+        Self { contrast: 1.0, brightness: 0.0 }
+    }
+}
+
+impl Adjust {
+    /// Helligkeit 0..1 → nach Kontrast und Helligkeit, wieder 0..1.
+    pub fn apply(&self, v: f64) -> f64 {
+        let c = self.contrast.clamp(0.25, 4.0);
+        let b = self.brightness.clamp(-1.0, 1.0);
+        ((v - 0.5) * c + 0.5 + b * 0.5).clamp(0.0, 1.0)
+    }
+}
+
 /// Flaechenmittel je Zelle, Kontrast automatisch strecken, quantisieren.
 pub fn cells_from_rgba(rgba: &[u8], w: usize, h: usize, cols: u8, levels: u8, color: bool) -> Result<Cells> {
+    cells_from_rgba_adj(rgba, w, h, cols, levels, color, Adjust::default())
+}
+
+/// Wie [cells_from_rgba], mit Kontrast und Helligkeit.
+pub fn cells_from_rgba_adj(
+    rgba: &[u8],
+    w: usize,
+    h: usize,
+    cols: u8,
+    levels: u8,
+    color: bool,
+    adj: Adjust,
+) -> Result<Cells> {
     if w == 0 || h == 0 || rgba.len() < w * h * 4 {
         return Err(Error::Invalid("bildgroesse"));
     }
@@ -122,7 +159,7 @@ pub fn cells_from_rgba(rgba: &[u8], w: usize, h: usize, cols: u8, levels: u8, co
     let hi = sorted[(sorted.len() * 98 / 100).min(sorted.len() - 1)];
     let span = (hi - lo).max(16.0);
     let top = (levels - 1) as f64;
-    let shades = lum.iter().map(|&l| (((l - lo) / span).clamp(0.0, 1.0) * top).round() as u8).collect();
+    let shades = lum.iter().map(|&l| (adj.apply(((l - lo) / span).clamp(0.0, 1.0)) * top).round() as u8).collect();
 
     let colors = if color {
         let (bw, bh) = (cw.div_ceil(2), ch.div_ceil(2));
@@ -276,6 +313,32 @@ mod tests {
             }
         }
         v
+    }
+
+    #[test]
+    fn contrast_and_brightness() {
+        let px = photo(320, 240);
+        let spread = |a: Adjust| {
+            let c = cells_from_rgba_adj(&px, 320, 240, 48, 16, false, a).unwrap();
+            let mean = c.shades.iter().map(|&s| s as f64).sum::<f64>() / c.shades.len() as f64;
+            let var = c.shades.iter().map(|&s| (s as f64 - mean).powi(2)).sum::<f64>() / c.shades.len() as f64;
+            (mean, var.sqrt())
+        };
+        let (m0, s0) = spread(Adjust::default());
+        let (_, s_hart) = spread(Adjust { contrast: 2.0, brightness: 0.0 });
+        let (_, s_weich) = spread(Adjust { contrast: 0.5, brightness: 0.0 });
+        let (m_hell, _) = spread(Adjust { contrast: 1.0, brightness: 0.4 });
+        let (m_dunkel, _) = spread(Adjust { contrast: 1.0, brightness: -0.4 });
+        assert!(s_hart > s0 && s0 > s_weich, "{s_weich} {s0} {s_hart}");
+        assert!(m_hell > m0 && m0 > m_dunkel, "{m_dunkel} {m0} {m_hell}");
+        // standard = wie vorher
+        assert_eq!(
+            cells_from_rgba(&px, 320, 240, 48, 16, true).unwrap(),
+            cells_from_rgba_adj(&px, 320, 240, 48, 16, true, Adjust::default()).unwrap()
+        );
+        // ausserhalb der grenzen wird begrenzt, nichts laeuft ueber
+        let c = cells_from_rgba_adj(&px, 320, 240, 48, 16, false, Adjust { contrast: 99.0, brightness: 5.0 }).unwrap();
+        assert!(c.shades.iter().all(|&s| s < 16));
     }
 
     #[test]

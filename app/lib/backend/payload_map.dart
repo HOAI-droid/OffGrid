@@ -7,6 +7,7 @@ import '../src/rust/api/demo.dart' as demo show SendInfo;
 import 'backend.dart';
 
 c.PayloadKind _kind(AttachKind k) => switch (k) {
+      AttachKind.phrases => c.PayloadKind.status,
       AttachKind.position => c.PayloadKind.position,
       AttachKind.meet => c.PayloadKind.meet,
       AttachKind.poll => c.PayloadKind.poll,
@@ -41,6 +42,7 @@ c.Payload toPayload(Attach a) => c.Payload(
       colors: Uint8List.fromList(a.colors),
       mode: a.mode,
       data: Uint8List.fromList(a.data),
+      nums: Int32List.fromList(a.nums),
       key: a.key,
     );
 
@@ -48,7 +50,8 @@ c.Payload toPayload(Attach a) => c.Payload(
 Attach? fromPayload(c.Payload? p) {
   if (p == null) return null;
   final k = switch (p.kind) {
-    c.PayloadKind.text || c.PayloadKind.sticker || c.PayloadKind.status => null,
+    c.PayloadKind.text || c.PayloadKind.sticker => null,
+    c.PayloadKind.status => AttachKind.phrases,
     c.PayloadKind.position => AttachKind.position,
     c.PayloadKind.meet => AttachKind.meet,
     c.PayloadKind.poll => AttachKind.poll,
@@ -83,6 +86,7 @@ Attach? fromPayload(c.Payload? p) {
     colors: p.colors,
     mode: p.mode,
     data: p.data,
+    nums: p.nums,
     key: p.key,
   );
 }
@@ -93,8 +97,17 @@ Sent sentOf(demo.SendInfo s) =>
 /// Foto, Sprache und WAV ueber den Rust-Kern (fuer [RustBackend] und [LiveBackend]).
 mixin RustMedia on Backend {
   @override
-  Attach photo(Uint8List rgba, int width, int height, {int cols = 64, int levels = 16, bool color = true}) =>
-      fromPayload(c.imageFromRgba(rgba: rgba, width: width, height: height, cols: cols, levels: levels, color: color))!;
+  Attach photo(Uint8List rgba, int width, int height,
+          {int cols = 64, int levels = 16, bool color = true, double contrast = 1, double brightness = 0}) =>
+      fromPayload(c.imageFromRgba(
+          rgba: rgba,
+          width: width,
+          height: height,
+          cols: cols,
+          levels: levels,
+          color: color,
+          contrast: contrast,
+          brightness: brightness))!;
 
   @override
   Attach voice(Int16List pcm, int sampleRate) =>

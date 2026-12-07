@@ -279,7 +279,8 @@ impl Node {
     pub fn send(&mut self, to: &PublicId, content: &Content, now: u64) -> Result<[u8; 4]> {
         let id = self.new_id();
         let mut h = Header::new(Kind::Data, Prio::MESSAGE, id, to.node_id());
-        if matches!(content, Content::Status(_) | Content::Sticker(_) | Content::Reaction { .. }) {
+        // Notfallbausteine (Status) bleiben auf Nachrichten-Vorrang.
+        if matches!(content, Content::Sticker(_) | Content::Reaction { .. }) {
             h.prio = Prio::STATUS;
         }
         if matches!(content, Content::Image(_) | Content::Voice { .. } | Content::Sketch(_)) {

@@ -57,6 +57,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final s = widget.store, b = s.backend, d = widget.device;
     Attach? x;
     switch (act) {
+      case AttachAction.phrases:
+        x = await composePhrases(context);
       case AttachAction.position:
         final f = await _locate();
         if (f != null) x = Attach.position(f.lat, f.lon, f.accM);

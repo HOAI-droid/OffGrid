@@ -129,10 +129,33 @@ pub struct Image {
     pub data: Vec<u8>,
 }
 
+/// Notfallbaustein (PROTOKOLL.md 5.2): Code aus dem festen Katalog der App,
+/// wahlweise mit einer Zahl ("wir sind 4 personen"). Der Text kommt beim
+/// Empfaenger aus seiner eigenen Sprache.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Phrase {
+    /// 0..=127
+    pub code: u8,
+    pub num: Option<u16>,
+}
+
+impl Phrase {
+    pub const MAX_CODE: u8 = 127;
+    /// Hoechstens so viele Bausteine je Nachricht.
+    pub const MAX: usize = 8;
+    pub fn new(code: u8) -> Self {
+        Self { code, num: None }
+    }
+    pub fn with(code: u8, num: u16) -> Self {
+        Self { code, num: Some(num) }
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum Content {
     Text(String),
-    Status(u8),
+    /// 1 bis 8 Notfallbausteine; ein Baustein ohne Zahl = 1 B.
+    Status(Vec<Phrase>),
     Sticker(u8),
     Position(Position),
     PosDelta { dlat_e5: i16, dlon_e5: i16, acc: u8, age_s: u8 },
@@ -184,7 +207,18 @@ impl Content {
         let mut v = vec![self.type_byte()];
         match self {
             Content::Text(s) => v.extend_from_slice(&pack::compress(s)),
-            Content::Status(c) | Content::Sticker(c) => v.push(*c),
+            Content::Status(ps) => {
+                for p in ps {
+                    match p.num {
+                        None => v.push(p.code & 0x7f),
+                        Some(n) => {
+                            v.push(p.code | 0x80);
+                            put_varint(&mut v, n as u32);
+                        }
+                    }
+                }
+            }
+            Content::Sticker(c) => v.push(*c),
             Content::Position(p) => p.encode(&mut v),
             Content::PosDelta { dlat_e5, dlon_e5, acc, age_s } => {
                 v.extend_from_slice(&dlat_e5.to_be_bytes());
@@ -256,7 +290,23 @@ impl Content {
         let t = r.u8()?;
         let c = match t {
             ty::TEXT => Content::Text(pack::decompress(r.rest())?),
-            ty::STATUS => Content::Status(r.u8()?),
+            ty::STATUS => {
+                let mut ps = vec![];
+                while r.remaining() > 0 {
+                    let b = r.u8()?;
+                    let num = if b & 0x80 != 0 {
+                        let n = r.varint()?;
+                        Some(u16::try_from(n).map_err(|_| Error::Invalid("baustein-zahl"))?)
+                    } else {
+                        None
+                    };
+                    ps.push(Phrase { code: b & 0x7f, num });
+                }
+                if ps.is_empty() || ps.len() > Phrase::MAX {
+                    return Err(Error::Invalid("bausteine"));
+                }
+                Content::Status(ps)
+            }
             ty::STICKER => Content::Sticker(r.u8()?),
             ty::POSITION => Content::Position(Position::decode(&mut r)?),
             ty::POS_DELTA => Content::PosDelta {
@@ -339,7 +389,10 @@ mod tests {
     #[test]
     fn sizes_match_spec() {
         // groessen inkl. 1 B typ
-        assert_eq!(rt(Content::Status(1)), 2);
+        assert_eq!(rt(Content::Status(vec![Phrase::new(1)])), 2);
+        // "wir sind 4 personen, 1 verletzt, brauchen wasser"
+        assert_eq!(rt(Content::Status(vec![Phrase::with(2, 4), Phrase::with(3, 1), Phrase::new(20)])), 1 + 2 + 2 + 1);
+        assert_eq!(rt(Content::Status(vec![Phrase::with(84, 300)])), 1 + 1 + 2);
         assert_eq!(rt(Content::Sticker(35)), 2);
         let p = Position::from_degrees(52.5163, 13.3777, 8.0, 12);
         assert_eq!(rt(Content::Position(p)), 1 + 11);
@@ -383,6 +436,8 @@ mod tests {
     fn rejects_garbage() {
         assert!(Content::decode(&[0x7f]).is_err());
         assert!(Content::decode(&[ty::STATUS]).is_err());
-        assert!(Content::decode(&[ty::STATUS, 1, 2]).is_err());
+        assert!(Content::decode(&[ty::STATUS, 0x81]).is_err(), "zahl fehlt");
+        assert!(Content::decode(&[ty::STATUS, 1, 2, 3, 4, 5, 6, 7, 8, 9]).is_err(), "mehr als 8");
+        assert!(Content::decode(&[ty::STICKER, 1, 2]).is_err());
     }
 }

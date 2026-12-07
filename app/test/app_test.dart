@@ -53,6 +53,14 @@ Future<void> frames(WidgetTester t, int n) async {
   }
 }
 
+String b2s(List<int> v) => v.join(',');
+
+/// Verlauf mit Kanten, wie ein Foto.
+Uint8List fakePhotoPixels() => Uint8List.fromList([
+      for (var y = 0; y < 240; y++)
+        for (var x = 0; x < 320; x++) ...[(x * 255 ~/ 320), (y * 255 ~/ 240), ((x ~/ 40 + y ~/ 40) % 2) * 120 + 60, 255]
+    ]);
+
 void main() {
   setUpAll(() async {
     // Bildvergleiche sind auf Deutsch; die anderen Sprachen prueft l10n_test.dart
@@ -230,6 +238,18 @@ void main() {
     await t.tap(inDialog(find.text('64')));
     await t.pump();
     expect(find.textContaining('64x'), findsOneWidget);
+    // kontrast hoch: balken waechst, bild wird haerter; antippen des balkens setzt zurueck
+    final soft = b2s(store.backend.photo(fakePhotoPixels(), 320, 240, cols: 64).shades);
+    await t.tap(inDialog(find.text('+')).first);
+    await t.tap(inDialog(find.text('+')).first);
+    await t.pump();
+    expect(inDialog(find.text('#####.......')), findsOneWidget);
+    final hard = b2s(store.backend.photo(fakePhotoPixels(), 320, 240, cols: 64, contrast: 1.5).shades);
+    expect(hard, isNot(soft));
+    await t.tap(inDialog(find.text('#####.......')));
+    await t.pump();
+    expect(inDialog(find.text('##..........')), findsNWidgets(1));
+    expect(inDialog(find.text('######......')), findsOneWidget, reason: 'helligkeit in der mitte');
     await t.tap(find.text('senden').last);
     await t.pumpAndSettle(const Duration(milliseconds: 100));
     expect(store.of(2).last.attach!.width, 64);
@@ -249,6 +269,56 @@ void main() {
     await frames(t, 8);
     expect(store.sos.single.seen, isTrue);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/sos.png'));
+    done();
+  });
+
+  testWidgets('notfallbausteine: waehlen, zahl, antwort, jede sprache', (t) async {
+    final store = await pumpApp(t, Stage.app);
+    await t.tap(find.text('anna#9b6e'));
+    await t.pump();
+    Finder inDialog(Finder f) => find.descendant(of: find.byType(AlertDialog), matching: f);
+    await t.tap(find.text('+'));
+    await t.pump();
+    await t.tap(find.text('!  notfall'));
+    await t.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.text('> notfallbausteine'), findsOneWidget);
+    await t.tap(inDialog(find.text('o wir sind 2 personen')));
+    await t.pump();
+    await t.tap(inDialog(find.text('+')));
+    await t.tap(inDialog(find.text('+')));
+    await t.pump();
+    expect(inDialog(find.text('o wir sind 4 personen')), findsOneWidget);
+    await t.tap(inDialog(find.text('brauchen')));
+    await t.pump();
+    await t.tap(inDialog(find.text('+ brauchen wasser')));
+    await t.tap(inDialog(find.text('gefahr')));
+    await t.pump();
+    await t.tap(inDialog(find.text('x straße gesperrt')));
+    await t.pump();
+    // 3 bausteine: 2 + 1 + 1 byte, dazu 29 b verwaltung
+    expect(inDialog(find.text('3/8 gewählt · 33 b')), findsOneWidget);
+    await frames(t, 2);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/phrases.png'));
+    await t.tap(find.text('senden').last);
+    await t.pumpAndSettle(const Duration(milliseconds: 100));
+    final x = store.of(2).last.attach!;
+    expect(x.phrases, [(2, 4), (20, null), (63, null)]);
+    expect(find.text('o wir sind 4 personen'), findsOneWidget);
+    store.tick(4000); // anna: "verstanden"
+    await t.pump();
+    expect(find.text('> verstanden'), findsOneWidget);
+    await frames(t, 2);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/phrases_chat.png'));
+    // derselbe inhalt, in jeder sprache gelesen
+    final back = fromPayload(toPayload(x))!;
+    expect(back.phrases, x.phrases);
+    expect(Attach.fromJson(x.toJson()).phrases, x.phrases);
+    setLang(Lang.tr);
+    expect(back.summary, '4 kişiyiz, su lazım, yol kapalı');
+    setLang(Lang.pt);
+    expect(back.summary, 'somos 4 pessoas, precisamos de água, estrada bloqueada');
+    setLang(Lang.de);
+    expect(Attach.phrases(const [(120, null)]).summary, '[baustein 120]', reason: 'neuere app');
     done();
   });
 

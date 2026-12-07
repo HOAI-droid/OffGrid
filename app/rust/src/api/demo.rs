@@ -283,6 +283,10 @@ impl DemoMesh {
                         Content::Text(bots::reply_topic(Topic::Sensor, &self.lang))
                     }
                     Content::Sticker(n) => Content::Sticker(n),
+                    Content::Status(ps) => match bots::reply_phrases(&ps, &self.lang) {
+                        Some(r) => r,
+                        None => continue,
+                    },
                     _ => continue,
                 };
                 b.turn += 1;
@@ -410,6 +414,22 @@ mod tests {
     }
 
     #[test]
+    fn emergency_phrases_cross_the_mesh_and_get_an_answer() {
+        let mut m = DemoMesh::new(5);
+        // "wir sind 4 personen, brauchen wasser" an anna (2 spruenge)
+        let s = m.send(2, Payload::phrases(vec![2, 20], vec![4, -1])).unwrap();
+        assert_eq!(s.wire_bytes, 28 + 1 + 2 + 1, "33 b auf dem funk");
+        let ev = m.step(30_000);
+        let back = ev
+            .iter()
+            .filter_map(|e| e.payload.as_ref().filter(|p| e.peer == 2 && p.kind == PayloadKind::Status))
+            .next()
+            .expect("antwort mit bausteinen");
+        // verstanden, hilfe kommt, in 15 minuten da
+        assert_eq!((back.data.as_slice(), back.nums.as_slice()), (&[82u8, 83, 84][..], &[-1, -1, 15][..]));
+    }
+
+    #[test]
     fn poll_gets_votes_and_photo_arrives() {
         let mut m = DemoMesh::new(3);
         let opts = vec!["ja".into(), "nein".into()];
@@ -425,7 +445,7 @@ mod tests {
         let f = m
             .send(
                 1,
-                ct::image_from_rgba(rgba, 200, 200, 64, 16, true).unwrap(),
+                ct::image_from_rgba(rgba, 200, 200, 64, 16, true, 1.0, 0.0).unwrap(),
             )
             .unwrap();
         let ev = m.step(40_000);

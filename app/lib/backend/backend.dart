@@ -5,9 +5,11 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 
 import 'attach.dart';
+import 'phrases.dart';
 import 'storage.dart';
 
 export 'attach.dart';
+export 'phrases.dart';
 import '../l10n/strings.dart';
 
 /// Ein Kontakt. Index 0 in [Backend.contacts] bin ich selbst.
@@ -130,9 +132,11 @@ abstract class Backend {
   /// Signierter Notruf an alle; liefert die Nachrichten-ID.
   int sendSos(double lat, double lon, double accM, int code);
 
-  /// Foto (RGBA) → ASCII-Inhalt zum Senden.
-  Attach photo(Uint8List rgba, int width, int height, {int cols = 64, int levels = 16, bool color = true}) =>
-      asciiPhotoDart(rgba, width, height, cols, levels, color);
+  /// Foto (RGBA) → ASCII-Inhalt zum Senden. [contrast] 1 = automatisch
+  /// (0,25..4), [brightness] -1..1.
+  Attach photo(Uint8List rgba, int width, int height,
+          {int cols = 64, int levels = 16, bool color = true, double contrast = 1, double brightness = 0}) =>
+      asciiPhotoDart(rgba, width, height, cols, levels, color, contrast: contrast, brightness: brightness);
 
   /// Aufnahme (16 bit mono) → Sprach-Inhalt (Codec2).
   Attach voice(Int16List pcm, int sampleRate) => throw UnsupportedError('sprache braucht den rust-kern');
@@ -220,6 +224,7 @@ class FakeBackend extends Backend {
     final reply = switch (a.kind) {
       AttachKind.poll => MeshEv(EvKind.message, peer: peer, msgId: ++_rid, hops: hops, attach: Attach.vote(a.num, peer % a.options.length)),
       AttachKind.vote => null,
+      AttachKind.phrases => MeshEv(EvKind.message, peer: peer, msgId: ++_rid, hops: hops, attach: Attach.phrases(const [(82, null)])),
       _ => MeshEv(EvKind.message, peer: peer, msgId: ++_rid, text: tr.demoReply, hops: hops),
     };
     final id = _queue(peer, reply);
@@ -227,6 +232,7 @@ class FakeBackend extends Backend {
       AttachKind.image => 4 + a.data.length,
       AttachKind.voice => 1 + a.data.length,
       AttachKind.poll => 4 + packedSize([a.text, ...a.options].join(' ')),
+      AttachKind.phrases => phraseBytes(a.phrases),
       _ => 12,
     };
     return Sent(msgId: id, textBytes: 0, packedBytes: bytes, wireBytes: 29 + bytes);

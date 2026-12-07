@@ -157,7 +157,7 @@ class SEn implements S {
   @override
   String voiceInfo(String secs) => 'voice $secs s · codec2';
   @override
-  List<String> get attachMenu => const ['[*] position', '>> meet', '?  poll', '#  photo', ')) voice', '~  sensors'];
+  List<String> get attachMenu => const ['!  emergency', '[*] position', '>> meet', '?  poll', '#  photo', ')) voice', '~  sensors'];
 
   // ------------------------------------------------------------ erstellen
   @override
@@ -428,5 +428,68 @@ class SEn implements S {
         'south-africa': 'south africa', 'mozambique': 'mozambique', 'japan': 'japan', 'india': 'india',
         'philippines': 'philippines', 'usa': 'usa', 'canada': 'canada', 'mexico': 'mexico', 'haiti': 'haiti',
         'brazil': 'brazil', 'chile': 'chile', 'australia': 'australia', 'new-zealand': 'new zealand',
+      };
+
+  @override
+  String get contrast => 'contrast';
+  @override
+  String get brightness => 'brightness';
+
+  // ------------------------------------------------------------ notfallbausteine
+  @override
+  String get phrasesTitle => 'emergency phrases';
+  @override
+  String get phraseHint => 'arrives in the reader\'s own language';
+  @override
+  List<String> get phraseCats => const ['status', 'need', 'health', 'danger', 'reply'];
+  @override
+  String get phraseUnknown => 'phrase';
+  @override
+  String phrasePicked(int n, int b) => '$n/8 picked · $b b';
+  @override
+  Map<int, String> get phrases => const {
+        1: 'i\'m okay',
+        2: 'we are # people',
+        3: '# injured',
+        4: '# children with us',
+        5: 'need help',
+        6: 'staying here',
+        7: 'we are moving on',
+        8: 'on my way to you',
+        9: 'waiting at the meeting point',
+        10: 'battery at # %',
+        11: 'trapped, can\'t get out',
+        12: 'lost my group',
+        20: 'need water',
+        21: 'need food',
+        22: 'need medicine',
+        23: 'need a doctor',
+        24: 'need shelter',
+        25: 'need blankets, warm clothes',
+        26: 'need power to charge',
+        27: 'need transport',
+        28: 'need baby food, diapers',
+        40: 'heavy bleeding',
+        41: 'broken bone',
+        42: 'trouble breathing',
+        43: 'someone is unconscious',
+        44: 'pregnant woman with us',
+        45: 'needs regular medication (e.g. insulin)',
+        46: 'burns',
+        60: 'fire',
+        61: 'water is rising',
+        62: 'risk of collapse',
+        63: 'road blocked',
+        64: 'smell of gas',
+        65: 'shooting or fighting nearby',
+        66: 'don\'t come here',
+        67: 'water not safe to drink',
+        80: 'yes',
+        81: 'no',
+        82: 'understood',
+        83: 'help is coming',
+        84: 'there in # minutes',
+        85: 'where are you?',
+        86: 'stay where you are',
       };
 }

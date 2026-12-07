@@ -159,7 +159,7 @@ class STr implements S {
   @override
   String voiceInfo(String secs) => 'ses $secs sn · codec2';
   @override
-  List<String> get attachMenu => const ['[*] konum', '>> buluşma', '?  anket', '#  fotoğraf', ')) ses', '~  sensörler'];
+  List<String> get attachMenu => const ['!  acil', '[*] konum', '>> buluşma', '?  anket', '#  fotoğraf', ')) ses', '~  sensörler'];
 
   // ------------------------------------------------------------ erstellen
   @override
@@ -430,5 +430,68 @@ class STr implements S {
         'south-africa': 'güney afrika', 'mozambique': 'mozambik', 'japan': 'japonya', 'india': 'hindistan',
         'philippines': 'filipinler', 'usa': 'abd', 'canada': 'kanada', 'mexico': 'meksika', 'haiti': 'haiti',
         'brazil': 'brezilya', 'chile': 'şili', 'australia': 'avustralya', 'new-zealand': 'yeni zelanda',
+      };
+
+  @override
+  String get contrast => 'kontrast';
+  @override
+  String get brightness => 'parlaklık';
+
+  // ------------------------------------------------------------ notfallbausteine
+  @override
+  String get phrasesTitle => 'acil durum cümleleri';
+  @override
+  String get phraseHint => 'okuyana kendi dilinde ulaşır';
+  @override
+  List<String> get phraseCats => const ['durum', 'ihtiyaç', 'sağlık', 'tehlike', 'cevap'];
+  @override
+  String get phraseUnknown => 'cümle';
+  @override
+  String phrasePicked(int n, int b) => '$n/8 seçildi · $b b';
+  @override
+  Map<int, String> get phrases => const {
+        1: 'iyiyim',
+        2: '# kişiyiz',
+        3: '# yaralı',
+        4: 'yanımızda # çocuk var',
+        5: 'yardım lazım',
+        6: 'burada kalıyorum',
+        7: 'yola devam ediyoruz',
+        8: 'sana doğru geliyorum',
+        9: 'buluşma noktasında bekliyorum',
+        10: 'pil: %#',
+        11: 'mahsur kaldım, çıkamıyorum',
+        12: 'grubumu kaybettim',
+        20: 'su lazım',
+        21: 'yiyecek lazım',
+        22: 'ilaç lazım',
+        23: 'doktor lazım',
+        24: 'barınak lazım',
+        25: 'battaniye, sıcak giysi lazım',
+        26: 'şarj için elektrik lazım',
+        27: 'ulaşım lazım',
+        28: 'bebek maması, bez lazım',
+        40: 'ağır kanama',
+        41: 'kemik kırığı',
+        42: 'nefes darlığı',
+        43: 'biri bilinçsiz',
+        44: 'yanımızda hamile biri var',
+        45: 'düzenli ilaç gerekiyor (ör. insülin)',
+        46: 'yanıklar',
+        60: 'yangın',
+        61: 'su yükseliyor',
+        62: 'çökme tehlikesi',
+        63: 'yol kapalı',
+        64: 'gaz kokusu',
+        65: 'yakında silah sesleri veya çatışma',
+        66: 'buraya gelmeyin',
+        67: 'su içilemez',
+        80: 'evet',
+        81: 'hayır',
+        82: 'anlaşıldı',
+        83: 'yardım geliyor',
+        84: '# dakikaya oradayım',
+        85: 'neredesin?',
+        86: 'olduğun yerde kal',
       };
 }

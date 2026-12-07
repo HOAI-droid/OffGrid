@@ -4,7 +4,7 @@
 //! Nicht jedes Feld ist bei jeder Art gesetzt; welche gelten, steht bei `PayloadKind`.
 
 use flutter_rust_bridge::frb;
-use og_core::content::{Content, Image, Position, Sensor, MEET_EPOCH_S};
+use og_core::content::{Content, Image, Phrase, Position, Sensor, MEET_EPOCH_S};
 use og_core::media;
 use og_core::wire::Sos;
 
@@ -14,7 +14,7 @@ pub enum PayloadKind {
     Text,
     /// `num` = Sticker-Nr.
     Sticker,
-    /// `num` = Status-Code
+    /// Notfallbausteine: `data` = Codes (0..=127), `nums` = Zahl je Baustein (-1 = keine)
     Status,
     /// `lat`, `lon`, `acc_m`, `num` = Alter in s
     Position,
@@ -60,6 +60,7 @@ pub struct Payload {
     pub colors: Vec<u8>,
     pub mode: u8,
     pub data: Vec<u8>,
+    pub nums: Vec<i32>,
     pub key: String,
 }
 
@@ -89,6 +90,7 @@ impl Payload {
             colors: vec![],
             mode: 0,
             data: vec![],
+            nums: vec![],
             key: String::new(),
         }
     }
@@ -101,6 +103,12 @@ impl Payload {
     #[frb(sync)]
     pub fn sticker(n: u8) -> Payload {
         Payload { num: n as u32, ..Payload::empty(PayloadKind::Sticker) }
+    }
+
+    /// Notfallbausteine; `nums[i]` = -1 fuer "ohne Zahl".
+    #[frb(sync)]
+    pub fn phrases(codes: Vec<u8>, nums: Vec<i32>) -> Payload {
+        Payload { data: codes, nums, ..Payload::empty(PayloadKind::Status) }
     }
 
     #[frb(sync)]
@@ -154,7 +162,20 @@ pub(crate) fn to_content(p: &Payload) -> anyhow::Result<Content> {
     Ok(match p.kind {
         PayloadKind::Text => Content::Text(p.text.clone()),
         PayloadKind::Sticker => Content::Sticker(p.num as u8),
-        PayloadKind::Status => Content::Status(p.num as u8),
+        PayloadKind::Status => {
+            anyhow::ensure!((1..=Phrase::MAX).contains(&p.data.len()), "1 bis 8 bausteine");
+            let ps = p
+                .data
+                .iter()
+                .enumerate()
+                .map(|(i, &code)| {
+                    anyhow::ensure!(code <= Phrase::MAX_CODE, "baustein-code zu gross");
+                    let n = p.nums.get(i).copied().unwrap_or(-1);
+                    Ok(Phrase { code, num: (n >= 0).then(|| n.min(u16::MAX as i32) as u16) })
+                })
+                .collect::<anyhow::Result<_>>()?;
+            Content::Status(ps)
+        }
         PayloadKind::Position => {
             deg(p.lat, p.lon)?;
             Content::Position(Position::from_degrees(p.lat, p.lon, p.acc_m, p.num.min(65535) as u16))
@@ -214,7 +235,10 @@ pub(crate) fn from_content(c: Content) -> Payload {
     match c {
         Content::Text(text) => Payload::plain(text),
         Content::Sticker(n) => Payload::sticker(n),
-        Content::Status(n) => Payload { num: n as u32, ..Payload::empty(PayloadKind::Status) },
+        Content::Status(ps) => Payload::phrases(
+            ps.iter().map(|p| p.code).collect(),
+            ps.iter().map(|p| p.num.map_or(-1, |n| n as i32)).collect(),
+        ),
         Content::Position(p) => Payload::position(p.lat(), p.lon(), p.accuracy_m(), p.age_s as u32),
         Content::Meet { lat_e7, lon_e7, minute, label } => Payload::meet(
             lat_e7 as f64 / 1e7,
@@ -278,7 +302,7 @@ pub fn payload_summary(p: &Payload) -> String {
     match p.kind {
         PayloadKind::Text => p.text.clone(),
         PayloadKind::Sticker => format!("[sticker:{}]", p.num),
-        PayloadKind::Status => format!("[status {}]", p.num),
+        PayloadKind::Status => format!("[bausteine {}]", p.data.len()),
         PayloadKind::Position => "[position]".into(),
         PayloadKind::Meet => format!("[treffpunkt] {}", p.text),
         PayloadKind::Poll => format!("[umfrage] {}", p.text),
@@ -296,8 +320,20 @@ pub fn payload_summary(p: &Payload) -> String {
 /// Foto (RGBA-Pixel) → ASCII-Payload. `cols` = Breite in Zeichen (48/64/80/96),
 /// `levels` 8 oder 16. Ergebnis enthaelt die Zellen zur Vorschau und die gepackten Bytes.
 #[frb(sync)]
-pub fn image_from_rgba(rgba: Vec<u8>, width: u32, height: u32, cols: u8, levels: u8, color: bool) -> anyhow::Result<Payload> {
-    let c = media::cells_from_rgba(&rgba, width as usize, height as usize, cols, levels, color)
+/// `contrast` 1 = automatisch (0,25..4), `brightness` -1..1.
+#[allow(clippy::too_many_arguments)]
+pub fn image_from_rgba(
+    rgba: Vec<u8>,
+    width: u32,
+    height: u32,
+    cols: u8,
+    levels: u8,
+    color: bool,
+    contrast: f64,
+    brightness: f64,
+) -> anyhow::Result<Payload> {
+    let adj = media::Adjust { contrast, brightness };
+    let c = media::cells_from_rgba_adj(&rgba, width as usize, height as usize, cols, levels, color, adj)
         .map_err(|e| anyhow::anyhow!("{e:?}"))?;
     let img = media::encode(&c).map_err(|e| anyhow::anyhow!("{e:?}"))?;
     Ok(from_content(Content::Image(img)))
@@ -432,13 +468,21 @@ mod tests {
         assert!(to_content(&Payload::poll(1, "?".into(), vec!["nur eine".into()])).is_err());
         assert!(to_content(&Payload::position(91.0, 0.0, 1.0, 0)).is_err());
         assert_eq!(Payload::vote(1, 0).content_bytes().unwrap(), 4);
+        // notfallbausteine: "wir sind 4 personen, wasser"
+        let b = roundtrip(Payload::phrases(vec![2, 20], vec![4, -1]));
+        assert_eq!((b.kind, b.data.as_slice(), b.nums.as_slice()), (PayloadKind::Status, &[2u8, 20][..], &[4, -1][..]));
+        assert_eq!(Payload::phrases(vec![2, 20], vec![4, -1]).content_bytes().unwrap(), 1 + 2 + 1);
+        assert_eq!(Payload::phrases(vec![1], vec![]).content_bytes().unwrap(), 2, "ohne zahlen");
+        assert!(to_content(&Payload::phrases(vec![], vec![])).is_err());
+        assert!(to_content(&Payload::phrases(vec![200], vec![-1])).is_err());
+        assert!(to_content(&Payload::phrases(vec![1; 9], vec![])).is_err());
     }
 
     #[test]
     fn image_and_summary() {
         let (w, h) = (320, 240);
         let rgba: Vec<u8> = (0..w * h).flat_map(|i| [(i % w) as u8, (i / w) as u8, 128, 255]).collect();
-        let p = image_from_rgba(rgba, w as u32, h as u32, 48, 16, true).unwrap();
+        let p = image_from_rgba(rgba, w as u32, h as u32, 48, 16, true, 1.0, 0.0).unwrap();
         assert_eq!((p.width, p.height), (48, 18));
         assert_eq!(p.shades.len(), 48 * 18);
         let back = roundtrip(p.clone());

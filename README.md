@@ -77,6 +77,8 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 - ✅ **Anhänge im Chat:** Position, Treffpunkt mit Uhrzeit, Umfragen mit Abstimmung,
   Sensoren (Akku, Luftdruck, Höhe), Foto als ASCII (48–96 Zeichen, Farbe), Sprachnachrichten
   mit Codec2 (150 Byte pro Sekunde)
+- ✅ **Notfallbausteine:** fertige Sätze wie „wir sind 4 personen“, „brauchen wasser“, „straße gesperrt“
+  antippen (unter `+` → `! notfall`). Jeder Satz kostet 1 Byte, und der Empfänger liest ihn in **seiner** Sprache
 - ✅ **Notruf:** lange drücken, Art wählen, geht signiert mit GPS-Position an alle; Empfänger
   sehen einen roten Balken mit Entfernung und Richtung
 - ✅ **Offline-Karte:** eingebaute Grundkarte (Küsten, Grenzen, Bundesländer, Flüsse, ~7 300 Orte),

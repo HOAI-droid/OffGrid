@@ -157,7 +157,7 @@ class SEs implements S {
   @override
   String voiceInfo(String secs) => 'voz $secs s · codec2';
   @override
-  List<String> get attachMenu => const ['[*] posición', '>> encuentro', '?  encuesta', '#  foto', ')) voz', '~  sensores'];
+  List<String> get attachMenu => const ['!  emergencia', '[*] posición', '>> encuentro', '?  encuesta', '#  foto', ')) voz', '~  sensores'];
 
   // ------------------------------------------------------------ erstellen
   @override
@@ -428,5 +428,68 @@ class SEs implements S {
         'south-africa': 'sudáfrica', 'mozambique': 'mozambique', 'japan': 'japón', 'india': 'india',
         'philippines': 'filipinas', 'usa': 'ee. uu.', 'canada': 'canadá', 'mexico': 'méxico', 'haiti': 'haití',
         'brazil': 'brasil', 'chile': 'chile', 'australia': 'australia', 'new-zealand': 'nueva zelanda',
+      };
+
+  @override
+  String get contrast => 'contraste';
+  @override
+  String get brightness => 'brillo';
+
+  // ------------------------------------------------------------ notfallbausteine
+  @override
+  String get phrasesTitle => 'frases de emergencia';
+  @override
+  String get phraseHint => 'llega en el idioma de quien lo lee';
+  @override
+  List<String> get phraseCats => const ['situación', 'necesito', 'salud', 'peligro', 'respuesta'];
+  @override
+  String get phraseUnknown => 'frase';
+  @override
+  String phrasePicked(int n, int b) => '$n/8 elegidas · $b b';
+  @override
+  Map<int, String> get phrases => const {
+        1: 'estoy bien',
+        2: 'somos # personas',
+        3: '# heridos',
+        4: '# niños con nosotros',
+        5: 'necesito ayuda',
+        6: 'me quedo aquí',
+        7: 'seguimos adelante',
+        8: 'voy hacia ti',
+        9: 'espero en el punto de encuentro',
+        10: 'batería al # %',
+        11: 'atrapado, no puedo salir',
+        12: 'perdí a mi grupo',
+        20: 'necesitamos agua',
+        21: 'necesitamos comida',
+        22: 'necesitamos medicinas',
+        23: 'necesitamos un médico',
+        24: 'necesitamos refugio',
+        25: 'necesitamos mantas, ropa de abrigo',
+        26: 'necesitamos electricidad para cargar',
+        27: 'necesitamos transporte',
+        28: 'necesitamos comida para bebé, pañales',
+        40: 'hemorragia fuerte',
+        41: 'hueso roto',
+        42: 'dificultad para respirar',
+        43: 'alguien está inconsciente',
+        44: 'hay una embarazada',
+        45: 'necesita medicación diaria (p. ej. insulina)',
+        46: 'quemaduras',
+        60: 'fuego',
+        61: 'el agua sube',
+        62: 'peligro de derrumbe',
+        63: 'calle cortada',
+        64: 'olor a gas',
+        65: 'disparos o combates cerca',
+        66: 'no vengan aquí',
+        67: 'agua no potable',
+        80: 'sí',
+        81: 'no',
+        82: 'entendido',
+        83: 'la ayuda está en camino',
+        84: 'llego en # minutos',
+        85: '¿dónde estás?',
+        86: 'quédate donde estás',
       };
 }

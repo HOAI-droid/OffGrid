@@ -522,7 +522,7 @@ mod tests {
         let poll = Payload::poll(9, "wann los?".into(), vec!["jetzt".into(), "spaeter".into()]);
         air.r[0].send(k2.clone(), poll, now).unwrap();
         let rgba: Vec<u8> = (0..400 * 300).flat_map(|i| [(i % 400) as u8, (i / 400 % 256) as u8, 90, 255]).collect();
-        let foto = ct::image_from_rgba(rgba, 400, 300, 80, 16, true).unwrap();
+        let foto = ct::image_from_rgba(rgba, 400, 300, 80, 16, true, 1.0, 0.0).unwrap();
         let fi = air.r[0].send(k2.clone(), foto.clone(), now).unwrap();
         assert!(fi.wire_bytes > 200, "foto braucht mehrere rahmen");
         let pcm: Vec<i16> = (0..16_000).map(|i| ((i as f32 * 0.11).sin() * 9000.0) as i16).collect();

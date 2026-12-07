@@ -17,6 +17,7 @@ String payloadSummary({required Payload p}) =>
 
 /// Foto (RGBA-Pixel) → ASCII-Payload. `cols` = Breite in Zeichen (48/64/80/96),
 /// `levels` 8 oder 16. Ergebnis enthaelt die Zellen zur Vorschau und die gepackten Bytes.
+/// `contrast` 1 = automatisch (0,25..4), `brightness` -1..1.
 Payload imageFromRgba({
   required List<int> rgba,
   required int width,
@@ -24,6 +25,8 @@ Payload imageFromRgba({
   required int cols,
   required int levels,
   required bool color,
+  required double contrast,
+  required double brightness,
 }) => RustLib.instance.api.crateApiContentImageFromRgba(
   rgba: rgba,
   width: width,
@@ -31,6 +34,8 @@ Payload imageFromRgba({
   cols: cols,
   levels: levels,
   color: color,
+  contrast: contrast,
+  brightness: brightness,
 );
 
 /// Aufnahme (16 bit mono, beliebige Abtastrate ≥ 8 kHz) → Sprach-Payload mit Codec2.
@@ -76,6 +81,7 @@ class Payload {
   final Uint8List colors;
   final int mode;
   final Uint8List data;
+  final Int32List nums;
   final String key;
 
   const Payload({
@@ -101,6 +107,7 @@ class Payload {
     required this.colors,
     required this.mode,
     required this.data,
+    required this.nums,
     required this.key,
   });
 
@@ -122,6 +129,13 @@ class Payload {
     timeS: timeS,
     label: label,
   );
+
+  /// Notfallbausteine; `nums[i]` = -1 fuer "ohne Zahl".
+  static Payload phrases({required List<int> codes, required List<int> nums}) =>
+      RustLib.instance.api.crateApiContentPayloadPhrases(
+        codes: codes,
+        nums: nums,
+      );
 
   static Payload plain({required String text}) =>
       RustLib.instance.api.crateApiContentPayloadPlain(text: text);
@@ -192,6 +206,7 @@ class Payload {
       colors.hashCode ^
       mode.hashCode ^
       data.hashCode ^
+      nums.hashCode ^
       key.hashCode;
 
   @override
@@ -221,6 +236,7 @@ class Payload {
           colors == other.colors &&
           mode == other.mode &&
           data == other.data &&
+          nums == other.nums &&
           key == other.key;
 }
 
@@ -231,7 +247,7 @@ enum PayloadKind {
   /// `num` = Sticker-Nr.
   sticker,
 
-  /// `num` = Status-Code
+  /// Notfallbausteine: `data` = Codes (0..=127), `nums` = Zahl je Baustein (-1 = keine)
   status,
 
   /// `lat`, `lon`, `acc_m`, `num` = Alter in s

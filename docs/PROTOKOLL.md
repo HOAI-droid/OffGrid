@@ -174,7 +174,7 @@ Erstes Byte: **Inhaltstyp**. Danach folgt das feste Format des Typs. Die Größe
 | Typ | Name | Größe | Format |
 |---|---|---|---|
 | 0x01 | TEXT | 1 + n | `codec 1 B` + gepackter Text (siehe 7) |
-| 0x02 | STATUS | **1** | Code 0–255 aus festem Katalog, in jede Sprache übersetzbar |
+| 0x02 | STATUS | **1**–~20 | 1–8 Notfallbausteine aus festem Katalog, je 1 B (+ Zahl als Varint), siehe 5.2 |
 | 0x03 | STICKER | **1** | Sticker-Nr. aus dem App-Katalog; Animation liegt lokal |
 | 0x04 | POSITION | **11** | siehe 5.4 |
 | 0x05 | POS-DELTA | **6** | für „finde mich“, relativ zur letzten Position |
@@ -190,6 +190,31 @@ Erstes Byte: **Inhaltstyp**. Danach folgt das feste Format des Typs. Die Größe
 | 0x0F | REAKTION | 3 | Ref 2 B + Sticker/Status 1 B |
 | 0x10–0x7F | — | — | reserviert (Standard) |
 | 0x80–0xFF | — | — | experimentell / Erweiterungen |
+
+### 5.2 Notfallbausteine (STATUS, umgesetzt)
+
+Feste Sätze aus einem Katalog in der App, z. B. „wir sind 4 personen“, „brauchen wasser“, „straße gesperrt“.
+Über den Funk geht nur die Nummer; der Empfänger liest den Satz **in seiner eigenen Sprache**.
+So versteht eine Helferin aus Portugal die Nachricht eines türkischen Absenders ohne Übersetzung.
+
+```
+je baustein:  b7=1 → zahl folgt   b0-6 = code (0..127)
+              [varint zahl]       nur wenn b7=1, z. b. personen, minuten, akku-%
+1 bis 8 bausteine bis zum ende des inhalts
+```
+
+Beispiel „wir sind 4 personen, brauchen wasser, straße gesperrt“: `02 82 04 14 3F` = 1 B Typ + 4 B → **33 B auf dem Funk**.
+
+| Codes | Gruppe | Beispiele |
+|---|---|---|
+| 1–19 | Lage | mir geht es gut, wir sind # personen, # verletzte, # kinder, eingeschlossen, akku # % |
+| 20–39 | Bedarf | wasser, essen, medikamente, arzt, unterkunft, decken, strom, transport, babynahrung |
+| 40–59 | Gesundheit | starke blutung, knochenbruch, atemnot, bewusstlos, schwangere, dauermedikament, verbrennungen |
+| 60–79 | Gefahr | feuer, wasser steigt, einsturzgefahr, straße gesperrt, gasgeruch, kämpfe, nicht herkommen, wasser nicht trinkbar |
+| 80–99 | Antwort | ja, nein, verstanden, hilfe kommt, in # minuten da, wo bist du?, bleib wo du bist |
+
+Nummern werden nie geändert, nur neue angehängt (`app/lib/backend/phrases.dart`). Eine ältere App zeigt
+unbekannte Nummern als „[baustein 99]“. Bausteine haben Nachrichten-Vorrang, nicht den niedrigeren Status-Vorrang.
 
 ### 5.4 Position (11 B)
 
@@ -393,7 +418,7 @@ Jeder TEXT beginnt mit einer **Codec-ID (1 B)**. Geräte melden im `ANNOUNCE` al
 |---|---|---|
 | Sticker v1 | 36 animierte ASCII-Sticker (Frames liegen lokal) | 1 B Nummer |
 | Logos v1 | 12 animierte Logo-Generatoren | 2 B Stil + Variante, **einmal** pro Kontakt |
-| Status v1 | 256 Codes mit Übersetzungen | 1 B |
+| Notfallbausteine v1 | 43 Sätze in 5 Gruppen, 6 Sprachen (Codes 1–127) | 1 B je Satz (+ Zahl) |
 | Text-Codec | og-pack 1 | 0 B (Codec-ID 1 B pro Nachricht) |
 
 **Katalog-Versionen** werden im `ANNOUNCE` mitgeteilt. Kennt der Empfänger einen Sticker nicht, sieht er ein Platzhalter-Symbol mit dem Namen. Neue Sticker kommen über App-Updates oder WLAN-Sync, nie über LoRa.

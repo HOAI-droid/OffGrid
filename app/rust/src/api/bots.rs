@@ -1,5 +1,7 @@
 //! Antworten der Demo-Kontakte (ben, anna, cara, camp) in den Sprachen der App.
 
+use og_core::content::{Content, Phrase};
+
 /// Worauf ein Bot antwortet.
 #[derive(Clone, Copy)]
 pub(crate) enum Topic {
@@ -206,6 +208,34 @@ pub(crate) fn reply_topic(t: Topic, lang: &str) -> String {
     r[l].into()
 }
 
+// Notfallbausteine (Katalog in app/lib/backend/phrases.dart, Codes sind fest).
+const HELP: u8 = 5;
+const INJURED: u8 = 3;
+const UNDERSTOOD: u8 = 82;
+const HELP_COMING: u8 = 83;
+const IN_MINUTES: u8 = 84;
+const WHERE_ARE_YOU: u8 = 85;
+
+/// Antwort auf Notfallbausteine: Frage nach dem Ort → Text, Bedarf/Verletzung →
+/// "verstanden, hilfe kommt, in 15 minuten", Antworten (ab 80) → nichts.
+pub(crate) fn reply_phrases(ps: &[Phrase], lang: &str) -> Option<Content> {
+    let has = |f: &dyn Fn(u8) -> bool| ps.iter().any(|p| f(p.code));
+    if has(&|c| c == WHERE_ARE_YOU) {
+        return Some(Content::Text(WHERE[lang_idx(lang)].into()));
+    }
+    if has(&|c| c < 80 && (c == HELP || c == INJURED || (20..60).contains(&c))) {
+        return Some(Content::Status(vec![
+            Phrase::new(UNDERSTOOD),
+            Phrase::new(HELP_COMING),
+            Phrase::with(IN_MINUTES, 15),
+        ]));
+    }
+    if has(&|c| c < 80) {
+        return Some(Content::Status(vec![Phrase::new(UNDERSTOOD)]));
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -223,6 +253,24 @@ mod tests {
             assert_eq!(reply_text("anna", 0, q, l), WHERE[lang_idx(l)], "{q}");
         }
         assert_ne!(reply_text("anna", 0, "word game", "en"), WHERE[1]);
+    }
+
+    #[test]
+    fn phrases_get_phrases_back() {
+        let need = reply_phrases(&[Phrase::with(2, 4), Phrase::new(20)], "de").unwrap();
+        assert_eq!(
+            need,
+            Content::Status(vec![Phrase::new(82), Phrase::new(83), Phrase::with(84, 15)])
+        );
+        assert_eq!(
+            reply_phrases(&[Phrase::new(1)], "de"),
+            Some(Content::Status(vec![Phrase::new(82)]))
+        );
+        assert!(reply_phrases(&[Phrase::new(82)], "de").is_none(), "kein ping-pong");
+        assert_eq!(
+            reply_phrases(&[Phrase::new(85)], "pt"),
+            Some(Content::Text(WHERE[4].into()))
+        );
     }
 
     #[test]

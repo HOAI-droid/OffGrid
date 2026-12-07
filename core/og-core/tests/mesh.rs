@@ -1,6 +1,6 @@
 //! Mesh-Verhalten im Simulator.
 
-use og_core::content::{Content, Position};
+use og_core::content::{Content, Phrase, Position};
 use og_core::mesh::{Event, RxInfo};
 use og_core::sim::{LinkParams, Sim};
 use og_core::wire::{self, Header, Kind, Prio};
@@ -60,7 +60,7 @@ fn flood_reaches_far_corner_without_storm() {
     // ecke zur mitte im 7x7-gitter: 6 hops
     let mut s = Sim::grid(7, 7, 3, lora());
     let before = s.tx_frames;
-    s.send(0, 24, &Content::Status(1));
+    s.send(0, 24, &Content::Status(vec![Phrase::new(1)]));
     s.run(20_000);
     assert_eq!(s.messages(24).len(), 1);
     // jeder knoten sendet hoechstens einmal (+ quittungen auf dem rueckweg)
@@ -195,7 +195,7 @@ fn hop_limit_is_seven() {
 fn overhead_is_28_bytes() {
     let mut s = Sim::chain(2, 10, lora());
     let before = s.tx_bytes;
-    s.send(0, 1, &Content::Status(1));
+    s.send(0, 1, &Content::Status(vec![Phrase::new(1)]));
     // nur den ersten rahmen messen
     let frame_len = s.tx_bytes - before;
     assert_eq!(frame_len as usize, 28 + 2, "kopf 10 + hinweis 2 + tag 16 + typ 1 + code 1");

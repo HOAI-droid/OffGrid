@@ -5,8 +5,9 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import '../l10n/strings.dart';
+import 'phrases.dart';
 
-enum AttachKind { position, meet, poll, vote, sensor, image, voice, sos, other }
+enum AttachKind { phrases, position, meet, poll, vote, sensor, image, voice, sos, other }
 
 class Attach {
   const Attach(
@@ -32,6 +33,7 @@ class Attach {
     this.colors = const [],
     this.mode = 0,
     this.data = const [],
+    this.nums = const [],
     this.key = '',
   });
 
@@ -55,11 +57,22 @@ class Attach {
   final List<int> shades, colors;
   final int mode;
 
-  /// gepacktes Bild bzw. Codec2-Rahmen
+  /// gepacktes Bild, Codec2-Rahmen bzw. Codes der Notfallbausteine
   final List<int> data;
+
+  /// Zahl je Notfallbaustein, -1 = ohne
+  final List<int> nums;
 
   /// Absender (SOS), Hex
   final String key;
+
+  /// Notfallbausteine: (Code, Zahl oder null).
+  factory Attach.phrases(List<(int, int?)> ps) =>
+      Attach(AttachKind.phrases, data: [for (final p in ps) p.$1], nums: [for (final p in ps) p.$2 ?? -1]);
+
+  List<(int, int?)> get phrases => [
+        for (var i = 0; i < data.length; i++) (data[i], i < nums.length && nums[i] >= 0 ? nums[i] : null),
+      ];
 
   factory Attach.position(double lat, double lon, double accM, {int ageS = 0}) =>
       Attach(AttachKind.position, lat: lat, lon: lon, accM: accM, num: ageS);
@@ -81,6 +94,7 @@ class Attach {
 
   /// Kurzfassung fuer Chatliste.
   String get summary => switch (kind) {
+        AttachKind.phrases => [for (final (c, n) in phrases) phraseText(c, n)].join(', '),
         AttachKind.position => tr.sumPosition,
         AttachKind.meet => '${tr.sumMeet} $text',
         AttachKind.poll => '${tr.sumPoll} $text',
@@ -115,6 +129,7 @@ class Attach {
         },
         if (mode != 0) 'm': mode,
         if (data.isNotEmpty) 'd': base64Encode(Uint8List.fromList(data)),
+        if (nums.isNotEmpty) 'ns': nums,
         if (key.isNotEmpty) 'key': key,
       };
 
@@ -144,6 +159,7 @@ class Attach {
       colors: b('cs'),
       mode: j['m'] as int? ?? 0,
       data: b('d'),
+      nums: [for (final n in (j['ns'] as List<dynamic>? ?? const [])) n as int],
       key: j['key'] as String? ?? '',
     );
   }
@@ -195,7 +211,10 @@ int _hue(double r, double g, double b) {
 }
 
 /// Foto → ASCII ohne Rust (fuer Tests/FakeBackend): Stichprobe je Zelle, ohne Packen.
-Attach asciiPhotoDart(Uint8List rgba, int w, int h, int cols, int levels, bool color) {
+Attach asciiPhotoDart(Uint8List rgba, int w, int h, int cols, int levels, bool color,
+    {double contrast = 1, double brightness = 0}) {
+  double adj(double v) =>
+      ((v - .5) * contrast.clamp(.25, 4) + .5 + brightness.clamp(-1, 1) * .5).clamp(0, 1).toDouble();
   final rows = (cols * h / w * .5).round().clamp(1, 96);
   final lum = <double>[];
   final rgb = <List<double>>[];
@@ -208,7 +227,7 @@ Attach asciiPhotoDart(Uint8List rgba, int w, int h, int cols, int levels, bool c
     }
   }
   final lo = lum.reduce(math.min), hi = math.max(lum.reduce(math.max), lo + 16);
-  final shades = [for (final l in lum) ((l - lo) / (hi - lo) * (levels - 1)).round()];
+  final shades = [for (final l in lum) (adj((l - lo) / (hi - lo)) * (levels - 1)).round()];
   final colors = <int>[];
   if (color) {
     for (var by = 0; by < (rows + 1) ~/ 2; by++) {

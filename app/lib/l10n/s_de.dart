@@ -157,7 +157,7 @@ class SDe implements S {
   @override
   String voiceInfo(String secs) => 'sprache $secs s · codec2';
   @override
-  List<String> get attachMenu => const ['[*] position', '>> treffpunkt', '?  umfrage', '#  foto', ')) sprache', '~  sensoren'];
+  List<String> get attachMenu => const ['!  notfall', '[*] position', '>> treffpunkt', '?  umfrage', '#  foto', ')) sprache', '~  sensoren'];
 
   // ------------------------------------------------------------ erstellen
   @override
@@ -428,5 +428,68 @@ class SDe implements S {
         'south-africa': 'südafrika', 'mozambique': 'mosambik', 'japan': 'japan', 'india': 'indien',
         'philippines': 'philippinen', 'usa': 'usa', 'canada': 'kanada', 'mexico': 'mexiko', 'haiti': 'haiti',
         'brazil': 'brasilien', 'chile': 'chile', 'australia': 'australien', 'new-zealand': 'neuseeland',
+      };
+
+  @override
+  String get contrast => 'kontrast';
+  @override
+  String get brightness => 'helligkeit';
+
+  // ------------------------------------------------------------ notfallbausteine
+  @override
+  String get phrasesTitle => 'notfallbausteine';
+  @override
+  String get phraseHint => 'kommt beim empfänger in seiner sprache an';
+  @override
+  List<String> get phraseCats => const ['lage', 'brauchen', 'gesundheit', 'gefahr', 'antwort'];
+  @override
+  String get phraseUnknown => 'baustein';
+  @override
+  String phrasePicked(int n, int b) => '$n/8 gewählt · $b b';
+  @override
+  Map<int, String> get phrases => const {
+        1: 'mir geht es gut',
+        2: 'wir sind # personen',
+        3: '# verletzte',
+        4: '# kinder dabei',
+        5: 'brauche hilfe',
+        6: 'ich bleibe hier',
+        7: 'wir gehen weiter',
+        8: 'bin auf dem weg zu dir',
+        9: 'warte am treffpunkt',
+        10: 'akku noch # %',
+        11: 'eingeschlossen, komme nicht raus',
+        12: 'habe meine gruppe verloren',
+        20: 'brauchen wasser',
+        21: 'brauchen essen',
+        22: 'brauchen medikamente',
+        23: 'brauchen einen arzt',
+        24: 'brauchen eine unterkunft',
+        25: 'brauchen decken, warme kleidung',
+        26: 'brauchen strom zum laden',
+        27: 'brauchen transport',
+        28: 'brauchen babynahrung, windeln',
+        40: 'starke blutung',
+        41: 'knochenbruch',
+        42: 'atemnot',
+        43: 'jemand ist bewusstlos',
+        44: 'schwangere dabei',
+        45: 'braucht dauermedikament (z. b. insulin)',
+        46: 'verbrennungen',
+        60: 'feuer',
+        61: 'wasser steigt',
+        62: 'einsturzgefahr',
+        63: 'straße gesperrt',
+        64: 'gasgeruch',
+        65: 'schüsse oder kämpfe in der nähe',
+        66: 'nicht hierher kommen',
+        67: 'wasser nicht trinkbar',
+        80: 'ja',
+        81: 'nein',
+        82: 'verstanden',
+        83: 'hilfe kommt',
+        84: 'in # minuten da',
+        85: 'wo bist du?',
+        86: 'bleib, wo du bist',
       };
 }

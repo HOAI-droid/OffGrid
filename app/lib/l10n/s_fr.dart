@@ -157,7 +157,7 @@ class SFr implements S {
   @override
   String voiceInfo(String secs) => 'voix $secs s · codec2';
   @override
-  List<String> get attachMenu => const ['[*] position', '>> rendez-vous', '?  sondage', '#  photo', ')) voix', '~  capteurs'];
+  List<String> get attachMenu => const ['!  urgence', '[*] position', '>> rendez-vous', '?  sondage', '#  photo', ')) voix', '~  capteurs'];
 
   // ------------------------------------------------------------ erstellen
   @override
@@ -428,5 +428,68 @@ class SFr implements S {
         'south-africa': 'afrique du sud', 'mozambique': 'mozambique', 'japan': 'japon', 'india': 'inde',
         'philippines': 'philippines', 'usa': 'états-unis', 'canada': 'canada', 'mexico': 'mexique', 'haiti': 'haïti',
         'brazil': 'brésil', 'chile': 'chili', 'australia': 'australie', 'new-zealand': 'nouvelle-zélande',
+      };
+
+  @override
+  String get contrast => 'contraste';
+  @override
+  String get brightness => 'luminosité';
+
+  // ------------------------------------------------------------ notfallbausteine
+  @override
+  String get phrasesTitle => 'phrases d\'urgence';
+  @override
+  String get phraseHint => 'arrive dans la langue de celui qui le lit';
+  @override
+  List<String> get phraseCats => const ['situation', 'besoin', 'santé', 'danger', 'réponse'];
+  @override
+  String get phraseUnknown => 'phrase';
+  @override
+  String phrasePicked(int n, int b) => '$n/8 choisies · $b o';
+  @override
+  Map<int, String> get phrases => const {
+        1: 'je vais bien',
+        2: 'nous sommes # personnes',
+        3: '# blessés',
+        4: '# enfants avec nous',
+        5: 'besoin d\'aide',
+        6: 'je reste ici',
+        7: 'nous continuons',
+        8: 'j\'arrive vers toi',
+        9: 'j\'attends au point de rendez-vous',
+        10: 'batterie à # %',
+        11: 'coincé, impossible de sortir',
+        12: 'j\'ai perdu mon groupe',
+        20: 'besoin d\'eau',
+        21: 'besoin de nourriture',
+        22: 'besoin de médicaments',
+        23: 'besoin d\'un médecin',
+        24: 'besoin d\'un abri',
+        25: 'besoin de couvertures, vêtements chauds',
+        26: 'besoin d\'électricité pour recharger',
+        27: 'besoin de transport',
+        28: 'besoin de lait pour bébé, couches',
+        40: 'saignement important',
+        41: 'fracture',
+        42: 'difficulté à respirer',
+        43: 'quelqu\'un est inconscient',
+        44: 'une femme enceinte avec nous',
+        45: 'traitement quotidien nécessaire (ex. insuline)',
+        46: 'brûlures',
+        60: 'feu',
+        61: 'l\'eau monte',
+        62: 'risque d\'effondrement',
+        63: 'route bloquée',
+        64: 'odeur de gaz',
+        65: 'tirs ou combats à proximité',
+        66: 'ne venez pas ici',
+        67: 'eau non potable',
+        80: 'oui',
+        81: 'non',
+        82: 'compris',
+        83: 'les secours arrivent',
+        84: 'là dans # minutes',
+        85: 'où es-tu ?',
+        86: 'reste où tu es',
       };
 }

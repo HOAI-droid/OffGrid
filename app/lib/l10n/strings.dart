@@ -267,4 +267,17 @@ abstract class S {
   String get done;
   String get skip;
   Map<String, String> get places;
+
+  String get contrast;
+  String get brightness;
+
+  // ------------------------------------------------------------ notfallbausteine
+  String get phrasesTitle;
+  String get phraseHint;
+  /// lage, bedarf, gesundheit, gefahr, antwort (wie [PhraseCat])
+  List<String> get phraseCats;
+  String get phraseUnknown;
+  String phrasePicked(int n, int b);
+  /// Code → Text, `#` = Zahl
+  Map<int, String> get phrases;
 }
