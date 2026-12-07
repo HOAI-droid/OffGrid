@@ -11,7 +11,15 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
+      # Das Repo nutzt SHA-256-Commit-IDs; actions/checkout kann die nicht holen.
+      - name: checkout
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git clone --depth 1 --branch "$GITHUB_REF_NAME" \
+            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git log -1 --format='%H %s'
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
