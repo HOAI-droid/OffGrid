@@ -309,6 +309,8 @@ class LiveBackend extends Backend with RustMedia {
           _saveContacts();
         }
         _say(tr.logHello(e.handle));
+        // Browser-Gast, der die Seite von diesem Handy hat: gleich als Kontakt (der Gast macht es auch so)
+        if (i <= 0 && (_linkDevice[e.link]?.startsWith(WlanTransport.guestPrefix) ?? false)) addContact(e.key);
         _pending.add(const MeshEv(EvKind.changed));
       case rs.RadioEventKind.neighborGone:
         _nearby.remove(e.link);

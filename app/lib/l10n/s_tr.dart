@@ -538,4 +538,64 @@ class STr implements S {
   String seekingYou(String q) => 'biri seni arıyor ("$q")';
   @override
   String get seekingYouAct => 'dokun: "güvendeyim" gönder';
+
+  // ------------------------------------------------------------ app weitergeben / browser-gast
+  @override
+  String get webIntro => 'şebekesiz mesajlaşma. bu telefon uygulamayı internetsiz paylaşıyor.';
+  @override
+  String get webGetApk => '[ android uygulamasını indir ]';
+  @override
+  String get webApkHint => 'sonra aç ve "bilinmeyen uygulamaları yükle"ye izin ver.';
+  @override
+  String get webOpenBrowser => '[ hemen tarayıcıda katıl ]';
+  @override
+  String get webBrowserHint => 'iphone ve diğer herkes için: mesajlar, sos, "güvendeyim", arama. kurulum yok, yaklaşık 250 kb.';
+  @override
+  String get webNothing => 'şu an burada indirilecek bir şey yok.';
+  @override
+  String get guestTitle => 'acil erişim';
+  @override
+  String get guestIntro => 'yakındaki bir telefon üzerinden offgrid ağına bağlısın, internetsiz. bu sayfayı açık tut.';
+  @override
+  String get guestYourName => 'adın (başkaları seni böyle bulur)';
+  @override
+  String get guestStart => '[ başla ]';
+  @override
+  String get guestConnecting => 'bağlanıyor …';
+  @override
+  String guestConnected(String a) => '$a üzerinden bağlı';
+  @override
+  String get guestLost => 'bağlantı koptu, tekrar deneniyor …';
+  @override
+  String get guestWaiting => 'telefon bekleniyor …';
+  @override
+  String guestChatWith(String a) => '$a ile mesajlar';
+  @override
+  String get guestWrite => 'mesaj';
+  @override
+  String get guestTabChat => 'sohbet';
+  @override
+  String get guestNoGps => 'burada tarayıcıda gps yok. sohbette nerede olduğunu yaz.';
+  @override
+  String get guestSosIdle => 'S O S\n\ndokun';
+  @override
+  String get guestSosArmed => 'tekrar dokun:\nherkese sos';
+  @override
+  String get shareTitle => 'uygulamayı paylaş';
+  @override
+  String get shareInfo => 'internetsiz: diğer telefonlar uygulamayı bu telefondan yükler. android tam uygulamayı, iphone ve diğerleri tarayıcıda hafif bir acil durum sayfasını alır.';
+  @override
+  String get shareHotspot => '[ kendi wifi\'ını başlat ]';
+  @override
+  String shareJoin(String a, String b) => '1. bu wifi\'a bağlan: kamerayı koda tut, ya da elle: $a · şifre $b';
+  @override
+  String get shareOpen => '2. bu adresi tarayıcıda aç (kamerayı koda tut):';
+  @override
+  String get shareNoNet => 'wifi yok. kendi wifi\'ını başlat veya ayarlardan hotspot\'u aç.';
+  @override
+  String shareStats(int a, int b, int c) => 'yüklendi: uygulama $a× · tarayıcı $b× · bağlı misafirler: $c';
+  @override
+  String shareHotspotFailed(String a) => 'kendi wifi çalışmıyor ($a). ayarlardan hotspot\'u aç.';
+  @override
+  String get shareOwnWifi => 'ya da herkes aynı wifi / hotspot\'ta:';
 }

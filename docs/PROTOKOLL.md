@@ -557,6 +557,40 @@ Wi-Fi Aware / Multipeer (ohne gemeinsames Netz) folgen als zweite Stufe.
 
 ---
 
+### 8.5 App weitergeben und Browser-Gäste (umgesetzt)
+
+Im Ernstfall hat kaum jemand die App, und es gibt kein Internet zum Herunterladen. Jedes Handy mit
+OffGrid kann deshalb selbst verteilen (*mesh → app weitergeben*):
+
+1. **Eigenes WLAN** (Android 8+, `LocalOnlyHotspot`): Name und Passwort vergibt das System, die App
+   zeigt sie als WLAN-QR-Code (`WIFI:T:WPA;S:…;P:…;;`). Handy-Kameras verbinden damit direkt.
+   Alternativ: normaler Hotspot oder gemeinsames WLAN.
+2. **Webserver auf Port 8080**, Adresse als QR-Code (`http://192.168.x.1:8080/`):
+
+| Pfad | Inhalt |
+|---|---|
+| `/` | Startseite in der Sprache des Handys |
+| `/offgrid.apk` | die installierte App selbst (nur Android) |
+| `/guest/` | schlanke Notfall-Seite für Browser (iPhone und alle anderen) |
+| `/mesh` | WebSocket: der Browser-Gast als Verbindung im Mesh |
+
+**Browser-Gast:** Eine HTML-Seite mit dem Kern `og-web` als WebAssembly, etwa **190 kB komprimiert**,
+ohne Flutter, Karte und Fotos. Sie kann Nachrichten und Notfallbausteine schicken, Notrufe senden und
+empfangen, „ich bin in Sicherheit“ melden und nach Personen suchen. Der Gast hat einen **eigenen
+Schlüssel** im Browser-Speicher und ist ein vollwertiger Knoten. Das Handy leitet nur Stücke weiter:
+Jede WebSocket-Nachricht ist ein Stück der Verbindungsschicht (bis 512 B), wie bei WLAN.
+
+- Der Kern läuft ohne Threads und ohne geteilten Speicher, weil der Hotspot kein HTTPS hat und
+  Browser `SharedArrayBuffer` nur mit HTTPS erlauben. Deshalb geht auch die Flutter-Browser-Version
+  hier nicht.
+- Ohne HTTPS gibt es im Browser kein GPS. Notrufe von Gästen gehen ohne Position; die Seite bittet,
+  im Chat zu schreiben, wo man ist.
+- Gast und Handy nehmen sich beim HELLO gegenseitig als Kontakt auf, damit sie sofort schreiben können.
+- Die Texte setzt das Handy beim Ausliefern ein (`window.OG`), in seiner Sprache, mit dem gleichen
+  Katalog der Notfallbausteine. Die Seite selbst enthält keine Übersetzungen.
+
+---
+
 ## 9. Beispielrechnung: was kostet was über LoRa (OGL-STD, ~1,76 kbit/s)
 
 | Aktion | Nutzlast | + 28 B | Sendezeit ca. |

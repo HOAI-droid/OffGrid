@@ -536,4 +536,64 @@ class SFr implements S {
   String seekingYou(String q) => 'quelqu\'un te cherche ("$q")';
   @override
   String get seekingYouAct => 'touche : envoyer "je suis en sécurité"';
+
+  // ------------------------------------------------------------ app weitergeben / browser-gast
+  @override
+  String get webIntro => 'messagerie sans réseau. ce téléphone partage l\'appli, sans internet.';
+  @override
+  String get webGetApk => '[ télécharger l\'appli android ]';
+  @override
+  String get webApkHint => 'ensuite l\'ouvrir et autoriser « installer des applis inconnues ».';
+  @override
+  String get webOpenBrowser => '[ participer tout de suite dans le navigateur ]';
+  @override
+  String get webBrowserHint => 'pour iphone et tous les autres : messages, sos, « je suis en sécurité », recherche. sans installation, env. 250 ko.';
+  @override
+  String get webNothing => 'rien à télécharger ici pour le moment.';
+  @override
+  String get guestTitle => 'accès d\'urgence';
+  @override
+  String get guestIntro => 'tu es connecté au maillage offgrid via un téléphone proche, sans internet. garde cette page ouverte.';
+  @override
+  String get guestYourName => 'ton nom (pour qu\'on te trouve)';
+  @override
+  String get guestStart => '[ go ]';
+  @override
+  String get guestConnecting => 'connexion …';
+  @override
+  String guestConnected(String a) => 'connecté via $a';
+  @override
+  String get guestLost => 'connexion perdue, nouvel essai …';
+  @override
+  String get guestWaiting => 'en attente du téléphone …';
+  @override
+  String guestChatWith(String a) => 'messages avec $a';
+  @override
+  String get guestWrite => 'message';
+  @override
+  String get guestTabChat => 'chat';
+  @override
+  String get guestNoGps => 'pas de gps dans le navigateur ici. dis dans le chat où tu es.';
+  @override
+  String get guestSosIdle => 'S O S\n\ntouche';
+  @override
+  String get guestSosArmed => 'touche encore :\nsos à tous';
+  @override
+  String get shareTitle => 'partager l\'appli';
+  @override
+  String get shareInfo => 'sans internet : d\'autres téléphones chargent l\'appli depuis celui-ci. android reçoit l\'appli complète, iphone et les autres une page d\'urgence légère dans le navigateur.';
+  @override
+  String get shareHotspot => '[ lancer son propre wifi ]';
+  @override
+  String shareJoin(String a, String b) => '1. rejoindre ce wifi : caméra sur le code, ou à la main : $a · mot de passe $b';
+  @override
+  String get shareOpen => '2. ouvrir cette adresse dans le navigateur (caméra sur le code) :';
+  @override
+  String get shareNoNet => 'pas de wifi. lance ton propre wifi ou active le point d\'accès dans les réglages.';
+  @override
+  String shareStats(int a, int b, int c) => 'chargé : appli $a× · navigateur $b× · invités connectés : $c';
+  @override
+  String shareHotspotFailed(String a) => 'le wifi propre ne marche pas ($a). active le point d\'accès dans les réglages.';
+  @override
+  String get shareOwnWifi => 'ou tout le monde sur le même wifi / point d\'accès :';
 }

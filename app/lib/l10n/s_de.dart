@@ -536,4 +536,64 @@ class SDe implements S {
   String seekingYou(String q) => 'jemand sucht nach dir ("$q")';
   @override
   String get seekingYouAct => 'tippen: "ich bin in sicherheit" senden';
+
+  // ------------------------------------------------------------ app weitergeben / browser-gast
+  @override
+  String get webIntro => 'messenger ohne netz. dieses handy gibt die app weiter, ganz ohne internet.';
+  @override
+  String get webGetApk => '[ app für android laden ]';
+  @override
+  String get webApkHint => 'danach öffnen und „aus unbekannten quellen installieren“ erlauben.';
+  @override
+  String get webOpenBrowser => '[ sofort im browser mitmachen ]';
+  @override
+  String get webBrowserHint => 'für iphone und alle anderen: nachrichten, notruf, „ich bin in sicherheit“, suche. ohne installieren, ca. 250 kb.';
+  @override
+  String get webNothing => 'hier gibt es gerade nichts zu laden.';
+  @override
+  String get guestTitle => 'notfall-zugang';
+  @override
+  String get guestIntro => 'du bist über ein handy in der nähe mit dem offgrid-netz verbunden, ohne internet. lass diese seite offen.';
+  @override
+  String get guestYourName => 'dein name (so finden dich andere)';
+  @override
+  String get guestStart => '[ los ]';
+  @override
+  String get guestConnecting => 'verbinde …';
+  @override
+  String guestConnected(String a) => 'verbunden über $a';
+  @override
+  String get guestLost => 'verbindung weg, versuche es weiter …';
+  @override
+  String get guestWaiting => 'warte auf das handy …';
+  @override
+  String guestChatWith(String a) => 'nachrichten mit $a';
+  @override
+  String get guestWrite => 'nachricht';
+  @override
+  String get guestTabChat => 'chat';
+  @override
+  String get guestNoGps => 'im browser gibt es hier kein gps. schreib im chat dazu, wo du bist.';
+  @override
+  String get guestSosIdle => 'S O S\n\ntippen';
+  @override
+  String get guestSosArmed => 'nochmal tippen:\nnotruf an alle';
+  @override
+  String get shareTitle => 'app weitergeben';
+  @override
+  String get shareInfo => 'ohne internet: andere handys laden die app von diesem handy. android bekommt die ganze app, iphones und alle anderen eine schlanke notfall-seite im browser.';
+  @override
+  String get shareHotspot => '[ eigenes wlan starten ]';
+  @override
+  String shareJoin(String a, String b) => '1. mit diesem wlan verbinden: kamera auf den code, oder von hand: $a · passwort $b';
+  @override
+  String get shareOpen => '2. diese adresse im browser öffnen (kamera auf den code):';
+  @override
+  String get shareNoNet => 'kein wlan. eigenes wlan starten oder den hotspot in den einstellungen einschalten.';
+  @override
+  String shareStats(int a, int b, int c) => 'geladen: app $a× · browser $b× · gäste verbunden: $c';
+  @override
+  String shareHotspotFailed(String a) => 'eigenes wlan geht nicht ($a). hotspot in den einstellungen einschalten.';
+  @override
+  String get shareOwnWifi => 'oder alle im selben wlan / hotspot:';
 }

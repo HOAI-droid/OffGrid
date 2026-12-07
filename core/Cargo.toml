@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["og-core"]
+members = ["og-core", "og-web"]
 
 [workspace.package]
 edition = "2021"
@@ -9,3 +9,7 @@ license = "MIT OR Apache-2.0"
 [profile.release]
 lto = true
 codegen-units = 1
+
+# Browser-Gast: klein vor schnell
+[profile.release.package.og-web]
+opt-level = "z"

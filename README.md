@@ -70,6 +70,7 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 - ✅ Text-Codec `og-pack` (Kontext-Mischung, ca. 3,1 Bit pro Zeichen)
 - ✅ Foto → ASCII mit eigenem Bild-Codec (64 Zeichen breit in Farbe: meist unter 1 kB)
 - ✅ Bluetooth-Verbindungsschicht: Zerlegen in BLE-Pakete, HELLO mit Profil
+- ✅ `og-web`: schlanker Kern für Browser-Gäste (WebAssembly, ohne Threads, ~190 kB komprimiert)
 - ✅ Simulator für Netze mit vielen Knoten, Last-Test `cargo run --release --example load`
 
 **App (Flutter, iOS und Android)**
@@ -96,6 +97,10 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 - ✅ **WLAN Handy zu Handy:** im selben WLAN oder Hotspot finden sich die Handys von selbst
   (Bonjour), sonst Adresse eingeben. Fotos und Sprache gehen dort in Sekundenbruchteilen;
   Bluetooth und WLAN laufen gleichzeitig
+- ✅ **App weitergeben ohne Internet:** Das Handy startet ein eigenes WLAN und zeigt zwei QR-Codes
+  (WLAN und Adresse). Android-Handys laden dort die ganze App. iPhones und alle anderen machen
+  sofort im Browser mit: eine schlanke Notfall-Seite (~250 kB) mit Nachrichten, Notfallbausteinen,
+  Notruf, „ich bin in Sicherheit“ und Personensuche. Der Browser ist dabei ein eigener Knoten im Mesh
 - ✅ **Browser-Version** zum Ausprobieren (Demo-Modus mit echtem Rust-Kern als WebAssembly):
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Sechs Sprachen:** Deutsch, English, Español, Français, Português, Türkçe. Die App nimmt
@@ -163,6 +168,15 @@ Rust-Bibliothek wird beim Bauen automatisch mitkompiliert.
 cd app
 flutter pub get
 flutter run
+```
+
+Notfall-Seite für Browser-Gäste (der Kern als WebAssembly kommt nach `app/assets/guest/`;
+ohne ihn bietet die App nur die APK an):
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.92
+tools/build_guest.sh
 ```
 
 Tests der App (die Funk-Tests brauchen die Rust-Bibliothek für den Rechner):

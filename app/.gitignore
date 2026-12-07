@@ -47,3 +47,7 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 /test/failures/
+
+# Gast-Kern, wird gebaut (tools/build_guest.sh)
+/assets/guest/og_web.js
+/assets/guest/og_web_bg.wasm

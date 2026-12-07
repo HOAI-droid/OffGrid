@@ -5,6 +5,8 @@
 // keinen Funk-Engpass, deshalb gehen Fotos, Sprache und Karten schneller.
 //
 // Auf der Leitung: je Stueck [u16 laenge][daten], big-endian.
+// Browser (Gaeste ohne App, siehe share_server.dart) haengen per WebSocket
+// an; dort ist jede binaere Nachricht genau ein Stueck.
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -57,10 +59,29 @@ class _LocalMember implements WlanDiscovery {
 }
 
 class _Conn {
-  _Conn(this.socket);
-  final Socket socket;
+  _Conn(this.socket) : ws = null;
+  _Conn.ws(WebSocket this.ws) : socket = null;
+  final Socket? socket;
+  final WebSocket? ws;
   final buf = BytesBuilder(copy: false);
-  StreamSubscription<Uint8List>? sub;
+  StreamSubscription<Object?>? sub;
+
+  void add(Uint8List chunk) {
+    if (ws != null) {
+      ws!.add(chunk);
+      return;
+    }
+    socket!.add(Uint8List(chunk.length + 2)
+      ..[0] = chunk.length >> 8
+      ..[1] = chunk.length & 0xff
+      ..setRange(2, chunk.length + 2, chunk));
+  }
+
+  void close() {
+    sub?.cancel();
+    socket?.destroy();
+    ws?.close();
+  }
 }
 
 class WlanTransport implements BleTransport {
@@ -76,6 +97,9 @@ class WlanTransport implements BleTransport {
   static const chunk = 512;
 
   static const prefix = 'wlan:';
+
+  /// Geraetename von Browser-Gaesten (WebSocket), z. B. `guest:192.168.43.17`.
+  static const guestPrefix = 'guest:';
 
   final int port;
   final WlanDiscovery? discovery;
@@ -185,6 +209,24 @@ class WlanTransport implements BleTransport {
     _ctl.add(BleLinkUp(link, chunk, device: device ?? '$prefix${s.remoteAddress.address}', central: central));
   }
 
+  /// Browser-Gast ueber WebSocket (vom [ShareServer]). Gibt die Verbindungsnummer zurueck.
+  int attachWebSocket(WebSocket ws, {String from = 'browser'}) {
+    final link = _next++;
+    final c = _Conn.ws(ws);
+    _links[link] = c;
+    c.sub = ws.listen((m) {
+      if (m is List<int> && m.isNotEmpty && m.length <= chunk) {
+        _ctl.add(BleData(link, Uint8List.fromList(m)));
+      } else {
+        _log('kaputtes stueck auf $link');
+        _drop(link);
+      }
+    }, onDone: () => _drop(link), onError: (_) => _drop(link), cancelOnError: true);
+    _ctl.add(BleLinkUp(link, chunk, device: '$guestPrefix$from', central: false));
+    _log('browser-gast verbunden ($from)');
+    return link;
+  }
+
   void _read(int link, _Conn c, Uint8List d) {
     c.buf.add(d);
     var b = c.buf.takeBytes();
@@ -206,8 +248,7 @@ class WlanTransport implements BleTransport {
   void _drop(int link) {
     final c = _links.remove(link);
     if (c == null) return;
-    c.sub?.cancel();
-    c.socket.destroy();
+    c.close();
     _ctl.add(BleLinkDown(link));
   }
 
@@ -218,12 +259,8 @@ class WlanTransport implements BleTransport {
   Future<void> send(int link, Uint8List data) async {
     final c = _links[link];
     if (c == null || data.isEmpty || data.length > chunk) return;
-    final f = Uint8List(data.length + 2)
-      ..[0] = data.length >> 8
-      ..[1] = data.length & 0xff
-      ..setRange(2, data.length + 2, data);
     try {
-      c.socket.add(f);
+      c.add(data);
     } catch (_) {
       _drop(link);
     }

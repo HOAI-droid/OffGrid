@@ -1,8 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
 import '../art/logos.dart';
 import '../ascii/theme.dart';
+import '../ascii/qr.dart';
 import '../ascii/widgets.dart';
+import '../net/share_native.dart';
 import '../backend/backend.dart';
 import '../backend/session.dart';
 import 'shell.dart';
@@ -55,6 +60,7 @@ class MeshScreen extends StatelessWidget {
                 ),
               ),
               if (b.live) ..._live(context, store, a) else _demo(b),
+              if (!kIsWeb) SharePanel(session: session),
               HatchPanel(
                 title: tr.radioTitle,
                 child: Text(
@@ -257,6 +263,109 @@ class _WlanPanelState extends State<_WlanPanel> {
           if (_msg != null) Text(_msg!, style: ogStyle(11, _ok ? a : Og.red)),
         ],
       ),
+    );
+  }
+}
+
+/// App weitergeben: Webserver starten, eigenes WLAN (Android), QR-Codes, Zaehler.
+class SharePanel extends StatefulWidget {
+  const SharePanel({super.key, required this.session});
+  final Session session;
+
+  @override
+  State<SharePanel> createState() => _SharePanelState();
+}
+
+class _SharePanelState extends State<SharePanel> {
+  List<String> urls = const [];
+  String? err;
+  bool busy = false;
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.session.share != null) _poll();
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  // Adressen und Zaehler auffrischen (das WLAN kann gerade erst entstehen)
+  void _poll() {
+    _t?.cancel();
+    _t = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final u = await widget.session.share?.urls() ?? const <String>[];
+    if (mounted) setState(() => urls = u);
+  }
+
+  Future<void> _start() async {
+    setState(() => busy = true);
+    await widget.session.startShare();
+    _poll();
+    if (mounted) setState(() => busy = false);
+  }
+
+  Future<void> _stop() async {
+    _t?.cancel();
+    await widget.session.stopShare();
+    if (mounted) setState(() => urls = const []);
+  }
+
+  Future<void> _hotspot() async {
+    setState(() => busy = true);
+    final e = await widget.session.startHotspot();
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      err = e == null ? null : tr.shareHotspotFailed(e);
+    });
+    _refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.session.share;
+    final hs = widget.session.hotspot;
+    return HatchPanel(
+      title: tr.shareTitle,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr.shareInfo, style: ogStyle(11, Og.mid, height: 1.35)),
+        const SizedBox(height: 8),
+        if (s == null)
+          OgButton(busy ? '...' : '[ ${tr.shareTitle} ]', filled: true, onTap: busy ? null : _start)
+        else ...[
+          if (ShareNative.android && hs == null) OgButton(busy ? '...' : tr.shareHotspot, onTap: busy ? null : _hotspot),
+          if (err != null) Text(err!, style: ogStyle(11, Og.amber)),
+          if (hs != null) ...[
+            Text(tr.shareJoin(hs.ssid, hs.password), style: ogStyle(12, Og.text, height: 1.35)),
+            const SizedBox(height: 6),
+            Center(child: QrBlock(wifiQr(hs.ssid, hs.password))),
+            const SizedBox(height: 10),
+          ] else if (urls.isNotEmpty)
+            Text(tr.shareOwnWifi, style: ogStyle(11, Og.dim)),
+          if (urls.isEmpty)
+            Text(tr.shareNoNet, style: ogStyle(12, Og.amber))
+          else ...[
+            Text(tr.shareOpen, style: ogStyle(12, Og.text, height: 1.35)),
+            const SizedBox(height: 6),
+            Center(child: QrBlock(urls.first)),
+            const SizedBox(height: 4),
+            Center(child: SelectableText(urls.join('\n'), style: ogStyle(14, Og.bright, bold: true))),
+          ],
+          const SizedBox(height: 8),
+          Text(tr.shareStats(s.apkLoads, s.webLoads, s.guests), style: ogStyle(11, Og.dim)),
+          const SizedBox(height: 6),
+          OgButton('[ stop ]', color: Og.red, onTap: _stop),
+        ],
+      ]),
     );
   }
 }

@@ -1,9 +1,12 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException, rootBundle;
 import 'package:og_ble/og_ble.dart';
 
 import '../l10n/strings.dart';
+import '../net/share_native.dart';
+import '../net/share_server.dart';
 import '../net/wlan.dart';
 import 'backend.dart';
 import 'device.dart';
@@ -50,6 +53,56 @@ class Session extends ChangeNotifier {
   bool busy = false;
 
   ChatStore get store => _store!;
+
+  /// "App weitergeben": Webserver fuer andere Handys (laeuft, bis er gestoppt wird).
+  ShareServer? share;
+
+  /// Eigenes WLAN (Android), falls gestartet.
+  ({String ssid, String password})? hotspot;
+
+  Future<ShareServer> startShare() async {
+    final s = share ??= ShareServer(
+      asset: (name) async {
+        try {
+          return (await rootBundle.load('assets/guest/$name')).buffer.asUint8List();
+        } catch (_) {
+          return null;
+        }
+      },
+      apk: ShareNative.apkPath,
+      onGuest: (ws, from) {
+        // Gaeste kommen nur im Funk-Modus ins Mesh; sonst versucht die Seite es spaeter wieder
+        final w = wlan;
+        if (mode == Mode.funk && store.backend.live && w != null) {
+          w.attachWebSocket(ws, from: from);
+        } else {
+          ws.close();
+        }
+      },
+    );
+    await s.start();
+    notifyListeners();
+    return s;
+  }
+
+  Future<void> stopShare() async {
+    await share?.stop();
+    share = null;
+    if (hotspot != null) await ShareNative.stopHotspot();
+    hotspot = null;
+    notifyListeners();
+  }
+
+  /// Eigenes WLAN starten; null bei Erfolg, sonst der Grund.
+  Future<String?> startHotspot() async {
+    try {
+      hotspot = await ShareNative.startHotspot();
+      notifyListeners();
+      return null;
+    } catch (e) {
+      return e is PlatformException ? (e.message ?? e.code) : '$e';
+    }
+  }
   bool get canFunk => rust && ble != null;
 
   Future<bool> get setupDone async => await kv.read('setup') != null;

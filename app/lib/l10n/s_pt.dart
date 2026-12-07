@@ -536,4 +536,64 @@ class SPt implements S {
   String seekingYou(String q) => 'alguém procura por ti ("$q")';
   @override
   String get seekingYouAct => 'toca: enviar "estou em segurança"';
+
+  // ------------------------------------------------------------ app weitergeben / browser-gast
+  @override
+  String get webIntro => 'mensageiro sem rede. este telemóvel partilha a app, sem internet.';
+  @override
+  String get webGetApk => '[ descarregar a app android ]';
+  @override
+  String get webApkHint => 'depois abre e permite "instalar apps desconhecidas".';
+  @override
+  String get webOpenBrowser => '[ participar já no navegador ]';
+  @override
+  String get webBrowserHint => 'para iphone e todos os outros: mensagens, sos, "estou em segurança", busca. sem instalar, cerca de 250 kb.';
+  @override
+  String get webNothing => 'agora não há nada para descarregar aqui.';
+  @override
+  String get guestTitle => 'acesso de emergência';
+  @override
+  String get guestIntro => 'estás ligado à malha offgrid através de um telemóvel próximo, sem internet. deixa esta página aberta.';
+  @override
+  String get guestYourName => 'o teu nome (para te encontrarem)';
+  @override
+  String get guestStart => '[ começar ]';
+  @override
+  String get guestConnecting => 'a ligar …';
+  @override
+  String guestConnected(String a) => 'ligado via $a';
+  @override
+  String get guestLost => 'ligação perdida, a tentar de novo …';
+  @override
+  String get guestWaiting => 'à espera do telemóvel …';
+  @override
+  String guestChatWith(String a) => 'mensagens com $a';
+  @override
+  String get guestWrite => 'mensagem';
+  @override
+  String get guestTabChat => 'chat';
+  @override
+  String get guestNoGps => 'aqui o navegador não tem gps. diz no chat onde estás.';
+  @override
+  String get guestSosIdle => 'S O S\n\ntoca';
+  @override
+  String get guestSosArmed => 'toca outra vez:\nsos para todos';
+  @override
+  String get shareTitle => 'partilhar a app';
+  @override
+  String get shareInfo => 'sem internet: outros telemóveis carregam a app a partir deste. android recebe a app completa, iphone e os outros uma página de emergência leve no navegador.';
+  @override
+  String get shareHotspot => '[ criar wifi próprio ]';
+  @override
+  String shareJoin(String a, String b) => '1. liga-te a este wifi: câmara no código, ou à mão: $a · palavra-passe $b';
+  @override
+  String get shareOpen => '2. abre este endereço no navegador (câmara no código):';
+  @override
+  String get shareNoNet => 'sem wifi. cria um wifi próprio ou liga o hotspot nas definições.';
+  @override
+  String shareStats(int a, int b, int c) => 'carregado: app $a× · navegador $b× · convidados ligados: $c';
+  @override
+  String shareHotspotFailed(String a) => 'o wifi próprio não funciona ($a). liga o hotspot nas definições.';
+  @override
+  String get shareOwnWifi => 'ou todos no mesmo wifi / hotspot:';
 }

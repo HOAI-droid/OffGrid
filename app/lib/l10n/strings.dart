@@ -305,4 +305,35 @@ abstract class S {
   String safeInNet(int n);
   String seekingYou(String q);
   String get seekingYouAct;
+
+  // ------------------------------------------------------------ app weitergeben / browser-gast
+  String get webIntro;
+  String get webGetApk;
+  String get webApkHint;
+  String get webOpenBrowser;
+  String get webBrowserHint;
+  String get webNothing;
+  String get guestTitle;
+  String get guestIntro;
+  String get guestYourName;
+  String get guestStart;
+  String get guestConnecting;
+  String guestConnected(String a);
+  String get guestLost;
+  String get guestWaiting;
+  String guestChatWith(String a);
+  String get guestWrite;
+  String get guestTabChat;
+  String get guestNoGps;
+  String get guestSosIdle;
+  String get guestSosArmed;
+  String get shareTitle;
+  String get shareInfo;
+  String get shareHotspot;
+  String shareJoin(String a, String b);
+  String get shareOpen;
+  String get shareNoNet;
+  String shareStats(int a, int b, int c);
+  String shareHotspotFailed(String a);
+  String get shareOwnWifi;
 }

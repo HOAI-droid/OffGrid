@@ -34,12 +34,19 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
+            ~/.cargo/bin/wasm-bindgen
             ~/.gradle/caches
-          key: android-${{ hashFiles('app/rust/Cargo.lock', 'app/pubspec.lock') }}
+          key: android-${{ hashFiles('app/rust/Cargo.lock', 'core/Cargo.lock', 'app/pubspec.lock') }}
+      # Notfall-Seite fuer Browser-Gaeste ("app weitergeben"): Kern als WebAssembly in assets/guest.
+      # Version muss zu core/og-web/Cargo.toml passen.
+      - run: command -v wasm-bindgen || cargo install wasm-bindgen-cli --version 0.2.92 --locked
+      - run: ../tools/build_guest.sh
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
