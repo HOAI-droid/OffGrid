@@ -1,0 +1,300 @@
+//! Bruecke zur App: ein Demo-Mesh im Speicher (og-core `Sim`), in dem "ich"
+//! mit simulierten Kontakten schreibe. Echte Verschluesselung, echte
+//! Weiterleitung, echte Quittungen – nur das Funkgeraet ist simuliert.
+//!
+//! Aufbau:  ich -- ben -- anna      (anna ist 2 Hops entfernt)
+//!           \-- cara -- camp       (camp 2 Hops ueber cara)
+
+use flutter_rust_bridge::frb;
+use og_core::content::Content;
+use og_core::identity::Logo;
+use og_core::mesh::Event;
+use og_core::sim::{LinkParams, Sim};
+
+/// Ein Kontakt, wie ihn die App anzeigt.
+#[derive(Clone, Debug)]
+pub struct Peer {
+    pub index: u32,
+    pub name: String,
+    /// z. B. "anna#9b6e"
+    pub handle: String,
+    pub fingerprint: String,
+    pub logo_style: u8,
+    pub logo_variant: u16,
+    /// Hops ueber das Mesh, 0 = ich selbst
+    pub hops: u8,
+}
+
+/// Art eines Mesh-Ereignisses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MeshEventKind {
+    /// Nachricht an mich angekommen.
+    Message,
+    /// Meine Nachricht ist beim Empfaenger (verschluesselte Quittung).
+    Delivered,
+    /// Meine Nachricht wurde gelesen.
+    Read,
+    /// Gegenueber tippt (Bot denkt nach) - nur Demo.
+    Typing,
+}
+
+/// Was im Mesh passiert ist (fuer die Chat-Ansicht).
+#[derive(Clone, Debug)]
+pub struct MeshEvent {
+    pub kind: MeshEventKind,
+    pub peer: u32,
+    pub msg_id: u32,
+    pub text: String,
+    pub hops: u8,
+}
+
+impl MeshEvent {
+    fn new(kind: MeshEventKind, peer: u32, msg_id: u32) -> Self {
+        Self { kind, peer, msg_id, text: String::new(), hops: 0 }
+    }
+}
+
+/// Groessen einer gesendeten Nachricht.
+#[derive(Clone, Debug)]
+pub struct SendInfo {
+    pub msg_id: u32,
+    pub text_bytes: u32,
+    pub packed_bytes: u32,
+    /// Bytes auf der Luft inkl. Kopf, Hinweis, Tag.
+    pub wire_bytes: u32,
+}
+
+/// Funk-Statistik des Demo-Mesh.
+#[derive(Clone, Debug)]
+pub struct MeshStats {
+    pub now_ms: u64,
+    pub tx_frames: u64,
+    pub tx_bytes: u64,
+    pub stored: u32,
+}
+
+struct Bot {
+    node: usize,
+    /// (antwortzeitpunkt, text)
+    queue: Vec<(u64, String)>,
+    /// (lesezeitpunkt, msg_id)
+    reads: Vec<(u64, [u8; 4])>,
+    turn: usize,
+}
+
+const NAMES: [&str; 5] = ["ich", "ben", "anna", "cara", "camp"];
+const LOGOS: [(u8, u16); 5] = [(0, 0x5a21), (8, 0xb31c), (6, 0x9b6e), (7, 0x2e77), (11, 0x5a21)];
+
+#[frb(opaque)]
+pub struct DemoMesh {
+    sim: Sim,
+    bots: Vec<Bot>,
+    pending: Vec<MeshEvent>,
+}
+
+fn id32(id: [u8; 4]) -> u32 {
+    u32::from_be_bytes(id)
+}
+
+fn reply(name: &str, turn: usize, incoming: &str) -> String {
+    let t = incoming.to_lowercase();
+    if t.contains("wo ") || t.contains("wo?") {
+        return "am alten wasserturm, komm einfach vorbei".into();
+    }
+    if t.contains("ping") {
+        return "pong :)".into();
+    }
+    let lines: &[&str] = match name {
+        "anna" => &[
+            "hab dich! empfang ist mies, aber das mesh haelt",
+            "bin gleich am treffpunkt, ca. 20 min",
+            "ben hat die nachricht weitergereicht, cool oder?",
+            "alles gut hier, akku noch 60%",
+        ],
+        "ben" => &["jo, bin da", "hab wasser und powerbank dabei", "treffpunkt bleibt wie besprochen?"],
+        "cara" => &["angekommen!", "sehe dich auf der karte", "bis spaeter"],
+        _ => &["ok", "verstanden"],
+    };
+    lines[turn % lines.len()].into()
+}
+
+impl DemoMesh {
+    #[frb(sync)]
+    pub fn new(seed: u64) -> DemoMesh {
+        let mut sim = Sim::new(NAMES.len(), seed);
+        sim.all_contacts();
+        let ble = LinkParams { rssi: -70, latency_ms: 30, ms_per_byte: 0.05, loss_permille: 0 };
+        let lora = LinkParams { rssi: -112, latency_ms: 40, ms_per_byte: 4.5, loss_permille: 20 };
+        sim.connect(0, 1, ble);
+        sim.connect(1, 2, lora);
+        sim.connect(0, 3, ble);
+        sim.connect(3, 4, lora);
+        sim.run(500);
+        let bots = (1..NAMES.len()).map(|node| Bot { node, queue: vec![], reads: vec![], turn: 0 }).collect();
+        DemoMesh { sim, bots, pending: vec![] }
+    }
+
+    #[frb(sync)]
+    pub fn peers(&self) -> Vec<Peer> {
+        const HOPS: [u8; 5] = [0, 1, 2, 1, 2];
+        (0..NAMES.len())
+            .map(|i| {
+                let p = self.sim.nodes[i].public();
+                let l = Logo::new(LOGOS[i].0, LOGOS[i].1 & 0x0fff).expect("logo");
+                Peer {
+                    index: i as u32,
+                    name: NAMES[i].into(),
+                    handle: p.handle(NAMES[i]),
+                    fingerprint: p.fingerprint(),
+                    logo_style: l.style,
+                    logo_variant: l.variant,
+                    hops: HOPS[i],
+                }
+            })
+            .collect()
+    }
+
+    /// Text an Kontakt `peer` senden (komprimiert, verschluesselt, ins Mesh).
+    #[frb(sync)]
+    pub fn send_text(&mut self, peer: u32, text: String) -> SendInfo {
+        let (raw, packed) = og_core::pack::sizes(&text);
+        let c = Content::Text(text);
+        let body = c.encode().len();
+        let id = self.sim.send(0, peer as usize, &c);
+        SendInfo {
+            msg_id: id32(id),
+            text_bytes: raw as u32,
+            packed_bytes: packed as u32,
+            // kopf 10 + hinweis 2 + tag 16 + inhalt
+            wire_bytes: (28 + body) as u32,
+        }
+    }
+
+    /// Ich habe die Nachricht gelesen -> Lesequittung ins Mesh.
+    #[frb(sync)]
+    pub fn mark_read(&mut self, msg_id: u32) {
+        self.sim.mark_read(0, msg_id.to_be_bytes());
+    }
+
+    /// Simulation `ms` Millisekunden weiterlaufen lassen; liefert neue Ereignisse fuer mich.
+    #[frb(sync)]
+    pub fn step(&mut self, ms: u64) -> Vec<MeshEvent> {
+        let end = self.sim.now + ms;
+        while self.sim.now < end {
+            self.sim.run(50);
+            self.bots_act();
+            self.collect();
+        }
+        std::mem::take(&mut self.pending)
+    }
+
+    #[frb(sync)]
+    pub fn stats(&self) -> MeshStats {
+        MeshStats {
+            now_ms: self.sim.now,
+            tx_frames: self.sim.tx_frames,
+            tx_bytes: self.sim.tx_bytes,
+            stored: self.sim.nodes.iter().map(|n| n.stored() as u32).sum(),
+        }
+    }
+
+    fn collect(&mut self) {
+        let now = self.sim.now;
+        // was bei den bots ankam -> lesen und antworten planen
+        for b in &mut self.bots {
+            for e in std::mem::take(&mut self.sim.events[b.node]) {
+                if let Event::Message { msg_id, content: Content::Text(t), .. } = e {
+                    b.reads.push((now + 1500, msg_id));
+                    let r = reply(NAMES[b.node], b.turn, &t);
+                    b.turn += 1;
+                    b.queue.push((now + 2500 + 40 * r.len() as u64, r));
+                    self.pending.push(MeshEvent::new(MeshEventKind::Typing, b.node as u32, 0));
+                }
+            }
+        }
+        let pubs: Vec<_> = self.sim.nodes.iter().map(|n| n.public()).collect();
+        for e in std::mem::take(&mut self.sim.events[0]) {
+            match e {
+                Event::Message { from, msg_id, content, hops } => {
+                    let peer = pubs.iter().position(|p| *p == from).unwrap_or(0) as u32;
+                    let text = match content {
+                        Content::Text(t) => t,
+                        other => format!("[{:?}]", other),
+                    };
+                    self.pending.push(MeshEvent { kind: MeshEventKind::Message, peer, msg_id: id32(msg_id), text, hops });
+                }
+                Event::Delivered { msg_id } => {
+                    self.pending.push(MeshEvent::new(MeshEventKind::Delivered, 0, id32(msg_id)))
+                }
+                Event::Read { msg_id } => self.pending.push(MeshEvent::new(MeshEventKind::Read, 0, id32(msg_id))),
+                _ => {}
+            }
+        }
+    }
+
+    fn bots_act(&mut self) {
+        let now = self.sim.now;
+        let mut sends = vec![];
+        let mut reads = vec![];
+        for b in &mut self.bots {
+            b.reads.retain(|&(t, id)| {
+                if t <= now {
+                    reads.push((b.node, id));
+                    false
+                } else {
+                    true
+                }
+            });
+            b.queue.retain(|(t, txt)| {
+                if *t <= now {
+                    sends.push((b.node, txt.clone()));
+                    false
+                } else {
+                    true
+                }
+            });
+        }
+        for (n, id) in reads {
+            self.sim.mark_read(n, id);
+        }
+        for (n, txt) in sends {
+            self.sim.send(n, 0, &Content::Text(txt));
+        }
+    }
+}
+
+/// Bytes nach og-pack (fuer die Anzeige beim Tippen).
+#[frb(sync)]
+pub fn packed_size(text: String) -> u32 {
+    og_core::pack::sizes(&text).1 as u32
+}
+
+#[frb(init)]
+pub fn init_app() {
+    flutter_rust_bridge::setup_default_user_utils();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chat_with_anna_over_two_hops() {
+        let mut m = DemoMesh::new(7);
+        let info = m.send_text(2, "hallo anna, bist du schon am treffpunkt?".into());
+        assert!(info.packed_bytes < info.text_bytes);
+        let ev = m.step(30_000);
+        let has = |k| ev.iter().any(|e| e.kind == k && e.msg_id == info.msg_id);
+        let (delivered, read) = (has(MeshEventKind::Delivered), has(MeshEventKind::Read));
+        let reply = ev
+            .iter()
+            .find(|e| e.kind == MeshEventKind::Message && e.peer == 2)
+            .map(|e| (e.hops, e.text.clone(), e.msg_id));
+        assert!(delivered && read, "{ev:?}");
+        let (hops, text, id) = reply.expect("antwort");
+        assert_eq!(hops, 2);
+        assert!(!text.is_empty());
+        m.mark_read(id);
+        m.step(10_000);
+    }
+}

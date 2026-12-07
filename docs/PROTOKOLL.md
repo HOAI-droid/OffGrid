@@ -3,6 +3,8 @@
 Stand: Dezember 2026 · Status: **Vorschlag zur Diskussion**, nichts davon ist final.
 Zahlen zu Kompression, Kartengrößen und Funk-Durchsatz sind Schätzungen. Sie müssen mit Prototypen gemessen werden.
 
+Referenz-Umsetzung: `core/og-core` (Rust). Abweichungen zwischen Text und Code sind Fehler im Text oder im Code – bitte melden.
+
 ---
 
 ## 0. Ziele
@@ -167,7 +169,7 @@ mesh-kopf 10 B + absender-hinweis 2 B + poly1305-tag 16 B = 28 B
 
 ## 5. Inhalte (im verschlüsselten Teil)
 
-Erstes Byte: **Inhaltstyp**. Danach folgt das feste Format des Typs.
+Erstes Byte: **Inhaltstyp**. Danach folgt das feste Format des Typs. Die Größen in der Tabelle sind ohne dieses Typ-Byte; auf dem Funk kommt also 28 B + 1 B Typ + Nutzlast zusammen (ein Status „OK“ = 30 B).
 
 | Typ | Name | Größe | Format |
 |---|---|---|---|
@@ -212,6 +214,7 @@ temp     int16   0.1 °C
 druck    uint16  0.1 hPa - 8000
 hoehe    int16   m
 sats     uint8
+feuchte  uint8   relative luftfeuchte %
 trend    4 B     luftdruck der letzten 6 h, 8 x 4 bit relativ
 flags    1 B     welche felder gültig
 ```
@@ -321,6 +324,8 @@ Jeder TEXT beginnt mit einer **Codec-ID (1 B)**. Geräte melden im `ANNOUNCE` al
 - Deshalb rechnen beide Codecs ausschließlich mit Ganzzahlen.
 - Große Modelle (Hunderte MB) bringen bei kurzen Chat-Nachrichten nur noch wenig zusätzlich.
 
+**Stand im Code (`core/og-core/src/pack.rs`):** og-pack 1 als Prototyp mit 6 Kontexten (Ordnung 1, 2, 3, 4, 8, Wort), lernendem Mischer und arithmetischer Codierung, nur Ganzzahlen. Vorgewärmt wird bisher mit einem winzigen Übungstext (~3 kB). Ergebnis bei 8 typischen Kurznachrichten: **~3,1 bit/Zeichen (38 % der Originalgröße)**. Die Testsätze ähneln dem Übungstext, echte Werte liefert erst ein unabhängiger Benchmark. Mit einem großen Übungstext (MBs statt kB) sind 2–2,6 bit/Zeichen realistisch.
+
 **Empfehlung:**
 1. og-pack 1 ist fest in der App (~6 MB).
 2. og-pack 2 ist ein optionaler Download.
@@ -390,8 +395,8 @@ Der Prototyp-Screen `v3 · einrichtung / karten` zeigt genau diesen Ablauf.
 
 | Aktion | Nutzlast | + 28 B | Sendezeit ca. |
 |---|---|---|---|
-| Status „OK“ | 1 B | 29 B | 0,13 s |
-| Sticker | 1 B | 29 B | 0,13 s |
+| Status „OK“ | 1 B | 30 B | 0,14 s |
+| Sticker | 1 B | 30 B | 0,14 s |
 | Lesebestätigung (angehängt) | 3 B | 0 B extra | 0 s |
 | Position | 11 B | 39 B | 0,18 s |
 | Text „bin gleich am treffpunkt, bringe wasser mit“ (43 Zeichen) | ~13 B | ~41 B | 0,19 s |

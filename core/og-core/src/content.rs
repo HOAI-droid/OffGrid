@@ -1,0 +1,388 @@
+//! Inhaltstypen im verschluesselten Teil (PROTOKOLL.md, Abschnitt 5).
+//! Erstes Byte = Typ, danach ein festes, kleines Format.
+
+use crate::identity::{Logo, PublicId};
+use crate::pack;
+use crate::util::{put_short_str, put_varint, Reader};
+use crate::{Error, Result};
+
+/// Minuten-Epoche fuer Treffpunkte: 2025-01-01 00:00 UTC (24 bit reichen bis 2056).
+pub const MEET_EPOCH_S: u64 = 1_735_689_600;
+
+pub mod ty {
+    pub const TEXT: u8 = 0x01;
+    pub const STATUS: u8 = 0x02;
+    pub const STICKER: u8 = 0x03;
+    pub const POSITION: u8 = 0x04;
+    pub const POS_DELTA: u8 = 0x05;
+    pub const MEET: u8 = 0x06;
+    pub const CONTACT: u8 = 0x07;
+    pub const POLL: u8 = 0x08;
+    pub const VOTE: u8 = 0x09;
+    pub const SENSOR: u8 = 0x0A;
+    pub const IMAGE: u8 = 0x0B;
+    pub const VOICE: u8 = 0x0C;
+    pub const SKETCH: u8 = 0x0D;
+    pub const PROFILE: u8 = 0x0E;
+    pub const REACTION: u8 = 0x0F;
+}
+
+/// Position, 11 B: lat/lon in 1e-7 Grad, Genauigkeit (log), Alter in Sekunden.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Position {
+    pub lat_e7: i32,
+    pub lon_e7: i32,
+    /// Genauigkeit, logarithmisch: `meter = 10^(acc/63.75)` → 1 m .. 10 km.
+    pub acc: u8,
+    pub age_s: u16,
+}
+
+impl Position {
+    pub fn from_degrees(lat: f64, lon: f64, accuracy_m: f64, age_s: u16) -> Self {
+        Self {
+            lat_e7: (lat * 1e7).round() as i32,
+            lon_e7: (lon * 1e7).round() as i32,
+            acc: Self::acc_code(accuracy_m),
+            age_s,
+        }
+    }
+    pub fn acc_code(m: f64) -> u8 {
+        (m.max(1.0).log10() * 63.75).round().clamp(0.0, 255.0) as u8
+    }
+    pub fn accuracy_m(&self) -> f64 {
+        10f64.powf(self.acc as f64 / 63.75)
+    }
+    pub fn lat(&self) -> f64 {
+        self.lat_e7 as f64 / 1e7
+    }
+    pub fn lon(&self) -> f64 {
+        self.lon_e7 as f64 / 1e7
+    }
+    /// Datenschutz-Option "grob": auf ~1 km runden.
+    pub fn coarse(mut self) -> Self {
+        self.lat_e7 = (self.lat_e7 / 100_000) * 100_000;
+        self.lon_e7 = (self.lon_e7 / 100_000) * 100_000;
+        self.acc = self.acc.max(Self::acc_code(1000.0));
+        self
+    }
+    pub fn encode(&self, v: &mut Vec<u8>) {
+        v.extend_from_slice(&self.lat_e7.to_be_bytes());
+        v.extend_from_slice(&self.lon_e7.to_be_bytes());
+        v.push(self.acc);
+        v.extend_from_slice(&self.age_s.to_be_bytes());
+    }
+    pub fn decode(r: &mut Reader) -> Result<Self> {
+        let p = Self { lat_e7: r.i32()?, lon_e7: r.i32()?, acc: r.u8()?, age_s: r.u16()? };
+        if !(-900_000_000..=900_000_000).contains(&p.lat_e7)
+            || !(-1_800_000_000..=1_800_000_000).contains(&p.lon_e7)
+        {
+            return Err(Error::Invalid("koordinate"));
+        }
+        Ok(p)
+    }
+    /// Entfernung in Metern (Haversine).
+    pub fn distance_m(&self, o: &Position) -> f64 {
+        let (la1, la2) = (self.lat().to_radians(), o.lat().to_radians());
+        let dla = la2 - la1;
+        let dlo = (o.lon() - self.lon()).to_radians();
+        let a = (dla / 2.0).sin().powi(2) + la1.cos() * la2.cos() * (dlo / 2.0).sin().powi(2);
+        2.0 * 6_371_000.0 * a.sqrt().asin()
+    }
+}
+
+/// Sensorwerte, 14 B.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Sensor {
+    pub battery_pct: u8,
+    /// 0,1 °C
+    pub temp_dc: i16,
+    /// 0,1 hPa minus 8000 (also 800,0 .. 7353,5 hPa)
+    pub pressure: u16,
+    pub altitude_m: i16,
+    pub sats: u8,
+    /// relative Luftfeuchte in %
+    pub humidity_pct: u8,
+    /// Luftdruck-Trend der letzten 6 h: 8 Werte à 4 bit, relativ.
+    pub trend: [u8; 4],
+    /// Bitmaske gueltiger Felder: 1 akku, 2 temp, 4 druck, 8 hoehe, 16 sats, 32 trend, 64 feuchte.
+    pub valid: u8,
+}
+
+impl Sensor {
+    pub fn pressure_hpa(&self) -> f64 {
+        (self.pressure as f64 + 8000.0) / 10.0
+    }
+    pub fn set_pressure_hpa(&mut self, hpa: f64) {
+        self.pressure = ((hpa * 10.0) - 8000.0).round().clamp(0.0, 65535.0) as u16;
+    }
+}
+
+/// ASCII-Foto (PROTOKOLL.md 5.11).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Image {
+    pub width: u8,
+    pub height: u8,
+    /// 8 oder 16 Helligkeitsstufen.
+    pub levels: u8,
+    pub color: bool,
+    pub codec: u8,
+    pub data: Vec<u8>,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Content {
+    Text(String),
+    Status(u8),
+    Sticker(u8),
+    Position(Position),
+    PosDelta { dlat_e5: i16, dlon_e5: i16, acc: u8, age_s: u8 },
+    Meet { lat_e7: i32, lon_e7: i32, minute: u32, label: String },
+    Contact { key: PublicId, logo: Logo, name: String, flags: u16 },
+    Poll { id: u16, question: String, options: Vec<String> },
+    Vote { id: u16, choice: u8 },
+    Sensor(Sensor),
+    Image(Image),
+    Voice { mode: u8, frames: Vec<u8> },
+    Sketch(Vec<u8>),
+    Profile { name: String, logo: Logo, version: u8 },
+    Reaction { reference: u16, code: u8 },
+}
+
+fn put_packed(v: &mut Vec<u8>, s: &str) {
+    let p = pack::compress(s);
+    put_varint(v, p.len() as u32);
+    v.extend_from_slice(&p);
+}
+
+fn get_packed(r: &mut Reader) -> Result<String> {
+    let n = r.varint()? as usize;
+    pack::decompress(r.bytes(n)?)
+}
+
+impl Content {
+    pub fn type_byte(&self) -> u8 {
+        match self {
+            Content::Text(_) => ty::TEXT,
+            Content::Status(_) => ty::STATUS,
+            Content::Sticker(_) => ty::STICKER,
+            Content::Position(_) => ty::POSITION,
+            Content::PosDelta { .. } => ty::POS_DELTA,
+            Content::Meet { .. } => ty::MEET,
+            Content::Contact { .. } => ty::CONTACT,
+            Content::Poll { .. } => ty::POLL,
+            Content::Vote { .. } => ty::VOTE,
+            Content::Sensor(_) => ty::SENSOR,
+            Content::Image(_) => ty::IMAGE,
+            Content::Voice { .. } => ty::VOICE,
+            Content::Sketch(_) => ty::SKETCH,
+            Content::Profile { .. } => ty::PROFILE,
+            Content::Reaction { .. } => ty::REACTION,
+        }
+    }
+
+    pub fn encode(&self) -> Vec<u8> {
+        let mut v = vec![self.type_byte()];
+        match self {
+            Content::Text(s) => v.extend_from_slice(&pack::compress(s)),
+            Content::Status(c) | Content::Sticker(c) => v.push(*c),
+            Content::Position(p) => p.encode(&mut v),
+            Content::PosDelta { dlat_e5, dlon_e5, acc, age_s } => {
+                v.extend_from_slice(&dlat_e5.to_be_bytes());
+                v.extend_from_slice(&dlon_e5.to_be_bytes());
+                v.push(*acc);
+                v.push(*age_s);
+            }
+            Content::Meet { lat_e7, lon_e7, minute, label } => {
+                v.extend_from_slice(&lat_e7.to_be_bytes());
+                v.extend_from_slice(&lon_e7.to_be_bytes());
+                v.extend_from_slice(&minute.to_be_bytes()[1..]);
+                v.extend_from_slice(&pack::compress(label));
+            }
+            Content::Contact { key, logo, name, flags } => {
+                v.extend_from_slice(&key.0);
+                v.extend_from_slice(&logo.to_bytes());
+                v.extend_from_slice(&flags.to_be_bytes());
+                put_short_str(&mut v, name);
+            }
+            Content::Poll { id, question, options } => {
+                v.extend_from_slice(&id.to_be_bytes());
+                v.push(options.len().min(8) as u8);
+                put_packed(&mut v, question);
+                for o in options.iter().take(8) {
+                    put_packed(&mut v, o);
+                }
+            }
+            Content::Vote { id, choice } => {
+                v.extend_from_slice(&id.to_be_bytes());
+                v.push(*choice);
+            }
+            Content::Sensor(s) => {
+                v.push(s.battery_pct);
+                v.extend_from_slice(&s.temp_dc.to_be_bytes());
+                v.extend_from_slice(&s.pressure.to_be_bytes());
+                v.extend_from_slice(&s.altitude_m.to_be_bytes());
+                v.push(s.sats);
+                v.push(s.humidity_pct);
+                v.extend_from_slice(&s.trend);
+                v.push(s.valid);
+            }
+            Content::Image(i) => {
+                v.push(i.width);
+                v.push(i.height);
+                v.push(((i.levels == 16) as u8) | ((i.color as u8) << 1));
+                v.push(i.codec);
+                v.extend_from_slice(&i.data);
+            }
+            Content::Voice { mode, frames } => {
+                v.push(*mode);
+                v.extend_from_slice(frames);
+            }
+            Content::Sketch(d) => v.extend_from_slice(d),
+            Content::Profile { name, logo, version } => {
+                v.extend_from_slice(&logo.to_bytes());
+                v.push(*version);
+                put_short_str(&mut v, name);
+            }
+            Content::Reaction { reference, code } => {
+                v.extend_from_slice(&reference.to_be_bytes());
+                v.push(*code);
+            }
+        }
+        v
+    }
+
+    pub fn decode(buf: &[u8]) -> Result<Self> {
+        let mut r = Reader::new(buf);
+        let t = r.u8()?;
+        let c = match t {
+            ty::TEXT => Content::Text(pack::decompress(r.rest())?),
+            ty::STATUS => Content::Status(r.u8()?),
+            ty::STICKER => Content::Sticker(r.u8()?),
+            ty::POSITION => Content::Position(Position::decode(&mut r)?),
+            ty::POS_DELTA => Content::PosDelta {
+                dlat_e5: r.i16()?,
+                dlon_e5: r.i16()?,
+                acc: r.u8()?,
+                age_s: r.u8()?,
+            },
+            ty::MEET => Content::Meet {
+                lat_e7: r.i32()?,
+                lon_e7: r.i32()?,
+                minute: r.u24()?,
+                label: pack::decompress(r.rest())?,
+            },
+            ty::CONTACT => Content::Contact {
+                key: PublicId(r.array()?),
+                logo: Logo::from_bytes(r.array()?),
+                flags: r.u16()?,
+                name: r.short_str()?,
+            },
+            ty::POLL => {
+                let id = r.u16()?;
+                let n = r.u8()?;
+                if n > 8 {
+                    return Err(Error::Invalid("umfrage"));
+                }
+                let question = get_packed(&mut r)?;
+                let options = (0..n).map(|_| get_packed(&mut r)).collect::<Result<_>>()?;
+                Content::Poll { id, question, options }
+            }
+            ty::VOTE => Content::Vote { id: r.u16()?, choice: r.u8()? },
+            ty::SENSOR => Content::Sensor(Sensor {
+                battery_pct: r.u8()?,
+                temp_dc: r.i16()?,
+                pressure: r.u16()?,
+                altitude_m: r.i16()?,
+                sats: r.u8()?,
+                humidity_pct: r.u8()?,
+                trend: r.array()?,
+                valid: r.u8()?,
+            }),
+            ty::IMAGE => {
+                let width = r.u8()?;
+                let height = r.u8()?;
+                let f = r.u8()?;
+                Content::Image(Image {
+                    width,
+                    height,
+                    levels: if f & 1 != 0 { 16 } else { 8 },
+                    color: f & 2 != 0,
+                    codec: r.u8()?,
+                    data: r.rest().to_vec(),
+                })
+            }
+            ty::VOICE => Content::Voice { mode: r.u8()?, frames: r.rest().to_vec() },
+            ty::SKETCH => Content::Sketch(r.rest().to_vec()),
+            ty::PROFILE => Content::Profile {
+                logo: Logo::from_bytes(r.array()?),
+                version: r.u8()?,
+                name: r.short_str()?,
+            },
+            ty::REACTION => Content::Reaction { reference: r.u16()?, code: r.u8()? },
+            x => return Err(Error::Unknown(x)),
+        };
+        r.finish()?;
+        Ok(c)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rt(c: Content) -> usize {
+        let e = c.encode();
+        assert_eq!(Content::decode(&e).unwrap(), c, "roundtrip {c:?}");
+        e.len()
+    }
+
+    #[test]
+    fn sizes_match_spec() {
+        // groessen inkl. 1 B typ
+        assert_eq!(rt(Content::Status(1)), 2);
+        assert_eq!(rt(Content::Sticker(35)), 2);
+        let p = Position::from_degrees(52.5163, 13.3777, 8.0, 12);
+        assert_eq!(rt(Content::Position(p)), 1 + 11);
+        assert_eq!(rt(Content::PosDelta { dlat_e5: -120, dlon_e5: 300, acc: 40, age_s: 3 }), 1 + 6);
+        assert_eq!(rt(Content::Vote { id: 7, choice: 2 }), 1 + 3);
+        assert_eq!(rt(Content::Reaction { reference: 0xbeef, code: 1 }), 1 + 3);
+        assert_eq!(rt(Content::Sensor(Sensor::default())), 1 + 14);
+        let ben = crate::identity::Identity::from_secret([5; 32]).public();
+        let n = rt(Content::Contact { key: ben, logo: Logo::new(8, 0xb31).unwrap(), name: "ben".into(), flags: 1 });
+        assert_eq!(n, 1 + 32 + 2 + 2 + 1 + 3);
+        assert!(rt(Content::Profile { name: "nomad".into(), logo: Logo::new(0, 1).unwrap(), version: 3 }) <= 12);
+    }
+
+    #[test]
+    fn rich_types_roundtrip() {
+        rt(Content::Text("bin am treffpunkt am nordtor. wo bist du?".into()));
+        rt(Content::Text(String::new()));
+        rt(Content::Meet { lat_e7: 525_163_000, lon_e7: 133_777_000, minute: 1_000_000, label: "nordtor".into() });
+        rt(Content::Poll {
+            id: 9,
+            question: "abmarsch morgen?".into(),
+            options: vec!["7:00 uhr".into(), "8:00 uhr".into(), "9:00 uhr".into()],
+        });
+        rt(Content::Image(Image { width: 64, height: 22, levels: 16, color: true, codec: 1, data: vec![1, 2, 3] }));
+        rt(Content::Voice { mode: 7, frames: vec![0; 87] });
+        rt(Content::Sketch(vec![4, 5, 6]));
+    }
+
+    #[test]
+    fn position_math() {
+        let brandenburger_tor = Position::from_degrees(52.5163, 13.3777, 5.0, 0);
+        let anna = Position::from_degrees(52.5136, 13.3926, 5.0, 0);
+        let d = brandenburger_tor.distance_m(&anna);
+        assert!((1000.0..1100.0).contains(&d), "{d}");
+        assert!((brandenburger_tor.accuracy_m() - 5.0).abs() < 0.3);
+        let c = anna.coarse();
+        assert!(c.accuracy_m() >= 990.0);
+    }
+
+    #[test]
+    fn rejects_garbage() {
+        assert!(Content::decode(&[0x7f]).is_err());
+        assert!(Content::decode(&[ty::STATUS]).is_err());
+        assert!(Content::decode(&[ty::STATUS, 1, 2]).is_err());
+    }
+}

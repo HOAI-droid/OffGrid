@@ -1,0 +1,202 @@
+//! Mesh-Verhalten im Simulator.
+
+use og_core::content::{Content, Position};
+use og_core::mesh::{Event, RxInfo};
+use og_core::sim::{LinkParams, Sim};
+use og_core::wire::{self, Header, Kind, Prio};
+
+const H: u64 = 3_600_000;
+
+fn lora() -> LinkParams {
+    LinkParams::default()
+}
+
+fn text(s: &str) -> Content {
+    Content::Text(s.into())
+}
+
+#[test]
+fn chain_delivers_and_acks_come_back() {
+    let mut s = Sim::chain(5, 1, lora());
+    let id = s.send(0, 4, &text("bin am treffpunkt am nordtor"));
+    s.run(10_000);
+
+    let got = s.messages(4);
+    assert_eq!(got.len(), 1);
+    let Event::Message { content, hops, from, msg_id } = got[0] else { unreachable!() };
+    assert_eq!(content, &text("bin am treffpunkt am nordtor"));
+    assert_eq!(*hops, 4);
+    assert_eq!(*from, s.nodes[0].public());
+    assert_eq!(*msg_id, id);
+    assert!(s.events[0].contains(&Event::Delivered { msg_id: id }));
+
+    // gelesen -> lesebestaetigung
+    s.mark_read(4, id);
+    s.run(10_000);
+    assert!(s.events[0].contains(&Event::Read { msg_id: id }));
+    // zwischenknoten haben ihre kopie nach der quittung geloescht
+    assert!((1..4).all(|i| s.nodes[i].stored() == 0));
+}
+
+#[test]
+fn learned_route_uses_fewer_transmissions() {
+    // ecke zu ecke im 4x4-gitter: 6 hops
+    let mut s = Sim::grid(4, 4, 2, lora());
+    let start = s.tx_frames;
+    s.send(0, 15, &text("erste nachricht"));
+    s.run(15_000);
+    let first = s.tx_frames - start;
+    s.send(0, 15, &text("zweite nachricht"));
+    s.run(15_000);
+    let second = s.tx_frames - start - first;
+    assert_eq!(s.messages(15).len(), 2);
+    // gelernter weg: genau 6 hops hin + 6 quittungen zurueck
+    assert_eq!(second, 12, "erste {first} rahmen, zweite {second}");
+    assert!(first > second);
+}
+
+#[test]
+fn flood_reaches_far_corner_without_storm() {
+    // ecke zur mitte im 7x7-gitter: 6 hops
+    let mut s = Sim::grid(7, 7, 3, lora());
+    let before = s.tx_frames;
+    s.send(0, 24, &Content::Status(1));
+    s.run(20_000);
+    assert_eq!(s.messages(24).len(), 1);
+    // jeder knoten sendet hoechstens einmal (+ quittungen auf dem rueckweg)
+    let used = s.tx_frames - before;
+    assert!(used <= 49 + 12, "{used} rahmen");
+}
+
+#[test]
+fn store_and_forward_via_carrier() {
+    // 0 und 2 sehen sich nie; 1 traegt die nachricht von 0 zu 2
+    let mut s = Sim::new(3, 4);
+    s.all_contacts();
+    s.connect(0, 1, lora());
+    s.run(500);
+    s.send(0, 2, &text("bitte melde dich"));
+    s.run(5_000);
+    assert!(s.messages(2).is_empty());
+    assert_eq!(s.nodes[1].stored(), 1);
+
+    s.disconnect(0, 1);
+    s.skip(3 * H); // 3 stunden spaeter trifft 1 auf 2
+    s.connect(1, 2, lora());
+    s.run(5_000);
+    assert_eq!(s.messages(2).len(), 1);
+}
+
+#[test]
+fn messages_expire_after_24h() {
+    let mut s = Sim::new(3, 5);
+    s.all_contacts();
+    s.connect(0, 1, lora());
+    s.run(500);
+    s.send(0, 2, &text("zu spaet"));
+    s.run(5_000);
+    s.disconnect(0, 1);
+    s.skip(25 * H);
+    assert_eq!(s.nodes[1].stored(), 0);
+    s.connect(1, 2, lora());
+    s.run(5_000);
+    assert!(s.messages(2).is_empty());
+}
+
+#[test]
+fn relays_cannot_read_and_strangers_are_ignored() {
+    let mut s = Sim::chain(3, 6, lora());
+    s.send(0, 2, &text("geheim"));
+    s.run(5_000);
+    assert!(s.messages(1).is_empty(), "relais darf nichts lesen");
+    assert_eq!(s.messages(2).len(), 1);
+
+    // fremder rahmen (z. B. meshtastic) wird verworfen
+    let now = s.now;
+    assert!(s.nodes[1].on_frame(0, &[0x2b, 0xff, 1, 2, 3, 4, 5, 6, 7, 8, 9], RxInfo::default(), now).is_err());
+}
+
+#[test]
+fn trace_lists_every_hop() {
+    let mut s = Sim::chain(4, 7, lora());
+    let dst = s.nodes[3].node_id();
+    let now = s.now;
+    let id = s.nodes[0].send_trace(dst, now);
+    s.run(10_000);
+    let hops = s.events[0]
+        .iter()
+        .find_map(|e| match e {
+            Event::Trace { msg_id, hops } if *msg_id == id => Some(hops.clone()),
+            _ => None,
+        })
+        .expect("trace-antwort");
+    let ids: Vec<_> = hops.iter().map(|h| h.node).collect();
+    assert_eq!(ids, vec![s.nodes[1].node_id(), s.nodes[2].node_id(), s.nodes[3].node_id()]);
+    assert_eq!(hops[0].rssi_neg, 90);
+}
+
+#[test]
+fn sos_reaches_everyone_and_forgery_fails() {
+    let mut s = Sim::grid(4, 4, 8, lora());
+    let now = s.now;
+    let pos = Position::from_degrees(50.1109, 8.6821, 9.0, 0);
+    s.nodes[5].send_sos(pos, 2, now);
+    s.run(15_000);
+    for i in (0..16).filter(|&i| i != 5) {
+        assert!(
+            s.events[i].iter().any(|e| matches!(e, Event::Sos { sos, .. } if sos.code == 2 && sos.position == pos)),
+            "knoten {i}"
+        );
+    }
+
+    // gefaelschter notruf: position nachtraeglich veraendert
+    let mut fake = og_core::wire::Sos::new(&og_core::identity::Identity::from_secret([9; 32]), [1, 2, 3, 4], pos, 2, 0);
+    fake.position.lat_e7 += 1;
+    let f = wire::frame(&Header::new(Kind::Sos, Prio::SOS, [1, 2, 3, 4], og_core::identity::NodeId::BROADCAST), &fake.encode());
+    let now = s.now;
+    assert!(s.nodes[0].on_frame(1, &f, RxInfo::default(), now).is_err());
+}
+
+#[test]
+fn lossy_links_still_deliver_with_retry() {
+    let mut s = Sim::new(4, 9);
+    s.all_contacts();
+    let bad = LinkParams { loss_permille: 300, ..lora() };
+    // zwei parallele wege 0-1-3 und 0-2-3
+    s.connect(0, 1, bad);
+    s.connect(1, 3, bad);
+    s.connect(0, 2, bad);
+    s.connect(2, 3, bad);
+    s.run(1_000);
+    let mut delivered = 0;
+    for k in 0..20 {
+        let id = s.send(0, 3, &text(&format!("nachricht {k}")));
+        s.run(60_000);
+        if s.events[0].contains(&Event::Delivered { msg_id: id }) {
+            delivered += 1;
+        }
+    }
+    let received = s.messages(3).len();
+    assert!(received >= 18, "nur {received}/20 angekommen");
+    assert!(delivered >= 14, "nur {delivered}/20 quittiert");
+}
+
+#[test]
+fn hop_limit_is_seven() {
+    let mut s = Sim::chain(9, 11, lora());
+    s.send(0, 7, &text("7 hops"));
+    s.send(0, 8, &text("8 hops"));
+    s.run(30_000);
+    assert_eq!(s.messages(7).len(), 1);
+    assert!(s.messages(8).is_empty());
+}
+
+#[test]
+fn overhead_is_28_bytes() {
+    let mut s = Sim::chain(2, 10, lora());
+    let before = s.tx_bytes;
+    s.send(0, 1, &Content::Status(1));
+    // nur den ersten rahmen messen
+    let frame_len = s.tx_bytes - before;
+    assert_eq!(frame_len as usize, 28 + 2, "kopf 10 + hinweis 2 + tag 16 + typ 1 + code 1");
+}

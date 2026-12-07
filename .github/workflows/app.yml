@@ -1,0 +1,27 @@
+name: app
+on:
+  push:
+    paths: ["app/**", "core/**", ".github/workflows/app.yml"]
+  pull_request:
+    paths: ["app/**", "core/**"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: cargo test
+        working-directory: app/rust
+      - run: cargo clippy -- -D warnings
+        working-directory: app/rust
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test

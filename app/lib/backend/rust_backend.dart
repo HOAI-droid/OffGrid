@@ -1,0 +1,64 @@
+import '../src/rust/api/demo.dart' as rs;
+import 'backend.dart';
+
+/// Kern in Rust (og-core): echte Kompression, Verschluesselung, Mesh-Weiterleitung.
+/// Funk ist noch simuliert (Demo-Mesh: ich - ben - anna, ich - cara - camp).
+class RustBackend implements Backend {
+  RustBackend([int seed = 7]) : _m = rs.DemoMesh(seed: BigInt.from(seed)) {
+    contacts = [
+      for (final p in _m.peers())
+        Contact(
+          index: p.index,
+          name: p.name,
+          handle: p.handle,
+          fingerprint: p.fingerprint,
+          logoStyle: p.logoStyle,
+          logoVariant: p.logoVariant,
+          hops: p.hops,
+        ),
+    ];
+  }
+
+  final rs.DemoMesh _m;
+
+  @override
+  late final List<Contact> contacts;
+
+  @override
+  String get engine => 'og-core';
+
+  @override
+  int packedSize(String text) => rs.packedSize(text: text);
+
+  @override
+  Sent sendText(int peer, String text) {
+    final s = _m.sendText(peer: peer, text: text);
+    return Sent(msgId: s.msgId, textBytes: s.textBytes, packedBytes: s.packedBytes, wireBytes: s.wireBytes);
+  }
+
+  @override
+  void markRead(int msgId) => _m.markRead(msgId: msgId);
+
+  @override
+  List<MeshEv> step(int ms) => [
+        for (final e in _m.step(ms: BigInt.from(ms)))
+          MeshEv(
+            switch (e.kind) {
+              rs.MeshEventKind.message => EvKind.message,
+              rs.MeshEventKind.delivered => EvKind.delivered,
+              rs.MeshEventKind.read => EvKind.read,
+              rs.MeshEventKind.typing => EvKind.typing,
+            },
+            peer: e.peer,
+            msgId: e.msgId,
+            text: e.text,
+            hops: e.hops,
+          ),
+      ];
+
+  @override
+  Stats get stats {
+    final s = _m.stats();
+    return Stats(txFrames: s.txFrames.toInt(), txBytes: s.txBytes.toInt(), stored: s.stored);
+  }
+}

@@ -1,0 +1,13 @@
+[package]
+name = "og-core"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "OffGrid Kern: Identitaet, Krypto, Mesh, Nachrichtenformate, Text-Codec"
+
+[dependencies]
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+chacha20poly1305 = "0.10"
+blake2 = "0.10"
+rand_core = { version = "0.6", features = ["getrandom"] }

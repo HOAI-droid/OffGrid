@@ -1,0 +1,128 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../ascii/theme.dart';
+import '../backend/backend.dart';
+import 'chat.dart';
+import 'chats.dart';
+import 'map.dart';
+import 'me.dart';
+import 'mesh.dart';
+import 'sos.dart';
+
+/// Haupt-Rahmen: Inhalt oben, Navigationsleiste unten – immer sichtbar,
+/// auch im geoeffneten Chat.
+class Shell extends StatefulWidget {
+  const Shell({super.key, required this.store});
+  final ChatStore store;
+
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  int tab = 0;
+
+  void go(int t) {
+    setState(() => tab = t);
+    if (t != 0) widget.store.openChat(null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.store;
+    return ListenableBuilder(
+      listenable: s,
+      builder: (context, _) {
+        final Widget body = switch (tab) {
+          0 when s.open != null => ChatScreen(store: s, peer: s.open!, onBack: () => s.openChat(null)),
+          0 => ChatsScreen(store: s),
+          1 => const MapScreen(),
+          2 => MeshScreen(store: s),
+          3 => MeScreen(me: s.backend.contacts.first),
+          _ => SosScreen(onCancel: () => go(0)),
+        };
+        return Column(
+          children: [
+            Expanded(child: body),
+            NavBar(tab: tab, onTap: go),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class NavBar extends StatelessWidget {
+  const NavBar({super.key, required this.tab, required this.onTap});
+  final int tab;
+  final ValueChanged<int> onTap;
+
+  static const items = ['1 chats', '2 karte', '3 mesh', '4 ich'];
+
+  @override
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    return Container(
+      decoration: BoxDecoration(color: Og.bg, border: Border(top: BorderSide(color: a.o(.33)))),
+      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+      child: Row(
+        children: [
+          for (var i = 0; i < items.length; i++)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: tab == i,
+                child: InkWell(
+                  onTap: () => onTap(i),
+                  child: Container(
+                    height: 48,
+                    alignment: Alignment.center,
+                    color: tab == i ? a.o(.08) : null,
+                    child: Text(tab == i ? '[${items[i]}]' : items[i],
+                        style: ogStyle(11, tab == i ? a : Og.mid, bold: tab == i)),
+                  ),
+                ),
+              ),
+            ),
+          Semantics(
+            button: true,
+            label: 'Notruf',
+            child: InkWell(
+              onTap: () => onTap(4),
+              child: Container(
+                width: 58,
+                height: 48,
+                alignment: Alignment.center,
+                color: tab == 4 ? Og.red : Og.red.o(.12),
+                child: Text('!sos', style: ogStyle(12, tab == 4 ? Og.bg : Og.red, bold: true)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Kopfzeile eines Bildschirms im Terminal-Stil.
+class OgHeader extends StatelessWidget {
+  const OgHeader(this.title, {super.key, this.right, this.leading});
+  final String title;
+  final Widget? right, leading;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    return Container(
+      padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 10, 12, 8),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: a.o(.2)))),
+      child: Row(
+        children: [
+          ?leading,
+          Expanded(child: Text(title, style: ogStyle(14, a, bold: true))),
+          ?right,
+        ],
+      ),
+    );
+  }
+}

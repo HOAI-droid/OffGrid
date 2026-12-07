@@ -1,0 +1,237 @@
+//! Mesh-Simulator: viele Knoten im Speicher, Verbindungen frei schaltbar,
+//! Laufzeit und Verlust pro Verbindung. Fuer Tests und zum Ausprobieren
+//! von Weiterleitungsregeln ohne Funk.
+
+use crate::content::Content;
+use crate::identity::Identity;
+use crate::mesh::{Action, Config, Event, LinkId, Node, RxInfo};
+use crate::util::TestRng;
+use rand_core::RngCore;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap};
+
+#[derive(Clone, Copy, Debug)]
+pub struct LinkParams {
+    pub rssi: i16,
+    pub latency_ms: u64,
+    /// Millisekunden pro Byte (LoRa SF9 ~ 4.5, BLE ~ 0.01).
+    pub ms_per_byte: f64,
+    /// Verlust in Promille.
+    pub loss_permille: u32,
+}
+
+impl Default for LinkParams {
+    fn default() -> Self {
+        Self { rssi: -90, latency_ms: 20, ms_per_byte: 4.5, loss_permille: 0 }
+    }
+}
+
+/// (ankunft, reihenfolge, von, nach, rahmen)
+type Flight = (u64, u64, usize, usize, Vec<u8>);
+
+pub struct Sim {
+    pub nodes: Vec<Node>,
+    pub events: Vec<Vec<Event>>,
+    /// (a, b) mit a < b
+    links: BTreeMap<(usize, usize), LinkParams>,
+    queue: BinaryHeap<Reverse<Flight>>,
+    seq: u64,
+    pub now: u64,
+    rng: TestRng,
+    /// gesendete Rahmen / Bytes (Funk-Last)
+    pub tx_frames: u64,
+    pub tx_bytes: u64,
+}
+
+impl Sim {
+    /// `n` Knoten mit festen Schluesseln; Startzeit 2026-12-07.
+    pub fn new(n: usize, seed: u64) -> Self {
+        Self::with_config(n, seed, Config::default())
+    }
+
+    pub fn with_config(n: usize, seed: u64, cfg: Config) -> Self {
+        let nodes = (0..n)
+            .map(|i| {
+                let mut s = [0u8; 32];
+                s[..8].copy_from_slice(&(seed ^ ((i as u64 + 1) * 0x9E37_79B9)).to_le_bytes());
+                s[8] = i as u8;
+                Node::new(Identity::from_secret(s), Box::new(TestRng(seed + i as u64 * 7919)), cfg.clone())
+            })
+            .collect();
+        Self {
+            nodes,
+            events: vec![vec![]; n],
+            links: BTreeMap::new(),
+            queue: BinaryHeap::new(),
+            seq: 0,
+            now: 1_796_601_600_000,
+            rng: TestRng(seed ^ 0xabcdef),
+            tx_frames: 0,
+            tx_bytes: 0,
+        }
+    }
+
+    /// Jeder kennt jeden (Kontakte gegenseitig verifiziert).
+    pub fn all_contacts(&mut self) {
+        let pubs: Vec<_> = self.nodes.iter().map(|n| n.public()).collect();
+        for n in &mut self.nodes {
+            for p in &pubs {
+                if *p != n.public() {
+                    n.add_contact(*p);
+                }
+            }
+        }
+    }
+
+    pub fn connect(&mut self, a: usize, b: usize, p: LinkParams) {
+        let k = (a.min(b), a.max(b));
+        if self.links.insert(k, p).is_none() {
+            let now = self.now;
+            self.nodes[a].link_up(b as LinkId, now);
+            self.nodes[b].link_up(a as LinkId, now);
+            self.pump(a);
+            self.pump(b);
+        }
+    }
+
+    pub fn disconnect(&mut self, a: usize, b: usize) {
+        if self.links.remove(&(a.min(b), a.max(b))).is_some() {
+            self.nodes[a].link_down(b as LinkId);
+            self.nodes[b].link_down(a as LinkId);
+        }
+    }
+
+    pub fn neighbors(&self, a: usize) -> Vec<(usize, LinkParams)> {
+        self.links
+            .iter()
+            .filter_map(|(&(x, y), p)| {
+                if x == a {
+                    Some((y, *p))
+                } else if y == a {
+                    Some((x, *p))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    fn transmit(&mut self, from: usize, to: usize, p: LinkParams, frame: &[u8]) {
+        if self.rng.next_u32() % 1000 < p.loss_permille {
+            return;
+        }
+        let at = self.now + p.latency_ms + (frame.len() as f64 * p.ms_per_byte) as u64;
+        self.seq += 1;
+        self.queue.push(Reverse((at, self.seq, from, to, frame.to_vec())));
+    }
+
+    /// Aktionen und Ereignisse eines Knotens abholen.
+    fn pump(&mut self, i: usize) {
+        for a in self.nodes[i].take_actions() {
+            match a {
+                Action::Send { link, frame } => {
+                    let to = link as usize;
+                    if let Some(p) = self.links.get(&(i.min(to), i.max(to))).copied() {
+                        self.tx_frames += 1;
+                        self.tx_bytes += frame.len() as u64;
+                        self.transmit(i, to, p, &frame);
+                    }
+                }
+                Action::Broadcast { frame, except } => {
+                    // ein funkspruch erreicht alle nachbarn auf einmal
+                    self.tx_frames += 1;
+                    self.tx_bytes += frame.len() as u64;
+                    for (to, p) in self.neighbors(i) {
+                        if Some(to as LinkId) != except {
+                            self.transmit(i, to, p, &frame);
+                        }
+                    }
+                }
+            }
+        }
+        let ev = self.nodes[i].take_events();
+        self.events[i].extend(ev);
+    }
+
+    pub fn send(&mut self, from: usize, to: usize, c: &Content) -> [u8; 4] {
+        let p = self.nodes[to].public();
+        let id = self.nodes[from].send(&p, c, self.now).expect("senden");
+        self.pump(from);
+        id
+    }
+
+    pub fn mark_read(&mut self, node: usize, msg_id: [u8; 4]) {
+        let now = self.now;
+        self.nodes[node].mark_read(msg_id, now);
+        self.pump(node);
+    }
+
+    /// Simulation um `ms` Millisekunden weiterlaufen lassen (Schritte von 10 ms).
+    pub fn run(&mut self, ms: u64) {
+        let end = self.now + ms;
+        while self.now < end {
+            self.now += 10;
+            while let Some(Reverse((at, ..))) = self.queue.peek() {
+                if *at > self.now {
+                    break;
+                }
+                let Reverse((_, _, from, to, frame)) = self.queue.pop().expect("da");
+                // verbindung inzwischen getrennt?
+                let Some(p) = self.links.get(&(from.min(to), from.max(to))).copied() else { continue };
+                let rx = RxInfo { rssi: p.rssi, snr_q: 20, transport: 2 };
+                let now = self.now;
+                let _ = self.nodes[to].on_frame(from as LinkId, &frame, rx, now);
+                self.pump(to);
+            }
+            for i in 0..self.nodes.len() {
+                let now = self.now;
+                self.nodes[i].tick(now);
+                self.pump(i);
+            }
+        }
+    }
+
+    /// Schneller Sprung ohne Funkverkehr (z. B. "25 Stunden spaeter").
+    pub fn skip(&mut self, ms: u64) {
+        self.now += ms;
+        for i in 0..self.nodes.len() {
+            let now = self.now;
+            self.nodes[i].tick(now);
+            self.pump(i);
+        }
+    }
+
+    /// Kette 0 - 1 - 2 - ... - (n-1)
+    pub fn chain(n: usize, seed: u64, p: LinkParams) -> Self {
+        let mut s = Self::new(n, seed);
+        s.all_contacts();
+        for i in 0..n - 1 {
+            s.connect(i, i + 1, p);
+        }
+        s.run(500);
+        s
+    }
+
+    /// Gitter w x h, Nachbarn waagerecht/senkrecht.
+    pub fn grid(w: usize, h: usize, seed: u64, p: LinkParams) -> Self {
+        let mut s = Self::new(w * h, seed);
+        s.all_contacts();
+        for y in 0..h {
+            for x in 0..w {
+                let i = y * w + x;
+                if x + 1 < w {
+                    s.connect(i, i + 1, p);
+                }
+                if y + 1 < h {
+                    s.connect(i, i + w, p);
+                }
+            }
+        }
+        s.run(500);
+        s
+    }
+
+    pub fn messages(&self, node: usize) -> Vec<&Event> {
+        self.events[node].iter().filter(|e| matches!(e, Event::Message { .. })).collect()
+    }
+}

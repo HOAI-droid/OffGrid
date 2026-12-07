@@ -1,0 +1,136 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+/// Farben und Schrift von OffGrid. Alles ist Monospace-Text auf fast schwarzem Grund.
+class Og {
+  static const bg = Color(0xFF050605);
+  static const text = Color(0xFFD8DCD6);
+  static const bright = Color(0xFFEEF2EE);
+  static const mid = Color(0xFF9AA59C);
+  static const dim = Color(0xFF7D8A80);
+  static const faint = Color(0xFF4F5A53);
+  static const line = Color(0xFF3A423D);
+  static const red = Color(0xFFFF5F56);
+  static const amber = Color(0xFFFFB347);
+  static const font = 'JetBrainsMonoNL';
+
+  /// Akzentfarben zum Umschalten (wie im Prototyp).
+  static const accents = <String, Color>{
+    'phosphor': Color(0xFF39FF88),
+    'amber': Color(0xFFFFB347),
+    'cyan': Color(0xFF5FD7FF),
+    'magenta': Color(0xFFFF6AD5),
+    'eis': Color(0xFFE6E6E6),
+  };
+
+  /// Zweitfarben fuer Profil-Logos.
+  static const hues = [
+    Color(0xFF5F7DFF),
+    Color(0xFFFF6A8A),
+    Color(0xFFB48CFF),
+    Color(0xFFFFCF5F),
+    Color(0xFF4FD1C5),
+    Color(0xFFFF8F4F),
+  ];
+
+  /// Breite eines Zeichens relativ zur Schriftgroesse (JetBrains Mono).
+  static const charWidth = 0.6;
+}
+
+TextStyle ogStyle(
+  double size,
+  Color color, {
+  bool bold = false,
+  double? height,
+}) => TextStyle(
+  fontFamily: Og.font,
+  fontSize: size,
+  height: height,
+  color: color,
+  fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
+  letterSpacing: 0,
+  fontFeatures: const [
+    FontFeature.disable('liga'),
+    FontFeature.disable('calt'),
+  ],
+);
+
+/// Einstellungen, die in der ganzen App gelten.
+class OgSettings extends ChangeNotifier {
+  Color _accent = Og.accents['phosphor']!;
+  bool _animate = true;
+  bool _scanlines = true;
+
+  Color get accent => _accent;
+  bool get animate => _animate;
+  bool get scanlines => _scanlines;
+
+  set accent(Color c) {
+    _accent = c;
+    notifyListeners();
+  }
+
+  set animate(bool v) {
+    _animate = v;
+    OgClock.instance.running = v;
+    notifyListeners();
+  }
+
+  set scanlines(bool v) {
+    _scanlines = v;
+    notifyListeners();
+  }
+}
+
+/// Stellt Einstellungen allen Widgets bereit: `OgScope.of(context).accent`.
+class OgScope extends InheritedNotifier<OgSettings> {
+  const OgScope({super.key, required OgSettings settings, required super.child})
+    : super(notifier: settings);
+
+  static OgSettings of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<OgScope>()!.notifier!;
+}
+
+extension AccentShades on Color {
+  /// Akzent mit Deckkraft (0..1), wie `#39ff8855` im Prototyp.
+  Color o(double v) => withValues(alpha: v);
+}
+
+/// Gemeinsamer Animationstakt: alle Text-Animationen laufen auf denselben "Frames"
+/// (10 pro Sekunde). Spart Akku und sieht wie ein Terminal aus.
+class OgClock {
+  OgClock._();
+  static final instance = OgClock._();
+
+  final frame = ValueNotifier<int>(0);
+  Timer? _timer;
+  bool running = true;
+
+  /// Frames pro Sekunde.
+  static const fps = 10;
+
+  void start() {
+    _timer ??= Timer.periodic(const Duration(milliseconds: 1000 ~/ fps), (_) {
+      if (running) frame.value++;
+    });
+  }
+
+
+  void stop() {
+    _timer?.cancel();
+    _timer = null;
+  }
+}
+
+/// Baut neu bei jedem Frame des [OgClock].
+class Frames extends StatelessWidget {
+  const Frames({super.key, required this.builder});
+  final Widget Function(BuildContext context, int frame) builder;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+    valueListenable: OgClock.instance.frame,
+    builder: (context, f, _) => builder(context, f),
+  );
+}
