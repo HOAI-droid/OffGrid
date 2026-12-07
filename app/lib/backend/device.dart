@@ -9,6 +9,7 @@ import 'dart:ui' as ui;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:battery_plus/battery_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -109,12 +110,16 @@ class PluginDevice extends Device {
 
   @override
   Future<void> play(Uint8List wav) async {
-    final dir = await getTemporaryDirectory();
-    final f = File('${dir.path}/og_voice.wav');
-    await f.writeAsBytes(wav);
     await _player.stop();
     final done = _player.onPlayerComplete.first;
-    await _player.play(DeviceFileSource(f.path));
+    if (kIsWeb) {
+      await _player.play(BytesSource(wav, mimeType: 'audio/wav'));
+    } else {
+      final dir = await getTemporaryDirectory();
+      final f = File('${dir.path}/og_voice.wav');
+      await f.writeAsBytes(wav);
+      await _player.play(DeviceFileSource(f.path));
+    }
     await done;
   }
 

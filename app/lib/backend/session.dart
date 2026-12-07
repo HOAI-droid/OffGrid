@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:og_ble/og_ble.dart';
 
+import '../net/wlan.dart';
 import 'backend.dart';
 import 'device.dart';
 import 'live_backend.dart';
@@ -13,7 +14,7 @@ enum Mode { demo, funk }
 
 /// Haelt den aktiven [ChatStore] und wechselt zwischen Demo und echtem Funk.
 class Session extends ChangeNotifier {
-  Session({required this.kv, required this.secret, required this.ble, required this.device, this.rust = true});
+  Session({required this.kv, required this.secret, required this.ble, required this.device, this.wlan, this.rust = true});
 
   /// Feste Sitzung (Tests, Vorschau ohne Rust).
   Session.fixed(ChatStore s, {Device? device})
@@ -21,6 +22,7 @@ class Session extends ChangeNotifier {
         device = device ?? FakeDevice(),
         secret = MemSecret(),
         ble = null,
+        wlan = null,
         rust = false,
         _store = s,
         mode = Mode.demo;
@@ -28,6 +30,9 @@ class Session extends ChangeNotifier {
   final KeyValueStore kv;
   final SecretStore secret;
   final BleTransport? ble;
+
+  /// WLAN von Handy zu Handy (nicht im Browser).
+  final WlanTransport? wlan;
 
   /// GPS, Kamera, Mikrofon, Sensoren.
   final Device device;
@@ -55,7 +60,7 @@ class Session extends ChangeNotifier {
     error = null;
     if (mode == Mode.funk && canFunk) {
       try {
-        final b = await LiveBackend.open(ble: ble!, kv: kv, secret: secret);
+        final b = await LiveBackend.open(ble: ble!, wlan: wlan, kv: kv, secret: secret);
         _store = ChatStore(b, store: kv);
         await _store!.load();
         return;

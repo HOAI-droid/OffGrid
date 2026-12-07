@@ -164,6 +164,12 @@ abstract class Backend {
   /// Eigenes Profil aendern.
   void setProfile(String name, int logoStyle, int logoVariant) {}
 
+  /// WLAN: eigene Adressen (`ip:port`), leer ohne WLAN.
+  List<String> get wlanAddresses => const [];
+
+  /// WLAN: von Hand mit einem Handy verbinden (`ip` oder `ip:port`).
+  Future<bool> wlanConnect(String address) async => false;
+
   Future<void> dispose() async {}
 }
 
@@ -318,6 +324,16 @@ class ChatStore extends ChangeNotifier {
 
   /// Letzte eigene Position (fuer Entfernung zu Notrufen und Treffpunkten).
   ({double lat, double lon, double acc})? here;
+
+  /// Gewuenschter Kartenausschnitt (z. B. aus einer Chat-Blase); die Karte holt ihn ab.
+  ({double lat, double lon})? mapFocus;
+
+  /// Ort auf der Karte zeigen: schliesst den Chat, die Shell wechselt zur Karte.
+  void showOnMap(double lat, double lon) {
+    mapFocus = (lat: lat, lon: lon);
+    open = null;
+    notifyListeners();
+  }
 
   List<Msg> of(int peer) => chats.putIfAbsent(peer, () => []);
 

@@ -12,6 +12,7 @@ import 'package:offgrid/backend/device.dart';
 import 'package:offgrid/backend/payload_map.dart';
 import 'package:offgrid/backend/session.dart';
 import 'package:offgrid/main.dart';
+import 'package:offgrid/map/basemap.dart';
 import 'package:offgrid/src/rust/frb_generated.dart';
 
 Future<void> loadFonts() async {
@@ -244,6 +245,46 @@ void main() {
     await frames(t, 8);
     expect(store.sos.single.seen, isTrue);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/sos.png'));
+    done();
+  });
+
+  testWidgets('karte: kontakt, treffpunkt, sos, europa, aus dem chat', (t) async {
+    await t.runAsync(() => BaseMap.load());
+    final store = await pumpApp(t, Stage.app);
+    final fake = store.backend as FakeBackend;
+    store.here = (lat: 50.1109, lon: 8.6821, acc: 8.0);
+    fake
+      ..inject(MeshEv(EvKind.message, peer: 1, msgId: 901, hops: 1, attach: Attach.position(50.1180, 8.6460, 15)))
+      ..inject(MeshEv(EvKind.message, peer: 2, msgId: 902, hops: 2, attach: Attach.meet(50.1155, 8.7030, DateTime(2026, 12, 7, 13, 30), 'nordtor')))
+      ..inject(const MeshEv(EvKind.sos, peer: 3, hops: 1, attach: Attach(AttachKind.sos, lat: 50.0950, lon: 8.6650, accM: 20, num: 3)));
+    store.tick(100);
+    await t.pump();
+    await t.tap(find.text('2 karte'));
+    await frames(t, 4);
+    expect(find.textContaining('z 1'), findsOneWidget); // eingepasst auf die Marker
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/map.png'));
+
+    // Antippen der Mitte waehlt den naechsten Marker; Europa-Ansicht
+    for (var i = 0; i < 12 && find.textContaining('z 5 ').evaluate().isEmpty; i++) {
+      await t.tap(find.text('-'));
+      await t.pump();
+    }
+    await frames(t, 2);
+    expect(find.textContaining('z 5'), findsOneWidget);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/map_europe.png'));
+
+    // aus der Chat-Blase auf die Karte
+    await t.tap(find.text('1 chats'));
+    await t.pump();
+    await t.tap(find.text('anna#9b6e'));
+    await t.pump();
+    await t.tap(find.text('nordtor'));
+    await frames(t, 3);
+    expect(find.text('>> nordtor 13:30'), findsOneWidget, reason: 'info-leiste');
+    expect(find.textContaining('km o von dir'), findsOneWidget);
+    await t.tap(find.text('chat'));
+    await t.pump();
+    expect(store.open, 2);
     done();
   });
 }

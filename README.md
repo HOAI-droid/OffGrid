@@ -47,9 +47,9 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 |:---:|:---:|:---:|:---:|
 | <img src="app/test/goldens/chats.png" width="190"> | <img src="app/test/goldens/chat.png" width="190"> | <img src="app/test/goldens/attach_poll.png" width="190"> | <img src="app/test/goldens/attach.png" width="190"> |
 
-| Notruf | Ich | Einrichtung | Mesh |
+| Notruf | Karte | Karte (Stadt) | Ich |
 |:---:|:---:|:---:|:---:|
-| <img src="app/test/goldens/sos.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> | <img src="app/test/goldens/setup.png" width="190"> | <img src="app/test/goldens/mesh.png" width="190"> |
+| <img src="app/test/goldens/sos.png" width="190"> | <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> |
 
 ## Was schon drin ist
 
@@ -79,6 +79,14 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
   mit Codec2 (150 Byte pro Sekunde)
 - ✅ **Notruf:** lange drücken, Art wählen, geht signiert mit GPS-Position an alle; Empfänger
   sehen einen roten Balken mit Entfernung und Richtung
+- ✅ **Offline-Karte:** eingebaute Grundkarte (Küsten, Grenzen, Bundesländer, Flüsse, ~7 300 Orte),
+  zoombar im Punktraster-Stil; zeigt dich, geteilte Positionen, Treffpunkte und Notrufe.
+  Aus jeder Positions- oder Treffpunkt-Blase geht es per Antippen direkt auf die Karte
+- ✅ **WLAN Handy zu Handy:** im selben WLAN oder Hotspot finden sich die Handys von selbst
+  (Bonjour), sonst Adresse eingeben. Fotos und Sprache gehen dort in Sekundenbruchteilen;
+  Bluetooth und WLAN laufen gleichzeitig
+- ✅ **Browser-Version** zum Ausprobieren (Demo-Modus mit echtem Rust-Kern als WebAssembly):
+  [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ Demo-Modus mit simulierten Kontakten, zum Ausprobieren ohne zweites Handy
 - ✅ Schlüssel im Schlüsselbund (Keychain/Keystore), Kontakte und Chats gespeichert
 
@@ -88,9 +96,9 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 2. ✅ Flutter-App-Gerüst mit ASCII-Engine, Screens, Simulationsmodus
 3. ✅ Bluetooth Handy zu Handy (iOS und Android) – *Test auf echten Geräten steht aus*
 4. ⏳ Mesh über Bluetooth im Alltag: Hintergrundbetrieb, Akku, viele Geräte
-5. ⏳ WLAN: Fotos, Sprache und Kartenpakete von Handy zu Handy
-6. ✅ Alle Inhaltstypen in der App: Foto → ASCII, Sprachnachrichten, Umfragen, Sensoren, SOS
-   ⏳ Karte mit GPS (Offline-Kartenpakete, Positionen und Treffpunkte auf der Karte)
+5. ✅ WLAN Handy zu Handy (selbes Netz oder Hotspot) – *Kartenpakete und WLAN ohne gemeinsames Netz folgen*
+6. ✅ Alle Inhaltstypen in der App: Foto → ASCII, Sprachnachrichten, Umfragen, Sensoren, SOS, Karte mit GPS
+   (Straßenkarten für die Nahansicht folgen mit den Kartenpaketen in Schritt 5)
 7. ⏳ Erste Testversion (TestFlight / APK) → [Download](https://github.com/HOAI-droid/OffGrid/releases/latest)
 8. ⏳ Firmware für LoRa-Begleiter (Heltec V3, XIAO ESP32-S3 + SX1262), eigenes Funkprotokoll neben Meshtastic
 
@@ -120,8 +128,11 @@ Satz ist nach dem Packen 15–40 Byte groß. Details stehen in [`docs/PROTOKOLL.
 | `app/` | Flutter-App (iOS zuerst, Android) |
 | `app/rust/` | Brücke App ↔ Kern (`flutter_rust_bridge`): Demo-Mesh und echter Funk-Knoten |
 | `app/packages/og_ble/` | Bluetooth für iOS (Swift, CoreBluetooth) und Android (Kotlin) |
+| `app/lib/net/` | WLAN Handy zu Handy (TCP + Bonjour), Bündelung mit Bluetooth |
+| `.github/workflows/` | Android-APK als Release, Browser-Version auf GitHub Pages |
 
-Sprachnachrichten nutzen die Rust-Bibliothek [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1); der übrige Code steht unter MIT oder Apache-2.0.
+Die eingebaute Grundkarte stammt aus [Natural Earth](https://www.naturalearthdata.com) (gemeinfrei),
+neu bauen mit `tools/build_basemap.py`. Sprachnachrichten nutzen die Rust-Bibliothek [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1); der übrige Code steht unter MIT oder Apache-2.0.
 
 Kern testen:
 
@@ -158,3 +169,16 @@ cd app && flutter_rust_bridge_codegen generate
 *funk* wählen. Die Handys erscheinen gegenseitig unter *in der nähe*. Auf beiden
 *+ kontakt* drücken und den Fingerabdruck vergleichen, dann kann man schreiben.
 Mit einem dritten Handy dazwischen läuft die Nachricht über das mittlere Gerät.
+
+**WLAN ausprobieren:** beide Handys ins selbe WLAN (oder eins macht einen Hotspot,
+das andere verbindet sich), Modus *funk*. Die Handys erscheinen unter *in der nähe*
+mit dem Zusatz *wlan*. Finden sie sich nicht, steht unter *wlan* die eigene Adresse;
+die auf dem anderen Handy eintragen und *verbinden* drücken.
+
+**Automatische Builds (GitHub Actions):**
+
+- *Browser-Version:* bei jedem Push auf `main` gebaut und auf GitHub Pages veröffentlicht.
+  Einmalig nötig: *Settings → Pages → Source: GitHub Actions*.
+- *Android-APK:* bei jedem Push auf `main` gebaut und als Release angehängt.
+  Optional mit eigenem Schlüssel signieren (Secrets `ANDROID_KEYSTORE_BASE64`,
+  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`), sonst mit dem Debug-Schlüssel.

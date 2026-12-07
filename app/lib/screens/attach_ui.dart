@@ -106,19 +106,21 @@ class AttachBody extends StatelessWidget {
         );
     switch (x.kind) {
       case AttachKind.position:
-        return lines([
+        return _onMap(lines([
           ('[*] position  ±${formatDistance(x.accM)}', ogStyle(13, a, bold: true)),
           (_coord(x.lat, x.lon), ogStyle(12, c)),
           (m.out ? '' : distanceFrom(store, x.lat, x.lon), small),
-        ]);
+          ('> auf der karte', ogStyle(10, a)),
+        ]));
       case AttachKind.meet:
-        return lines([
+        return _onMap(lines([
           ('>> treffpunkt', ogStyle(11, a)),
           (x.text.isEmpty ? '(ohne namen)' : x.text, ogStyle(14, c, bold: true)),
           ('${hhmm(x.time)} · ${inMinutes(x.time, store.clock())}', ogStyle(12, a)),
           (_coord(x.lat, x.lon), small),
           (m.out ? '' : distanceFrom(store, x.lat, x.lon), small),
-        ]);
+          ('> auf der karte', ogStyle(10, a)),
+        ]));
       case AttachKind.poll:
         return _PollView(m: m, store: store, peer: peer);
       case AttachKind.sensor:
@@ -142,6 +144,12 @@ class AttachBody extends StatelessWidget {
         return Text('[inhalt, den diese version nicht kennt]', style: small);
     }
   }
+
+  Widget _onMap(Widget child) => Semantics(
+        button: true,
+        label: 'auf der Karte zeigen',
+        child: InkWell(onTap: () => store.showOnMap(m.attach!.lat, m.attach!.lon), child: child),
+      );
 }
 
 class _PollView extends StatelessWidget {

@@ -1,0 +1,282 @@
+// WLAN von Handy zu Handy: TCP im selben Netz (Router oder Hotspot eines
+// Handys). Sieht fuer den Rest der App aus wie Bluetooth ([BleTransport]):
+// Geraete werden gefunden, Verbindungen gehen auf und zu, Stuecke fliessen.
+// Ueber WLAN sind die Stuecke groesser (512 b statt ~180 b) und es gibt
+// keinen Funk-Engpass, deshalb gehen Fotos, Sprache und Karten schneller.
+//
+// Auf der Leitung: je Stueck [u16 laenge][daten], big-endian.
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:og_ble/og_ble.dart';
+
+/// Findet andere OffGrid-Handys im selben WLAN und macht sich selbst bekannt.
+abstract class WlanDiscovery {
+  /// [found] mit Werbe-Name, Adresse und Port des anderen Handys.
+  Future<void> start(String name, int port, void Function(String name, String host, int port) found);
+  Future<void> stop();
+}
+
+/// Suche im Speicher, fuer Tests: alle Teilnehmer derselben Instanz sehen sich.
+class LocalDiscovery {
+  final _all = <_LocalEntry>[];
+
+  WlanDiscovery member() => _LocalMember(this);
+
+  void _announce() {
+    for (final a in _all) {
+      for (final b in _all) {
+        if (a != b) a.found(b.name, '127.0.0.1', b.port);
+      }
+    }
+  }
+}
+
+class _LocalEntry {
+  _LocalEntry(this.name, this.port, this.found);
+  final String name;
+  final int port;
+  final void Function(String, String, int) found;
+}
+
+class _LocalMember implements WlanDiscovery {
+  _LocalMember(this.hub);
+  final LocalDiscovery hub;
+  _LocalEntry? _me;
+
+  @override
+  Future<void> start(String name, int port, void Function(String, String, int) found) async {
+    _me = _LocalEntry(name, port, found);
+    hub._all.add(_me!);
+    hub._announce();
+  }
+
+  @override
+  Future<void> stop() async => hub._all.remove(_me);
+}
+
+class _Conn {
+  _Conn(this.socket);
+  final Socket socket;
+  final buf = BytesBuilder(copy: false);
+  StreamSubscription<Uint8List>? sub;
+}
+
+class WlanTransport implements BleTransport {
+  WlanTransport({this.port = defaultPort, this.discovery, this.loopback = false});
+
+  /// Bevorzugter Port; ist er belegt, nimmt das System einen freien.
+  static const defaultPort = 47474;
+
+  /// WLAN-Verbindungen haben Nummern ab hier, Bluetooth darunter.
+  static const linkBase = 0x10000;
+
+  /// Bytes pro Stueck (Obergrenze der Verbindungsschicht im Kern).
+  static const chunk = 512;
+
+  static const prefix = 'wlan:';
+
+  final int port;
+  final WlanDiscovery? discovery;
+
+  /// Nur 127.0.0.1 (Tests).
+  final bool loopback;
+
+  final _ctl = StreamController<BleEvent>.broadcast();
+  final _links = <int, _Conn>{};
+  ServerSocket? _server;
+  int _next = linkBase;
+
+  static bool isLink(int link) => link >= linkBase;
+
+  /// `host`, `host:port`, `[ipv6]:port` oder `ipv6` → (host, port).
+  static (String, int) parseAddress(String s) {
+    s = s.trim();
+    if (s.startsWith('[')) {
+      final e = s.indexOf(']');
+      if (e > 0) {
+        final rest = s.substring(e + 1);
+        return (s.substring(1, e), rest.startsWith(':') ? int.tryParse(rest.substring(1)) ?? defaultPort : defaultPort);
+      }
+    }
+    final parts = s.split(':');
+    if (parts.length == 2) return (parts[0], int.tryParse(parts[1]) ?? defaultPort);
+    return (s, defaultPort);
+  }
+
+  /// Port, auf dem dieses Handy annimmt (nach [start]).
+  int? get boundPort => _server?.port;
+
+  @override
+  Stream<BleEvent> get events => _ctl.stream;
+
+  void _log(String s) => _ctl.add(BleLog('wlan: $s'));
+
+  /// Eigene Adressen im WLAN, z. B. `192.168.43.17:47474`.
+  Future<List<String>> addresses() async {
+    final p = boundPort;
+    if (p == null) return const [];
+    if (loopback) return ['127.0.0.1:$p'];
+    try {
+      final ifs = await NetworkInterface.list(type: InternetAddressType.IPv4);
+      return [
+        for (final i in ifs)
+          for (final a in i.addresses)
+            if (!a.isLoopback && !a.isLinkLocal) '${a.address}:$p',
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
+  Future<void> start(String name) async {
+    if (_server != null) return;
+    final host = loopback ? InternetAddress.loopbackIPv4 : InternetAddress.anyIPv4;
+    try {
+      _server = await ServerSocket.bind(host, port);
+    } catch (_) {
+      _server = await ServerSocket.bind(host, 0);
+    }
+    _server!.listen((s) => _attach(s, central: false), onError: (Object e) => _log('$e'));
+    _log('nimmt an auf port ${_server!.port}');
+    try {
+      await discovery?.start(name, _server!.port, (n, h, p) {
+        _ctl.add(BleFound('$prefix$h:$p', n, -40));
+      });
+    } catch (e) {
+      _log('suche geht nicht ($e), nur von hand verbinden');
+    }
+  }
+
+  @override
+  Future<void> stop() async {
+    await discovery?.stop();
+    await _server?.close();
+    _server = null;
+    for (final l in _links.keys.toList()) {
+      _drop(l);
+    }
+  }
+
+  /// [device]: `wlan:host:port` oder `host:port` oder nur `host`.
+  @override
+  Future<void> connect(String device) async {
+    final d = device.startsWith(prefix) ? device.substring(prefix.length) : device;
+    final (h, p) = parseAddress(d);
+    try {
+      final s = await Socket.connect(h, p, timeout: const Duration(seconds: 5));
+      _attach(s, central: true, device: '$prefix$h:$p');
+    } catch (e) {
+      _log('keine verbindung zu $h:$p');
+      throw StateError('keine verbindung zu $h:$p');
+    }
+  }
+
+  void _attach(Socket s, {required bool central, String? device}) {
+    final link = _next++;
+    final c = _Conn(s);
+    _links[link] = c;
+    try {
+      s.setOption(SocketOption.tcpNoDelay, true);
+    } catch (_) {}
+    c.sub = s.listen((d) => _read(link, c, d), onDone: () => _drop(link), onError: (_) => _drop(link), cancelOnError: true);
+    _ctl.add(BleLinkUp(link, chunk, device: device ?? '$prefix${s.remoteAddress.address}', central: central));
+  }
+
+  void _read(int link, _Conn c, Uint8List d) {
+    c.buf.add(d);
+    var b = c.buf.takeBytes();
+    var o = 0;
+    while (b.length - o >= 2) {
+      final n = b[o] << 8 | b[o + 1];
+      if (n == 0 || n > chunk) {
+        _log('kaputtes stueck auf $link');
+        _drop(link);
+        return;
+      }
+      if (b.length - o - 2 < n) break;
+      _ctl.add(BleData(link, Uint8List.fromList(b.sublist(o + 2, o + 2 + n))));
+      o += 2 + n;
+    }
+    if (o < b.length) c.buf.add(b.sublist(o));
+  }
+
+  void _drop(int link) {
+    final c = _links.remove(link);
+    if (c == null) return;
+    c.sub?.cancel();
+    c.socket.destroy();
+    _ctl.add(BleLinkDown(link));
+  }
+
+  @override
+  Future<void> disconnect(int link) async => _drop(link);
+
+  @override
+  Future<void> send(int link, Uint8List data) async {
+    final c = _links[link];
+    if (c == null || data.isEmpty || data.length > chunk) return;
+    final f = Uint8List(data.length + 2)
+      ..[0] = data.length >> 8
+      ..[1] = data.length & 0xff
+      ..setRange(2, data.length + 2, data);
+    try {
+      c.socket.add(f);
+    } catch (_) {
+      _drop(link);
+    }
+  }
+}
+
+/// Bluetooth und WLAN zusammen: Ereignisse beider, Senden je nach Verbindung.
+class MultiTransport implements BleTransport {
+  MultiTransport(this.ble, this.wlan) {
+    _subs = [
+      ble.events.listen(_ctl.add),
+      // Der Bluetooth-Zustand gilt fuer die App; WLAN meldet keinen eigenen.
+      wlan.events.where((e) => e is! BleStateChanged).listen(_ctl.add),
+    ];
+  }
+
+  final BleTransport ble;
+  final WlanTransport wlan;
+  final _ctl = StreamController<BleEvent>.broadcast();
+  late final List<StreamSubscription<BleEvent>> _subs;
+
+  @override
+  Stream<BleEvent> get events => _ctl.stream;
+
+  @override
+  Future<void> start(String name) async {
+    try {
+      await wlan.start(name);
+    } catch (e) {
+      _ctl.add(BleLog('wlan: aus ($e)'));
+    }
+    await ble.start(name);
+  }
+
+  @override
+  Future<void> stop() async {
+    await wlan.stop();
+    await ble.stop();
+  }
+
+  @override
+  Future<void> connect(String device) =>
+      device.startsWith(WlanTransport.prefix) ? wlan.connect(device) : ble.connect(device);
+
+  @override
+  Future<void> disconnect(int link) => WlanTransport.isLink(link) ? wlan.disconnect(link) : ble.disconnect(link);
+
+  @override
+  Future<void> send(int link, Uint8List data) => WlanTransport.isLink(link) ? wlan.send(link, data) : ble.send(link, data);
+
+  Future<void> dispose() async {
+    for (final s in _subs) {
+      await s.cancel();
+    }
+  }
+}

@@ -48,10 +48,11 @@ class _ShellState extends State<Shell> {
       builder: (context, _) {
         // ein Chat wurde von woanders geoeffnet (z. B. aus "in der naehe")
         if (s.open != null && tab != 0) tab = 0;
+        if (s.mapFocus != null && tab != 1) tab = 1;
         final Widget body = switch (tab) {
           0 when s.open != null => ChatScreen(store: s, peer: s.open!, device: widget.session.device, onBack: () => s.openChat(null)),
           0 => ChatsScreen(store: s, onFindPeople: () => go(2)),
-          1 => const MapScreen(),
+          1 => MapScreen(key: ValueKey(s.mapFocus), store: s, device: widget.session.device),
           2 => MeshScreen(session: widget.session),
           3 => MeScreen(store: s),
           _ => SosScreen(store: s, device: widget.session.device, onCancel: () => go(0)),

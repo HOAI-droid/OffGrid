@@ -398,6 +398,17 @@ Jeder TEXT beginnt mit einer **Codec-ID (1 B)**. Geräte melden im `ANNOUNCE` al
 
 **Katalog-Versionen** werden im `ANNOUNCE` mitgeteilt. Kennt der Empfänger einen Sticker nicht, sieht er ein Platzhalter-Symbol mit dem Namen. Neue Sticker kommen über App-Updates oder WLAN-Sync, nie über LoRa.
 
+### 8.1.1 Eingebaute Grundkarte (umgesetzt)
+
+Fest in der App: `app/assets/map/base.ogm`, ~1,2 MB, aus **Natural Earth** (gemeinfrei),
+gebaut mit `tools/build_basemap.py` (Format dort beschrieben).
+
+- Küsten, Landesgrenzen, Seen, Flüsse (1:50 Mio.), Bundesländer/Provinzen (1:10 Mio.), ~7 300 Orte mit Mindest-Zoom.
+- Vereinfacht mit Douglas-Peucker (~1 km), Koordinaten in 1e-4 Grad als Deltas.
+- Reicht für Welt bis Region (Zoom 1–8). Straßen und Wege für die Nahansicht kommen mit den Kartenpaketen (8.2).
+- Darstellung: Punktraster wie Braille (Punktabstand 3 pt), Ebenen nach Zoom ein- und ausgeblendet,
+  Ortsnamen ohne Überlappung, Marker für mich, Kontakte, Treffpunkte und Notrufe, nahe Marker zusammengefasst.
+
 ### 8.2 Kartenpakete
 
 **Format:** eine Datei pro Paket (PMTiles-artig, Vektor-Kacheln).
@@ -427,6 +438,28 @@ Die Größen sind Schätzungen. Sie müssen mit echten Extrakten gemessen werden
 5. **Später:** weitere Pakete unter *Karte → Pakete* nachladen, z. B. vor einer Reise.
 
 Der Prototyp-Screen `v3 · einrichtung / karten` zeigt genau diesen Ablauf.
+
+#### 6.2.1 Erste Stufe: TCP im selben Netz (umgesetzt in `app/lib/net/wlan.dart`)
+
+Funktioniert heute auf allen Paaren, auch iOS ↔ Android, sobald beide Handys im
+selben WLAN sind. Das kann ein Router sein oder der **Hotspot eines der Handys**,
+ganz ohne Internet.
+
+- Jedes Handy nimmt TCP-Verbindungen auf Port 47474 an (belegt: freier Port).
+- Suche per mDNS/Bonjour, Dienst `_offgrid._tcp`, Dienstname = BLE-Werbename
+  (`og` + Knoten-ID). Wer verbindet, entscheidet dieselbe Regel wie bei BLE
+  (`should_connect`), es entsteht also genau eine Verbindung.
+- Ohne mDNS (manche Hotspots filtern Multicast): Adresse `ip[:port]` von Hand
+  eingeben (Mesh-Screen, Feld *wlan*).
+- Auf der Leitung: Stücke `[u16 länge][daten]`, Stückgröße 512 B. Darüber läuft
+  dieselbe Verbindungsschicht wie bei BLE (6.1.1): HELLO, Pakete, Mesh, Krypto.
+  Das WLAN ist also nur ein schnellerer Weg; es braucht kein eigenes TLS, weil
+  schon jede Nachricht Ende-zu-Ende verschlüsselt ist.
+- In der App bündelt `MultiTransport` BLE und WLAN. WLAN-Verbindungen haben
+  Nummern ab `0x10000`. Ist ein Nachbar über beide verbunden, zeigt die App ihn
+  einmal (WLAN bevorzugt); das Mesh verwirft Doppelte ohnehin.
+
+Wi-Fi Aware / Multipeer (ohne gemeinsames Netz) folgen als zweite Stufe.
 
 ### 8.4 Karten per WLAN von Handy zu Handy
 

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:og_ble/og_ble.dart';
 
@@ -5,6 +6,9 @@ import 'ascii/theme.dart';
 import 'backend/device.dart';
 import 'backend/session.dart';
 import 'backend/storage.dart';
+import 'backend/web_store.dart';
+import 'net/bonjour.dart';
+import 'net/wlan.dart';
 import 'screens/boot.dart';
 import 'screens/setup.dart';
 import 'screens/shell.dart';
@@ -20,7 +24,14 @@ Future<void> main() async {
     debugPrint('og-core nicht geladen: $e');
     rust = false;
   }
-  final session = Session(kv: FileStore(), secret: KeychainSecret(), ble: OgBle(), device: PluginDevice(), rust: rust);
+  // Im Browser: kein Bluetooth/WLAN, Speicher im localStorage, nur Demo-Modus
+  final session = Session(
+      kv: kIsWeb ? WebStore() : FileStore(),
+      secret: KeychainSecret(),
+      ble: kIsWeb ? null : OgBle(),
+      wlan: kIsWeb ? null : WlanTransport(discovery: BonjourDiscovery()),
+      device: PluginDevice(),
+      rust: rust);
   await session.init();
   runApp(OffGridApp(session: session, setupDone: await session.setupDone));
 }

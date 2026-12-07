@@ -74,6 +74,12 @@
 	<string>Fotos aus der Galerie werden als ASCII-Bild verschickt.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Fuer Sprachnachrichten, stark komprimiert mit Codec2.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>OffGrid findet andere Handys im selben WLAN oder Hotspot und sendet Nachrichten, Fotos und Sprache direkt dorthin, ohne Internet.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_offgrid._tcp</string>
+	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>OffGrid sendet Nachrichten ohne Mobilfunk direkt von Handy zu Handy ueber Bluetooth.</string>
 	<key>UIBackgroundModes</key>

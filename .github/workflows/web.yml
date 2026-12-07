@@ -1,0 +1,58 @@
+# Browser-Testversion: Rust-Kern als WebAssembly + Flutter Web -> GitHub Pages.
+# Einmalig einschalten: Settings -> Pages -> Source: "GitHub Actions".
+name: web
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "core/**", ".github/workflows/web.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src
+          targets: wasm32-unknown-unknown
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/wasm-pack
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/registry
+            app/rust/target
+          key: web-${{ hashFiles('app/rust/Cargo.lock') }}
+      # Version muss zu wasm-bindgen in app/rust/Cargo.lock passen
+      - run: |
+          command -v wasm-pack || cargo install wasm-pack --locked
+          command -v wasm-bindgen || cargo install wasm-bindgen-cli --version 0.2.92 --locked
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: dart run flutter_rust_bridge build-web --dart-root . --rust-root rust --output "$PWD/web" --release
+      - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/" --pwa-strategy=none
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/build/web
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

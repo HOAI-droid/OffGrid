@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:og_ble/og_ble.dart';
 
+import '../net/wlan.dart';
 import '../src/rust/api/demo.dart' as demo show SendInfo, packedSize;
 import '../src/rust/api/radio.dart' as rs;
 import 'backend.dart';
@@ -18,8 +19,13 @@ import 'storage.dart';
 /// * Kontakte werden von Hand hinzugefuegt (Fingerabdruck vergleichen).
 ///   Nachrichten an Kontakte laufen ueber beliebig viele Handys (Mesh).
 class LiveBackend extends Backend with RustMedia {
-  LiveBackend._(this.radio, this.ble, this.kv, this._contacts, {DateTime Function()? clock})
+  LiveBackend._(this.radio, this.ble, this.kv, this._contacts, {this.wlan, DateTime Function()? clock})
       : _clock = clock ?? DateTime.now;
+
+  /// WLAN-Teil von [ble] (dann ein [MultiTransport]), sonst null.
+  final WlanTransport? wlan;
+  List<String> _wlanAddr = const [];
+  DateTime _wlanChecked = DateTime(2000);
 
   final rs.Radio radio;
   final BleTransport ble;
@@ -40,6 +46,7 @@ class LiveBackend extends Backend with RustMedia {
   /// Laedt (oder erzeugt) Identitaet, Profil und Kontakte und startet Bluetooth.
   static Future<LiveBackend> open({
     required BleTransport ble,
+    WlanTransport? wlan,
     required KeyValueStore kv,
     required SecretStore secret,
     DateTime Function()? clock,
@@ -77,9 +84,11 @@ class LiveBackend extends Backend with RustMedia {
         contacts.add(c);
       } catch (_) {}
     }
-    final b = LiveBackend._(r, ble, kv, contacts, clock: clock);
-    b._sub = ble.events.listen(b._onBle);
-    await ble.start(r.advName());
+    final t = wlan == null ? ble : MultiTransport(ble, wlan);
+    final b = LiveBackend._(r, t, kv, contacts, wlan: wlan, clock: clock);
+    b._sub = t.events.listen(b._onBle);
+    await t.start(r.advName());
+    await b.refreshWlan();
     b._say('gestartet als ${r.handle()} (${r.advName()})');
     return b;
   }
@@ -99,13 +108,21 @@ class LiveBackend extends Backend with RustMedia {
   bool get live => true;
 
   @override
-  String get engine => 'og-core · ble';
+  String get engine => wlan == null ? 'og-core · ble' : 'og-core · ble+wlan';
 
   @override
   List<Contact> get contacts => _contacts;
 
   @override
-  List<Nearby> get nearby => _nearby.values.toList();
+  List<Nearby> get nearby {
+    // Ueber Bluetooth und WLAN zugleich verbunden: nur einmal zeigen, WLAN zuerst.
+    final byKey = <String, Nearby>{};
+    for (final n in _nearby.values) {
+      final o = byKey[n.key];
+      if (o == null || WlanTransport.isLink(n.link) && !WlanTransport.isLink(o.link)) byKey[n.key] = n;
+    }
+    return byKey.values.toList();
+  }
 
   @override
   List<String> get log => _log;
@@ -119,7 +136,12 @@ class LiveBackend extends Backend with RustMedia {
       BleState.unsupported => 'nicht vorhanden',
       BleState.unknown => '...',
     };
-    return 'bluetooth $st · ${_nearby.length} in der naehe';
+    final w = wlan == null
+        ? ''
+        : _wlanAddr.isEmpty
+            ? ' · wlan: kein netz'
+            : ' · wlan ${_wlanAddr.first}';
+    return 'bluetooth $st$w · ${nearby.length} in der naehe';
   }
 
   @override
@@ -199,6 +221,11 @@ class LiveBackend extends Backend with RustMedia {
   @override
   List<MeshEv> step(int ms) {
     radio.tick(nowMs: _now);
+    final t = _clock();
+    if (wlan != null && t.difference(_wlanChecked).inSeconds >= 10) {
+      _wlanChecked = t;
+      refreshWlan();
+    }
     for (final e in radio.takeEvents()) {
       _onRadio(e);
     }
@@ -215,6 +242,34 @@ class LiveBackend extends Backend with RustMedia {
   Future<void> dispose() async {
     await _sub?.cancel();
     await ble.stop();
+    if (ble case final MultiTransport m) await m.dispose();
+  }
+
+  /// Eigene WLAN-Adressen neu lesen (das Netz kann wechseln).
+  Future<void> refreshWlan() async {
+    final a = await wlan?.addresses() ?? const <String>[];
+    if (a.join() != _wlanAddr.join()) {
+      _wlanAddr = a;
+      _pending.add(const MeshEv(EvKind.changed));
+    }
+  }
+
+  @override
+  List<String> get wlanAddresses => _wlanAddr;
+
+  @override
+  Future<bool> wlanConnect(String address) async {
+    final w = wlan;
+    if (w == null || address.trim().isEmpty) return false;
+    final (h, p) = WlanTransport.parseAddress(address);
+    _say('verbinde per wlan mit $h:$p');
+    try {
+      await w.connect('${WlanTransport.prefix}$h:$p');
+      return true;
+    } catch (_) {
+      _say('wlan: $h:$p nicht erreichbar');
+      return false;
+    }
   }
 
   // -------------------------------------------------------------- Rust -> App
