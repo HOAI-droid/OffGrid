@@ -496,4 +496,44 @@ class SEs implements S {
         85: '¿dónde estás?',
         86: 'quédate donde estás',
       };
+
+  // ------------------------------------------------------------ sicher / personensuche
+  @override
+  String get safeTag => 'a salvo';
+  @override
+  String get seekTag => 'búsqueda';
+  @override
+  List<String> get notfallTabs => const ['sos', 'a salvo', 'personas'];
+  @override
+  String get safeTitle => 'estoy a salvo';
+  @override
+  String get safeInfo => 'llega abiertamente a todos, firmado. quien busque tu nombre lo encontrará, también más tarde. posición solo aproximada y solo si quieres.';
+  @override
+  List<String> get safeStatus => const ['a salvo', 'herido leve', 'en un refugio', 'salgo de la zona', 'necesito ayuda, no urgente'];
+  @override
+  String get safePeople => 'personas';
+  @override
+  String safePeopleN(int n) => n == 0 ? 'solo' : n == 1 ? '1 persona' : '$n personas';
+  @override
+  String get safeName => 'nombre con el que te buscan';
+  @override
+  String get safeWithPos => 'enviar posición aproximada (~1 km)';
+  @override
+  String get safeSend => '[ enviar aviso ]';
+  @override
+  String safeSent(String t) => 'enviado · $t. enviarlo de nuevo lo reemplaza.';
+  @override
+  String get seekHint => 'buscar un nombre';
+  @override
+  String get seekSend => '[ buscar en la malla ]';
+  @override
+  String seekSent(String q) => 'búsqueda de "$q" enviada. las respuestas aparecen aquí.';
+  @override
+  String get seekTooShort => 'al menos 2 caracteres';
+  @override
+  String safeInNet(int n) => 'avisos en la malla ($n)';
+  @override
+  String seekingYou(String q) => 'alguien te busca ("$q")';
+  @override
+  String get seekingYouAct => 'toca: enviar "estoy a salvo"';
 }

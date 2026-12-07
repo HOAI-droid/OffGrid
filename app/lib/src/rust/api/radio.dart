@@ -55,6 +55,9 @@ abstract class Radio implements RustOpaqueInterface {
     required BigInt nowMs,
   });
 
+  /// Alle bekannten Sicherheitsmeldungen, neueste zuerst.
+  List<Payload> safes();
+
   /// Beliebiger Inhalt (Umfrage, Position, Foto, Sprache ...). Grosse Inhalte
   /// werden im Kern automatisch in Fragmente geteilt.
   SendInfo send({
@@ -64,6 +67,20 @@ abstract class Radio implements RustOpaqueInterface {
   });
 
   /// Notruf, signiert, an alle im Netz. `code` aus dem SOS-Katalog der App.
+  /// "Ich bin in Sicherheit" an alle. Position nur mit `with_position`, dann auf ~1 km gerundet.
+  int sendSafe({
+    required int status,
+    required int people,
+    required bool withPosition,
+    required double lat,
+    required double lon,
+    required String name,
+    required BigInt nowMs,
+  });
+
+  /// Personensuche (mind. 2 Zeichen).
+  int sendSeek({required String query, required BigInt nowMs});
+
   int sendSos({
     required double lat,
     required double lon,
@@ -211,4 +228,10 @@ enum RadioEventKind {
 
   /// Notruf von irgendwem im Netz (signiert geprueft), `payload` mit Position.
   sos,
+
+  /// Neue Sicherheitsmeldung (signiert geprueft), `payload` = Safe.
+  safe,
+
+  /// Jemand sucht nach einem Namen, `payload` = Seek.
+  seek,
 }

@@ -177,6 +177,24 @@ class LiveBackend extends Backend with RustMedia {
   }
 
   @override
+  int sendSafe(int status, int people, String name, {({double lat, double lon})? at}) {
+    final id = radio.sendSafe(
+        status: status, people: people, withPosition: at != null, lat: at?.lat ?? 0, lon: at?.lon ?? 0, name: name, nowMs: _now);
+    _flush();
+    return id;
+  }
+
+  @override
+  int sendSeek(String query) {
+    final id = radio.sendSeek(query: query, nowMs: _now);
+    _flush();
+    return id;
+  }
+
+  @override
+  List<Attach> get safes => [for (final p in radio.safes()) fromPayload(p)!];
+
+  @override
   void markRead(int msgId) {
     radio.markRead(msgId: msgId, nowMs: _now);
     _flush();
@@ -307,6 +325,11 @@ class LiveBackend extends Backend with RustMedia {
         final i = _peerIndex(e.key);
         _say(tr.logSos(i > 0 ? _contacts[i].handle : e.key.substring(0, 8)));
         _pending.add(MeshEv(EvKind.sos, peer: i > 0 ? i : 0, msgId: e.msgId, hops: e.hops, attach: fromPayload(e.payload)));
+      case rs.RadioEventKind.safe:
+        final i = _peerIndex(e.key);
+        _pending.add(MeshEv(EvKind.safe, peer: i > 0 ? i : 0, msgId: e.msgId, hops: e.hops, attach: fromPayload(e.payload)));
+      case rs.RadioEventKind.seek:
+        _pending.add(MeshEv(EvKind.seek, msgId: e.msgId, hops: e.hops, attach: fromPayload(e.payload)));
       case rs.RadioEventKind.delivered:
         _pending.add(MeshEv(EvKind.delivered, msgId: e.msgId));
       case rs.RadioEventKind.read:

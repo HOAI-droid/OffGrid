@@ -242,7 +242,7 @@ class AttachBody extends StatelessWidget {
         return _PhotoBubble(x);
       case AttachKind.voice:
         return VoiceView(a: x, store: store, device: device);
-      case AttachKind.vote || AttachKind.sos || AttachKind.other:
+      case AttachKind.vote || AttachKind.sos || AttachKind.safe || AttachKind.seek || AttachKind.other:
         return Text(tr.unknownContent, style: small);
     }
   }

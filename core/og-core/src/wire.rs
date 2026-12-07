@@ -34,6 +34,10 @@ pub enum Kind {
     SyncOffer = 7,
     SyncReq = 8,
     Frag = 9,
+    /// "ich bin in sicherheit", signiert, an alle
+    Safe = 10,
+    /// Personensuche: Name, an alle
+    Seek = 11,
 }
 
 impl Kind {
@@ -49,13 +53,15 @@ impl Kind {
             7 => Kind::SyncOffer,
             8 => Kind::SyncReq,
             9 => Kind::Frag,
+            10 => Kind::Safe,
+            11 => Kind::Seek,
             x => return Err(Error::Unknown(x)),
         })
     }
 
     /// Wird diese Art im Netz gespeichert und an spaeter auftauchende Nachbarn weitergegeben?
     pub fn store_and_forward(self) -> bool {
-        matches!(self, Kind::Data | Kind::Sos | Kind::Frag)
+        matches!(self, Kind::Data | Kind::Sos | Kind::Frag | Kind::Safe | Kind::Seek)
     }
 }
 
@@ -316,6 +322,139 @@ impl Sos {
     }
 }
 
+// ---------------------------------------------------------------- SICHER / SUCHE
+
+/// Laengster Name in einer Sicherheitsmeldung (Bytes).
+pub const SAFE_NAME_MAX: usize = 24;
+
+/// "Ich bin in Sicherheit" (PROTOKOLL.md 4.5): unverschluesselt, signiert, an alle.
+///
+/// `[schluessel 32][status 1][personen 1][flags 1][position 11, wenn flags bit0][zeit 4][name][signatur 64]`
+///
+/// Die Signatur haengt **nicht** an der Nachrichten-ID: jedes Handy, das die
+/// Meldung kennt, darf sie auf eine Suche hin unter neuer ID wieder aussenden.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Safe {
+    pub sender: crate::identity::PublicId,
+    /// 0 sicher, 1 leicht verletzt, 2 in einer unterkunft, 3 verlasse das gebiet, 4 brauche hilfe (nicht dringend)
+    pub status: u8,
+    /// mit so vielen Personen (0 = allein / keine Angabe)
+    pub people: u8,
+    /// grob (~1 km), nur wenn der Absender es will
+    pub position: Option<crate::content::Position>,
+    /// Sekunden seit 1970.
+    pub time_s: u32,
+    pub name: String,
+    pub sig: [u8; 64],
+}
+
+impl Safe {
+    fn put_fields(&self, v: &mut Vec<u8>) {
+        v.extend_from_slice(&self.sender.0);
+        v.push(self.status);
+        v.push(self.people);
+        v.push(self.position.is_some() as u8);
+        if let Some(p) = &self.position {
+            p.encode(v);
+        }
+        v.extend_from_slice(&self.time_s.to_be_bytes());
+        crate::util::put_short_str(v, &self.name);
+    }
+
+    fn signed_part(&self) -> Vec<u8> {
+        let mut v = b"og/1/safe".to_vec();
+        self.put_fields(&mut v);
+        v
+    }
+
+    pub fn new(
+        me: &crate::identity::Identity,
+        status: u8,
+        people: u8,
+        position: Option<crate::content::Position>,
+        time_s: u32,
+        name: &str,
+    ) -> Self {
+        let mut end = name.len().min(SAFE_NAME_MAX);
+        while !name.is_char_boundary(end) {
+            end -= 1;
+        }
+        let mut s = Safe {
+            sender: me.public(),
+            status,
+            people,
+            position: position.map(|p| p.coarse()),
+            time_s,
+            name: name[..end].to_string(),
+            sig: [0; 64],
+        };
+        s.sig = me.sign(&s.signed_part());
+        s
+    }
+
+    pub fn verify(&self) -> Result<()> {
+        self.sender.verify(&self.signed_part(), &self.sig)
+    }
+
+    pub fn encode(&self) -> Vec<u8> {
+        let mut v = Vec::with_capacity(128);
+        self.put_fields(&mut v);
+        v.extend_from_slice(&self.sig);
+        v
+    }
+
+    pub fn decode(body: &[u8]) -> Result<Self> {
+        let mut r = Reader::new(body);
+        let sender = crate::identity::PublicId(r.array()?);
+        let status = r.u8()?;
+        let people = r.u8()?;
+        let flags = r.u8()?;
+        let position = if flags & 1 != 0 { Some(crate::content::Position::decode(&mut r)?) } else { None };
+        let time_s = u32::from_be_bytes(r.array()?);
+        let name = r.short_str()?;
+        if name.len() > SAFE_NAME_MAX {
+            return Err(Error::Invalid("name"));
+        }
+        let s = Safe { sender, status, people, position, time_s, name, sig: r.array()? };
+        r.finish()?;
+        Ok(s)
+    }
+
+    /// Passt der Name zur Suche? Gross/klein egal, Teilwort genuegt.
+    pub fn matches(&self, query: &str) -> bool {
+        let q = query.trim().to_lowercase();
+        q.chars().count() >= 2 && self.name.to_lowercase().contains(&q)
+    }
+}
+
+/// Personensuche: `[name][zeit 4]`. Wer passende Sicherheitsmeldungen kennt,
+/// sendet sie erneut aus; wer selbst so heisst, bekommt einen Hinweis.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Seek {
+    pub query: String,
+    pub time_s: u32,
+}
+
+impl Seek {
+    pub fn encode(&self) -> Vec<u8> {
+        let mut v = Vec::with_capacity(32);
+        crate::util::put_short_str(&mut v, &self.query);
+        v.extend_from_slice(&self.time_s.to_be_bytes());
+        v
+    }
+
+    pub fn decode(body: &[u8]) -> Result<Self> {
+        let mut r = Reader::new(body);
+        let query = r.short_str()?;
+        if query.len() > SAFE_NAME_MAX || query.trim().chars().count() < 2 {
+            return Err(Error::Invalid("suche"));
+        }
+        let s = Seek { query, time_s: u32::from_be_bytes(r.array()?) };
+        r.finish()?;
+        Ok(s)
+    }
+}
+
 // ---------------------------------------------------------------- SYNC
 
 /// Bloom-Filter (512 bit = 64 B) ueber gesehene Nachrichten-IDs, fuer
@@ -445,6 +584,40 @@ impl Reassembly {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn safe_and_seek_roundtrip_small_and_signed() {
+        use crate::content::Position;
+        use crate::identity::Identity;
+        let me = Identity::from_secret([3; 32]);
+        let pos = Position::from_degrees(50.11234, 8.68321, 5.0, 0);
+        let s = Safe::new(&me, 2, 4, Some(pos), 1_800_000_000, "maria lópez");
+        // position nur grob
+        assert!(s.position.unwrap().accuracy_m() >= 990.0);
+        let b = s.encode();
+        assert_eq!(b.len(), 32 + 3 + 11 + 4 + 1 + "maria lópez".len() + 64);
+        let back = Safe::decode(&b).unwrap();
+        assert_eq!(back, s);
+        assert!(back.verify().is_ok());
+        let ohne = Safe::new(&me, 0, 0, None, 1, "ben");
+        assert_eq!(ohne.encode().len(), 32 + 3 + 4 + 1 + 3 + 64, "108 b ohne position");
+        // jede aenderung bricht die signatur
+        let mut f = back.clone();
+        f.status = 0;
+        assert!(f.verify().is_err());
+        let mut f = back.clone();
+        f.time_s += 1;
+        assert!(f.verify().is_err());
+        // langer name wird gekuerzt (an zeichengrenze)
+        let lang = Safe::new(&me, 0, 0, None, 1, "äääääääääääääääääääääääääää");
+        assert!(lang.name.len() <= SAFE_NAME_MAX && lang.verify().is_ok());
+        // suche: teilwort, gross/klein egal
+        assert!(s.matches("LÓPEZ") && s.matches("mar") && !s.matches("m") && !s.matches("ben"));
+        let q = Seek { query: "maria".into(), time_s: 7 };
+        assert_eq!(Seek::decode(&q.encode()).unwrap(), q);
+        assert!(Seek::decode(&Seek { query: "m".into(), time_s: 7 }.encode()).is_err());
+        assert!(Kind::from_u8(10).unwrap() == Kind::Safe && Kind::from_u8(11).unwrap() == Kind::Seek);
+    }
 
     #[test]
     fn header_is_ten_bytes_and_roundtrips() {

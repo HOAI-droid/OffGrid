@@ -282,4 +282,27 @@ abstract class S {
   String phrasePicked(int n, int b);
   /// Code → Text, `#` = Zahl
   Map<int, String> get phrases;
+
+  // ------------------------------------------------------------ sicher / personensuche
+  String get safeTag;
+  String get seekTag;
+  /// notruf, sicher, personen
+  List<String> get notfallTabs;
+  String get safeTitle;
+  String get safeInfo;
+  /// 0 sicher, 1 leicht verletzt, 2 unterkunft, 3 verlasse gebiet, 4 hilfe nicht dringend (Protokoll)
+  List<String> get safeStatus;
+  String get safePeople;
+  String safePeopleN(int n);
+  String get safeName;
+  String get safeWithPos;
+  String get safeSend;
+  String safeSent(String t);
+  String get seekHint;
+  String get seekSend;
+  String seekSent(String q);
+  String get seekTooShort;
+  String safeInNet(int n);
+  String seekingYou(String q);
+  String get seekingYouAct;
 }

@@ -123,6 +123,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MeshEvent> dco_decode_list_mesh_event(dynamic raw);
 
   @protected
+  List<Payload> dco_decode_list_payload(dynamic raw);
+
+  @protected
   List<Peer> dco_decode_list_peer(dynamic raw);
 
   @protected
@@ -292,6 +295,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<MeshEvent> sse_decode_list_mesh_event(SseDeserializer deserializer);
+
+  @protected
+  List<Payload> sse_decode_list_payload(SseDeserializer deserializer);
 
   @protected
   List<Peer> sse_decode_list_peer(SseDeserializer deserializer);
@@ -477,6 +483,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<MeshEvent> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_payload(List<Payload> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_peer(List<Peer> self, SseSerializer serializer);

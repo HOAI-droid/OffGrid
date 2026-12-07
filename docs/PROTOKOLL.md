@@ -88,7 +88,9 @@ byte  bits  feld
 | 7 | SYNC-OFFER | „ich habe diese Nachrichten/Pakete“ (Bloom-Filter) |
 | 8 | SYNC-REQ | „schick mir diese“ |
 | 9 | FRAG | Fragment einer großen Nachricht |
-| 10–15 | — | reserviert |
+| 10 | SAFE | „ich bin in sicherheit“: **unverschlüsselt, signiert**, an alle (4.5) |
+| 11 | SEEK | Personensuche nach einem Namen, an alle (4.5) |
+| 12–15 | — | reserviert |
 
 **`prio`:** 0 = SOS, 1 = Nachricht, 2 = Quittung/Status, 3 = Hintergrund (Profil, Sync).
 
@@ -164,6 +166,45 @@ mesh-kopf 10 B + absender-hinweis 2 B + poly1305-tag 16 B = 28 B
 ### 4.4 Öffentliche, signierte Meldungen
 
 `SOS` und Rundmeldungen (z. B. „Wasserausgabe Rathaus 14 Uhr“) sind **nicht verschlüsselt**, aber mit Ed25519 signiert (64 B). Bekannte Stellen wie Feuerwehr oder Gemeinde können ihren Schlüssel vorab per QR verteilen, damit ihre Meldungen als echt erkannt werden.
+
+### 4.5 „Ich bin in Sicherheit“ und Personensuche (umgesetzt)
+
+Nach einer Katastrophe suchen Angehörige nach Menschen, deren Schlüssel sie nicht kennen. Deshalb geht
+die Sicherheitsmeldung **offen an alle** (signiert, nicht verschlüsselt) und wird über den **Namen**
+gefunden, den man selbst angibt. Wer nichts davon preisgeben will, schickt einfach keine.
+
+**SAFE** (Art 10, Priorität Nachricht, speichern und weiterleiten wie üblich):
+
+```
+32 B  absender (öffentlicher schlüssel)
+1 B   zustand: 0 in sicherheit, 1 leicht verletzt, 2 in einer unterkunft,
+               3 verlasse das gebiet, 4 brauche hilfe (nicht dringend)
+1 B   personen (0 = allein / keine angabe)
+1 B   flags: bit0 = position folgt
+(11 B position, auf ~1 km gerundet; nur wenn der nutzer es einschaltet)
+4 B   zeit (unix-sekunden)
+1+n B name (≤ 24 B utf-8)
+64 B  ed25519-signatur über alle felder davor
+```
+
+Ohne Position mit Namen „anna“: 108 B (+ 10 B Mesh-Kopf). Die Signatur hängt **nicht** an der
+Nachrichten-ID: jedes Handy kann eine fremde Meldung später unter neuer ID erneut aussenden, und der
+Empfänger kann trotzdem prüfen, dass sie echt ist. Gefälschte Meldungen werden verworfen.
+
+Jedes Handy merkt sich je Absender die **neueste** Meldung, 7 Tage lang.
+
+**SEEK** (Art 11, Priorität Status, Laufzeit 1 h): `1+n B suchbegriff (2–24 zeichen) + 4 B zeit`.
+Treffer = der Suchbegriff steckt im Namen (ohne Groß/Klein). Handys mit passenden Meldungen senden
+sie erneut aus, aber gebremst, damit nicht hundert Handys gleichzeitig antworten:
+
+- Wartezeit `500 ms + hops × 1500 ms + zufall(0–800 ms)`: wer näher am Suchenden ist, antwortet zuerst.
+- Hört ein Handy während der Wartezeit dieselbe Meldung (Absender + Zeit), lässt es seine Antwort fallen.
+- Höchstens 3 Meldungen je Suche, dieselbe Meldung höchstens alle 10 min.
+
+In der Simulation (Gitter 5×5, alle kennen die Meldung) kommen so 1–2 Antworten statt 24.
+
+Wer selbst gesucht wird und noch nichts gemeldet hat, sieht in der App einen gelben Balken
+„jemand sucht nach dir“ und kann mit einem Tippen antworten.
 
 ---
 

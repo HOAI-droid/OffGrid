@@ -496,4 +496,44 @@ class SPt implements S {
         85: 'onde você está?',
         86: 'fique onde está',
       };
+
+  // ------------------------------------------------------------ sicher / personensuche
+  @override
+  String get safeTag => 'seguro';
+  @override
+  String get seekTag => 'busca';
+  @override
+  List<String> get notfallTabs => const ['sos', 'seguro', 'pessoas'];
+  @override
+  String get safeTitle => 'estou em segurança';
+  @override
+  String get safeInfo => 'vai abertamente para todos, assinado. quem procurar o teu nome encontra, mesmo mais tarde. posição só aproximada e só se quiseres.';
+  @override
+  List<String> get safeStatus => const ['em segurança', 'ferido leve', 'num abrigo', 'a sair da área', 'preciso de ajuda, não urgente'];
+  @override
+  String get safePeople => 'pessoas';
+  @override
+  String safePeopleN(int n) => n == 0 ? 'sozinho' : n == 1 ? '1 pessoa' : '$n pessoas';
+  @override
+  String get safeName => 'nome pelo qual te procuram';
+  @override
+  String get safeWithPos => 'enviar posição aproximada (~1 km)';
+  @override
+  String get safeSend => '[ enviar aviso ]';
+  @override
+  String safeSent(String t) => 'enviado · $t. enviar de novo substitui.';
+  @override
+  String get seekHint => 'procurar um nome';
+  @override
+  String get seekSend => '[ procurar na malha ]';
+  @override
+  String seekSent(String q) => 'busca por "$q" enviada. as respostas aparecem aqui.';
+  @override
+  String get seekTooShort => 'pelo menos 2 caracteres';
+  @override
+  String safeInNet(int n) => 'avisos na malha ($n)';
+  @override
+  String seekingYou(String q) => 'alguém procura por ti ("$q")';
+  @override
+  String get seekingYouAct => 'toca: enviar "estou em segurança"';
 }

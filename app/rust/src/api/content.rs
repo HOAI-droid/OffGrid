@@ -6,7 +6,7 @@
 use flutter_rust_bridge::frb;
 use og_core::content::{Content, Image, Phrase, Position, Sensor, MEET_EPOCH_S};
 use og_core::media;
-use og_core::wire::Sos;
+use og_core::wire::{Safe, Seek, Sos};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PayloadKind {
@@ -33,6 +33,11 @@ pub enum PayloadKind {
     Voice,
     /// Notruf: `lat`, `lon`, `acc_m`, `num` = Code, `time_s`, `key` = Absender
     Sos,
+    /// "Ich bin in Sicherheit": `text` = Name, `num` = Status, `choice` = Personen,
+    /// `lat`, `lon`, `acc_m` (0 = ohne Position), `time_s`, `key` = Absender
+    Safe,
+    /// Personensuche: `text` = gesuchter Name, `time_s`
+    Seek,
     /// unbekannt oder (noch) nicht dargestellt; `num` = Typ-Byte
     Other,
 }
@@ -228,7 +233,9 @@ pub(crate) fn to_content(p: &Payload) -> anyhow::Result<Content> {
             anyhow::ensure!(voice_mode(p.mode).is_some(), "sprach-modus unbekannt");
             Content::Voice { mode: p.mode, frames: p.data.clone() }
         }
-        PayloadKind::Sos | PayloadKind::Other => anyhow::bail!("kann so nicht gesendet werden"),
+        PayloadKind::Sos | PayloadKind::Safe | PayloadKind::Seek | PayloadKind::Other => {
+            anyhow::bail!("kann so nicht gesendet werden")
+        }
     })
 }
 
@@ -299,6 +306,25 @@ pub(crate) fn from_sos(s: &Sos) -> Payload {
     }
 }
 
+pub(crate) fn from_safe(s: &Safe) -> Payload {
+    let (lat, lon, acc_m) = s.position.map_or((0.0, 0.0, 0.0), |p| (p.lat(), p.lon(), p.accuracy_m()));
+    Payload {
+        text: s.name.clone(),
+        num: s.status as u32,
+        choice: s.people,
+        lat,
+        lon,
+        acc_m,
+        time_s: s.time_s as u64,
+        key: s.sender.0.iter().map(|x| format!("{x:02x}")).collect(),
+        ..Payload::empty(PayloadKind::Safe)
+    }
+}
+
+pub(crate) fn from_seek(s: &Seek) -> Payload {
+    Payload { text: s.query.clone(), time_s: s.time_s as u64, ..Payload::empty(PayloadKind::Seek) }
+}
+
 /// Kurzer Text fuer Chatliste und Benachrichtigung.
 #[frb(sync)]
 pub fn payload_summary(p: &Payload) -> String {
@@ -314,6 +340,8 @@ pub fn payload_summary(p: &Payload) -> String {
         PayloadKind::Image => format!("[foto {}x{}]", p.width, p.height),
         PayloadKind::Voice => format!("[sprache {} s]", p.num.div_ceil(1000)),
         PayloadKind::Sos => "[!sos]".into(),
+        PayloadKind::Safe => format!("[sicher] {}", p.text),
+        PayloadKind::Seek => format!("[suche] {}", p.text),
         PayloadKind::Other => format!("[inhalt 0x{:02x}]", p.num),
     }
 }

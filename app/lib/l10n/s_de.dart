@@ -496,4 +496,44 @@ class SDe implements S {
         85: 'wo bist du?',
         86: 'bleib, wo du bist',
       };
+
+  // ------------------------------------------------------------ sicher / personensuche
+  @override
+  String get safeTag => 'sicher';
+  @override
+  String get seekTag => 'suche';
+  @override
+  List<String> get notfallTabs => const ['notruf', 'sicher', 'personen'];
+  @override
+  String get safeTitle => 'ich bin in sicherheit';
+  @override
+  String get safeInfo => 'geht offen an alle, signiert. wer nach deinem namen sucht, findet die meldung, auch später. position nur ungefähr und nur, wenn du willst.';
+  @override
+  List<String> get safeStatus => const ['in sicherheit', 'leicht verletzt', 'in einer unterkunft', 'verlasse das gebiet', 'brauche hilfe, nicht dringend'];
+  @override
+  String get safePeople => 'personen';
+  @override
+  String safePeopleN(int n) => n == 0 ? 'allein' : n == 1 ? '1 person' : '$n personen';
+  @override
+  String get safeName => 'name, unter dem man dich sucht';
+  @override
+  String get safeWithPos => 'ungefähre position mitsenden (~1 km)';
+  @override
+  String get safeSend => '[ meldung senden ]';
+  @override
+  String safeSent(String t) => 'gesendet · $t. erneut senden ersetzt sie.';
+  @override
+  String get seekHint => 'name suchen';
+  @override
+  String get seekSend => '[ im netz suchen ]';
+  @override
+  String seekSent(String q) => 'suche nach "$q" gesendet. antworten erscheinen hier.';
+  @override
+  String get seekTooShort => 'mindestens 2 zeichen';
+  @override
+  String safeInNet(int n) => 'meldungen im netz ($n)';
+  @override
+  String seekingYou(String q) => 'jemand sucht nach dir ("$q")';
+  @override
+  String get seekingYouAct => 'tippen: "ich bin in sicherheit" senden';
 }

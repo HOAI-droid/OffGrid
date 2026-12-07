@@ -291,6 +291,64 @@ void main() {
     done();
   });
 
+  testWidgets('ich bin in sicherheit, personensuche, jemand sucht mich', (t) async {
+    final fake = FakeBackend();
+    final store = await pumpApp(t, Stage.app, backend: fake);
+    expect(store.safes.length, 2, reason: 'anna und camp nordtor sind schon im netz');
+
+    // jemand sucht nach "ich": gelber balken, antippen fuehrt zu "sicher"
+    fake.inject(const MeshEv(EvKind.seek, hops: 3, attach: Attach(AttachKind.seek, text: 'Ich')));
+    store.tick(100);
+    await frames(t, 2);
+    expect(store.seekingMe?.query, 'Ich');
+    expect(find.textContaining('jemand sucht nach dir ("Ich")'), findsOneWidget);
+    await t.tap(find.textContaining('jemand sucht nach dir'));
+    await frames(t, 6);
+    expect(find.textContaining('geht offen an alle'), findsOneWidget);
+    await t.tap(find.text('in einer unterkunft'));
+    await t.tap(find.text('+'));
+    await t.tap(find.text('+'));
+    await t.pump();
+    expect(find.text('personen: 3 personen'), findsOneWidget);
+    await frames(t, 12);
+    expect(find.text('ich bin in sicherheit'), findsOneWidget);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/safe.png'));
+    await t.tap(find.text('[ meldung senden ]'));
+    await frames(t, 4);
+    expect(store.seekingMe, isNull, reason: 'suche ist beantwortet');
+    final mine = store.mySafe!;
+    expect((mine.text, mine.num, mine.choice), ('ich', 2, 3));
+    expect(store.safes.length, 3);
+    expect(find.textContaining('gesendet · 12:40'), findsOneWidget);
+    expect(find.text('ok ich · in einer unterkunft'), findsOneWidget);
+
+    // personen: alle meldungen, filtern, im netz suchen
+    await t.tap(find.text('personen'));
+    await frames(t, 2);
+    expect(find.text('meldungen im netz (3)'), findsOneWidget);
+    await t.enterText(find.byType(TextField), 'an');
+    await t.pump();
+    expect(find.text('meldungen im netz (1)'), findsOneWidget);
+    expect(find.text('ok anna · in sicherheit'), findsOneWidget);
+    await t.tap(find.text('[ im netz suchen ]'));
+    await t.pump();
+    expect(find.textContaining('suche nach "an" gesendet'), findsOneWidget);
+    store.tick(1500);
+    await frames(t, 2);
+    expect(store.safePeer['9b6e4c1a'], 2, reason: 'antwort ordnet anna dem kontakt zu');
+    expect(find.text('2 personen · anna#9b6e'), findsOneWidget);
+    await t.enterText(find.byType(TextField), '');
+    await frames(t, 4);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/people.png'));
+
+    // zu kurz
+    await t.enterText(find.byType(TextField), 'a');
+    await t.tap(find.text('[ im netz suchen ]'));
+    await t.pump();
+    expect(find.text('mindestens 2 zeichen'), findsOneWidget);
+    done();
+  });
+
   testWidgets('notfallbausteine: waehlen, zahl, antwort, jede sprache', (t) async {
     final store = await pumpApp(t, Stage.app);
     await t.tap(find.text('anna#9b6e'));

@@ -302,3 +302,118 @@ fn big_message_loss_statistics() {
     }
     println!("angekommen: {ok}/40");
 }
+
+// ------------------------------------------------------------ sicher und suche
+
+fn safes_at(s: &Sim, node: usize) -> Vec<&og_core::wire::Safe> {
+    s.events[node]
+        .iter()
+        .filter_map(|e| match e {
+            Event::Safe { safe, .. } => Some(safe),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn safe_reaches_everyone_and_is_signed() {
+    let mut s = Sim::grid(4, 4, 11, lora());
+    s.send_safe(0, 2, 3, "maria lopez");
+    s.run(20_000);
+    for n in 1..16 {
+        let got = safes_at(&s, n);
+        assert_eq!(got.len(), 1, "knoten {n}");
+        assert_eq!((got[0].name.as_str(), got[0].status, got[0].people), ("maria lopez", 2, 3));
+        assert!(got[0].verify().is_ok());
+    }
+    // jedes handy kennt sie jetzt, ein zweites mal kommt kein ereignis
+    assert_eq!(s.nodes[15].safes().len(), 1);
+    // eine neuere meldung ersetzt die alte
+    s.run(2_000);
+    s.send_safe(0, 0, 3, "maria lopez");
+    s.run(20_000);
+    assert_eq!(safes_at(&s, 15).len(), 2);
+    assert_eq!(s.nodes[15].safes()[0].status, 0);
+    assert_eq!(s.nodes[15].safes().len(), 1);
+}
+
+#[test]
+fn forged_safe_is_dropped() {
+    use og_core::identity::Identity;
+    use og_core::wire::Safe;
+    let mut s = Sim::chain(2, 4, lora());
+    let mallory = Identity::from_secret([9; 32]);
+    let mut fake = Safe::new(&mallory, 0, 0, None, 1000, "maria");
+    fake.name = "ben".into(); // name nachtraeglich geaendert
+    let h = Header::new(Kind::Safe, Prio::MESSAGE, [1, 2, 3, 4], og_core::identity::NodeId::BROADCAST);
+    let r = s.nodes[1].on_frame(0, &wire::frame(&h, &fake.encode()), RxInfo::default(), s.now);
+    assert!(r.is_err());
+    assert!(s.nodes[1].safes().is_empty());
+}
+
+#[test]
+fn seek_finds_an_old_report_and_answers_stay_few() {
+    // 0..5 in einer kette, aber zuerst nur 0-1-2 verbunden
+    let mut s = Sim::chain(6, 21, lora());
+    s.disconnect(2, 3);
+    s.send_safe(0, 0, 1, "ben weber");
+    s.run(20_000);
+    assert_eq!(safes_at(&s, 2).len(), 1);
+    assert!(safes_at(&s, 5).is_empty());
+    // zwei tage spaeter: speicher abgelaufen, aber 0, 1, 2 kennen ben noch
+    s.skip(48 * 3_600_000);
+    s.connect(2, 3, lora());
+    s.run(5_000);
+    assert!(safes_at(&s, 5).is_empty(), "nichts mehr im speicher");
+    let before = s.tx_frames;
+    s.seek(5, "Weber");
+    s.run(30_000);
+    let got = safes_at(&s, 5);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].name, "ben weber");
+    // drei handys kennen ben, aber nur wenige senden die meldung erneut
+    let seeks = s.events[0].iter().filter(|e| matches!(e, Event::Seek { .. })).count();
+    assert_eq!(seeks, 1, "die suche kommt bei ben an");
+    let used = s.tx_frames - before;
+    // suche: 6 handys; antwort: hoechstens zwei laufen durch das netz
+    assert!(used <= 6 + 2 * 6, "{used} rahmen");
+    // zu kurze suche
+    assert!(s.nodes[5].send_seek("b", s.now).is_err());
+}
+
+#[test]
+fn many_know_the_report_but_only_one_or_two_answer() {
+    // 5x5-gitter, alle kennen anna; knoten 25 kommt spaeter an der ecke dazu
+    let mut s = Sim::new(26, 31);
+    for y in 0..5 {
+        for x in 0..5 {
+            let i = y * 5 + x;
+            if x < 4 {
+                s.connect(i, i + 1, lora());
+            }
+            if y < 4 {
+                s.connect(i, i + 5, lora());
+            }
+        }
+    }
+    s.send_safe(12, 1, 0, "anna");
+    s.run(30_000);
+    s.skip(30 * 3_600_000);
+    s.connect(24, 25, lora());
+    s.run(5_000);
+    s.seek(25, "anna");
+    s.run(60_000);
+    assert_eq!(safes_at(&s, 25).len(), 1, "gefunden");
+    // wie oft wurde die meldung erneut ausgesendet? (verschiedene ids beim suchenden)
+    let echoes: std::collections::BTreeSet<[u8; 4]> = s.events[24]
+        .iter()
+        .chain(s.events[25].iter())
+        .filter_map(|e| match e {
+            Event::Safe { msg_id, .. } => Some(*msg_id),
+            _ => None,
+        })
+        .collect();
+    let told = (0..25).filter(|&n| s.events[n].iter().any(|e| matches!(e, Event::Seek { .. }))).count();
+    assert!(told >= 20, "die suche erreicht fast alle (sprunggrenze 7): {told}");
+    assert!(echoes.len() <= 2, "{} antworten", echoes.len());
+}

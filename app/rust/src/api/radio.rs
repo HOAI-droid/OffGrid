@@ -35,6 +35,10 @@ pub enum RadioEventKind {
     Read,
     /// Notruf von irgendwem im Netz (signiert geprueft), `payload` mit Position.
     Sos,
+    /// Neue Sicherheitsmeldung (signiert geprueft), `payload` = Safe.
+    Safe,
+    /// Jemand sucht nach einem Namen, `payload` = Seek.
+    Seek,
 }
 
 /// Ereignis fuer die App. Nicht jedes Feld ist bei jeder Art gesetzt.
@@ -309,6 +313,44 @@ impl Radio {
     }
 
     /// Notruf, signiert, an alle im Netz. `code` aus dem SOS-Katalog der App.
+    /// "Ich bin in Sicherheit" an alle. Position nur mit `with_position`, dann auf ~1 km gerundet.
+    #[frb(sync)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn send_safe(
+        &mut self,
+        status: u8,
+        people: u8,
+        with_position: bool,
+        lat: f64,
+        lon: f64,
+        name: String,
+        now_ms: u64,
+    ) -> anyhow::Result<u32> {
+        let pos = if with_position {
+            anyhow::ensure!((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon), "koordinate ungueltig");
+            Some(Position::from_degrees(lat, lon, 1000.0, 0))
+        } else {
+            None
+        };
+        let id = self.node.send_safe(status, people, pos, &name, now_ms);
+        self.pump();
+        Ok(u32::from_be_bytes(id))
+    }
+
+    /// Personensuche (mind. 2 Zeichen).
+    #[frb(sync)]
+    pub fn send_seek(&mut self, query: String, now_ms: u64) -> anyhow::Result<u32> {
+        let id = self.node.send_seek(&query, now_ms).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        self.pump();
+        Ok(u32::from_be_bytes(id))
+    }
+
+    /// Alle bekannten Sicherheitsmeldungen, neueste zuerst.
+    #[frb(sync)]
+    pub fn safes(&self) -> Vec<Payload> {
+        self.node.safes().into_iter().map(ct::from_safe).collect()
+    }
+
     #[frb(sync)]
     pub fn send_sos(&mut self, lat: f64, lon: f64, acc_m: f64, code: u8, now_ms: u64) -> anyhow::Result<u32> {
         anyhow::ensure!((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon), "koordinate ungueltig");
@@ -375,6 +417,26 @@ impl Radio {
                     let mut e = RadioEvent::new(RadioEventKind::Sos);
                     let p = ct::from_sos(&sos);
                     e.key = p.key.clone();
+                    e.msg_id = u32::from_be_bytes(msg_id);
+                    e.hops = hops;
+                    e.text = ct::payload_summary(&p);
+                    e.payload = Some(p);
+                    e
+                }
+                Event::Safe { msg_id, safe, hops } => {
+                    let mut e = RadioEvent::new(RadioEventKind::Safe);
+                    let p = ct::from_safe(&safe);
+                    e.key = p.key.clone();
+                    e.name = safe.name.clone();
+                    e.msg_id = u32::from_be_bytes(msg_id);
+                    e.hops = hops;
+                    e.text = ct::payload_summary(&p);
+                    e.payload = Some(p);
+                    e
+                }
+                Event::Seek { msg_id, seek, hops } => {
+                    let mut e = RadioEvent::new(RadioEventKind::Seek);
+                    let p = ct::from_seek(&seek);
                     e.msg_id = u32::from_be_bytes(msg_id);
                     e.hops = hops;
                     e.text = ct::payload_summary(&p);
@@ -507,6 +569,32 @@ mod tests {
         air.connect(1, 2);
         let ev = air.run(5000);
         assert!(ev[2].iter().any(|e| e.kind == RadioEventKind::Message && e.text == "bin vorgegangen"));
+    }
+
+    #[test]
+    fn safe_report_and_search_over_relay() {
+        let mut air = Air::new(&["ich", "ben", "anna"], 183);
+        air.connect(0, 1);
+        air.connect(1, 2);
+        air.run(500);
+        let now = air.now;
+        // anna meldet sich, mit grober position; ich kenne sie nicht als kontakt
+        air.r[2].send_safe(1, 3, true, 50.11234, 8.68321, "anna weber".into(), now).unwrap();
+        let ev = air.run(10_000);
+        let s = ev[0].iter().find(|e| e.kind == RadioEventKind::Safe).expect("sicher");
+        let p = s.payload.as_ref().unwrap();
+        assert_eq!((p.text.as_str(), p.num, p.choice, s.key.clone()), ("anna weber", 1, 3, air.r[2].key()));
+        assert!(p.acc_m >= 990.0, "nur grob");
+        assert_eq!(s.text, "[sicher] anna weber");
+        assert_eq!(air.r[0].safes().len(), 1);
+        assert_eq!(air.r[1].safes().len(), 1, "auch das relais kennt sie");
+        // suche: kommt bei anna als hinweis an
+        let now = air.now;
+        air.r[0].send_seek("Weber".into(), now).unwrap();
+        assert!(air.r[0].send_seek("w".into(), now).is_err());
+        let ev = air.run(10_000);
+        let q = ev[2].iter().find(|e| e.kind == RadioEventKind::Seek).expect("suche");
+        assert_eq!(q.payload.as_ref().unwrap().text, "Weber");
     }
 
     #[test]

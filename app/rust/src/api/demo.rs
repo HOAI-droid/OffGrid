@@ -40,6 +40,10 @@ pub enum MeshEventKind {
     Typing,
     /// Notruf im Netz.
     Sos,
+    /// Sicherheitsmeldung (`payload` = Safe).
+    Safe,
+    /// Personensuche (`payload` = Seek).
+    Seek,
 }
 
 /// Was im Mesh passiert ist (fuer die Chat-Ansicht).
@@ -139,6 +143,9 @@ impl DemoMesh {
         sim.connect(0, 3, ble);
         sim.connect(3, 4, lora);
         sim.run(500);
+        // im demo-netz haben sich schon zwei gemeldet
+        sim.send_safe(2, 0, 2, "anna");
+        sim.send_safe(4, 2, 14, "camp nordtor");
         let bots = (1..NAMES.len())
             .map(|node| Bot {
                 node,
@@ -218,6 +225,27 @@ impl DemoMesh {
         let now = self.sim.now;
         let id = self.sim.nodes[0].send_sos(Position::from_degrees(lat, lon, acc_m, 0), code, now);
         id32(id)
+    }
+
+    /// "Ich bin in Sicherheit" an alle (ohne Position im Demo).
+    #[frb(sync)]
+    pub fn send_safe(&mut self, status: u8, people: u8, name: String) -> u32 {
+        id32(self.sim.send_safe(0, status, people, &name))
+    }
+
+    /// Personensuche.
+    #[frb(sync)]
+    pub fn send_seek(&mut self, query: String) -> anyhow::Result<u32> {
+        let now = self.sim.now;
+        let id = self.sim.nodes[0].send_seek(&query, now).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        self.sim.run(10);
+        Ok(id32(id))
+    }
+
+    /// Alle bekannten Sicherheitsmeldungen, neueste zuerst.
+    #[frb(sync)]
+    pub fn safes(&self) -> Vec<Payload> {
+        self.sim.nodes[0].safes().into_iter().map(ct::from_safe).collect()
     }
 
     /// Ich habe die Nachricht gelesen -> Lesequittung ins Mesh.
@@ -333,6 +361,29 @@ impl DemoMesh {
                         payload: Some(p),
                     });
                 }
+                Event::Safe { msg_id, safe, hops } => {
+                    let peer = pubs.iter().position(|p| *p == safe.sender).unwrap_or(0) as u32;
+                    let p = ct::from_safe(&safe);
+                    self.pending.push(MeshEvent {
+                        kind: MeshEventKind::Safe,
+                        peer,
+                        msg_id: id32(msg_id),
+                        text: ct::payload_summary(&p),
+                        hops,
+                        payload: Some(p),
+                    });
+                }
+                Event::Seek { msg_id, seek, hops } => {
+                    let p = ct::from_seek(&seek);
+                    self.pending.push(MeshEvent {
+                        kind: MeshEventKind::Seek,
+                        peer: 0,
+                        msg_id: id32(msg_id),
+                        text: ct::payload_summary(&p),
+                        hops,
+                        payload: Some(p),
+                    });
+                }
                 Event::Delivered { msg_id } => {
                     self.pending
                         .push(MeshEvent::new(MeshEventKind::Delivered, 0, id32(msg_id)))
@@ -427,6 +478,26 @@ mod tests {
             .expect("antwort mit bausteinen");
         // verstanden, hilfe kommt, in 15 minuten da
         assert_eq!((back.data.as_slice(), back.nums.as_slice()), (&[82u8, 83, 84][..], &[-1, -1, 15][..]));
+    }
+
+    #[test]
+    fn demo_has_safe_reports_and_mine_goes_out() {
+        let mut m = DemoMesh::new(9);
+        let ev = m.step(20_000);
+        let names: Vec<_> = ev
+            .iter()
+            .filter(|e| e.kind == MeshEventKind::Safe)
+            .map(|e| e.payload.as_ref().unwrap().text.clone())
+            .collect();
+        assert!(names.contains(&"anna".to_string()) && names.contains(&"camp nordtor".to_string()), "{names:?}");
+        let anna = ev.iter().find(|e| e.kind == MeshEventKind::Safe && e.peer == 2).expect("anna ist kontakt 2");
+        assert_eq!(anna.payload.as_ref().unwrap().choice, 2);
+        m.send_safe(0, 1, "ich".into());
+        m.step(20_000);
+        assert_eq!(m.safes().len(), 3);
+        assert_eq!(m.safes()[0].text, "ich", "neueste zuerst");
+        assert!(m.send_seek("anna".into()).is_ok());
+        assert!(m.send_seek("a".into()).is_err());
     }
 
     #[test]

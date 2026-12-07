@@ -160,6 +160,22 @@ impl Sim {
         id
     }
 
+    /// "Ich bin in Sicherheit" von `from` an alle.
+    pub fn send_safe(&mut self, from: usize, status: u8, people: u8, name: &str) -> [u8; 4] {
+        let now = self.now;
+        let id = self.nodes[from].send_safe(status, people, None, name, now);
+        self.pump(from);
+        id
+    }
+
+    /// Personensuche von `from`.
+    pub fn seek(&mut self, from: usize, query: &str) -> [u8; 4] {
+        let now = self.now;
+        let id = self.nodes[from].send_seek(query, now).expect("suche");
+        self.pump(from);
+        id
+    }
+
     pub fn mark_read(&mut self, node: usize, msg_id: [u8; 4]) {
         let now = self.now;
         self.nodes[node].mark_read(msg_id, now);

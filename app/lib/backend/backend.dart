@@ -94,7 +94,9 @@ class Nearby {
 
 /// [EvKind.changed]: Kontakte, Nachbarn oder Funkzustand haben sich geaendert.
 /// [EvKind.sos]: Notruf irgendwo im Netz ([MeshEv.attach] mit Position, [MeshEv.peer] = Kontakt oder 0).
-enum EvKind { message, delivered, read, typing, changed, sos }
+/// [EvKind.safe]: Sicherheitsmeldung ("ich bin in sicherheit", [AttachKind.safe]).
+/// [EvKind.seek]: jemand sucht nach einem Namen ([AttachKind.seek], Suchbegriff in [Attach.text]).
+enum EvKind { message, delivered, read, typing, changed, sos, safe, seek }
 
 class MeshEv {
   const MeshEv(this.kind, {this.peer = 0, this.msgId = 0, this.text = '', this.hops = 0, this.sticker, this.attach});
@@ -131,6 +133,16 @@ abstract class Backend {
 
   /// Signierter Notruf an alle; liefert die Nachrichten-ID.
   int sendSos(double lat, double lon, double accM, int code);
+
+  /// "Ich bin in Sicherheit" offen an alle. [status] 0..4 ([Strings.safeStatus]),
+  /// [people] 0 = nur ich. Position nur mit [at], der Kern rundet sie auf ~1 km.
+  int sendSafe(int status, int people, String name, {({double lat, double lon})? at});
+
+  /// Personensuche (mind. 2 Zeichen). Handys mit passenden Meldungen senden sie erneut.
+  int sendSeek(String query);
+
+  /// Alle bekannten Sicherheitsmeldungen (je Absender die neueste), neueste zuerst.
+  List<Attach> get safes => const [];
 
   /// Foto (RGBA) → ASCII-Inhalt zum Senden. [contrast] 1 = automatisch
   /// (0,25..4), [brightness] -1..1.
@@ -248,6 +260,46 @@ class FakeBackend extends Backend {
   @override
   int sendSos(double lat, double lon, double accM, int code) => ++_id;
 
+  // wie im Demo-Mesh: anna ist sicher (2 personen), camp nordtor ist eine unterkunft
+  final _safes = <Attach>[
+    const Attach(AttachKind.safe, text: 'camp nordtor', num: 2, choice: 14, timeS: _t0 - 900, key: 'c4a1d3e8'),
+    const Attach(AttachKind.safe, text: 'anna', num: 0, choice: 2, timeS: _t0 - 1800, key: '9b6e4c1a'),
+  ];
+
+  /// 2026-12-07 12:40 UTC (Uhr der Tests)
+  static const _t0 = 1796647200;
+
+  @override
+  List<Attach> get safes => List.unmodifiable(_safes);
+
+  @override
+  int sendSafe(int status, int people, String name, {({double lat, double lon})? at}) {
+    _safes
+      ..removeWhere((a) => a.key == 'me')
+      ..insert(
+          0,
+          Attach(AttachKind.safe,
+              text: name, num: status, choice: people, lat: at?.lat ?? 0, lon: at?.lon ?? 0, accM: at == null ? 0 : 1000,
+              timeS: _t0 + _now ~/ 1000, key: 'me'));
+    _frames++;
+    return ++_id;
+  }
+
+  @override
+  int sendSeek(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.length < 2) throw ArgumentError('suche');
+    _frames++;
+    // passende Meldungen kommen als Antwort zurueck
+    for (final a in _safes) {
+      if (a.key != 'me' && a.text.toLowerCase().contains(q)) {
+        final peer = contacts.indexWhere((c) => c.name == a.text);
+        _todo.add((_now + 1200, MeshEv(EvKind.safe, peer: peer < 0 ? 0 : peer, msgId: ++_rid, hops: 2, attach: a)));
+      }
+    }
+    return ++_id;
+  }
+
   /// Ereignis von aussen einspeisen (Tests, Vorschau).
   void inject(MeshEv e, {int afterMs = 0}) => _todo.add((_now + afterMs, e));
 
@@ -322,6 +374,7 @@ const _stickerRe = r'^\[sticker:(\d+)\]$';
 class ChatStore extends ChangeNotifier {
   ChatStore(this.backend, {this.autoTick = true, this.store, DateTime Function()? clock}) : clock = clock ?? DateTime.now {
     if (autoTick) _timer = Timer.periodic(const Duration(milliseconds: 100), (_) => tick(100));
+    _refreshSafes();
   }
 
   final Backend backend;
@@ -335,6 +388,21 @@ class ChatStore extends ChangeNotifier {
 
   /// Empfangene Notrufe, neueste zuletzt.
   final sos = <SosAlert>[];
+
+  /// Sicherheitsmeldungen im Netz (je Absender die neueste), neueste zuerst. Quelle ist der Kern.
+  List<Attach> safes = const [];
+
+  /// Absender-Schluessel → Kontakt-Index (aus den Ereignissen gelernt).
+  final safePeer = <String, int>{};
+
+  /// Schluessel meiner eigenen Meldung (nach dem ersten Senden).
+  String? mySafeKey;
+
+  /// Jemand sucht nach meinem Namen und ich habe noch nichts gemeldet.
+  ({String query, int hops, DateTime at})? seekingMe;
+
+  /// Seite im Notfall-Bereich (0 notruf, 1 sicher, 2 personen); die Shell setzt sie z. B. vom Banner aus.
+  int notfallPage = 0;
 
   /// Letzte eigene Position (fuer Entfernung zu Notrufen und Treffpunkten).
   ({double lat, double lon, double acc})? here;
@@ -438,6 +506,52 @@ class ChatStore extends ChangeNotifier {
     return id;
   }
 
+  /// "Ich bin in Sicherheit" senden; beantwortet auch eine laufende Suche nach mir.
+  void sendSafe(int status, int people, String name, {({double lat, double lon})? at}) {
+    try {
+      backend.sendSafe(status, people, name, at: at);
+    } catch (e) {
+      debugPrint('meldung fehlgeschlagen: $e');
+      return;
+    }
+    _refreshSafes();
+    // die neueste ist meine
+    if (safes.isNotEmpty) mySafeKey = safes.first.key;
+    seekingMe = null;
+    _changed();
+  }
+
+  /// Meine Meldung (falls schon gesendet).
+  Attach? get mySafe => mySafeKey == null ? null : safes.where((a) => a.key == mySafeKey).firstOrNull;
+
+  /// Im Netz nach einem Namen suchen. false bei zu kurzem Begriff.
+  bool seek(String query) {
+    final q = query.trim();
+    if (q.length < 2) return false;
+    try {
+      backend.sendSeek(q);
+    } catch (e) {
+      debugPrint('suche fehlgeschlagen: $e');
+      return false;
+    }
+    _changed();
+    return true;
+  }
+
+  void _refreshSafes() {
+    try {
+      safes = backend.safes;
+    } catch (e) {
+      debugPrint('meldungen nicht lesbar: $e');
+    }
+  }
+
+  /// Gleiche Regel wie im Kern: Teilwort, ohne Gross/Klein, mind. 2 Zeichen.
+  static bool nameMatches(String name, String query) {
+    final q = query.trim().toLowerCase();
+    return q.length >= 2 && name.toLowerCase().contains(q);
+  }
+
   /// Nachbarn als Kontakt aufnehmen.
   void addContact(String key) {
     backend.addContact(key);
@@ -485,6 +599,14 @@ class ChatStore extends ChangeNotifier {
           if (open == e.peer) _readAll(e.peer);
         case EvKind.sos:
           sos.add(SosAlert(mine: false, peer: e.peer, hops: e.hops, at: clock(), attach: e.attach!));
+        case EvKind.safe:
+          if (e.peer > 0 && e.attach != null) safePeer[e.attach!.key] = e.peer;
+          _refreshSafes();
+        case EvKind.seek:
+          final q = e.attach?.text ?? '';
+          if (mySafeKey == null && nameMatches(backend.contacts.first.name, q)) {
+            seekingMe = (query: q, hops: e.hops, at: clock());
+          }
         case EvKind.message:
           typing.remove(e.peer);
           final st = e.sticker ?? int.tryParse(RegExp(_stickerRe).firstMatch(e.text)?.group(1) ?? '');

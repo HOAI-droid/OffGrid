@@ -7,7 +7,7 @@ import 'dart:typed_data';
 import '../l10n/strings.dart';
 import 'phrases.dart';
 
-enum AttachKind { phrases, position, meet, poll, vote, sensor, image, voice, sos, other }
+enum AttachKind { phrases, position, meet, poll, vote, sensor, image, voice, sos, safe, seek, other }
 
 class Attach {
   const Attach(
@@ -85,7 +85,8 @@ class Attach {
 
   factory Attach.vote(int id, int choice) => Attach(AttachKind.vote, num: id, choice: choice);
 
-  bool get hasPosition => kind == AttachKind.position || kind == AttachKind.meet || kind == AttachKind.sos;
+  bool get hasPosition =>
+      kind == AttachKind.position || kind == AttachKind.meet || kind == AttachKind.sos || (kind == AttachKind.safe && accM > 0);
 
   DateTime get time => DateTime.fromMillisecondsSinceEpoch(timeS * 1000);
 
@@ -110,6 +111,8 @@ class Attach {
         AttachKind.image => '[${tr.sumPhoto} ${charCols}x$charRows]',
         AttachKind.voice => tr.sumVoice((num / 1000).ceil()),
         AttachKind.sos => '[!sos]',
+        AttachKind.safe => '[${tr.safeTag}] $text',
+        AttachKind.seek => '[${tr.seekTag}] $text',
         AttachKind.other => tr.sumContent,
       };
 

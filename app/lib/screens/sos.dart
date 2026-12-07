@@ -10,8 +10,13 @@ import '../l10n/strings.dart';
 /// Ohne GPS wird mit dieser Genauigkeit gesendet; Empfaenger zeigen "position unbekannt".
 const sosNoFixAcc = 10000.0;
 
-/// Notruf: lange druecken, damit es nicht aus Versehen ausloest.
-/// Darunter: alle Notrufe im Netz mit Entfernung und Richtung.
+/// Farbe fuer "in sicherheit".
+const safeGreen = Color(0xFF39FF88);
+
+/// Notfall-Bereich mit drei Seiten:
+/// * notruf: lange druecken, damit es nicht aus Versehen ausloest; darunter alle Notrufe im Netz.
+/// * sicher: "ich bin in sicherheit" offen an alle.
+/// * personen: Sicherheitsmeldungen im Netz, Suche nach Namen.
 class SosScreen extends StatefulWidget {
   const SosScreen({super.key, required this.store, required this.device, required this.onCancel});
   final ChatStore store;
@@ -26,6 +31,7 @@ class _SosScreenState extends State<SosScreen> {
   int code = 0;
   bool busy = false;
   String? note;
+  late int page;
 
   @override
   void initState() {
@@ -33,6 +39,9 @@ class _SosScreenState extends State<SosScreen> {
     for (final s in widget.store.sos) {
       s.seen = true;
     }
+    // vom Banner aus direkt auf "sicher"; sonst immer zuerst der Notruf
+    page = widget.store.notfallPage;
+    widget.store.notfallPage = 0;
   }
 
   Future<void> _send() async {
@@ -47,77 +56,130 @@ class _SosScreenState extends State<SosScreen> {
     if (!mounted) return;
     setState(() {
       busy = false;
-      note = f == null
-          ? tr.sentNoPos
-          : tr.sentPos(formatDistance(f.accM));
+      note = f == null ? tr.sentNoPos : tr.sentPos(formatDistance(f.accM));
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final s = widget.store;
-    final alerts = s.sos.reversed.toList();
-    final sent = s.sos.any((a) => a.mine);
+    const colors = [Og.red, safeGreen, Og.amber];
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DecodeText(tr.sosTitle, style: ogStyle(18, Og.red, bold: true)),
-            const SizedBox(height: 6),
-            Text(tr.sosInfo,
-                style: ogStyle(11, Og.mid)),
-            const SizedBox(height: 10),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              for (var i = 0; i < tr.sosCodes.length; i++)
-                SizedBox(
-                  width: (MediaQuery.sizeOf(context).width - 32 - 12) / 3,
-                  child: OgButton(tr.sosCodes[i], color: Og.red, filled: code == i, minHeight: 34, fontSize: 11,
-                      onTap: () => setState(() => code = i)),
-                ),
-            ]),
-            const SizedBox(height: 14),
-            Center(
-              child: Semantics(
-                button: true,
-                label: tr.sosSendSem,
-                child: GestureDetector(
-                  onLongPress: _send,
-                  child: Frames(builder: (context, f) {
-                    final r = sent ? 1.0 : .55 + .45 * ((f % 10) / 10);
-                    return Container(
-                      width: 170,
-                      height: 170,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Og.red.o(r), width: 2),
-                        color: sent ? Og.red : Og.red.o(.08),
-                      ),
-                      child: Text(busy ? '...' : sent ? tr.sosSent : tr.sosIdle,
-                          textAlign: TextAlign.center, style: ogStyle(15, sent ? Og.bg : Og.red, bold: true)),
-                    );
-                  }),
-                ),
-              ),
+            Row(
+              children: [
+                for (var i = 0; i < 3; i++) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  Expanded(
+                    child: OgButton(
+                      tr.notfallTabs[i],
+                      color: colors[i],
+                      filled: page == i,
+                      minHeight: 34,
+                      fontSize: 11,
+                      onTap: () => setState(() => page = i),
+                    ),
+                  ),
+                ],
+              ],
             ),
-            if (note != null) ...[
-              const SizedBox(height: 8),
-              Text(note!, textAlign: TextAlign.center, style: ogStyle(11, Og.amber)),
-            ],
-            const SizedBox(height: 10),
-            Text(tr.sosInNet(alerts.length), style: ogStyle(11, Og.dim)),
+            const SizedBox(height: 12),
             Expanded(
-              child: ListView(children: [
-                if (alerts.isEmpty) Text(tr.none, style: ogStyle(12, Og.faint)),
-                for (final al in alerts) SosTile(alert: al, store: s),
-              ]),
+              child: switch (page) {
+                1 => SafePage(store: widget.store, device: widget.device),
+                2 => PeoplePage(store: widget.store),
+                _ => _alarm(context),
+              },
             ),
-            OgButton(tr.backBtn, onTap: widget.onCancel, color: Og.red),
+            const SizedBox(height: 8),
+            OgButton(tr.backBtn, onTap: widget.onCancel, color: colors[page]),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _alarm(BuildContext context) {
+    final s = widget.store;
+    final alerts = s.sos.reversed.toList();
+    final sent = s.sos.any((a) => a.mine);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DecodeText(tr.sosTitle, style: ogStyle(18, Og.red, bold: true)),
+        const SizedBox(height: 6),
+        Text(tr.sosInfo, style: ogStyle(11, Og.mid)),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (var i = 0; i < tr.sosCodes.length; i++)
+              SizedBox(
+                width: (MediaQuery.sizeOf(context).width - 32 - 12) / 3,
+                child: OgButton(
+                  tr.sosCodes[i],
+                  color: Og.red,
+                  filled: code == i,
+                  minHeight: 34,
+                  fontSize: 11,
+                  onTap: () => setState(() => code = i),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Center(
+          child: Semantics(
+            button: true,
+            label: tr.sosSendSem,
+            child: GestureDetector(
+              onLongPress: _send,
+              child: Frames(
+                builder: (context, f) {
+                  final r = sent ? 1.0 : .55 + .45 * ((f % 10) / 10);
+                  return Container(
+                    width: 170,
+                    height: 170,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Og.red.o(r), width: 2),
+                      color: sent ? Og.red : Og.red.o(.08),
+                    ),
+                    child: Text(
+                      busy
+                          ? '...'
+                          : sent
+                          ? tr.sosSent
+                          : tr.sosIdle,
+                      textAlign: TextAlign.center,
+                      style: ogStyle(15, sent ? Og.bg : Og.red, bold: true),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+        if (note != null) ...[
+          const SizedBox(height: 8),
+          Text(note!, textAlign: TextAlign.center, style: ogStyle(11, Og.amber)),
+        ],
+        const SizedBox(height: 10),
+        Text(tr.sosInNet(alerts.length), style: ogStyle(11, Og.dim)),
+        Expanded(
+          child: ListView(
+            children: [
+              if (alerts.isEmpty) Text(tr.none, style: ogStyle(12, Og.faint)),
+              for (final al in alerts) SosTile(alert: al, store: s),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -125,8 +187,8 @@ class _SosScreenState extends State<SosScreen> {
 String sosWho(SosAlert al, ChatStore s) => al.mine
     ? tr.you
     : al.peer > 0
-        ? s.backend.contacts[al.peer].handle
-        : '${tr.unknown}#${al.attach.key.length >= 4 ? al.attach.key.substring(0, 4) : '????'}';
+    ? s.backend.contacts[al.peer].handle
+    : '${tr.unknown}#${al.attach.key.length >= 4 ? al.attach.key.substring(0, 4) : '????'}';
 
 /// "1,2 km so von dir" bzw. "position unbekannt".
 String sosWhere(SosAlert al, ChatStore s) {
@@ -149,13 +211,236 @@ class SosTile extends StatelessWidget {
       margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(border: Border.all(color: Og.red.o(alert.mine ? .3 : .7))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('!! ${sosWho(alert, store)} · $what', style: ogStyle(13, Og.red, bold: true)),
-        Text(sosWhere(alert, store), style: ogStyle(12, Og.text)),
-        Text(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('!! ${sosWho(alert, store)} · $what', style: ogStyle(13, Og.red, bold: true)),
+          Text(sosWhere(alert, store), style: ogStyle(12, Og.text)),
+          Text(
             '${hhmm(alert.at)} · ${inMinutes(alert.at, store.clock())}'
             '${alert.mine ? '' : ' · ${tr.hops(alert.hops)}'} · ±${formatDistance(x.accM)}',
-            style: ogStyle(10, Og.dim)),
+            style: ogStyle(10, Og.dim),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Ich bin in Sicherheit": Zustand, Personen, Name, grobe Position auf Wunsch.
+class SafePage extends StatefulWidget {
+  const SafePage({super.key, required this.store, required this.device});
+  final ChatStore store;
+  final Device device;
+
+  @override
+  State<SafePage> createState() => _SafePageState();
+}
+
+class _SafePageState extends State<SafePage> {
+  int status = 0, people = 1;
+  bool withPos = false, busy = false;
+  late final name = TextEditingController(text: widget.store.backend.contacts.first.name);
+
+  @override
+  void dispose() {
+    name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final n = name.text.trim();
+    if (busy || n.isEmpty) return;
+    ({double lat, double lon})? at;
+    if (withPos) {
+      setState(() => busy = true);
+      final f = await widget.device.locate();
+      if (f != null) {
+        widget.store.here = (lat: f.lat, lon: f.lon, acc: f.accM);
+        at = (lat: f.lat, lon: f.lon);
+      }
+      if (!mounted) return;
+    }
+    widget.store.sendSafe(status, people, n, at: at);
+    setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.store;
+    final mine = s.mySafe;
+    final seeking = s.seekingMe;
+    final w = (MediaQuery.sizeOf(context).width - 32 - 6) / 2;
+    return ListView(children: [
+      DecodeText(tr.safeTitle, style: ogStyle(18, safeGreen, bold: true)),
+      const SizedBox(height: 6),
+      Text(tr.safeInfo, style: ogStyle(11, Og.mid)),
+      if (seeking != null) ...[
+        const SizedBox(height: 8),
+        Text('?? ${tr.seekingYou(seeking.query)}', style: ogStyle(12, Og.amber, bold: true)),
+      ],
+      const SizedBox(height: 10),
+      Wrap(spacing: 6, runSpacing: 6, children: [
+        for (var i = 0; i < tr.safeStatus.length; i++)
+          SizedBox(
+            width: i == tr.safeStatus.length - 1 ? w * 2 + 6 : w,
+            child: OgButton(tr.safeStatus[i],
+                color: safeGreen, filled: status == i, minHeight: 34, fontSize: 11, onTap: () => setState(() => status = i)),
+          ),
+      ]),
+      const SizedBox(height: 10),
+      Row(children: [
+        Expanded(child: Text('${tr.safePeople}: ${tr.safePeopleN(people)}', style: ogStyle(12, Og.text))),
+        _step('-', () => setState(() => people = (people - 1).clamp(0, 255))),
+        const SizedBox(width: 6),
+        _step('+', () => setState(() => people = (people + 1).clamp(0, 255))),
+      ]),
+      const SizedBox(height: 8),
+      Text(tr.safeName, style: ogStyle(11, Og.dim)),
+      TextField(
+        controller: name,
+        maxLength: 24,
+        style: ogStyle(13, Og.bright),
+        cursorColor: safeGreen,
+        decoration: InputDecoration(
+          isDense: true,
+          prefixText: '> ',
+          prefixStyle: ogStyle(13, safeGreen),
+          border: InputBorder.none,
+          counterText: '',
+        ),
+      ),
+      const SizedBox(height: 4),
+      Semantics(
+        toggled: withPos,
+        child: InkWell(
+          onTap: () => setState(() => withPos = !withPos),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text('[${withPos ? 'x' : ' '}] ${tr.safeWithPos}', style: ogStyle(12, withPos ? safeGreen : Og.mid)),
+          ),
+        ),
+      ),
+      const SizedBox(height: 6),
+      OgButton(busy ? '...' : tr.safeSend, color: safeGreen, filled: true, onTap: _send),
+      if (mine != null) ...[
+        const SizedBox(height: 8),
+        Text(tr.safeSent(hhmm(mine.time)), style: ogStyle(11, Og.dim)),
+        SafeTile(safe: mine, store: s),
+      ],
+    ]);
+  }
+
+  Widget _step(String t, VoidCallback onTap) => Semantics(
+        button: true,
+        label: '${tr.safePeople} $t',
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            width: 40,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(border: Border.all(color: safeGreen.o(.4))),
+            child: Text(t, style: ogStyle(14, safeGreen, bold: true)),
+          ),
+        ),
+      );
+}
+
+/// Sicherheitsmeldungen im Netz; Suche filtert hier und fragt das Netz.
+class PeoplePage extends StatefulWidget {
+  const PeoplePage({super.key, required this.store});
+  final ChatStore store;
+
+  @override
+  State<PeoplePage> createState() => _PeoplePageState();
+}
+
+class _PeoplePageState extends State<PeoplePage> {
+  final q = TextEditingController();
+  String? note;
+
+  @override
+  void dispose() {
+    q.dispose();
+    super.dispose();
+  }
+
+  void _seek() {
+    final t = q.text.trim();
+    setState(() => note = widget.store.seek(t) ? tr.seekSent(t) : tr.seekTooShort);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.store;
+    final t = q.text.trim();
+    final list = t.length < 2 ? s.safes : [for (final a in s.safes) if (ChatStore.nameMatches(a.text, t)) a];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      TextField(
+        controller: q,
+        maxLength: 24,
+        style: ogStyle(13, Og.bright),
+        cursorColor: Og.amber,
+        onChanged: (_) => setState(() => note = null),
+        onSubmitted: (_) => _seek(),
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: tr.seekHint,
+          hintStyle: ogStyle(13, Og.faint),
+          prefixText: '? ',
+          prefixStyle: ogStyle(13, Og.amber),
+          border: InputBorder.none,
+          counterText: '',
+        ),
+      ),
+      const SizedBox(height: 6),
+      OgButton(tr.seekSend, color: Og.amber, minHeight: 36, onTap: _seek),
+      if (note != null) ...[
+        const SizedBox(height: 6),
+        Text(note!, style: ogStyle(11, Og.amber)),
+      ],
+      const SizedBox(height: 10),
+      Text(tr.safeInNet(list.length), style: ogStyle(11, Og.dim)),
+      Expanded(
+        child: ListView(children: [
+          if (list.isEmpty) Text(tr.none, style: ogStyle(12, Og.faint)),
+          for (final a in list) SafeTile(safe: a, store: s),
+        ]),
+      ),
+    ]);
+  }
+}
+
+/// Eine Sicherheitsmeldung: wer, Zustand, Personen, grob wo, wann.
+class SafeTile extends StatelessWidget {
+  const SafeTile({super.key, required this.safe, required this.store});
+  final Attach safe;
+  final ChatStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = safe;
+    final peer = store.safePeer[a.key] ?? 0;
+    final mine = a.key == store.mySafeKey;
+    final who = mine ? tr.you : peer > 0 ? store.backend.contacts[peer].handle : '';
+    final st = tr.safeStatus[a.num.clamp(0, tr.safeStatus.length - 1)];
+    final where = a.accM > 0 ? distanceFrom(store, a.lat, a.lon) : '';
+    final c = a.num == 4 ? Og.amber : safeGreen;
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(border: Border.all(color: c.o(mine ? .3 : .6))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('ok ${a.text} · $st', style: ogStyle(13, c, bold: true)),
+        Text(
+            [
+              tr.safePeopleN(a.choice),
+              if (where.isNotEmpty) '~$where',
+              if (who.isNotEmpty) who,
+            ].join(' · '),
+            style: ogStyle(12, Og.text)),
+        Text('${hhmm(a.time)} · ${inMinutes(a.time, store.clock())}', style: ogStyle(10, Og.dim)),
       ]),
     );
   }

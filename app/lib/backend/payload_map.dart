@@ -16,6 +16,8 @@ c.PayloadKind _kind(AttachKind k) => switch (k) {
       AttachKind.image => c.PayloadKind.image,
       AttachKind.voice => c.PayloadKind.voice,
       AttachKind.sos => c.PayloadKind.sos,
+      AttachKind.safe => c.PayloadKind.safe,
+      AttachKind.seek => c.PayloadKind.seek,
       AttachKind.other => c.PayloadKind.other,
     };
 
@@ -60,6 +62,8 @@ Attach? fromPayload(c.Payload? p) {
     c.PayloadKind.image => AttachKind.image,
     c.PayloadKind.voice => AttachKind.voice,
     c.PayloadKind.sos => AttachKind.sos,
+    c.PayloadKind.safe => AttachKind.safe,
+    c.PayloadKind.seek => AttachKind.seek,
     c.PayloadKind.other => AttachKind.other,
   };
   if (k == null) return null;

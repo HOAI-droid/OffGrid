@@ -47,9 +47,13 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 |:---:|:---:|:---:|:---:|
 | <img src="app/test/goldens/chats.png" width="190"> | <img src="app/test/goldens/chat.png" width="190"> | <img src="app/test/goldens/attach_poll.png" width="190"> | <img src="app/test/goldens/attach.png" width="190"> |
 
-| Notruf | Karte | Karte (Stadt) | Ich |
+| Notruf | Ich bin in Sicherheit | Personensuche | Notfallbausteine |
 |:---:|:---:|:---:|:---:|
-| <img src="app/test/goldens/sos.png" width="190"> | <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> |
+| <img src="app/test/goldens/sos.png" width="190"> | <img src="app/test/goldens/safe.png" width="190"> | <img src="app/test/goldens/people.png" width="190"> | <img src="app/test/goldens/phrases.png" width="190"> |
+
+| Karte | Karte (Stadt) | Ich |
+|:---:|:---:|:---:|
+| <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> |
 
 ## Was schon drin ist
 
@@ -61,6 +65,7 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 - ✅ Speichern und Weiterleiten bis 24 h, Abgleich beim Treffen (Bloom-Filter)
 - ✅ Große Inhalte (Fotos, Sprache) in Fragmente geteilt; nur fehlende Stücke werden wiederholt
 - ✅ Notruf (SOS) signiert an alle, Traceroute
+- ✅ „Ich bin in Sicherheit“ signiert an alle, Personensuche nach Namen mit gebremsten Antworten
 - ✅ Inhalte: Text, Status, Sticker, Position, Treffpunkt, Kontakt, Umfrage, Sensor, Bild, Sprache, Profil
 - ✅ Text-Codec `og-pack` (Kontext-Mischung, ca. 3,1 Bit pro Zeichen)
 - ✅ Foto → ASCII mit eigenem Bild-Codec (64 Zeichen breit in Farbe: meist unter 1 kB)
@@ -81,6 +86,10 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
   antippen (unter `+` → `! notfall`). Jeder Satz kostet 1 Byte, und der Empfänger liest ihn in **seiner** Sprache
 - ✅ **Notruf:** lange drücken, Art wählen, geht signiert mit GPS-Position an alle; Empfänger
   sehen einen roten Balken mit Entfernung und Richtung
+- ✅ **Ich bin in Sicherheit / Personensuche:** Zustand (sicher, leicht verletzt, Unterkunft …),
+  Anzahl Personen und auf Wunsch eine ungefähre Position (~1 km) offen an alle. Andere finden
+  dich über deinen Namen, auch Tage später: Handys, die deine Meldung kennen, antworten auf
+  die Suche. Sucht jemand nach dir, erscheint ein gelber Balken; ein Tippen, und die Antwort ist raus
 - ✅ **Offline-Karte:** eingebaute Grundkarte (Küsten, Grenzen, Bundesländer, Flüsse, ~7 300 Orte),
   zoombar im Punktraster-Stil; zeigt dich, geteilte Positionen, Treffpunkte und Notrufe.
   Aus jeder Positions- oder Treffpunkt-Blase geht es per Antippen direkt auf die Karte

@@ -60,9 +60,17 @@ class _ShellState extends State<Shell> {
         };
         final alert = tab == 4 ? null : s.sos.where((a) => !a.mine && !a.seen).lastOrNull;
         if (alert != null) _locateFor(s);
+        final seek = tab == 4 || alert != null ? null : s.seekingMe;
         return Column(
           children: [
             if (alert != null) SosBanner(alert: alert, store: s, onTap: () => go(4)),
+            if (seek != null)
+              SeekBanner(
+                  query: seek.query,
+                  onTap: () {
+                    s.notfallPage = 1;
+                    go(4);
+                  }),
             Expanded(child: body),
             NavBar(tab: tab, onTap: go),
           ],
@@ -172,6 +180,32 @@ class SosBanner extends StatelessWidget {
                 Text('${sosWhere(alert, store)} · ${tr.hops(alert.hops)} · ${tr.tap}', style: ogStyle(11, Og.bg)),
               ]),
             ),
+          ),
+        ),
+      );
+}
+
+/// Gelber Balken: jemand sucht nach meinem Namen. Antippen fuehrt zu "ich bin in sicherheit".
+class SeekBanner extends StatelessWidget {
+  const SeekBanner({super.key, required this.query, required this.onTap});
+  final String query;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        liveRegion: true,
+        label: tr.seekingYou(query),
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            width: double.infinity,
+            color: Og.amber,
+            padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 6, 12, 6),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('?? ${tr.seekingYou(query)}', style: ogStyle(13, Og.bg, bold: true)),
+              Text(tr.seekingYouAct, style: ogStyle(11, Og.bg)),
+            ]),
           ),
         ),
       );

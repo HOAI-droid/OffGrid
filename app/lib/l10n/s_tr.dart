@@ -498,4 +498,44 @@ class STr implements S {
         85: 'neredesin?',
         86: 'olduğun yerde kal',
       };
+
+  // ------------------------------------------------------------ sicher / personensuche
+  @override
+  String get safeTag => 'güvende';
+  @override
+  String get seekTag => 'arama';
+  @override
+  List<String> get notfallTabs => const ['acil', 'güvende', 'kişiler'];
+  @override
+  String get safeTitle => 'güvendeyim';
+  @override
+  String get safeInfo => 'herkese açık gider, imzalı. adını arayan herkes bulur, sonra da. konum sadece yaklaşık ve sadece istersen.';
+  @override
+  List<String> get safeStatus => const ['güvende', 'hafif yaralı', 'bir barınakta', 'bölgeden ayrılıyorum', 'yardım lazım, acil değil'];
+  @override
+  String get safePeople => 'kişi';
+  @override
+  String safePeopleN(int n) => n == 0 ? 'yalnız' : n == 1 ? '1 kişi' : '$n kişi';
+  @override
+  String get safeName => 'seni aradıkları isim';
+  @override
+  String get safeWithPos => 'yaklaşık konumu gönder (~1 km)';
+  @override
+  String get safeSend => '[ bildirimi gönder ]';
+  @override
+  String safeSent(String t) => 'gönderildi · $t. tekrar göndermek öncekinin yerine geçer.';
+  @override
+  String get seekHint => 'isim ara';
+  @override
+  String get seekSend => '[ ağda ara ]';
+  @override
+  String seekSent(String q) => '"$q" araması gönderildi. yanıtlar burada görünür.';
+  @override
+  String get seekTooShort => 'en az 2 karakter';
+  @override
+  String safeInNet(int n) => 'ağdaki bildirimler ($n)';
+  @override
+  String seekingYou(String q) => 'biri seni arıyor ("$q")';
+  @override
+  String get seekingYouAct => 'dokun: "güvendeyim" gönder';
 }

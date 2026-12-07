@@ -49,6 +49,16 @@ class RustBackend extends Backend with RustMedia {
   int sendSos(double lat, double lon, double accM, int code) => _m.sendSos(lat: lat, lon: lon, accM: accM, code: code);
 
   @override
+  int sendSafe(int status, int people, String name, {({double lat, double lon})? at}) =>
+      _m.sendSafe(status: status, people: people, name: name);
+
+  @override
+  int sendSeek(String query) => _m.sendSeek(query: query);
+
+  @override
+  List<Attach> get safes => [for (final p in _m.safes()) fromPayload(p)!];
+
+  @override
   void markRead(int msgId) => _m.markRead(msgId: msgId);
 
   @override
@@ -64,6 +74,8 @@ class RustBackend extends Backend with RustMedia {
             rs.MeshEventKind.read => EvKind.read,
             rs.MeshEventKind.typing => EvKind.typing,
             rs.MeshEventKind.sos => EvKind.sos,
+            rs.MeshEventKind.safe => EvKind.safe,
+            rs.MeshEventKind.seek => EvKind.seek,
           },
           peer: e.peer,
           msgId: e.msgId,

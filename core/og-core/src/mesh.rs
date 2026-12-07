@@ -23,7 +23,7 @@
 use crate::content::{Content, Position};
 use crate::crypto;
 use crate::identity::{Identity, NodeId, PublicId};
-use crate::wire::{self, AckState, Bloom, FragHead, Header, Kind, Prio, Reassembly, Sos, Trace, TraceHop};
+use crate::wire::{self, AckState, Bloom, FragHead, Header, Kind, Prio, Reassembly, Safe, Seek, Sos, Trace, TraceHop};
 use crate::{Error, Result};
 use rand_core::RngCore;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -61,7 +61,22 @@ pub enum Event {
     Read { msg_id: [u8; 4] },
     Trace { msg_id: [u8; 4], hops: Vec<TraceHop> },
     Sos { msg_id: [u8; 4], sos: Sos, hops: u8 },
+    /// Neue oder neuere Sicherheitsmeldung (je Absender nur die neueste).
+    Safe { msg_id: [u8; 4], safe: Safe, hops: u8 },
+    /// Jemand sucht nach einem Namen.
+    Seek { msg_id: [u8; 4], seek: Seek, hops: u8 },
 }
+
+/// Sicherheitsmeldungen werden so lange gemerkt (auch nach Ablauf im Speicher).
+pub const SAFE_KEEP_MS: u64 = 7 * 24 * 3_600_000;
+/// Hoechstens so viele Personen im Verzeichnis.
+pub const SAFE_MAX: usize = 2000;
+/// Auf eine Suche hin hoechstens so viele Meldungen erneut aussenden.
+pub const SEEK_MAX_ANSWERS: usize = 3;
+/// Dieselbe Meldung frühestens nach dieser Zeit wieder aussenden.
+pub const ECHO_PAUSE_MS: u64 = 10 * 60_000;
+/// Suchen leben im Netz eine Stunde.
+pub const SEEK_TTL_MS: u64 = 3_600_000;
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -178,6 +193,12 @@ pub struct Node {
     acks: BTreeMap<LinkId, (u64, Vec<(u16, AckState)>)>,
     actions: Vec<Action>,
     events: Vec<Event>,
+    /// Sicherheitsmeldungen: neueste je Absender, mit Empfangszeit
+    safes: HashMap<PublicId, (Safe, u64)>,
+    /// geplante Wiederholungen auf eine Suche hin: (absender, zeit) -> faellig
+    echo_due: BTreeMap<(PublicId, u32), u64>,
+    /// zuletzt wiederholt: (absender, zeit) -> wann
+    echoed: HashMap<(PublicId, u32), u64>,
     /// Statistik
     pub forwarded: u64,
 }
@@ -213,6 +234,9 @@ impl Node {
             acks: BTreeMap::new(),
             actions: vec![],
             events: vec![],
+            safes: HashMap::new(),
+            echo_due: BTreeMap::new(),
+            echoed: HashMap::new(),
             forwarded: 0,
         }
     }
@@ -328,6 +352,64 @@ impl Node {
         id
     }
 
+    /// "Ich bin in Sicherheit" an alle. `position` wird auf ~1 km vergroebert.
+    pub fn send_safe(&mut self, status: u8, people: u8, position: Option<Position>, name: &str, now: u64) -> [u8; 4] {
+        let safe = Safe::new(&self.me, status, people, position, (now / 1000) as u32, name);
+        self.learn_safe(&safe, now);
+        self.broadcast_safe(&safe, now)
+    }
+
+    fn broadcast_safe(&mut self, safe: &Safe, now: u64) -> [u8; 4] {
+        let id = self.new_id();
+        let h = Header::new(Kind::Safe, Prio::MESSAGE, id, NodeId::BROADCAST);
+        let frame = wire::frame(&h, &safe.encode());
+        self.remember(id, None, &h, now);
+        self.keep(id, &frame, now + h.ttl_ms(), h.prio);
+        self.actions.push(Action::Broadcast { frame, except: None });
+        self.echoed.insert((safe.sender, safe.time_s), now);
+        id
+    }
+
+    /// Nach einem Namen suchen (mind. 2 Zeichen). Handys mit passenden
+    /// Sicherheitsmeldungen senden diese erneut aus.
+    pub fn send_seek(&mut self, query: &str, now: u64) -> Result<[u8; 4]> {
+        let q = query.trim();
+        if q.chars().count() < 2 || q.len() > wire::SAFE_NAME_MAX {
+            return Err(Error::Invalid("suche"));
+        }
+        let id = self.new_id();
+        let mut h = Header::new(Kind::Seek, Prio::STATUS, id, NodeId::BROADCAST);
+        h.ttl_units = ttl_units(SEEK_TTL_MS);
+        let frame = wire::frame(&h, &Seek { query: q.to_string(), time_s: (now / 1000) as u32 }.encode());
+        self.remember(id, None, &h, now);
+        self.keep(id, &frame, now + h.ttl_ms(), h.prio);
+        self.actions.push(Action::Broadcast { frame, except: None });
+        Ok(id)
+    }
+
+    /// Alle bekannten Sicherheitsmeldungen, neueste zuerst.
+    pub fn safes(&self) -> Vec<&Safe> {
+        let mut v: Vec<&Safe> = self.safes.values().map(|(s, _)| s).collect();
+        v.sort_by_key(|s| std::cmp::Reverse(s.time_s));
+        v
+    }
+
+    /// Meldung merken; true, wenn sie neu oder neuer ist.
+    fn learn_safe(&mut self, s: &Safe, now: u64) -> bool {
+        if let Some((old, _)) = self.safes.get(&s.sender) {
+            if old.time_s >= s.time_s {
+                return false;
+            }
+        }
+        self.safes.insert(s.sender, (s.clone(), now));
+        if self.safes.len() > SAFE_MAX {
+            if let Some(k) = self.safes.iter().min_by_key(|(_, (s, _))| s.time_s).map(|(k, _)| *k) {
+                self.safes.remove(&k);
+            }
+        }
+        true
+    }
+
     /// Ping / Traceroute zu einem Knoten.
     pub fn send_trace(&mut self, to: NodeId, now: u64) -> [u8; 4] {
         let id = self.new_id();
@@ -432,6 +514,39 @@ impl Node {
                 let sos = Sos::decode(body)?;
                 sos.verify(h.msg_id)?;
                 self.events.push(Event::Sos { msg_id: h.msg_id, sos, hops: h.hops + 1 });
+                self.relay(&mut h, body, link, rx, now);
+            }
+            Kind::Safe => {
+                let safe = Safe::decode(body)?;
+                safe.verify()?;
+                // ein anderer hat schon geantwortet → selbst schweigen
+                let key = (safe.sender, safe.time_s);
+                self.echo_due.remove(&key);
+                self.echoed.insert(key, now);
+                if self.learn_safe(&safe, now) {
+                    self.events.push(Event::Safe { msg_id: h.msg_id, safe, hops: h.hops + 1 });
+                }
+                self.relay(&mut h, body, link, rx, now);
+            }
+            Kind::Seek => {
+                let seek = Seek::decode(body)?;
+                // passende meldungen nach kurzer, zufaelliger wartezeit erneut aussenden
+                let mut hits: Vec<&Safe> = self.safes.values().map(|(s, _)| s).filter(|s| s.matches(&seek.query)).collect();
+                hits.sort_by_key(|s| std::cmp::Reverse(s.time_s));
+                let keys: Vec<(PublicId, u32)> = hits
+                    .iter()
+                    .map(|s| (s.sender, s.time_s))
+                    .filter(|k| self.echoed.get(k).is_none_or(|&t| now >= t + ECHO_PAUSE_MS))
+                    .take(SEEK_MAX_ANSWERS)
+                    .collect();
+                // wer naeher am suchenden ist, antwortet zuerst; die anderen hoeren die
+                // antwort vorbeikommen und schweigen (1,5 s je sprung reicht auch fuer lora)
+                let hops = h.hops as u64 + 1;
+                for k in keys {
+                    let due = now + 500 + hops * 1500 + (self.rng.next_u32() as u64 % 800);
+                    self.echo_due.entry(k).or_insert(due);
+                }
+                self.events.push(Event::Seek { msg_id: h.msg_id, seek, hops: h.hops + 1 });
                 self.relay(&mut h, body, link, rx, now);
             }
             Kind::Ack => self.on_acks(link, &wire::decode_acks(body)?, now),
@@ -669,6 +784,16 @@ impl Node {
                 self.actions.push(Action::Broadcast { frame: p.frame, except: p.except });
             }
         }
+        // sicherheitsmeldungen auf eine suche hin erneut aussenden
+        let echoes: Vec<(PublicId, u32)> =
+            self.echo_due.iter().filter(|(_, &t)| t <= now).map(|(k, _)| *k).collect();
+        for k in echoes {
+            self.echo_due.remove(&k);
+            if let Some((s, _)) = self.safes.get(&k.0).filter(|(s, _)| s.time_s == k.1) {
+                let s = s.clone();
+                self.broadcast_safe(&s, now);
+            }
+        }
         // quittungen gesammelt senden
         let ready: Vec<LinkId> = self
             .acks
@@ -711,6 +836,8 @@ impl Node {
         }
         // aufraeumen
         self.store.retain(|_, s| s.expires > now);
+        self.safes.retain(|_, (_, t)| now < *t + SAFE_KEEP_MS);
+        self.echoed.retain(|_, t| now < *t + ECHO_PAUSE_MS);
         self.seen.retain(|_, m| m.expires > now);
         self.routes.retain(|_, (_, t)| *t > now);
         self.outbox.retain(|_, o| now < o.sent_at + 25 * 3_600_000);

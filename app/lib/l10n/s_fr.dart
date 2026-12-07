@@ -496,4 +496,44 @@ class SFr implements S {
         85: 'où es-tu ?',
         86: 'reste où tu es',
       };
+
+  // ------------------------------------------------------------ sicher / personensuche
+  @override
+  String get safeTag => 'en sécurité';
+  @override
+  String get seekTag => 'recherche';
+  @override
+  List<String> get notfallTabs => const ['urgence', 'sécurité', 'personnes'];
+  @override
+  String get safeTitle => 'je suis en sécurité';
+  @override
+  String get safeInfo => 'va ouvertement à tous, signé. quiconque cherche ton nom le trouvera, même plus tard. position seulement approximative et seulement si tu veux.';
+  @override
+  List<String> get safeStatus => const ['en sécurité', 'légèrement blessé', 'dans un abri', 'je quitte la zone', 'besoin d\'aide, pas urgent'];
+  @override
+  String get safePeople => 'personnes';
+  @override
+  String safePeopleN(int n) => n == 0 ? 'seul' : n == 1 ? '1 personne' : '$n personnes';
+  @override
+  String get safeName => 'nom sous lequel on te cherche';
+  @override
+  String get safeWithPos => 'envoyer la position approximative (~1 km)';
+  @override
+  String get safeSend => '[ envoyer le message ]';
+  @override
+  String safeSent(String t) => 'envoyé · $t. renvoyer le remplace.';
+  @override
+  String get seekHint => 'chercher un nom';
+  @override
+  String get seekSend => '[ chercher dans le maillage ]';
+  @override
+  String seekSent(String q) => 'recherche de "$q" envoyée. les réponses apparaissent ici.';
+  @override
+  String get seekTooShort => 'au moins 2 caractères';
+  @override
+  String safeInNet(int n) => 'messages dans le maillage ($n)';
+  @override
+  String seekingYou(String q) => 'quelqu\'un te cherche ("$q")';
+  @override
+  String get seekingYouAct => 'touche : envoyer "je suis en sécurité"';
 }

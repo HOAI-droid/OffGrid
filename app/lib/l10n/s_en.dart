@@ -496,4 +496,44 @@ class SEn implements S {
         85: 'where are you?',
         86: 'stay where you are',
       };
+
+  // ------------------------------------------------------------ sicher / personensuche
+  @override
+  String get safeTag => 'safe';
+  @override
+  String get seekTag => 'search';
+  @override
+  List<String> get notfallTabs => const ['sos', 'safe', 'people'];
+  @override
+  String get safeTitle => 'i\'m safe';
+  @override
+  String get safeInfo => 'goes openly to everyone, signed. anyone searching for your name will find it, even later. position only approximate and only if you want.';
+  @override
+  List<String> get safeStatus => const ['safe', 'slightly injured', 'in a shelter', 'leaving the area', 'need help, not urgent'];
+  @override
+  String get safePeople => 'people';
+  @override
+  String safePeopleN(int n) => n == 0 ? 'alone' : n == 1 ? '1 person' : '$n people';
+  @override
+  String get safeName => 'name people search you by';
+  @override
+  String get safeWithPos => 'send approximate position (~1 km)';
+  @override
+  String get safeSend => '[ send report ]';
+  @override
+  String safeSent(String t) => 'sent · $t. sending again replaces it.';
+  @override
+  String get seekHint => 'search a name';
+  @override
+  String get seekSend => '[ search the mesh ]';
+  @override
+  String seekSent(String q) => 'search for "$q" sent. answers show up here.';
+  @override
+  String get seekTooShort => 'at least 2 characters';
+  @override
+  String safeInNet(int n) => 'reports in the mesh ($n)';
+  @override
+  String seekingYou(String q) => 'someone is looking for you ("$q")';
+  @override
+  String get seekingYouAct => 'tap: send "i\'m safe"';
 }

@@ -26,8 +26,21 @@ abstract class DemoMesh implements RustOpaqueInterface {
 
   List<Peer> peers();
 
+  /// Alle bekannten Sicherheitsmeldungen, neueste zuerst.
+  List<Payload> safes();
+
   /// Beliebigen Inhalt senden (Umfrage, Position, Foto, Sprache ...).
   SendInfo send({required int peer, required Payload payload});
+
+  /// "Ich bin in Sicherheit" an alle (ohne Position im Demo).
+  int sendSafe({
+    required int status,
+    required int people,
+    required String name,
+  });
+
+  /// Personensuche.
+  int sendSeek({required String query});
 
   /// Notruf an alle.
   int sendSos({
@@ -107,6 +120,12 @@ enum MeshEventKind {
 
   /// Notruf im Netz.
   sos,
+
+  /// Sicherheitsmeldung (`payload` = Safe).
+  safe,
+
+  /// Personensuche (`payload` = Seek).
+  seek,
 }
 
 /// Funk-Statistik des Demo-Mesh.

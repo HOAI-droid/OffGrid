@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `clamp_i16`, `from_content`, `from_sos`, `to_8k`, `to_content`, `voice_mode`
+// These functions are ignored because they are not marked as `pub`: `clamp_i16`, `from_content`, `from_safe`, `from_seek`, `from_sos`, `to_8k`, `to_content`, `voice_mode`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `VoiceMode`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `eq`, `fmt`, `fmt`
 
@@ -277,6 +277,13 @@ enum PayloadKind {
 
   /// Notruf: `lat`, `lon`, `acc_m`, `num` = Code, `time_s`, `key` = Absender
   sos,
+
+  /// "Ich bin in Sicherheit": `text` = Name, `num` = Status, `choice` = Personen,
+  /// `lat`, `lon`, `acc_m` (0 = ohne Position), `time_s`, `key` = Absender
+  safe,
+
+  /// Personensuche: `text` = gesuchter Name, `time_s`
+  seek,
 
   /// unbekannt oder (noch) nicht dargestellt; `num` = Typ-Byte
   other,
