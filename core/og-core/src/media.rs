@@ -28,8 +28,10 @@ pub const HUES: usize = 8;
 pub struct Cells {
     pub width: u8,
     pub height: u8,
-    /// 8 oder 16
+    /// 4, 8 oder 16
     pub levels: u8,
+    /// Punktbild: `width`/`height` sind Pixel, 2x2 je Zeichen.
+    pub dots: bool,
     /// `width * height` Stufen, zeilenweise; 0 = dunkel.
     pub shades: Vec<u8>,
     /// `ceil(w/2) * ceil(h/2)` Farbtoene oder leer.
@@ -120,15 +122,43 @@ pub fn cells_from_rgba_adj(
     color: bool,
     adj: Adjust,
 ) -> Result<Cells> {
-    if w == 0 || h == 0 || rgba.len() < w * h * 4 {
-        return Err(Error::Invalid("bildgroesse"));
-    }
     if levels != 8 && levels != 16 {
         return Err(Error::Invalid("stufen"));
     }
     let cols = cols.clamp(8, MAX_COLS);
     let rows = rows_for(w, h, cols);
-    let (cw, ch) = (cols as usize, rows as usize);
+    sample(rgba, w, h, cols as usize, rows as usize, levels, color, adj, false)
+}
+
+/// Stufen eines Punktbilds.
+pub const DOT_LEVELS: u8 = 4;
+/// Hoechstens so viele Zeichen breit (2 Pixel je Zeichen, Breite passt in 1 Byte).
+pub const MAX_DOT_COLS: u8 = 120;
+
+/// Punktbild (PROTOKOLL.md 5.11): 2x2 Pixel je Zeichen, 4 Stufen. Der Empfaenger
+/// zeichnet daraus 2x4 Punkte je Zeichen (geordnetes Dithering). Bei gleicher
+/// Zeichenbreite meist kleiner als ASCII mit 16 Stufen und deutlich schaerfer.
+pub fn dots_from_rgba(rgba: &[u8], w: usize, h: usize, cols: u8, color: bool, adj: Adjust) -> Result<Cells> {
+    let cols = cols.clamp(8, MAX_DOT_COLS);
+    let rows = rows_for(w, h, cols);
+    sample(rgba, w, h, cols as usize * 2, rows as usize * 2, DOT_LEVELS, color, adj, true)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn sample(
+    rgba: &[u8],
+    w: usize,
+    h: usize,
+    cw: usize,
+    ch: usize,
+    levels: u8,
+    color: bool,
+    adj: Adjust,
+    dots: bool,
+) -> Result<Cells> {
+    if w == 0 || h == 0 || rgba.len() < w * h * 4 {
+        return Err(Error::Invalid("bildgroesse"));
+    }
     let mut lum = vec![0f64; cw * ch];
     let mut rgb = vec![[0f64; 3]; cw * ch];
     for cy in 0..ch {
@@ -182,7 +212,7 @@ pub fn cells_from_rgba_adj(
     } else {
         vec![]
     };
-    Ok(Cells { width: cols, height: rows, levels, shades, colors })
+    Ok(Cells { width: cw as u8, height: ch as u8, levels, dots, shades, colors })
 }
 
 /// Adaptive Bit-Wahrscheinlichkeiten, 12 bit.
@@ -231,13 +261,22 @@ fn neighbors(v: &[u8], w: usize, i: usize) -> (usize, usize) {
     (left as usize, up as usize)
 }
 
+fn bits_of(levels: u8) -> Option<u32> {
+    match levels {
+        4 => Some(2),
+        8 => Some(3),
+        16 => Some(4),
+        _ => None,
+    }
+}
+
 /// Zellen fuer die Uebertragung packen.
 pub fn encode(c: &Cells) -> Result<Image> {
     let (w, h) = (c.width as usize, c.height as usize);
-    if w == 0 || h == 0 || c.shades.len() != w * h || (c.levels != 8 && c.levels != 16) {
+    if w == 0 || h == 0 || c.shades.len() != w * h || bits_of(c.levels).is_none() {
         return Err(Error::Invalid("bild"));
     }
-    let bits = if c.levels == 16 { 4 } else { 3 };
+    let bits = bits_of(c.levels).unwrap_or(4);
     let mut e = Encoder::new();
     let mut pr = Probs::new((c.levels as usize).pow(2) << bits);
     for i in 0..w * h {
@@ -256,7 +295,15 @@ pub fn encode(c: &Cells) -> Result<Image> {
             put(&mut e, &mut pc, l * HUES + u, 3, c.colors[i] & 7);
         }
     }
-    Ok(Image { width: c.width, height: c.height, levels: c.levels, color, codec: CODEC_CTX1, data: e.finish() })
+    Ok(Image {
+        width: c.width,
+        height: c.height,
+        levels: c.levels,
+        color,
+        dots: c.dots,
+        codec: CODEC_CTX1,
+        data: e.finish(),
+    })
 }
 
 /// Empfangenes Bild entpacken.
@@ -265,10 +312,13 @@ pub fn decode(img: &Image) -> Result<Cells> {
         return Err(Error::Unknown(img.codec));
     }
     let (w, h) = (img.width as usize, img.height as usize);
-    if w == 0 || h == 0 || img.width > MAX_COLS || img.height > MAX_ROWS {
+    let (mw, mh) = if img.dots { (MAX_DOT_COLS * 2, MAX_ROWS as usize * 2) } else { (MAX_COLS, MAX_ROWS as usize) };
+    if w == 0 || h == 0 || img.width > mw || h > mh {
         return Err(Error::Invalid("bildgroesse"));
     }
-    let bits = if img.levels == 16 { 4 } else { 3 };
+    let Some(bits) = bits_of(img.levels) else {
+        return Err(Error::Invalid("stufen"));
+    };
     let mut d = Decoder::new(&img.data);
     let mut pr = Probs::new((img.levels as usize).pow(2) << bits);
     let mut shades = vec![0u8; w * h];
@@ -286,7 +336,7 @@ pub fn decode(img: &Image) -> Result<Cells> {
             colors[i] = get(&mut d, &mut pc, l * HUES + u, 3);
         }
     }
-    Ok(Cells { width: img.width, height: img.height, levels: img.levels, shades, colors })
+    Ok(Cells { width: img.width, height: img.height, levels: img.levels, dots: img.dots, shades, colors })
 }
 
 #[cfg(test)]
@@ -313,6 +363,33 @@ mod tests {
             }
         }
         v
+    }
+
+    #[test]
+    fn dot_pictures() {
+        let px = photo(640, 480);
+        for &cols in &WIDTHS {
+            for color in [false, true] {
+                let d = dots_from_rgba(&px, 640, 480, cols, color, Adjust::default()).unwrap();
+                assert!(d.dots && d.levels == 4);
+                assert_eq!((d.width, d.height), (cols * 2, rows_for(640, 480, cols) * 2));
+                assert!(d.shades.iter().all(|&s| s < 4));
+                let img = encode(&d).unwrap();
+                assert!(img.dots);
+                let wire = Content::Image(img.clone()).encode();
+                let Content::Image(back) = Content::decode(&wire).unwrap() else { panic!() };
+                assert_eq!(decode(&back).unwrap(), d, "{cols} {color}");
+                // 4x so viele pixel, trotzdem nicht groesser als ascii mit 16 stufen
+                let ascii = encode(&cells_from_rgba(&px, 640, 480, cols, 16, color).unwrap()).unwrap();
+                assert!(img.data.len() <= ascii.data.len() * 5 / 4, "{cols}: {} vs {}", img.data.len(), ascii.data.len());
+            }
+        }
+        // groesste breite passt in ein byte, zu grosse bilder werden abgelehnt
+        let d = dots_from_rgba(&px, 640, 480, 200, false, Adjust::default()).unwrap();
+        assert_eq!(d.width, MAX_DOT_COLS * 2);
+        let big = Image { width: 250, height: 9, levels: 4, color: false, dots: true, codec: 1, data: vec![0; 9] };
+        assert!(decode(&big).is_err());
+        assert!(decode(&Image { levels: 5, ..big }).is_err());
     }
 
     #[test]
@@ -381,7 +458,7 @@ mod tests {
 
     #[test]
     fn noise_does_not_panic() {
-        let img = Image { width: 30, height: 9, levels: 8, color: true, codec: 1, data: vec![0x5a; 7] };
+        let img = Image { width: 30, height: 9, levels: 8, color: true, dots: false, codec: 1, data: vec![0x5a; 7] };
         let c = decode(&img).unwrap();
         assert_eq!(c.shades.len(), 270);
         assert!(decode(&Image { codec: 9, ..img.clone() }).is_err());

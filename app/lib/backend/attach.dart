@@ -89,6 +89,13 @@ class Attach {
 
   DateTime get time => DateTime.fromMillisecondsSinceEpoch(timeS * 1000);
 
+  /// Foto als Punktbild (2x2 Pixel je Zeichen).
+  bool get dots => kind == AttachKind.image && mode == 1;
+
+  /// Groesse eines Fotos in Zeichen.
+  int get charCols => dots ? (width + 1) ~/ 2 : width;
+  int get charRows => dots ? (height + 1) ~/ 2 : height;
+
   /// Farbton der Zelle (x, y) bei Fotos, 0 = neutral.
   int hueAt(int x, int y) => colors.isEmpty ? 0 : colors[(y ~/ 2) * ((width + 1) ~/ 2) + x ~/ 2];
 
@@ -100,7 +107,7 @@ class Attach {
         AttachKind.poll => '${tr.sumPoll} $text',
         AttachKind.vote => tr.sumVote,
         AttachKind.sensor => tr.sumSensors,
-        AttachKind.image => '[${tr.sumPhoto} ${width}x$height]',
+        AttachKind.image => '[${tr.sumPhoto} ${charCols}x$charRows]',
         AttachKind.voice => tr.sumVoice((num / 1000).ceil()),
         AttachKind.sos => '[!sos]',
         AttachKind.other => tr.sumContent,
@@ -211,11 +218,14 @@ int _hue(double r, double g, double b) {
 }
 
 /// Foto → ASCII ohne Rust (fuer Tests/FakeBackend): Stichprobe je Zelle, ohne Packen.
-Attach asciiPhotoDart(Uint8List rgba, int w, int h, int cols, int levels, bool color,
-    {double contrast = 1, double brightness = 0}) {
+Attach asciiPhotoDart(Uint8List rgba, int w, int h, int charCols, int levels, bool color,
+    {double contrast = 1, double brightness = 0, bool dots = false}) {
   double adj(double v) =>
       ((v - .5) * contrast.clamp(.25, 4) + .5 + brightness.clamp(-1, 1) * .5).clamp(0, 1).toDouble();
-  final rows = (cols * h / w * .5).round().clamp(1, 96);
+  final charRows = (charCols * h / w * .5).round().clamp(1, 96);
+  // Punktbild: 2x2 Pixel je Zeichen, 4 Stufen
+  final cols = dots ? charCols * 2 : charCols, rows = dots ? charRows * 2 : charRows;
+  if (dots) levels = 4;
   final lum = <double>[];
   final rgb = <List<double>>[];
   for (var cy = 0; cy < rows; cy++) {
@@ -244,5 +254,6 @@ Attach asciiPhotoDart(Uint8List rgba, int w, int h, int cols, int levels, bool c
       color: color,
       shades: shades,
       colors: colors,
-      data: List.filled(shades.length * 3 ~/ 8, 0));
+      mode: dots ? 1 : 0,
+      data: List.filled(shades.length * (dots ? 2 : 3) ~/ 8, 0));
 }

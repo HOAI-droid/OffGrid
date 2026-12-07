@@ -26,7 +26,8 @@ pub enum PayloadKind {
     Vote,
     /// `battery`, `pressure_hpa`, `altitude_m`, `temp_c`, `humidity`
     Sensor,
-    /// `width`, `height`, `levels`, `color`, `shades`, `colors`, `data` = gepackt
+    /// `width`, `height`, `levels`, `color`, `shades`, `colors`, `data` = gepackt,
+    /// `mode` 1 = Punktbild (Breite/Hoehe in Pixeln, 2x2 je Zeichen)
     Image,
     /// `mode`, `data` = Codec2-Rahmen, `num` = Dauer in ms
     Voice,
@@ -219,6 +220,7 @@ pub(crate) fn to_content(p: &Payload) -> anyhow::Result<Content> {
             height: p.height as u8,
             levels: p.levels,
             color: p.color,
+            dots: p.mode == 1,
             codec: media::CODEC_CTX1,
             data: p.data.clone(),
         }),
@@ -264,6 +266,7 @@ pub(crate) fn from_content(c: Content) -> Payload {
                 height: c.height as u32,
                 levels: c.levels,
                 color: !c.colors.is_empty(),
+                mode: c.dots as u8,
                 shades: c.shades,
                 colors: c.colors,
                 data: img.data,
@@ -320,7 +323,8 @@ pub fn payload_summary(p: &Payload) -> String {
 /// Foto (RGBA-Pixel) → ASCII-Payload. `cols` = Breite in Zeichen (48/64/80/96),
 /// `levels` 8 oder 16. Ergebnis enthaelt die Zellen zur Vorschau und die gepackten Bytes.
 #[frb(sync)]
-/// `contrast` 1 = automatisch (0,25..4), `brightness` -1..1.
+/// `contrast` 1 = automatisch (0,25..4), `brightness` -1..1. `dots`: Punktbild
+/// (2x2 Pixel je Zeichen, 4 Stufen; `levels` wird dann nicht beachtet).
 #[allow(clippy::too_many_arguments)]
 pub fn image_from_rgba(
     rgba: Vec<u8>,
@@ -331,9 +335,15 @@ pub fn image_from_rgba(
     color: bool,
     contrast: f64,
     brightness: f64,
+    dots: bool,
 ) -> anyhow::Result<Payload> {
     let adj = media::Adjust { contrast, brightness };
-    let c = media::cells_from_rgba_adj(&rgba, width as usize, height as usize, cols, levels, color, adj)
+    let (w, h) = (width as usize, height as usize);
+    let c = if dots {
+        media::dots_from_rgba(&rgba, w, h, cols, color, adj)
+    } else {
+        media::cells_from_rgba_adj(&rgba, w, h, cols, levels, color, adj)
+    }
         .map_err(|e| anyhow::anyhow!("{e:?}"))?;
     let img = media::encode(&c).map_err(|e| anyhow::anyhow!("{e:?}"))?;
     Ok(from_content(Content::Image(img)))
@@ -482,13 +492,19 @@ mod tests {
     fn image_and_summary() {
         let (w, h) = (320, 240);
         let rgba: Vec<u8> = (0..w * h).flat_map(|i| [(i % w) as u8, (i / w) as u8, 128, 255]).collect();
-        let p = image_from_rgba(rgba, w as u32, h as u32, 48, 16, true, 1.0, 0.0).unwrap();
+        let p = image_from_rgba(rgba.clone(), w as u32, h as u32, 48, 16, true, 1.0, 0.0, false).unwrap();
         assert_eq!((p.width, p.height), (48, 18));
         assert_eq!(p.shades.len(), 48 * 18);
         let back = roundtrip(p.clone());
         assert_eq!(back.shades, p.shades);
         assert_eq!(back.colors, p.colors);
         assert_eq!(payload_summary(&p), "[foto 48x18]");
+        // punktbild: doppelte aufloesung, 4 stufen, kommt als punktbild an
+        let d = image_from_rgba(rgba, w as u32, h as u32, 48, 16, true, 1.0, 0.0, true).unwrap();
+        assert_eq!((d.width, d.height, d.levels, d.mode), (96, 36, 4, 1));
+        let back = roundtrip(d.clone());
+        assert_eq!((back.mode, back.levels, back.shades.len()), (1, 4, 96 * 36));
+        assert_eq!(back.shades, d.shades);
     }
 
     #[test]

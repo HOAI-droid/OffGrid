@@ -75,7 +75,7 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 - ✅ **Bluetooth Handy zu Handy:** Geräte in der Nähe finden, Kontakt per Fingerabdruck
   hinzufügen, Nachrichten auch über andere Handys weiterleiten lassen
 - ✅ **Anhänge im Chat:** Position, Treffpunkt mit Uhrzeit, Umfragen mit Abstimmung,
-  Sensoren (Akku, Luftdruck, Höhe), Foto als ASCII (48–96 Zeichen, Farbe), Sprachnachrichten
+  Sensoren (Akku, Luftdruck, Höhe), Foto als Punktbild oder ASCII (48–96 Zeichen, Farbe, Kontrast und Helligkeit einstellbar), Sprachnachrichten
   mit Codec2 (150 Byte pro Sekunde)
 - ✅ **Notfallbausteine:** fertige Sätze wie „wir sind 4 personen“, „brauchen wasser“, „straße gesperrt“
   antippen (unter `+` → `! notfall`). Jeder Satz kostet 1 Byte, und der Empfänger liest ihn in **seiner** Sprache

@@ -234,6 +234,7 @@ abstract class RustLibApi extends BaseApi {
     required bool color,
     required double contrast,
     required double brightness,
+    required bool dots,
   });
 
   Future<void> crateApiDemoInitApp();
@@ -1308,6 +1309,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required bool color,
     required double contrast,
     required double brightness,
+    required bool dots,
   }) {
     return handler.executeSync(
       SyncTask(
@@ -1321,6 +1323,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_bool(color, serializer);
           sse_encode_f_64(contrast, serializer);
           sse_encode_f_64(brightness, serializer);
+          sse_encode_bool(dots, serializer);
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
         },
         codec: SseCodec(
@@ -1337,6 +1340,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           color,
           contrast,
           brightness,
+          dots,
         ],
         apiImpl: this,
       ),
@@ -1355,6 +1359,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "color",
           "contrast",
           "brightness",
+          "dots",
         ],
       );
 

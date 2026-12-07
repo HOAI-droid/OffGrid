@@ -122,9 +122,12 @@ impl Sensor {
 pub struct Image {
     pub width: u8,
     pub height: u8,
-    /// 8 oder 16 Helligkeitsstufen.
+    /// 4, 8 oder 16 Helligkeitsstufen.
     pub levels: u8,
     pub color: bool,
+    /// Punktbild: Breite/Hoehe zaehlen Pixel (2x2 je Zeichen), der Empfaenger
+    /// zeichnet Punkte statt Buchstaben.
+    pub dots: bool,
     pub codec: u8,
     pub data: Vec<u8>,
 }
@@ -263,7 +266,10 @@ impl Content {
             Content::Image(i) => {
                 v.push(i.width);
                 v.push(i.height);
-                v.push(((i.levels == 16) as u8) | ((i.color as u8) << 1));
+                // bit0 16 stufen, bit1 farbe, bit2 punktbild, bit3 4 stufen
+                v.push(
+                    ((i.levels == 16) as u8) | ((i.color as u8) << 1) | ((i.dots as u8) << 2) | (((i.levels == 4) as u8) << 3),
+                );
                 v.push(i.codec);
                 v.extend_from_slice(&i.data);
             }
@@ -355,8 +361,15 @@ impl Content {
                 Content::Image(Image {
                     width,
                     height,
-                    levels: if f & 1 != 0 { 16 } else { 8 },
+                    levels: if f & 8 != 0 {
+                        4
+                    } else if f & 1 != 0 {
+                        16
+                    } else {
+                        8
+                    },
                     color: f & 2 != 0,
+                    dots: f & 4 != 0,
                     codec: r.u8()?,
                     data: r.rest().to_vec(),
                 })
@@ -416,7 +429,9 @@ mod tests {
             question: "abmarsch morgen?".into(),
             options: vec!["7:00 uhr".into(), "8:00 uhr".into(), "9:00 uhr".into()],
         });
-        rt(Content::Image(Image { width: 64, height: 22, levels: 16, color: true, codec: 1, data: vec![1, 2, 3] }));
+        rt(Content::Image(Image { width: 64, height: 22, levels: 16, color: true, dots: false, codec: 1, data: vec![1, 2, 3] }));
+        rt(Content::Image(Image { width: 128, height: 44, levels: 4, color: true, dots: true, codec: 1, data: vec![1, 2, 3] }));
+        rt(Content::Image(Image { width: 128, height: 44, levels: 8, color: false, dots: true, codec: 1, data: vec![4] }));
         rt(Content::Voice { mode: 7, frames: vec![0; 87] });
         rt(Content::Sketch(vec![4, 5, 6]));
     }

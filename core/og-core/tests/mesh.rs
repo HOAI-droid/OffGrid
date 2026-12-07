@@ -210,6 +210,7 @@ fn image(n: usize) -> Content {
         height: 32,
         levels: 16,
         color: false,
+        dots: false,
         codec: 0,
         data: (0..n).map(|i| (i * 31 % 251) as u8).collect(),
     })

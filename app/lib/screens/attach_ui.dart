@@ -2,6 +2,7 @@
 // Sensoren, ASCII-Foto, Sprachnachricht.
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show PointMode;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -36,16 +37,35 @@ class AsciiPhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ramp = a.levels == 16 ? ramp16 : ramp8;
+    final ramp = a.levels == 8 ? ramp8 : ramp16;
+    // Punktbild als Buchstaben: 2x2 Pixel je Zeichen mitteln
+    int shade(int x, int y) {
+      if (!a.dots) {
+        final i = y * a.width + x;
+        return i < a.shades.length ? a.shades[i] : 0;
+      }
+      var s = 0, n = 0;
+      for (var dy = 0; dy < 2; dy++) {
+        for (var dx = 0; dx < 2; dx++) {
+          final px = x * 2 + dx, py = y * 2 + dy;
+          if (px < a.width && py < a.height && py * a.width + px < a.shades.length) {
+            s += a.shades[py * a.width + px];
+            n++;
+          }
+        }
+      }
+      return n == 0 ? 0 : (s / n / math.max(1, a.levels - 1) * (ramp.length - 1)).round();
+    }
+
     final lines = <TextSpan>[];
-    for (var y = 0; y < a.height; y++) {
+    final rows = a.charRows, cols = a.charCols;
+    for (var y = 0; y < rows; y++) {
       final spans = <TextSpan>[];
       var run = StringBuffer();
       var hue = -1;
-      for (var x = 0; x < a.width; x++) {
-        final i = y * a.width + x;
-        final s = i < a.shades.length ? a.shades[i] : 0;
-        final h = a.color ? a.hueAt(x, y) : 0;
+      for (var x = 0; x < cols; x++) {
+        final s = shade(x, y);
+        final h = a.color ? a.hueAt(a.dots ? x * 2 : x, a.dots ? y * 2 : y) : 0;
         if (h != hue && run.isNotEmpty) {
           spans.add(TextSpan(text: run.toString(), style: TextStyle(color: hueColors[math.max(hue, 0)])));
           run = StringBuffer();
@@ -54,7 +74,7 @@ class AsciiPhoto extends StatelessWidget {
         run.write(ramp[s.clamp(0, ramp.length - 1)]);
       }
       if (run.isNotEmpty) spans.add(TextSpan(text: run.toString(), style: TextStyle(color: hueColors[math.max(hue, 0)])));
-      if (y < a.height - 1) spans.add(const TextSpan(text: '\n'));
+      if (y < rows - 1) spans.add(const TextSpan(text: '\n'));
       lines.add(TextSpan(children: spans));
     }
     return Semantics(
@@ -66,6 +86,88 @@ class AsciiPhoto extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 4x4-Bayer-Matrix fuer geordnetes Dithering (Schwellen 0..15).
+const _bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+/// Foto als Punkte: 2x4 Punkte je Zeichen, so gross wie die ASCII-Ansicht.
+/// Funktioniert fuer Punktbilder und fuer ASCII-Bilder: die Stufen werden
+/// weich auf das Punktraster hochgerechnet und mit festem Muster gerastert.
+class DotPhoto extends StatelessWidget {
+  const DotPhoto(this.a, {super.key, this.fontSize = 8});
+  final Attach a;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final pitch = fontSize * Og.charWidth / 2;
+    return Semantics(
+      label: tr.photoSem,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: CustomPaint(
+          // Zeichen: 0,6 x 1,2 Schriftgroesse → Punktabstand 0,3 in beide Richtungen
+          size: Size(a.charCols * 2 * pitch, a.charRows * 4 * pitch),
+          painter: _DotPainter(a, pitch),
+        ),
+      ),
+    );
+  }
+}
+
+class _DotPainter extends CustomPainter {
+  _DotPainter(this.a, this.pitch);
+  final Attach a;
+  final double pitch;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sw = a.width, sh = a.height;
+    if (sw == 0 || sh == 0 || a.shades.length < sw * sh) return;
+    final dw = a.charCols * 2, dh = a.charRows * 4;
+    final px = size.width / dw, py = size.height / dh;
+    final top = math.max(1, a.levels - 1);
+    double v(int x, int y) => a.shades[y.clamp(0, sh - 1) * sw + x.clamp(0, sw - 1)] / top;
+    final byHue = List.generate(hueColors.length, (_) => <Offset>[]);
+    for (var y = 0; y < dh; y++) {
+      final fy = (y + .5) * sh / dh - .5;
+      final y0 = fy.floor(), ty = fy - y0;
+      for (var x = 0; x < dw; x++) {
+        final fx = (x + .5) * sw / dw - .5;
+        final x0 = fx.floor(), tx = fx - x0;
+        final val = (v(x0, y0) * (1 - tx) + v(x0 + 1, y0) * tx) * (1 - ty) + (v(x0, y0 + 1) * (1 - tx) + v(x0 + 1, y0 + 1) * tx) * ty;
+        if (val * 16 <= _bayer[(y & 3) * 4 + (x & 3)] + .5) continue;
+        final h = a.color ? a.hueAt(((x + .5) * sw / dw).floor(), ((y + .5) * sh / dh).floor()) : 0;
+        byHue[h].add(Offset((x + .5) * px, (y + .5) * py));
+      }
+    }
+    for (var h = 0; h < byHue.length; h++) {
+      if (byHue[h].isEmpty) continue;
+      canvas.drawPoints(
+          PointMode.points,
+          byHue[h],
+          Paint()
+            ..color = hueColors[h]
+            ..strokeWidth = math.min(px, py) * .78
+            ..strokeCap = StrokeCap.round);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DotPainter old) => old.a != a || old.pitch != pitch;
+}
+
+/// Foto als Punkte oder Buchstaben.
+class PhotoView extends StatelessWidget {
+  const PhotoView(this.a, {super.key, required this.dots, this.fontSize = 8});
+  final Attach a;
+  final bool dots;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) => dots ? DotPhoto(a, fontSize: fontSize) : AsciiPhoto(a, fontSize: fontSize);
 }
 
 /// "50.11090 n  8.68210 o" (Himmelsrichtungen in der eingestellten Sprache).
@@ -137,11 +239,7 @@ class AttachBody extends StatelessWidget {
           if (x.humidity != null) ('${tr.humidity.padRight(11)}${x.humidity} %', ogStyle(12, c)),
         ]);
       case AttachKind.image:
-        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          AsciiPhoto(x),
-          const SizedBox(height: 3),
-          Text(tr.photoInfo(x.width, x.height, x.levels, x.color), style: ogStyle(10, Og.dim)),
-        ]);
+        return _PhotoBubble(x);
       case AttachKind.voice:
         return VoiceView(a: x, store: store, device: device);
       case AttachKind.vote || AttachKind.sos || AttachKind.other:
@@ -154,6 +252,54 @@ class AttachBody extends StatelessWidget {
         label: tr.onMapSem,
         child: InkWell(onTap: () => store.showOnMap(m.attach!.lat, m.attach!.lon), child: child),
       );
+}
+
+/// "[punkte] ascii": Ansicht eines Fotos waehlen.
+class ViewSwitch extends StatelessWidget {
+  const ViewSwitch({super.key, required this.dots, required this.onChange});
+  final bool dots;
+  final ValueChanged<bool> onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    Widget opt(bool d, String label) => Semantics(
+          button: true,
+          selected: d == dots,
+          child: InkWell(
+            onTap: () => onChange(d),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              child: Text(d == dots ? '[$label]' : ' $label ', style: ogStyle(11, d == dots ? a : Og.dim, bold: d == dots)),
+            ),
+          ),
+        );
+    return Row(mainAxisSize: MainAxisSize.min, children: [opt(true, tr.viewDots), opt(false, tr.viewAscii)]);
+  }
+}
+
+/// Foto in der Blase: so, wie es geschickt wurde; umschaltbar.
+class _PhotoBubble extends StatefulWidget {
+  const _PhotoBubble(this.a);
+  final Attach a;
+
+  @override
+  State<_PhotoBubble> createState() => _PhotoBubbleState();
+}
+
+class _PhotoBubbleState extends State<_PhotoBubble> {
+  late bool dots = widget.a.dots;
+
+  @override
+  Widget build(BuildContext context) {
+    final x = widget.a;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      PhotoView(x, dots: dots),
+      const SizedBox(height: 3),
+      Text(tr.photoInfo(x.charCols, x.charRows, x.levels, x.color), style: ogStyle(10, Og.dim)),
+      ViewSwitch(dots: dots, onChange: (d) => setState(() => dots = d)),
+    ]);
+  }
 }
 
 class _PollView extends StatelessWidget {
@@ -521,8 +667,9 @@ Future<Attach?> composePhoto(BuildContext context, Backend b, Rgba img) {
   var cols = 64;
   var color = true;
   var contrast = 1.0, bright = 0.0;
+  var dots = true;
   Attach make() => b.photo(img.pixels, img.width, img.height,
-      cols: cols, levels: 16, color: color, contrast: contrast, brightness: bright);
+      cols: cols, levels: 16, color: color, contrast: contrast, brightness: bright, dots: dots);
   var cur = make();
   return ogDialog<Attach>(
     context,
@@ -530,8 +677,16 @@ Future<Attach?> composePhoto(BuildContext context, Backend b, Rgba img) {
     (context, set) => SizedBox(
       width: 320,
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        AsciiPhoto(cur, fontSize: 6),
+        PhotoView(cur, dots: dots, fontSize: 6),
         const SizedBox(height: 8),
+        ViewSwitch(
+          dots: dots,
+          onChange: (d) => set(() {
+            dots = d;
+            cur = make();
+          }),
+        ),
+        const SizedBox(height: 6),
         Wrap(spacing: 6, runSpacing: 6, children: [
           for (final w in [48, 64, 80, 96])
             OgButton('$w', filled: cols == w, minHeight: 34, onTap: () => set(() {
@@ -570,7 +725,7 @@ Future<Attach?> composePhoto(BuildContext context, Backend b, Rgba img) {
           }),
         ),
         const SizedBox(height: 6),
-        Text(tr.photoSize(cur.width, cur.height, cur.data.length + 33), style: ogStyle(11, Og.mid)),
+        Text(tr.photoSize(cur.charCols, cur.charRows, cur.data.length + 33), style: ogStyle(11, Og.mid)),
         if (cur.data.length > 1500) Text(tr.photoBig, style: ogStyle(10, Og.amber)),
       ]),
     ),

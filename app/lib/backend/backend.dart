@@ -134,9 +134,16 @@ abstract class Backend {
 
   /// Foto (RGBA) → ASCII-Inhalt zum Senden. [contrast] 1 = automatisch
   /// (0,25..4), [brightness] -1..1.
+  /// [dots]: Punktbild (2x2 Pixel je Zeichen, 4 Stufen), sonst ASCII.
   Attach photo(Uint8List rgba, int width, int height,
-          {int cols = 64, int levels = 16, bool color = true, double contrast = 1, double brightness = 0}) =>
-      asciiPhotoDart(rgba, width, height, cols, levels, color, contrast: contrast, brightness: brightness);
+          {int cols = 64,
+          int levels = 16,
+          bool color = true,
+          double contrast = 1,
+          double brightness = 0,
+          bool dots = false}) =>
+      asciiPhotoDart(rgba, width, height, cols, levels, color,
+          contrast: contrast, brightness: brightness, dots: dots);
 
   /// Aufnahme (16 bit mono) → Sprach-Inhalt (Codec2).
   Attach voice(Int16List pcm, int sampleRate) => throw UnsupportedError('sprache braucht den rust-kern');

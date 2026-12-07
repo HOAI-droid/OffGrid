@@ -431,6 +431,10 @@ class SEs implements S {
       };
 
   @override
+  String get viewDots => 'puntos';
+  @override
+  String get viewAscii => 'ascii';
+  @override
   String get contrast => 'contraste';
   @override
   String get brightness => 'brillo';

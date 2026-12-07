@@ -433,6 +433,10 @@ class STr implements S {
       };
 
   @override
+  String get viewDots => 'noktalar';
+  @override
+  String get viewAscii => 'ascii';
+  @override
   String get contrast => 'kontrast';
   @override
   String get brightness => 'parlaklık';

@@ -431,6 +431,10 @@ class SDe implements S {
       };
 
   @override
+  String get viewDots => 'punkte';
+  @override
+  String get viewAscii => 'ascii';
+  @override
   String get contrast => 'kontrast';
   @override
   String get brightness => 'helligkeit';

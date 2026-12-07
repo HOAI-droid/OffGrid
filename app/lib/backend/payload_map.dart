@@ -98,7 +98,12 @@ Sent sentOf(demo.SendInfo s) =>
 mixin RustMedia on Backend {
   @override
   Attach photo(Uint8List rgba, int width, int height,
-          {int cols = 64, int levels = 16, bool color = true, double contrast = 1, double brightness = 0}) =>
+          {int cols = 64,
+          int levels = 16,
+          bool color = true,
+          double contrast = 1,
+          double brightness = 0,
+          bool dots = false}) =>
       fromPayload(c.imageFromRgba(
           rgba: rgba,
           width: width,
@@ -107,7 +112,8 @@ mixin RustMedia on Backend {
           levels: levels,
           color: color,
           contrast: contrast,
-          brightness: brightness))!;
+          brightness: brightness,
+          dots: dots))!;
 
   @override
   Attach voice(Int16List pcm, int sampleRate) =>

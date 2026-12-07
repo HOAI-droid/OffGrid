@@ -247,7 +247,8 @@ flags    1 B     welche felder gültig
 ### 5.11 Foto als ASCII (umgesetzt in `og-core/src/media.rs`)
 
 ```
-kopf   4 B   breite 1 B, höhe 1 B, flags 1 B (bit0: 16 stufen statt 8, bit1: farbe), codec 1 B
+kopf   4 B   breite 1 B, höhe 1 B, flags 1 B, codec 1 B
+             flags: bit0 16 stufen, bit1 farbe, bit2 punktbild, bit3 4 stufen (sonst 8)
 daten  n B   ein arithmetisch codierter strom: erst alle helligkeiten, dann alle farbtöne
 ```
 
@@ -267,6 +268,22 @@ daten  n B   ein arithmetisch codierter strom: erst alle helligkeiten, dann alle
   - 80: ~0,5–1,5 kB
   - 96: ~0,7–2,2 kB
 - Ab etwa 1 kB lieber über BLE oder WLAN, sonst als Fragmente über LoRa.
+- **Kontrast und Helligkeit** stellt der Absender ein (wirkt nach dem automatischen Strecken);
+  am Format ändert das nichts.
+
+#### 5.11.1 Punktbild (Dithering, umgesetzt)
+
+Statt Buchstaben zeichnet der Empfänger **Punkte**, 2×4 je Zeichen wie die Karte.
+
+- **Übertragen:** 2×2 Pixel je Zeichen mit **4 Stufen** (bit2 + bit3). Breite und Höhe zählen dann Pixel
+  (ein Bild mit 64 Zeichen Breite hat 128 Pixel). Gleicher Codec, Farbton je 2×2 Pixel, also je Zeichen.
+- **Beim Empfänger:** Stufen weich auf das Punktraster hochrechnen, dann mit fester 4×4-Bayer-Matrix rastern.
+  Jeder Punkt hat die Farbe seines Zeichens. Auch alte ASCII-Bilder lassen sich so als Punkte zeigen, und
+  Punktbilder als Buchstaben (2×2 Pixel gemittelt).
+- **Warum 4 Stufen und nicht 1 Bit:** echtes 1-Bit-Dithering (Floyd-Steinberg) auf Punktauflösung ist
+  verrauscht und kostete im Test das **Dreifache**. 4 Stufen auf doppelter Auflösung lassen sich gut packen.
+- **Gemessen** (5 Fotos, je 64 und 96 Zeichen breit): Punktbild ohne Farbe 20–50 % kleiner als ASCII mit
+  16 Stufen, mit Farbe 5–40 % kleiner (die Farbe ist viermal so fein). Und deutlich besser lesbar.
 
 ### 5.12 Sprache (Codec2)
 

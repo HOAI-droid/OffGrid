@@ -269,6 +269,8 @@ abstract class S {
   Map<String, String> get places;
 
   String get contrast;
+  String get viewDots;
+  String get viewAscii;
   String get brightness;
 
   // ------------------------------------------------------------ notfallbausteine

@@ -431,6 +431,10 @@ class SPt implements S {
       };
 
   @override
+  String get viewDots => 'pontos';
+  @override
+  String get viewAscii => 'ascii';
+  @override
   String get contrast => 'contraste';
   @override
   String get brightness => 'brilho';

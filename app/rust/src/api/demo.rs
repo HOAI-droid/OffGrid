@@ -445,7 +445,7 @@ mod tests {
         let f = m
             .send(
                 1,
-                ct::image_from_rgba(rgba, 200, 200, 64, 16, true, 1.0, 0.0).unwrap(),
+                ct::image_from_rgba(rgba, 200, 200, 64, 16, true, 1.0, 0.0, false).unwrap(),
             )
             .unwrap();
         let ev = m.step(40_000);

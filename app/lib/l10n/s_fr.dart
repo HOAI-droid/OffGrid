@@ -431,6 +431,10 @@ class SFr implements S {
       };
 
   @override
+  String get viewDots => 'points';
+  @override
+  String get viewAscii => 'ascii';
+  @override
   String get contrast => 'contraste';
   @override
   String get brightness => 'luminosité';

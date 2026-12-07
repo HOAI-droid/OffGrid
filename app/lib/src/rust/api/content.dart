@@ -17,7 +17,8 @@ String payloadSummary({required Payload p}) =>
 
 /// Foto (RGBA-Pixel) → ASCII-Payload. `cols` = Breite in Zeichen (48/64/80/96),
 /// `levels` 8 oder 16. Ergebnis enthaelt die Zellen zur Vorschau und die gepackten Bytes.
-/// `contrast` 1 = automatisch (0,25..4), `brightness` -1..1.
+/// `contrast` 1 = automatisch (0,25..4), `brightness` -1..1. `dots`: Punktbild
+/// (2x2 Pixel je Zeichen, 4 Stufen; `levels` wird dann nicht beachtet).
 Payload imageFromRgba({
   required List<int> rgba,
   required int width,
@@ -27,6 +28,7 @@ Payload imageFromRgba({
   required bool color,
   required double contrast,
   required double brightness,
+  required bool dots,
 }) => RustLib.instance.api.crateApiContentImageFromRgba(
   rgba: rgba,
   width: width,
@@ -36,6 +38,7 @@ Payload imageFromRgba({
   color: color,
   contrast: contrast,
   brightness: brightness,
+  dots: dots,
 );
 
 /// Aufnahme (16 bit mono, beliebige Abtastrate ≥ 8 kHz) → Sprach-Payload mit Codec2.
@@ -265,7 +268,8 @@ enum PayloadKind {
   /// `battery`, `pressure_hpa`, `altitude_m`, `temp_c`, `humidity`
   sensor,
 
-  /// `width`, `height`, `levels`, `color`, `shades`, `colors`, `data` = gepackt
+  /// `width`, `height`, `levels`, `color`, `shades`, `colors`, `data` = gepackt,
+  /// `mode` 1 = Punktbild (Breite/Hoehe in Pixeln, 2x2 je Zeichen)
   image,
 
   /// `mode`, `data` = Codec2-Rahmen, `num` = Dauer in ms

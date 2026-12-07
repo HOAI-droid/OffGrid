@@ -250,12 +250,31 @@ void main() {
     await t.pump();
     expect(inDialog(find.text('##..........')), findsNWidgets(1));
     expect(inDialog(find.text('######......')), findsOneWidget, reason: 'helligkeit in der mitte');
+    // ansicht: punkte (standard) oder ascii; das punktbild ist kleiner
+    expect(inDialog(find.text('[punkte]')), findsOneWidget);
+    final dotBytes = find.textContaining(' b auf dem funk').evaluate().single.widget as Text;
+    await t.tap(inDialog(find.text(' ascii ')));
+    await t.pump();
+    expect(inDialog(find.text('[ascii]')), findsOneWidget);
+    final asciiBytes = find.textContaining(' b auf dem funk').evaluate().single.widget as Text;
+    int bytesOf(Text w) => int.parse(RegExp(r'(\d+) b auf').firstMatch(w.data!)!.group(1)!);
+    expect(bytesOf(dotBytes), lessThan(bytesOf(asciiBytes)));
+    await t.tap(inDialog(find.text(' punkte ')));
+    await t.pump();
     await t.tap(find.text('senden').last);
     await t.pumpAndSettle(const Duration(milliseconds: 100));
-    expect(store.of(2).last.attach!.width, 64);
+    final sent = store.of(2).last.attach!;
+    expect((sent.dots, sent.charCols, sent.width, sent.levels), (true, 64, 128, 4));
     await frames(t, 6);
     // echtes Foto-Format nur mit Rust-Bibliothek, sonst nicht vergleichen
     if (haveRust) await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/attach.png'));
+    // in der blase auf buchstaben umschalten und zurueck
+    await t.tap(find.text(' ascii ').last);
+    await t.pump();
+    expect(find.text('[ascii]'), findsOneWidget);
+    if (haveRust) await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/attach_ascii.png'));
+    await t.tap(find.text(' punkte ').last);
+    await t.pump();
     store.tick(4000);
 
     // Notruf von anna kommt an: roter Balken, Entfernung und Richtung

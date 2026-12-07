@@ -1623,6 +1623,7 @@ fn wire__crate__api__content__image_from_rgba_impl(
             let api_color = <bool>::sse_decode(&mut deserializer);
             let api_contrast = <f64>::sse_decode(&mut deserializer);
             let api_brightness = <f64>::sse_decode(&mut deserializer);
+            let api_dots = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                 (move || {
@@ -1635,6 +1636,7 @@ fn wire__crate__api__content__image_from_rgba_impl(
                         api_color,
                         api_contrast,
                         api_brightness,
+                        api_dots,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })(),

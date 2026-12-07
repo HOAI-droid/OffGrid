@@ -431,6 +431,10 @@ class SEn implements S {
       };
 
   @override
+  String get viewDots => 'dots';
+  @override
+  String get viewAscii => 'ascii';
+  @override
   String get contrast => 'contrast';
   @override
   String get brightness => 'brightness';
