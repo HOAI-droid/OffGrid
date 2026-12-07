@@ -1,0 +1,421 @@
+# OffGrid-Protokoll (OGP) — Entwurf v0.1
+
+Stand: Dezember 2026 · Status: **Vorschlag zur Diskussion**, nichts davon ist final.
+Zahlen zu Kompression, Kartengrößen und Funk-Durchsatz sind Schätzungen. Sie müssen mit Prototypen gemessen werden.
+
+---
+
+## 0. Ziele
+
+1. **Jedes Byte zählt.** LoRa überträgt im EU868-Band bei 1 % Duty-Cycle nur ca. 36 s pro Stunde. Alles ist binär, fest definiert und klein, kein JSON, kein Freitext-Protokoll.
+2. **Was alle Apps schon kennen, wird nicht übertragen.** Sticker, Profil-Logos, Status-Codes, Wörterbücher und Kartenpakete liegen in der App. Übertragen werden nur Nummern.
+3. **Ende-zu-Ende-verschlüsselt, ohne Server.** Identität ist ein Schlüsselpaar, nicht eine Telefonnummer.
+4. **Ein Format, viele Wege.** Dieselbe Nachricht kann über BLE, WLAN, LoRa, Funk oder Internet laufen. Jeder Knoten wählt den Weg.
+5. **Speichern und weiterleiten.** Nachrichten bleiben bis zu 24 h im Netz, bis sie zugestellt sind.
+6. **Erweiterbar.** Jede Schicht hat eine Versions- oder Codec-ID. Alte Geräte verstehen das, was sie können, und ignorieren den Rest.
+
+---
+
+## 1. Schichten
+
+```
++-----------------------------------------------------------+
+| 5  inhalt     text, position, sticker, foto, sprache ...  |  abschnitt 5
++-----------------------------------------------------------+
+| 4  krypto     e2e: x25519 + chacha20-poly1305, signaturen |  abschnitt 4
++-----------------------------------------------------------+
+| 3  mesh       routing, ttl, quittungen, store & forward   |  abschnitt 3
++-----------------------------------------------------------+
+| 2  link       rahmen je transport, fragmente              |  abschnitt 2
++-----------------------------------------------------------+
+| 1  transport  ble · wlan · lora (OGL) · funk-fsk · inet   |  abschnitt 6
++-----------------------------------------------------------+
+| 0  sync       kartenpakete, app-kataloge (nur ble/wlan)   |  abschnitt 8
++-----------------------------------------------------------+
+```
+
+---
+
+## 2. Identität
+
+| Element | Größe | Beschreibung |
+|---|---|---|
+| Schlüsselpaar | 32 B öffentlich | Ed25519 (Signatur), daraus X25519 (Schlüsseltausch) abgeleitet |
+| Node-ID | 3 B (Netz) / 8 B (Anzeige) | Hash des öffentlichen Schlüssels |
+| Handle | — | `name#7f3a`: Name frei wählbar, `#7f3a` = erste 2 B des Schlüssel-Hashs |
+| Profil-Logo | **2 B** | 4 bit Stil (12 von 16 belegt) + 12 bit Variante |
+| Prüfbild | 0 B | Randomart aus dem Schlüssel, wird lokal berechnet |
+
+**Eindeutigkeit:** Namen sind *nicht* eindeutig und müssen es nicht sein. Eindeutig ist der Schlüssel.
+- Zwei „anna“ unterscheiden sich durch `#tag`, Logo und Prüfbild.
+- Verifiziert wird per QR-Code von Angesicht zu Angesicht.
+- Ändert sich der Schlüssel eines Kontakts, gibt es eine deutliche Warnung.
+
+**Profil wird nur einmal übertragen.** Beim Hinzufügen eines Kontakts schickt jede Seite einmal ein `PROFIL` (siehe 5.14): Name, 2-B-Logo und eine Profil-Version.
+- Danach zeigt jede App das Logo dauerhaft lokal an und animiert es selbst.
+- Neu übertragen wird nur, wenn sich das Profil ändert. Der Empfänger merkt das an der Profil-Version (1 B), die in Quittungen mitläuft.
+
+Die 12 Logo-Generatoren sind Teil der App und deterministisch. `stil + variante` ergibt auf jedem Gerät exakt dasselbe Bild.
+
+---
+
+## 3. Mesh-Schicht
+
+### 3.1 Mesh-Kopf (10 B, auf jedem Transport gleich)
+
+```
+byte  bits  feld
+0     4|4   version (=1) | art
+1     2|3|3 prio | hops (bisher) | max-hops
+2-5   32    nachrichten-id (zufall)         -> duplikate erkennen
+6-8   24    ziel (node-id, kanal-id oder 0xFFFFFF = alle)
+9     8     restlaufzeit in 6-min-schritten (240 = 24 h)
+```
+
+**`art`:**
+
+| Wert | Name | Zweck |
+|---|---|---|
+| 0 | DATA | verschlüsselter Inhalt für eine Person oder einen Kanal |
+| 1 | ACK | Quittungen (zugestellt / gelesen), sammelbar |
+| 2 | ANNOUNCE | „ich bin da“: Node-ID, Fähigkeiten, Speicherstand |
+| 3 | ROUTE-REQ | Wegsuche |
+| 4 | ROUTE-REP | Wegantwort |
+| 5 | TRACE | Ping/Traceroute: jeder Hop hängt 6 B an |
+| 6 | SOS | **unverschlüsselt, signiert**, Priorität 0, jeder leitet weiter |
+| 7 | SYNC-OFFER | „ich habe diese Nachrichten/Pakete“ (Bloom-Filter) |
+| 8 | SYNC-REQ | „schick mir diese“ |
+| 9 | FRAG | Fragment einer großen Nachricht |
+| 10–15 | — | reserviert |
+
+**`prio`:** 0 = SOS, 1 = Nachricht, 2 = Quittung/Status, 3 = Hintergrund (Profil, Sync).
+
+### 3.2 Absender verborgen
+
+Der Absender steht **nicht** im Klartext-Kopf. Er steckt in der Verschlüsselung (siehe 4). Fremde Relais sehen nur Ziel, Größe und Zeit.
+
+Quittungen und Antworten laufen über den **Rückweg**: Jeder Knoten merkt sich für jede `nachrichten-id`, von welchem Nachbarn sie kam, bis die Laufzeit abläuft. Das ist dasselbe Prinzip wie die Rückwege bei AODV.
+
+### 3.3 Weiterleitung
+
+1. **Unbekanntes Ziel: gesteuertes Fluten.**
+   - Jeder Knoten leitet eine neue `nachrichten-id` genau einmal weiter.
+   - Vorher wartet er eine Zeit, die **mit besserem Empfang länger** wird. Dadurch senden weit entfernte Knoten zuerst.
+   - Hört ein Knoten in der Wartezeit dieselbe Nachricht von einem anderen, lässt er sie fallen.
+2. **Bekanntes Ziel: gerichtet.** Nach der ersten Zustellung kennt jeder Knoten auf dem Weg den nächsten Hop zum Ziel. Folgenachrichten gehen nur diesen Weg. Fällt der Weg aus, wird wieder geflutet.
+3. **Transportwahl pro Hop:** schnellster verfügbarer Weg (WLAN > BLE > LoRa-schnell > LoRa-weit > Funk). Bei großen Inhalten gilt: Fotos und Sprache warten lieber auf BLE oder WLAN, wenn der Empfänger in den nächsten Minuten erreichbar ist.
+
+### 3.4 Speichern und weiterleiten
+
+- Jeder Knoten mit Speicher (Handy, Relais) hält nicht zugestellte Nachrichten bis zum Ablauf der Restlaufzeit, **maximal 24 h**.
+- **Speicherkontingent:** 2 MB pro Handy, 256 kB pro ESP32-Relais. Wird es voll, fallen zuerst große, alte Inhalte niedriger Priorität heraus.
+- Treffen sich zwei Knoten, tauschen sie per `SYNC-OFFER` einen Bloom-Filter ihrer gehaltenen IDs aus, etwa 64 B für ca. 50 Nachrichten. Dann holen sie nur das Fehlende.
+
+### 3.5 Quittungen (Lesebestätigung)
+
+```
+ACK:  [anzahl 1 B] + n x ( [ref 2 B = untere 16 bit der nachrichten-id] [zustand 1 B] )
+zustand: 1 = zugestellt (gerät), 2 = gelesen (person), 3 = abgelehnt/unbekannt
+```
+
+- **Eine Quittung kostet 3 B.** Sie wird gesammelt und an die nächste Nachricht in Gegenrichtung angehängt, wenn diese innerhalb von 30 s kommt.
+- **Anzeige:** `~ wartet` · `> im netz` · `>> zugestellt` · `>>> gelesen`.
+- Lesebestätigungen lassen sich abschalten (Datenschutz). Dann wird nur `zugestellt` gesendet.
+
+---
+
+## 4. Krypto
+
+| Zweck | Verfahren |
+|---|---|
+| Schlüsseltausch | X25519, statisch pro Kontaktpaar + Tages-Epoche |
+| Verschlüsselung | ChaCha20-Poly1305 (AEAD) |
+| Signatur (SOS, Rundmeldungen, Kartenpakete) | Ed25519 |
+| Hash | BLAKE2s |
+
+### 4.1 Nachrichtenschlüssel
+
+```
+gemeinsam  = X25519(mein_privat, dein_öffentlich)
+tag_key    = BLAKE2s(gemeinsam || "og/1" || epoche_tag)          // wechselt täglich
+nonce      = nachrichten-id (4 B) || epoche_tag (2 B) || richtung (1 B) || 0-padding
+```
+
+Der Tagesschlüssel bringt **begrenzte Vorwärtssicherheit**: Alte Tagesschlüssel werden gelöscht.
+
+Ein voller Double Ratchet wie bei Signal ist über LoRa schwierig, weil Nachrichten verloren gehen und in falscher Reihenfolge ankommen können. Als optionale Stufe 2 bleibt er auf der Liste für BLE/WLAN-Verbindungen.
+
+### 4.2 Overhead pro Nachricht: 28 B
+
+```
+mesh-kopf 10 B + absender-hinweis 2 B + poly1305-tag 16 B = 28 B
+```
+
+**Absender-Hinweis:** 2 B, gebildet aus dem Hash von Absender-Schlüssel und Epoche. Der Empfänger probiert damit nur 1–2 Kontakte statt aller. Für Fremde ist das unlesbar, weil es sich täglich ändert.
+
+### 4.3 Kanäle / Gruppen
+
+- Kanalschlüssel: 32 B zufällig, geteilt per QR-Einladung.
+- Ziel im Kopf ist die Kanal-ID (3 B Hash).
+- Wer den Kanal verlässt, bekommt beim nächsten Schlüsselwechsel keinen neuen Schlüssel.
+
+### 4.4 Öffentliche, signierte Meldungen
+
+`SOS` und Rundmeldungen (z. B. „Wasserausgabe Rathaus 14 Uhr“) sind **nicht verschlüsselt**, aber mit Ed25519 signiert (64 B). Bekannte Stellen wie Feuerwehr oder Gemeinde können ihren Schlüssel vorab per QR verteilen, damit ihre Meldungen als echt erkannt werden.
+
+---
+
+## 5. Inhalte (im verschlüsselten Teil)
+
+Erstes Byte: **Inhaltstyp**. Danach folgt das feste Format des Typs.
+
+| Typ | Name | Größe | Format |
+|---|---|---|---|
+| 0x01 | TEXT | 1 + n | `codec 1 B` + gepackter Text (siehe 7) |
+| 0x02 | STATUS | **1** | Code 0–255 aus festem Katalog, in jede Sprache übersetzbar |
+| 0x03 | STICKER | **1** | Sticker-Nr. aus dem App-Katalog; Animation liegt lokal |
+| 0x04 | POSITION | **11** | siehe 5.4 |
+| 0x05 | POS-DELTA | **6** | für „finde mich“, relativ zur letzten Position |
+| 0x06 | TREFFPUNKT | ~16 | Position 8 B + Zeit 3 B + Text-Codec ~5 B |
+| 0x07 | KONTAKT | 44 | Schlüssel 32 + Logo 2 + Name ~8 + Flags 2 |
+| 0x08 | UMFRAGE | ~20 | ID 2 + Anzahl 1 + Frage und Antworten im Text-Codec |
+| 0x09 | STIMME | **3** | Umfrage-ID 2 + Wahl 1 |
+| 0x0A | SENSOR | 14 | siehe 5.10 |
+| 0x0B | FOTO | ~0,4–3 kB | siehe 5.11 |
+| 0x0C | SPRACHE | 88 B/s | Codec2 700C, 40-ms-Rahmen |
+| 0x0D | SKIZZE | ~100–300 | Striche als Delta-Punktfolgen |
+| 0x0E | PROFIL | ~12 | Name + Logo 2 B + Profil-Version 1 B; **nur bei Kontaktaufnahme oder Änderung** |
+| 0x0F | REAKTION | 3 | Ref 2 B + Sticker/Status 1 B |
+| 0x10–0x7F | — | — | reserviert (Standard) |
+| 0x80–0xFF | — | — | experimentell / Erweiterungen |
+
+### 5.4 Position (11 B)
+
+```
+lat  int32  1e-7 grad   (~1 cm)
+lon  int32  1e-7 grad
+acc  uint8  genauigkeit, log-skala: 1 m ... 10 km
+age  uint16 sekunden seit messung (max ~18 h)
+```
+
+**Datenschutz-Option „grob“:** auf 1 km gerundet, gleiches Format.
+
+### 5.5 Pos-Delta (6 B)
+
+`dlat int16`, `dlon int16` in 1e-5 Grad (ca. 1 m, ±300 m), `acc 1 B`, `age 1 B`. Gedacht für „finde mich“ mit einem Paket alle 30 s.
+
+### 5.10 Sensor (14 B)
+
+```
+akku     uint8   %
+temp     int16   0.1 °C
+druck    uint16  0.1 hPa - 8000
+hoehe    int16   m
+sats     uint8
+trend    4 B     luftdruck der letzten 6 h, 8 x 4 bit relativ
+flags    1 B     welche felder gültig
+```
+
+### 5.11 Foto als ASCII
+
+```
+kopf   4 B   breite 1 B, höhe 1 B, stufen (8|16) + farbe-an 1 B, codec 1 B
+hell   n B   helligkeitsstufen, 3 oder 4 bit je zeichen, lauflängen-codiert
+farbe  m B   optional: 3 bit (8 farbtöne) je 2x2-zeichen-block, lauflängen-codiert
+```
+
+- **Die Zeichen selbst werden nicht übertragen.** Der Empfänger kennt die Zeichen-Rampe.
+- Farbe kostet ca. 0,75 bit pro Zeichen zusätzlich.
+- **Bildgrößen (Breite in Zeichen)**:
+  - 48: ~0,4 kB
+  - 64: ~0,7 kB
+  - 80: ~1,2 kB
+  - 96: ~1,8–2,5 kB
+- Ab etwa 1 kB lieber über BLE oder WLAN, sonst als Fragmente über LoRa.
+- **Codec 2 (später):** Kontextmodell plus arithmetische Codierung statt Lauflängen. Erwartung: noch einmal ca. 30–40 % kleiner.
+
+### 5.x Fragmente
+
+`FRAG`: `gruppe 2 B`, `index 1 B`, `anzahl 1 B`, Nutzdaten.
+
+- Der Empfänger meldet Lücken als Bitmaske im ACK (1 B je 8 Fragmente).
+- Es werden nur fehlende Fragmente wiederholt.
+
+---
+
+## 6. Transporte
+
+### 6.1 BLE
+
+- **GATT-Dienst `OG` mit zwei Charakteristiken:** RX und TX für Mesh-Rahmen bis 244 B; L2CAP-CoC für Fotos und Sprache.
+- **Gleiche Verbindung für den LoRa-Begleiter** (Heltec V3, XIAO). Das Handy spricht über BLE ein kleines **Begleiter-Protokoll**:
+  ```
+  [len 1 B][cmd 1 B][daten]
+  cmd: 0x01 SEND  0x02 RECV  0x03 CONFIG(region, preset, leistung)  0x04 STATUS(akku, airtime, nachbarn)
+  ```
+- **iOS-Hintergrund:** Scannen geht nur mit Service-UUID und deutlich langsamer. Das Begleitgerät übernimmt das Speichern, während das iPhone schläft.
+
+### 6.2 WLAN
+
+| Paar | Verfahren |
+|---|---|
+| Android ↔ Android | Wi-Fi Aware (NAN) oder Wi-Fi Direct |
+| iOS ↔ iOS | Multipeer Connectivity |
+| **iOS ↔ Android** | Kein gemeinsamer P2P-Standard. Android öffnet einen lokalen Hotspot; das iPhone tritt per QR-Code (SSID + Passwort + Schlüssel) bei; danach TCP mit TLS-PSK aus den Identitäten. |
+
+Durchsatz grob 10–30 MB/s. Gedacht für Fotos, Sprache, Synchronisation und **Kartenpakete** (siehe 8).
+
+### 6.3 LoRa: eigenes Protokoll „OGL“, getrennt von Meshtastic
+
+Das Ziel ist, das Meshtastic-Netz nicht zu stören, auch wenn beide auf denselben Bändern funken. Dazu vier Maßnahmen:
+
+1. **Eigenes Sync-Wort.** Meshtastic nutzt `0x2B`, LoRaWAN `0x12`/`0x34`. OGL nimmt einen deutlich abweichenden Wert, Vorschlag `0x4F`. Das Sync-Wort trennt allein nicht zuverlässig, weil benachbarte Werte teils dekodiert werden. Deshalb kommen die folgenden Punkte dazu.
+2. **Andere Frequenzen** als die Meshtastic-Standardkanäle der Region (siehe Tabelle).
+3. **Magic-Nibble** im ersten Byte (Version 1 = `0x1x`) plus kurze Prüfsumme. Fremde Pakete werden sofort verworfen.
+4. **Erst hören, dann senden:** Kanalaktivität prüfen (CAD), vor dem Senden zufällig warten.
+
+| Region | Bereich | OGL-Vorschlag | Regeln |
+|---|---|---|---|
+| EU868 | 863–870 MHz | Hauptkanäle 868,0–868,6 MHz (125 kHz); **nur SOS** auch 869,4–869,65 MHz (500 mW, 10 %) | 1 % Duty-Cycle, 25 mW ERP im Hauptbereich. Meshtastic EU sitzt standardmäßig bei 869,525 MHz |
+| US915 | 902–928 MHz | Kanal aus Netz-ID-Hash; Meshtastic-Standard-Slot und TTN-Subband 2 (903,9–905,3) ausgenommen; 500 kHz Bandbreite (digitale Modulation, kein Hopping nötig) | max. 1 W, Dwell-Regeln beachten |
+| AU915 / AS923 / IN865 / KR920 / CN470 | je Land | Tabelle in der App, gewählt bei der Einrichtung | landesspezifisch |
+| 2,4 GHz | weltweit | SX1280-Module (optional) | kein Duty-Cycle, aber kürzere Reichweite |
+
+**Funkprofile**
+
+| Profil | SF | BW | Rate | Zweck |
+|---|---|---|---|---|
+| OGL-FAST | 7 | 250 kHz | ~11 kbit/s | Stadt, nahe Relais, Fotos |
+| OGL-STD | 9 | 125 kHz | ~1,76 kbit/s | Standard |
+| OGL-FAR | 11 | 125 kHz | ~0,54 kbit/s | Land, weite Strecken |
+| OGL-SOS | 12 | 125 kHz | ~0,29 kbit/s | Notruf, maximale Reichweite |
+
+**Rahmen:** max. 200 B Nutzlast, darin der Mesh-Kopf. Der Begleiter zählt die Sendezeit (Token-Bucket pro Region) und meldet `airtime` ans Handy. Die App zeigt das als Balken an.
+
+### 6.4 Funkgerät (UV-K5(8)) und Empfänger (ATS-20+)
+
+- **Amateurfunk verbietet Verschlüsselung.** Über Amateurfunkbänder gehen deshalb nur `SOS` und signierte öffentliche Meldungen, mit Rufzeichen, als AFSK 1200 Bd (Bell 202).
+- **Private Nachrichten nie über Amateurfunk.**
+- **ATS-20+:** nur Empfang. Denkbar als Downlink für signierte Rundmeldungen, die z. B. ein lizenzierter Rundfunk- oder Amateurfunksender in einem Datenmodus ausstrahlt. Das Handy dekodiert das Audiosignal.
+
+### 6.5 Internet (optional)
+
+Hat irgendein Knoten Internet, kann er verschlüsselte Rahmen an ein Gateway weiterreichen und so getrennte Mesh-Inseln verbinden. Das ist kein Pflichtserver: Ohne Internet funktioniert alles weiter.
+
+---
+
+## 7. Text-Codec „og-pack“
+
+**Ziel:** maximale Kompression bei vertretbarer App-Größe und ohne lange Rechenzeit.
+
+Jeder TEXT beginnt mit einer **Codec-ID (1 B)**. Geräte melden im `ANNOUNCE` als Bitmaske, welche Codecs sie können. Der Sender wählt den besten gemeinsamen.
+
+| ID | Codec | App-Größe | Rechenzeit / Nachricht | grob bit/Zeichen | Rolle |
+|---|---|---|---|---|---|
+| 0 | UTF-8 roh | 0 | 0 | 8 | Rückfallebene |
+| 1 | **og-pack 1**: Wörterbuch (~16 000 Wörter/Silben je Sprache) + Kontextmodell Ordnung 3 + arithmetische Codierung, **nur Ganzzahlen** | **~3–6 MB** (de+en), weitere Sprachen je ~2 MB nachladbar | < 1 ms | **~2,0–2,6** | **Standard** |
+| 2 | og-pack 2: kleines Sprachmodell (~10–20 Mio. Parameter, int8, deterministisch ganzzahlig) + arithmetische Codierung | ~15–25 MB je Sprachfamilie | ~30–150 ms | ~1,3–1,8 | optional „max“, Download |
+
+**Warum nicht gleich ein großes LLM?**
+- Sender und Empfänger müssen **bit-genau dasselbe** rechnen. Gleitkomma auf verschiedenen Chips (Apple, Qualcomm, Mediatek) weicht minimal ab, und dann wird die Nachricht unlesbar.
+- Deshalb rechnen beide Codecs ausschließlich mit Ganzzahlen.
+- Große Modelle (Hunderte MB) bringen bei kurzen Chat-Nachrichten nur noch wenig zusätzlich.
+
+**Empfehlung:**
+1. og-pack 1 ist fest in der App (~6 MB).
+2. og-pack 2 ist ein optionaler Download.
+3. Für beide eine Benchmark-Sammlung echter Kurznachrichten (de/en, anonymisiert) aufbauen und die bit/Zeichen messen, bevor das Format eingefroren wird.
+
+**Kontext-Vorwärmen:** Beide Seiten kennen die letzten Nachrichten im Chat. Das Modell wird damit vorbelegt, was kurze Antworten wie „ok, bis gleich“ stark verkleinert. Dafür braucht es einen gemeinsamen, quittierten Zustand. Sonst wird ohne Kontext codiert (Flag-Bit im Codec-Byte).
+
+---
+
+## 8. Kataloge und Kartenpakete
+
+### 8.1 Feste Kataloge in der App
+
+| Katalog | Inhalt | übertragen wird |
+|---|---|---|
+| Sticker v1 | 36 animierte ASCII-Sticker (Frames liegen lokal) | 1 B Nummer |
+| Logos v1 | 12 animierte Logo-Generatoren | 2 B Stil + Variante, **einmal** pro Kontakt |
+| Status v1 | 256 Codes mit Übersetzungen | 1 B |
+| Text-Codec | og-pack 1 | 0 B (Codec-ID 1 B pro Nachricht) |
+
+**Katalog-Versionen** werden im `ANNOUNCE` mitgeteilt. Kennt der Empfänger einen Sticker nicht, sieht er ein Platzhalter-Symbol mit dem Namen. Neue Sticker kommen über App-Updates oder WLAN-Sync, nie über LoRa.
+
+### 8.2 Kartenpakete
+
+**Format:** eine Datei pro Paket (PMTiles-artig, Vektor-Kacheln).
+
+- **ASCII-optimiertes Schema:** nur, was die Textkarte zeichnet (Grenzen, Küsten, Wasser, Straßen nach Klasse, Wege, Orte, POIs, optional Gebäude). Jeweils vereinfacht pro Zoomstufe.
+- **Quelle:** OpenStreetMap + Natural Earth.
+- **Signiert** vom Paket-Herausgeber (Ed25519), mit BLAKE2s-Hash pro 1-MB-Block.
+
+**Stufen**
+
+| Stufe | Inhalt | Zoom | sparsam | normal | detail |
+|---|---|---|---|---|---|
+| 0 Welt | Grenzen, Küsten, Hauptstädte, Großstädte | 0–5 | 4 MB | 4 MB | 4 MB |
+| 1 Kontinent | genauere Grenzen, Städte > 50 000, Flüsse | 6–8 | 8 MB | 15 MB | 25 MB |
+| 2 Land | Regionen, alle Orte, Haupt- und Landstraßen, Gewässer | 9–11 | 20 MB | 45 MB | 90 MB |
+| 3 Region/Bundesland | alle Straßen und Wege, POIs (+ Gebäude bei „detail“) | 12–14 | 25 MB | 60 MB | 150 MB |
+| **Summe** | | | **~57 MB** | **~124 MB** | **~269 MB** |
+
+Die Größen sind Schätzungen. Sie müssen mit echten Extrakten gemessen werden, z. B. Hessen und Deutschland.
+
+### 8.3 Ersteinrichtung
+
+1. **Ort bestimmen:** per GPS (funktioniert ohne Netz; der erste Fix dauert ohne Internet ca. 30 s bis wenige Minuten) oder durch Auswahl Kontinent → Land → Bundesland.
+2. **Daraus folgt automatisch:** die Funkregion (z. B. EU868) und die Paketliste. Beispiel Frankfurt: Welt + Europa + Deutschland + Hessen.
+3. **Profil wählen** (sparsam / normal / detail). Die App zeigt Größe und freien Speicher.
+4. **Laden** über Internet oder **per WLAN von einem Handy in der Nähe**.
+5. **Später:** weitere Pakete unter *Karte → Pakete* nachladen, z. B. vor einer Reise.
+
+Der Prototyp-Screen `v3 · einrichtung / karten` zeigt genau diesen Ablauf.
+
+### 8.4 Karten per WLAN von Handy zu Handy
+
+1. Über BLE meldet jedes Handy im `SYNC-OFFER` seine Pakete: `paket-id 4 B`, `version 2 B`, `hash 8 B`, also ca. 14 B pro Paket.
+2. Fehlt einem Handy ein Paket, das der andere hat, schlägt die App vor: *„ben#b31c hat Hessen · 60 MB · übernehmen?“*
+3. Die Übertragung läuft über WLAN (6.2):
+   - in 1-MB-Blöcken, jeder mit Hash geprüft
+   - fortsetzbar nach Abbruch
+   - aus mehreren Handys gleichzeitig, wie bei BitTorrent
+4. Nur Pakete mit gültiger Herausgeber-Signatur werden angenommen. Eine gefälschte Karte von einem Fremden ist damit ausgeschlossen.
+5. **Nie über LoRa.** Dort gehen nur Positionen (11 B).
+
+---
+
+## 9. Beispielrechnung: was kostet was über LoRa (OGL-STD, ~1,76 kbit/s)
+
+| Aktion | Nutzlast | + 28 B | Sendezeit ca. |
+|---|---|---|---|
+| Status „OK“ | 1 B | 29 B | 0,13 s |
+| Sticker | 1 B | 29 B | 0,13 s |
+| Lesebestätigung (angehängt) | 3 B | 0 B extra | 0 s |
+| Position | 11 B | 39 B | 0,18 s |
+| Text „bin gleich am treffpunkt, bringe wasser mit“ (43 Zeichen) | ~13 B | ~41 B | 0,19 s |
+| Kontaktkarte | 44 B | 72 B | 0,33 s |
+| Sprachnotiz 5 s | 437 B | 3 Fragmente | ~2,4 s |
+| Foto 64 Zeichen breit, Farbe | ~0,9 kB | 5 Fragmente | ~4,7 s |
+
+Zum Vergleich: Bei 1 % Duty-Cycle stehen in EU868 **36 s Sendezeit pro Stunde** zur Verfügung.
+
+---
+
+## 10. Offene Fragen
+
+1. **Vorwärtssicherheit:** reicht der Tagesschlüssel, oder braucht es einen Ratchet über BLE/WLAN?
+2. **Sync-Wort und Kanäle:** messen, ob OGL und Meshtastic sich gegenseitig wirklich nicht dekodieren.
+3. **og-pack:** Wörterbuch- und Modellgröße gegen gemessene Kompression abwägen.
+4. **Kartengrößen:** an echten OSM-Extrakten verifizieren.
+5. **Funk- und Rechtsfragen je Land:** Leistung, Duty-Cycle, Amateurfunk, PMR.
+6. **Metadaten-Schutz:** Auffüllen auf feste Größenklassen kostet Bytes. Vermutlich nur als Option.
+
+## 11. Nächste Schritte
+
+1. **Gemeinsamer Kern in Rust** (Krypto, Mesh, Codecs, Formate), per UniFFI in Swift und Kotlin eingebunden.
+2. **Firmware für Heltec V3 / XIAO ESP32-S3 + SX1262:** RadioLib, OGL-Rahmen, Begleiter-Protokoll über BLE, Relais-Modus mit Speichern.
+3. **Testaufbau:** 2 Handys + Heltec + XIAO, Messung von Reichweite, Airtime und Meshtastic-Koexistenz.
+4. **Benchmark-Korpus für og-pack** und Prototyp des Codecs.
+5. **Kartenpaket-Pipeline:** OSM-Extrakt → ASCII-Schema → PMTiles, Größe messen.
