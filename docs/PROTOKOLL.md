@@ -626,6 +626,12 @@ Zum Vergleich: Bei 1 % Duty-Cycle stehen in EU868 **36 s Sendezeit pro Stunde** 
 
 1. **Gemeinsamer Kern in Rust** (Krypto, Mesh, Codecs, Formate), per UniFFI in Swift und Kotlin eingebunden.
 2. **Firmware für Heltec V3 / XIAO ESP32-S3 + SX1262:** RadioLib, OGL-Rahmen, Begleiter-Protokoll über BLE, Relais-Modus mit Speichern.
-3. **Testaufbau:** 2 Handys + Heltec + XIAO, Messung von Reichweite, Airtime und Meshtastic-Koexistenz.
-4. **Benchmark-Korpus für og-pack** und Prototyp des Codecs.
-5. **Kartenpaket-Pipeline:** OSM-Extrakt → ASCII-Schema → PMTiles, Größe messen.
+   Dazu ein **offenes Notruf-WLAN** mit Anmeldeseite (eigener DNS, wie im Hotel-WLAN): Handys ohne App bekommen
+   die Gast-Seite (8.5) automatisch angezeigt, ohne Passwort und ohne QR-Code.
+3. **Verschüttet-Modus:** nach dem Notruf sparsames Lebenszeichen über Tage (seltene BLE-Werbung mit Notruf-Kennung,
+   seltene Wiederholung im Mesh, Bildschirm aus).
+4. **Suchmodus für Retter:** Signalstärke (RSSI) von Notruf-Handys in der Nähe, geglättet, mit Verlauf
+   („wärmer – kälter“ wie ein Lawinensuchgerät), mehrere Verschüttete getrennt.
+5. **Testaufbau:** 2 Handys + Heltec + XIAO, Messung von Reichweite, Airtime und Meshtastic-Koexistenz.
+6. **Benchmark-Korpus für og-pack** und Prototyp des Codecs.
+7. **Kartenpaket-Pipeline:** OSM-Extrakt → ASCII-Schema → PMTiles, Größe messen.

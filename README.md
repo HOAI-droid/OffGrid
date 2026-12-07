@@ -119,7 +119,11 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 6. ✅ Alle Inhaltstypen in der App: Foto → ASCII, Sprachnachrichten, Umfragen, Sensoren, SOS, Karte mit GPS
    (Straßenkarten für die Nahansicht folgen mit den Kartenpaketen in Schritt 5)
 7. ⏳ Erste Testversion (TestFlight / APK) → [Download](https://github.com/HOAI-droid/OffGrid/releases/latest)
-8. ⏳ Firmware für LoRa-Begleiter (Heltec V3, XIAO ESP32-S3 + SX1262), eigenes Funkprotokoll neben Meshtastic
+8. ⏳ Firmware für LoRa-Begleiter (Heltec V3, XIAO ESP32-S3 + SX1262), eigenes Funkprotokoll neben Meshtastic,
+   dazu ein offenes Notruf-WLAN: Wer es antippt, bekommt die Notfall-Seite automatisch (wie im Hotel-WLAN), ohne App und ohne Kamera
+9. ⏳ **Verschüttet-Modus:** nach dem Notruf sendet das Handy tagelang sparsam ein Lebenszeichen
+10. ⏳ **Suchmodus für Retter:** Signalstärke von Notruf-Handys in der Nähe, „wärmer – kälter“ wie ein Lawinensuchgerät
+11. ⏳ Schutzmodus (normal / leise / unsichtbar, Schnell-Löschen)
 
 Später: Funkgeräte (UV-K5) und Empfänger (ATS-20+) als Notfallweg, Gruppen, Offline-Karten zum Tauschen.
 
