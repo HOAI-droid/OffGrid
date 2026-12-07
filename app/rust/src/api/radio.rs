@@ -7,9 +7,10 @@
 //!   tick(now) alle ~50 ms         -> Wiederholungen, Weiterleitung, Quittungen
 //!   take_chunks() / take_events() -> rausschreiben / anzeigen
 
+use crate::api::content::{self as ct, Payload};
 use crate::api::demo::SendInfo;
 use flutter_rust_bridge::frb;
-use og_core::content::Content;
+use og_core::content::{Content, Position};
 use og_core::identity::{Identity, Logo, PublicId};
 use og_core::link::{self, Hello, LinkCodec, Packet};
 use og_core::mesh::{Action, Config, Event, LinkId, Node, RxInfo};
@@ -32,6 +33,8 @@ pub enum RadioEventKind {
     Message,
     Delivered,
     Read,
+    /// Notruf von irgendwem im Netz (signiert geprueft), `payload` mit Position.
+    Sos,
 }
 
 /// Ereignis fuer die App. Nicht jedes Feld ist bei jeder Art gesetzt.
@@ -47,8 +50,11 @@ pub struct RadioEvent {
     pub logo_style: u8,
     pub logo_variant: u16,
     pub msg_id: u32,
+    /// Bei `Message`: Kurzfassung (Text bzw. `[foto 64x24]` ...).
     pub text: String,
     pub hops: u8,
+    /// Bei `Message` und `Sos`: der volle Inhalt.
+    pub payload: Option<Payload>,
 }
 
 impl RadioEvent {
@@ -65,6 +71,7 @@ impl RadioEvent {
             msg_id: 0,
             text: String::new(),
             hops: 0,
+            payload: None,
         }
     }
 }
@@ -283,6 +290,33 @@ impl Radio {
         Ok(SendInfo { msg_id: u32::from_be_bytes(id), text_bytes: 0, packed_bytes: 1, wire_bytes: (28 + body) as u32 })
     }
 
+    /// Beliebiger Inhalt (Umfrage, Position, Foto, Sprache ...). Grosse Inhalte
+    /// werden im Kern automatisch in Fragmente geteilt.
+    #[frb(sync)]
+    pub fn send(&mut self, to: String, payload: Payload, now_ms: u64) -> anyhow::Result<SendInfo> {
+        let k = peer_key(&to)?;
+        let c = ct::to_content(&payload)?;
+        let body = c.encode().len();
+        let id = self.node.send(&k, &c, now_ms).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        self.pump();
+        let frames = (28 + body).div_ceil(og_core::wire::MAX_FRAME) as u32;
+        Ok(SendInfo {
+            msg_id: u32::from_be_bytes(id),
+            text_bytes: 0,
+            packed_bytes: body as u32,
+            wire_bytes: (28 + body) as u32 + frames.saturating_sub(1) * 16,
+        })
+    }
+
+    /// Notruf, signiert, an alle im Netz. `code` aus dem SOS-Katalog der App.
+    #[frb(sync)]
+    pub fn send_sos(&mut self, lat: f64, lon: f64, acc_m: f64, code: u8, now_ms: u64) -> anyhow::Result<u32> {
+        anyhow::ensure!((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon), "koordinate ungueltig");
+        let id = self.node.send_sos(Position::from_degrees(lat, lon, acc_m, 0), code, now_ms);
+        self.pump();
+        Ok(u32::from_be_bytes(id))
+    }
+
     #[frb(sync)]
     pub fn mark_read(&mut self, msg_id: u32, now_ms: u64) {
         self.node.mark_read(msg_id.to_be_bytes(), now_ms);
@@ -332,11 +366,19 @@ impl Radio {
                     e.key = hex(&from.0);
                     e.msg_id = u32::from_be_bytes(msg_id);
                     e.hops = hops;
-                    e.text = match content {
-                        Content::Text(t) => t,
-                        Content::Sticker(n) => format!("[sticker:{n}]"),
-                        other => format!("[{:?}]", other.type_byte()),
-                    };
+                    let p = ct::from_content(content);
+                    e.text = ct::payload_summary(&p);
+                    e.payload = Some(p);
+                    e
+                }
+                Event::Sos { msg_id, sos, hops } => {
+                    let mut e = RadioEvent::new(RadioEventKind::Sos);
+                    let p = ct::from_sos(&sos);
+                    e.key = p.key.clone();
+                    e.msg_id = u32::from_be_bytes(msg_id);
+                    e.hops = hops;
+                    e.text = ct::payload_summary(&p);
+                    e.payload = Some(p);
                     e
                 }
                 Event::Delivered { msg_id } => {
@@ -359,6 +401,7 @@ impl Radio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::content::PayloadKind;
 
     fn radio(seed: u8, name: &str) -> Radio {
         Radio::new(vec![seed; 32], name.into(), 6, 0x123).unwrap()
@@ -464,6 +507,42 @@ mod tests {
         air.connect(1, 2);
         let ev = air.run(5000);
         assert!(ev[2].iter().any(|e| e.kind == RadioEventKind::Message && e.text == "bin vorgegangen"));
+    }
+
+    #[test]
+    fn poll_photo_voice_and_sos_over_relay() {
+        let mut air = Air::new(&["ich", "ben", "anna"], 182);
+        let (k0, k2) = (air.r[0].key(), air.r[2].key());
+        air.r[0].add_contact(k2.clone()).unwrap();
+        air.r[2].add_contact(k0.clone()).unwrap();
+        air.connect(0, 1);
+        air.connect(1, 2);
+        air.run(500);
+        let now = air.now;
+        let poll = Payload::poll(9, "wann los?".into(), vec!["jetzt".into(), "spaeter".into()]);
+        air.r[0].send(k2.clone(), poll, now).unwrap();
+        let rgba: Vec<u8> = (0..400 * 300).flat_map(|i| [(i % 400) as u8, (i / 400 % 256) as u8, 90, 255]).collect();
+        let foto = ct::image_from_rgba(rgba, 400, 300, 80, 16, true).unwrap();
+        let fi = air.r[0].send(k2.clone(), foto.clone(), now).unwrap();
+        assert!(fi.wire_bytes > 200, "foto braucht mehrere rahmen");
+        let pcm: Vec<i16> = (0..16_000).map(|i| ((i as f32 * 0.11).sin() * 9000.0) as i16).collect();
+        air.r[0].send(k2.clone(), ct::voice_encode(pcm, 8000, ct::VOICE_1200).unwrap(), now).unwrap();
+        air.r[2].send_sos(50.11, 8.68, 15.0, 1, now).unwrap();
+        let ev = air.run(15_000);
+        let got: Vec<_> = ev[2].iter().filter(|e| e.kind == RadioEventKind::Message).collect();
+        assert_eq!(got.len(), 3, "{got:?}");
+        assert!(got.iter().any(|e| e.text == "[umfrage] wann los?"));
+        let img = got.iter().find_map(|e| e.payload.clone().filter(|p| p.kind == PayloadKind::Image)).unwrap();
+        assert_eq!(img.shades, foto.shades);
+        let v = got.iter().find_map(|e| e.payload.clone().filter(|p| p.kind == PayloadKind::Voice)).unwrap();
+        assert_eq!(v.num, 2000);
+        assert!(ev[0].iter().any(|e| e.kind == RadioEventKind::Delivered && e.msg_id == fi.msg_id));
+        // SOS kommt bei allen an, auch beim Relais, mit Absender
+        for i in [0, 1] {
+            let s = ev[i].iter().find(|e| e.kind == RadioEventKind::Sos).expect("sos");
+            assert_eq!(s.key, k2);
+            assert!((s.payload.as_ref().unwrap().lat - 50.11).abs() < 1e-6);
+        }
     }
 
     #[test]

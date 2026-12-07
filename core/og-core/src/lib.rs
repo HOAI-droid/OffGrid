@@ -19,6 +19,7 @@ pub mod content;
 pub mod crypto;
 pub mod identity;
 pub mod link;
+pub mod media;
 pub mod mesh;
 pub mod pack;
 pub mod sim;

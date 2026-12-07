@@ -1,0 +1,105 @@
+// Umrechnung zwischen dem Rust-Payload (flutter_rust_bridge) und dem
+// Dart-Modell [Attach], dazu Foto/Sprache ueber den Rust-Kern.
+import 'dart:typed_data';
+
+import '../src/rust/api/content.dart' as c;
+import '../src/rust/api/demo.dart' as demo show SendInfo;
+import 'backend.dart';
+
+c.PayloadKind _kind(AttachKind k) => switch (k) {
+      AttachKind.position => c.PayloadKind.position,
+      AttachKind.meet => c.PayloadKind.meet,
+      AttachKind.poll => c.PayloadKind.poll,
+      AttachKind.vote => c.PayloadKind.vote,
+      AttachKind.sensor => c.PayloadKind.sensor,
+      AttachKind.image => c.PayloadKind.image,
+      AttachKind.voice => c.PayloadKind.voice,
+      AttachKind.sos => c.PayloadKind.sos,
+      AttachKind.other => c.PayloadKind.other,
+    };
+
+c.Payload toPayload(Attach a) => c.Payload(
+      kind: _kind(a.kind),
+      text: a.text,
+      num: a.num,
+      choice: a.choice,
+      options: a.options,
+      lat: a.lat,
+      lon: a.lon,
+      accM: a.accM,
+      timeS: BigInt.from(a.timeS),
+      battery: a.battery,
+      pressureHpa: a.pressureHpa,
+      altitudeM: a.altitudeM,
+      tempC: a.tempC,
+      humidity: a.humidity,
+      width: a.width,
+      height: a.height,
+      levels: a.levels,
+      color: a.color,
+      shades: Uint8List.fromList(a.shades),
+      colors: Uint8List.fromList(a.colors),
+      mode: a.mode,
+      data: Uint8List.fromList(a.data),
+      key: a.key,
+    );
+
+/// `null` fuer Text und Sticker (die stehen in [MeshEv.text]).
+Attach? fromPayload(c.Payload? p) {
+  if (p == null) return null;
+  final k = switch (p.kind) {
+    c.PayloadKind.text || c.PayloadKind.sticker || c.PayloadKind.status => null,
+    c.PayloadKind.position => AttachKind.position,
+    c.PayloadKind.meet => AttachKind.meet,
+    c.PayloadKind.poll => AttachKind.poll,
+    c.PayloadKind.vote => AttachKind.vote,
+    c.PayloadKind.sensor => AttachKind.sensor,
+    c.PayloadKind.image => AttachKind.image,
+    c.PayloadKind.voice => AttachKind.voice,
+    c.PayloadKind.sos => AttachKind.sos,
+    c.PayloadKind.other => AttachKind.other,
+  };
+  if (k == null) return null;
+  return Attach(
+    k,
+    text: p.text,
+    num: p.num,
+    choice: p.choice,
+    options: p.options,
+    lat: p.lat,
+    lon: p.lon,
+    accM: p.accM,
+    timeS: p.timeS.toInt(),
+    battery: p.battery,
+    pressureHpa: p.pressureHpa,
+    altitudeM: p.altitudeM,
+    tempC: p.tempC,
+    humidity: p.humidity,
+    width: p.width,
+    height: p.height,
+    levels: p.levels,
+    color: p.color,
+    shades: p.shades,
+    colors: p.colors,
+    mode: p.mode,
+    data: p.data,
+    key: p.key,
+  );
+}
+
+Sent sentOf(demo.SendInfo s) =>
+    Sent(msgId: s.msgId, textBytes: s.textBytes, packedBytes: s.packedBytes, wireBytes: s.wireBytes);
+
+/// Foto, Sprache und WAV ueber den Rust-Kern (fuer [RustBackend] und [LiveBackend]).
+mixin RustMedia on Backend {
+  @override
+  Attach photo(Uint8List rgba, int width, int height, {int cols = 64, int levels = 16, bool color = true}) =>
+      fromPayload(c.imageFromRgba(rgba: rgba, width: width, height: height, cols: cols, levels: levels, color: color))!;
+
+  @override
+  Attach voice(Int16List pcm, int sampleRate) =>
+      fromPayload(c.voiceEncode(pcm: pcm, sampleRate: sampleRate, mode: 1))!;
+
+  @override
+  Uint8List voiceWav(Attach a) => c.voiceWav(p: toPayload(a));
+}

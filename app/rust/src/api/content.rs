@@ -1,0 +1,478 @@
+//! Alle Inhaltsarten in einer flachen, Dart-freundlichen Form (`Payload`),
+//! dazu Foto → ASCII und Sprachnachrichten (Codec2).
+//!
+//! Nicht jedes Feld ist bei jeder Art gesetzt; welche gelten, steht bei `PayloadKind`.
+
+use flutter_rust_bridge::frb;
+use og_core::content::{Content, Image, Position, Sensor, MEET_EPOCH_S};
+use og_core::media;
+use og_core::wire::Sos;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PayloadKind {
+    /// `text`
+    Text,
+    /// `num` = Sticker-Nr.
+    Sticker,
+    /// `num` = Status-Code
+    Status,
+    /// `lat`, `lon`, `acc_m`, `num` = Alter in s
+    Position,
+    /// `lat`, `lon`, `time_s` (Unix), `text` = Bezeichnung
+    Meet,
+    /// `num` = Umfrage-ID, `text` = Frage, `options`
+    Poll,
+    /// `num` = Umfrage-ID, `choice`
+    Vote,
+    /// `battery`, `pressure_hpa`, `altitude_m`, `temp_c`, `humidity`
+    Sensor,
+    /// `width`, `height`, `levels`, `color`, `shades`, `colors`, `data` = gepackt
+    Image,
+    /// `mode`, `data` = Codec2-Rahmen, `num` = Dauer in ms
+    Voice,
+    /// Notruf: `lat`, `lon`, `acc_m`, `num` = Code, `time_s`, `key` = Absender
+    Sos,
+    /// unbekannt oder (noch) nicht dargestellt; `num` = Typ-Byte
+    Other,
+}
+
+#[derive(Clone, Debug)]
+pub struct Payload {
+    pub kind: PayloadKind,
+    pub text: String,
+    pub num: u32,
+    pub choice: u8,
+    pub options: Vec<String>,
+    pub lat: f64,
+    pub lon: f64,
+    pub acc_m: f64,
+    pub time_s: u64,
+    pub battery: Option<u8>,
+    pub pressure_hpa: Option<f64>,
+    pub altitude_m: Option<i32>,
+    pub temp_c: Option<f64>,
+    pub humidity: Option<u8>,
+    pub width: u32,
+    pub height: u32,
+    pub levels: u8,
+    pub color: bool,
+    pub shades: Vec<u8>,
+    pub colors: Vec<u8>,
+    pub mode: u8,
+    pub data: Vec<u8>,
+    pub key: String,
+}
+
+impl Payload {
+    #[frb(sync)]
+    pub fn empty(kind: PayloadKind) -> Payload {
+        Payload {
+            kind,
+            text: String::new(),
+            num: 0,
+            choice: 0,
+            options: vec![],
+            lat: 0.0,
+            lon: 0.0,
+            acc_m: 0.0,
+            time_s: 0,
+            battery: None,
+            pressure_hpa: None,
+            altitude_m: None,
+            temp_c: None,
+            humidity: None,
+            width: 0,
+            height: 0,
+            levels: 0,
+            color: false,
+            shades: vec![],
+            colors: vec![],
+            mode: 0,
+            data: vec![],
+            key: String::new(),
+        }
+    }
+
+    #[frb(sync)]
+    pub fn plain(text: String) -> Payload {
+        Payload { text, ..Payload::empty(PayloadKind::Text) }
+    }
+
+    #[frb(sync)]
+    pub fn sticker(n: u8) -> Payload {
+        Payload { num: n as u32, ..Payload::empty(PayloadKind::Sticker) }
+    }
+
+    #[frb(sync)]
+    pub fn position(lat: f64, lon: f64, acc_m: f64, age_s: u32) -> Payload {
+        Payload { lat, lon, acc_m, num: age_s, ..Payload::empty(PayloadKind::Position) }
+    }
+
+    #[frb(sync)]
+    pub fn meet(lat: f64, lon: f64, time_s: u64, label: String) -> Payload {
+        Payload { lat, lon, time_s, text: label, ..Payload::empty(PayloadKind::Meet) }
+    }
+
+    #[frb(sync)]
+    pub fn poll(id: u16, question: String, options: Vec<String>) -> Payload {
+        Payload { num: id as u32, text: question, options, ..Payload::empty(PayloadKind::Poll) }
+    }
+
+    #[frb(sync)]
+    pub fn vote(id: u16, choice: u8) -> Payload {
+        Payload { num: id as u32, choice, ..Payload::empty(PayloadKind::Vote) }
+    }
+
+    #[frb(sync)]
+    pub fn sensor(
+        battery: Option<u8>,
+        pressure_hpa: Option<f64>,
+        altitude_m: Option<i32>,
+        temp_c: Option<f64>,
+        humidity: Option<u8>,
+    ) -> Payload {
+        Payload { battery, pressure_hpa, altitude_m, temp_c, humidity, ..Payload::empty(PayloadKind::Sensor) }
+    }
+
+    /// Bytes des Inhalts (ohne die 28 B Verwaltung).
+    #[frb(sync)]
+    pub fn content_bytes(&self) -> anyhow::Result<u32> {
+        Ok(to_content(self)?.encode().len() as u32)
+    }
+}
+
+fn clamp_i16(v: i32) -> i16 {
+    v.clamp(i16::MIN as i32, i16::MAX as i32) as i16
+}
+
+/// Payload → Inhalt fuer das Mesh.
+pub(crate) fn to_content(p: &Payload) -> anyhow::Result<Content> {
+    let deg = |lat: f64, lon: f64| -> anyhow::Result<(i32, i32)> {
+        anyhow::ensure!((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon), "koordinate ungueltig");
+        Ok(((lat * 1e7).round() as i32, (lon * 1e7).round() as i32))
+    };
+    Ok(match p.kind {
+        PayloadKind::Text => Content::Text(p.text.clone()),
+        PayloadKind::Sticker => Content::Sticker(p.num as u8),
+        PayloadKind::Status => Content::Status(p.num as u8),
+        PayloadKind::Position => {
+            deg(p.lat, p.lon)?;
+            Content::Position(Position::from_degrees(p.lat, p.lon, p.acc_m, p.num.min(65535) as u16))
+        }
+        PayloadKind::Meet => {
+            let (lat_e7, lon_e7) = deg(p.lat, p.lon)?;
+            let minute = (p.time_s.saturating_sub(MEET_EPOCH_S) / 60).min(0xff_ffff) as u32;
+            Content::Meet { lat_e7, lon_e7, minute, label: p.text.clone() }
+        }
+        PayloadKind::Poll => {
+            anyhow::ensure!((2..=8).contains(&p.options.len()), "umfrage braucht 2 bis 8 antworten");
+            Content::Poll { id: p.num as u16, question: p.text.clone(), options: p.options.clone() }
+        }
+        PayloadKind::Vote => Content::Vote { id: p.num as u16, choice: p.choice },
+        PayloadKind::Sensor => {
+            let mut s = Sensor::default();
+            if let Some(b) = p.battery {
+                s.battery_pct = b.min(100);
+                s.valid |= 1;
+            }
+            if let Some(t) = p.temp_c {
+                s.temp_dc = clamp_i16((t * 10.0).round() as i32);
+                s.valid |= 2;
+            }
+            if let Some(h) = p.pressure_hpa {
+                s.set_pressure_hpa(h);
+                s.valid |= 4;
+            }
+            if let Some(a) = p.altitude_m {
+                s.altitude_m = clamp_i16(a);
+                s.valid |= 8;
+            }
+            if let Some(h) = p.humidity {
+                s.humidity_pct = h.min(100);
+                s.valid |= 64;
+            }
+            Content::Sensor(s)
+        }
+        PayloadKind::Image => Content::Image(Image {
+            width: p.width as u8,
+            height: p.height as u8,
+            levels: p.levels,
+            color: p.color,
+            codec: media::CODEC_CTX1,
+            data: p.data.clone(),
+        }),
+        PayloadKind::Voice => {
+            anyhow::ensure!(voice_mode(p.mode).is_some(), "sprach-modus unbekannt");
+            Content::Voice { mode: p.mode, frames: p.data.clone() }
+        }
+        PayloadKind::Sos | PayloadKind::Other => anyhow::bail!("kann so nicht gesendet werden"),
+    })
+}
+
+/// Inhalt aus dem Mesh → Payload fuer die App.
+pub(crate) fn from_content(c: Content) -> Payload {
+    match c {
+        Content::Text(text) => Payload::plain(text),
+        Content::Sticker(n) => Payload::sticker(n),
+        Content::Status(n) => Payload { num: n as u32, ..Payload::empty(PayloadKind::Status) },
+        Content::Position(p) => Payload::position(p.lat(), p.lon(), p.accuracy_m(), p.age_s as u32),
+        Content::Meet { lat_e7, lon_e7, minute, label } => Payload::meet(
+            lat_e7 as f64 / 1e7,
+            lon_e7 as f64 / 1e7,
+            MEET_EPOCH_S + minute as u64 * 60,
+            label,
+        ),
+        Content::Poll { id, question, options } => Payload::poll(id, question, options),
+        Content::Vote { id, choice } => Payload::vote(id, choice),
+        Content::Sensor(s) => {
+            let has = |b: u8| s.valid & b != 0;
+            Payload::sensor(
+                has(1).then_some(s.battery_pct),
+                has(4).then(|| s.pressure_hpa()),
+                has(8).then_some(s.altitude_m as i32),
+                has(2).then(|| s.temp_dc as f64 / 10.0),
+                has(64).then_some(s.humidity_pct),
+            )
+        }
+        Content::Image(img) => match media::decode(&img) {
+            Ok(c) => Payload {
+                width: c.width as u32,
+                height: c.height as u32,
+                levels: c.levels,
+                color: !c.colors.is_empty(),
+                shades: c.shades,
+                colors: c.colors,
+                data: img.data,
+                ..Payload::empty(PayloadKind::Image)
+            },
+            Err(_) => Payload { num: og_core::content::ty::IMAGE as u32, ..Payload::empty(PayloadKind::Other) },
+        },
+        Content::Voice { mode, frames } => match voice_mode(mode) {
+            Some(m) => Payload {
+                num: (frames.len() / m.bytes * m.ms) as u32,
+                mode,
+                data: frames,
+                ..Payload::empty(PayloadKind::Voice)
+            },
+            None => Payload { num: og_core::content::ty::VOICE as u32, ..Payload::empty(PayloadKind::Other) },
+        },
+        other => Payload { num: other.type_byte() as u32, ..Payload::empty(PayloadKind::Other) },
+    }
+}
+
+pub(crate) fn from_sos(s: &Sos) -> Payload {
+    Payload {
+        lat: s.position.lat(),
+        lon: s.position.lon(),
+        acc_m: s.position.accuracy_m(),
+        num: s.code as u32,
+        time_s: s.time_s as u64,
+        key: s.sender.0.iter().map(|x| format!("{x:02x}")).collect(),
+        ..Payload::empty(PayloadKind::Sos)
+    }
+}
+
+/// Kurzer Text fuer Chatliste und Benachrichtigung.
+#[frb(sync)]
+pub fn payload_summary(p: &Payload) -> String {
+    match p.kind {
+        PayloadKind::Text => p.text.clone(),
+        PayloadKind::Sticker => format!("[sticker:{}]", p.num),
+        PayloadKind::Status => format!("[status {}]", p.num),
+        PayloadKind::Position => "[position]".into(),
+        PayloadKind::Meet => format!("[treffpunkt] {}", p.text),
+        PayloadKind::Poll => format!("[umfrage] {}", p.text),
+        PayloadKind::Vote => "[stimme]".into(),
+        PayloadKind::Sensor => "[sensoren]".into(),
+        PayloadKind::Image => format!("[foto {}x{}]", p.width, p.height),
+        PayloadKind::Voice => format!("[sprache {} s]", p.num.div_ceil(1000)),
+        PayloadKind::Sos => "[!sos]".into(),
+        PayloadKind::Other => format!("[inhalt 0x{:02x}]", p.num),
+    }
+}
+
+// ------------------------------------------------------------------ foto
+
+/// Foto (RGBA-Pixel) → ASCII-Payload. `cols` = Breite in Zeichen (48/64/80/96),
+/// `levels` 8 oder 16. Ergebnis enthaelt die Zellen zur Vorschau und die gepackten Bytes.
+#[frb(sync)]
+pub fn image_from_rgba(rgba: Vec<u8>, width: u32, height: u32, cols: u8, levels: u8, color: bool) -> anyhow::Result<Payload> {
+    let c = media::cells_from_rgba(&rgba, width as usize, height as usize, cols, levels, color)
+        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    let img = media::encode(&c).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    Ok(from_content(Content::Image(img)))
+}
+
+// --------------------------------------------------------------- sprache
+
+/// Sprach-Modi (Inhalt SPRACHE, erstes Byte).
+pub const VOICE_1200: u8 = 1;
+pub const VOICE_1600: u8 = 2;
+pub const VOICE_3200: u8 = 3;
+/// Laengste Sprachnachricht.
+pub const VOICE_MAX_MS: u32 = 30_000;
+
+struct VoiceMode {
+    mode: codec2::Codec2Mode,
+    /// Bytes und Millisekunden je Rahmen
+    bytes: usize,
+    ms: usize,
+}
+
+fn voice_mode(m: u8) -> Option<VoiceMode> {
+    use codec2::Codec2Mode::*;
+    match m {
+        VOICE_1200 => Some(VoiceMode { mode: MODE_1200, bytes: 6, ms: 40 }),
+        VOICE_1600 => Some(VoiceMode { mode: MODE_1600, bytes: 8, ms: 40 }),
+        VOICE_3200 => Some(VoiceMode { mode: MODE_3200, bytes: 8, ms: 20 }),
+        _ => None,
+    }
+}
+
+/// Auf 8 kHz bringen (Mittelwert je Ausgabeprobe) und auf -3 dBFS normalisieren.
+fn to_8k(pcm: &[i16], rate: u32) -> Vec<i16> {
+    let rate = rate.max(8000) as usize;
+    let n = pcm.len() * 8000 / rate;
+    let mut out: Vec<f32> = (0..n)
+        .map(|i| {
+            let (a, b) = (i * rate / 8000, ((i + 1) * rate / 8000).min(pcm.len()));
+            let s: f32 = pcm[a..b.max(a + 1).min(pcm.len())].iter().map(|&x| x as f32).sum();
+            s / (b.max(a + 1) - a) as f32
+        })
+        .collect();
+    let peak = out.iter().fold(1.0f32, |m, x| m.max(x.abs()));
+    let g = (23_000.0 / peak).min(8.0);
+    for x in &mut out {
+        *x *= g;
+    }
+    out.into_iter().map(|x| x.round().clamp(-32768.0, 32767.0) as i16).collect()
+}
+
+/// Aufnahme (16 bit mono, beliebige Abtastrate ≥ 8 kHz) → Sprach-Payload mit Codec2.
+/// Laenger als 30 s wird abgeschnitten.
+#[frb(sync)]
+pub fn voice_encode(pcm: Vec<i16>, sample_rate: u32, mode: u8) -> anyhow::Result<Payload> {
+    let m = voice_mode(mode).ok_or_else(|| anyhow::anyhow!("sprach-modus unbekannt"))?;
+    let mut s = to_8k(&pcm, sample_rate);
+    s.truncate(VOICE_MAX_MS as usize * 8);
+    let mut c2 = codec2::Codec2::new(m.mode);
+    let spf = c2.samples_per_frame();
+    let frames = s.len().div_ceil(spf).max(1);
+    s.resize(frames * spf, 0);
+    let mut data = vec![0u8; frames * m.bytes];
+    for (i, chunk) in s.chunks(spf).enumerate() {
+        c2.encode(&mut data[i * m.bytes..(i + 1) * m.bytes], chunk);
+    }
+    Ok(from_content(Content::Voice { mode, frames: data }))
+}
+
+/// Sprach-Payload → 8-kHz-Samples.
+#[frb(sync)]
+pub fn voice_decode(p: &Payload) -> anyhow::Result<Vec<i16>> {
+    let m = voice_mode(p.mode).ok_or_else(|| anyhow::anyhow!("sprach-modus unbekannt"))?;
+    let mut c2 = codec2::Codec2::new(m.mode);
+    let spf = c2.samples_per_frame();
+    let mut out = vec![0i16; p.data.len() / m.bytes * spf];
+    for (i, f) in p.data.chunks_exact(m.bytes).enumerate() {
+        c2.decode(&mut out[i * spf..(i + 1) * spf], f);
+    }
+    Ok(out)
+}
+
+/// Sprach-Payload → WAV-Datei (8 kHz, 16 bit, mono) zum Abspielen.
+#[frb(sync)]
+pub fn voice_wav(p: &Payload) -> anyhow::Result<Vec<u8>> {
+    let s = voice_decode(p)?;
+    let n = (s.len() * 2) as u32;
+    let mut v = Vec::with_capacity(44 + n as usize);
+    v.extend_from_slice(b"RIFF");
+    v.extend_from_slice(&(36 + n).to_le_bytes());
+    v.extend_from_slice(b"WAVEfmt ");
+    v.extend_from_slice(&16u32.to_le_bytes());
+    v.extend_from_slice(&1u16.to_le_bytes());
+    v.extend_from_slice(&1u16.to_le_bytes());
+    v.extend_from_slice(&8000u32.to_le_bytes());
+    v.extend_from_slice(&16000u32.to_le_bytes());
+    v.extend_from_slice(&2u16.to_le_bytes());
+    v.extend_from_slice(&16u16.to_le_bytes());
+    v.extend_from_slice(b"data");
+    v.extend_from_slice(&n.to_le_bytes());
+    for x in s {
+        v.extend_from_slice(&x.to_le_bytes());
+    }
+    Ok(v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn roundtrip(p: Payload) -> Payload {
+        let c = to_content(&p).unwrap();
+        from_content(Content::decode(&c.encode()).unwrap())
+    }
+
+    #[test]
+    fn all_kinds_roundtrip() {
+        assert_eq!(roundtrip(Payload::plain("hallo".into())).text, "hallo");
+        assert_eq!(roundtrip(Payload::sticker(7)).num, 7);
+        let p = roundtrip(Payload::position(50.1109, 8.6821, 12.0, 30));
+        assert!((p.lat - 50.1109).abs() < 1e-6 && (p.lon - 8.6821).abs() < 1e-6);
+        assert!((p.acc_m - 12.0).abs() < 1.0);
+        let t = MEET_EPOCH_S + 600_000 * 60;
+        let m = roundtrip(Payload::meet(50.0, 8.0, t + 59, "nordtor".into()));
+        assert_eq!((m.time_s, m.text.as_str()), (t, "nordtor"));
+        let q = roundtrip(Payload::poll(42, "wann los?".into(), vec!["jetzt".into(), "in 1 h".into(), "morgen".into()]));
+        assert_eq!((q.num, q.options.len(), q.text.as_str()), (42, 3, "wann los?"));
+        let v = roundtrip(Payload::vote(42, 2));
+        assert_eq!((v.kind, v.num, v.choice), (PayloadKind::Vote, 42, 2));
+        let s = roundtrip(Payload::sensor(Some(81), Some(1013.2), Some(312), None, None));
+        assert_eq!((s.battery, s.altitude_m, s.temp_c), (Some(81), Some(312), None));
+        assert!((s.pressure_hpa.unwrap() - 1013.2).abs() < 0.05);
+        assert!(to_content(&Payload::poll(1, "?".into(), vec!["nur eine".into()])).is_err());
+        assert!(to_content(&Payload::position(91.0, 0.0, 1.0, 0)).is_err());
+        assert_eq!(Payload::vote(1, 0).content_bytes().unwrap(), 4);
+    }
+
+    #[test]
+    fn image_and_summary() {
+        let (w, h) = (320, 240);
+        let rgba: Vec<u8> = (0..w * h).flat_map(|i| [(i % w) as u8, (i / w) as u8, 128, 255]).collect();
+        let p = image_from_rgba(rgba, w as u32, h as u32, 48, 16, true).unwrap();
+        assert_eq!((p.width, p.height), (48, 18));
+        assert_eq!(p.shades.len(), 48 * 18);
+        let back = roundtrip(p.clone());
+        assert_eq!(back.shades, p.shades);
+        assert_eq!(back.colors, p.colors);
+        assert_eq!(payload_summary(&p), "[foto 48x18]");
+    }
+
+    #[test]
+    fn voice_encode_decode() {
+        // 1 s Vokal-artiger Klang bei 16 kHz
+        let pcm: Vec<i16> = (0..16_000)
+            .map(|i| {
+                let t = i as f32 / 16_000.0;
+                let f0 = (2.0 * std::f32::consts::PI * 140.0 * t).sin();
+                let f1 = (2.0 * std::f32::consts::PI * 700.0 * t).sin() * 0.5;
+                ((f0 + f1) * 8000.0) as i16
+            })
+            .collect();
+        let p = voice_encode(pcm, 16_000, VOICE_1200).unwrap();
+        assert_eq!(p.kind, PayloadKind::Voice);
+        assert_eq!(p.data.len(), 25 * 6, "150 B pro sekunde");
+        assert_eq!(p.num, 1000);
+        let back = roundtrip(p.clone());
+        assert_eq!(back.data, p.data);
+        let s = voice_decode(&back).unwrap();
+        assert_eq!(s.len(), 8000);
+        let energy: f64 = s.iter().map(|&x| (x as f64).powi(2)).sum::<f64>() / s.len() as f64;
+        assert!(energy.sqrt() > 500.0, "es kommt etwas heraus: {}", energy.sqrt());
+        let wav = voice_wav(&back).unwrap();
+        assert_eq!(&wav[..4], b"RIFF");
+        assert_eq!(wav.len(), 44 + 16_000);
+        // zu lang wird gekuerzt
+        let long = voice_encode(vec![100; 8000 * 40], 8000, VOICE_1200).unwrap();
+        assert_eq!(long.num, VOICE_MAX_MS);
+    }
+}

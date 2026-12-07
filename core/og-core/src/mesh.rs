@@ -12,13 +12,18 @@
 //! Absender mit Rueckweg, Quittungen (zugestellt / gelesen), Speichern und
 //! Weiterleiten bis 24 h mit Bloom-Abgleich, Traceroute, signierter SOS.
 //!
-//! Noch offen: Kanaele im Mesh, Fragmentierung auf dem Transport, Announce mit
-//! Faehigkeiten, Quittungen ebenfalls speichern-und-weiterleiten.
+//! Grosse Nachrichten (> [`wire::MAX_FRAME`]) werden einmal als Ganzes
+//! verschluesselt und dann in `Frag`-Rahmen geteilt. Jedes Fragment ist ein
+//! eigener Rahmen mit eigener ID (wird einzeln gespeichert, weitergeleitet,
+//! quittiert, wiederholt). "Zugestellt" gilt, wenn alle Fragmente quittiert sind.
+//!
+//! Noch offen: Kanaele im Mesh, Announce mit Faehigkeiten, Quittungen ebenfalls
+//! speichern-und-weiterleiten.
 
 use crate::content::{Content, Position};
 use crate::crypto;
 use crate::identity::{Identity, NodeId, PublicId};
-use crate::wire::{self, AckState, Bloom, Header, Kind, Prio, Sos, Trace, TraceHop};
+use crate::wire::{self, AckState, Bloom, FragHead, Header, Kind, Prio, Reassembly, Sos, Trace, TraceHop};
 use crate::{Error, Result};
 use rand_core::RngCore;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -120,10 +125,31 @@ struct Outgoing {
     dst: NodeId,
     sent_at: u64,
     retries: u8,
+    /// Fragment einer grossen Nachricht (ID des Ganzen)
+    group: Option<[u8; 4]>,
 }
+
+/// Eigene grosse Nachricht: welche Fragmente sind noch nicht quittiert?
+struct GroupOut {
+    open: BTreeSet<[u8; 4]>,
+    sent_at: u64,
+}
+
+/// Grosse Nachricht an mich, noch unvollstaendig.
+struct GroupIn {
+    parts: Reassembly,
+    prio: Prio,
+    expires: u64,
+}
+
+/// Hoechstens so viele unvollstaendige grosse Nachrichten gleichzeitig / so viele Bytes.
+const MAX_GROUPS_IN: usize = 64;
+const MAX_GROUP_BYTES: usize = 64 * 1024;
 
 /// Wiederholungen ohne Quittung, im Abstand `retry_ms`.
 const MAX_RETRIES: u8 = 3;
+/// Fragmente: mehr Versuche, denn ein einziges fehlendes Teil macht das Ganze unbrauchbar.
+const MAX_RETRIES_FRAG: u8 = 8;
 
 pub struct Node {
     me: Identity,
@@ -144,6 +170,10 @@ pub struct Node {
     /// fremde nachrichten, deren quittung hier durchkam (fuer verlorene quittungen)
     acked: BTreeMap<[u8; 4], AckState>,
     traces: BTreeSet<[u8; 4]>,
+    groups_out: HashMap<[u8; 4], GroupOut>,
+    groups_in: HashMap<[u8; 4], GroupIn>,
+    /// fertige grosse Nachricht -> ID des letzten Fragments (fuer die Lesequittung)
+    group_last: HashMap<[u8; 4], [u8; 4]>,
     pending: BTreeMap<[u8; 4], Pending>,
     acks: BTreeMap<LinkId, (u64, Vec<(u16, AckState)>)>,
     actions: Vec<Action>,
@@ -176,6 +206,9 @@ impl Node {
             read_in: BTreeSet::new(),
             acked: BTreeMap::new(),
             traces: BTreeSet::new(),
+            groups_out: HashMap::new(),
+            groups_in: HashMap::new(),
+            group_last: HashMap::new(),
             pending: BTreeMap::new(),
             acks: BTreeMap::new(),
             actions: vec![],
@@ -249,13 +282,37 @@ impl Node {
         if matches!(content, Content::Status(_) | Content::Sticker(_) | Content::Reaction { .. }) {
             h.prio = Prio::STATUS;
         }
+        if matches!(content, Content::Image(_) | Content::Voice { .. } | Content::Sketch(_)) {
+            h.prio = Prio::BACKGROUND;
+        }
         let body = crypto::seal(&self.me, to, crypto::epoch_day(now), id, &h.aad(), &content.encode())?;
-        let frame = wire::frame(&h, &body);
         self.remember(id, None, &h, now);
-        self.outbox.insert(id, Outgoing { dst: h.dst, sent_at: now, retries: 0 });
+        if wire::HEADER_LEN + body.len() > wire::MAX_FRAME {
+            return self.send_fragments(id, &h, &body, now);
+        }
+        let frame = wire::frame(&h, &body);
+        self.outbox.insert(id, Outgoing { dst: h.dst, sent_at: now, retries: 0, group: None });
         self.keep(id, &frame, now + h.ttl_ms(), h.prio);
         self.dispatch(h.dst, frame, None, None, now);
         Ok(id)
+    }
+
+    /// Verschluesselten Rumpf in Fragmente teilen und jedes als eigenen Rahmen senden.
+    fn send_fragments(&mut self, group: [u8; 4], h: &Header, body: &[u8], now: u64) -> Result<[u8; 4]> {
+        let parts = wire::fragment(group, body, wire::FRAG_ROOM)?;
+        let mut open = BTreeSet::new();
+        for part in parts {
+            let fid = self.new_id();
+            let fh = Header::new(Kind::Frag, h.prio, fid, h.dst);
+            let frame = wire::frame(&fh, &part);
+            self.remember(fid, None, &fh, now);
+            self.outbox.insert(fid, Outgoing { dst: h.dst, sent_at: now, retries: 0, group: Some(group) });
+            self.keep(fid, &frame, now + fh.ttl_ms(), fh.prio);
+            self.dispatch(fh.dst, frame, None, None, now);
+            open.insert(fid);
+        }
+        self.groups_out.insert(group, GroupOut { open, sent_at: now });
+        Ok(group)
     }
 
     /// Signierter Notruf an alle.
@@ -288,8 +345,12 @@ impl Node {
             return;
         }
         self.read_in.insert(msg_id);
-        if let Some(link) = self.seen.get(&msg_id).and_then(|m| m.from) {
-            self.queue_ack(link, wire::ack_ref(msg_id), AckState::Read, now);
+        // grosse Nachricht: die Quittung bezieht sich auf das letzte Fragment,
+        // denn nur dessen ID kennen die Weiterleiter
+        let r = self.group_last.get(&msg_id).copied().unwrap_or(msg_id);
+        self.read_in.insert(r);
+        if let Some(link) = self.seen.get(&r).and_then(|m| m.from) {
+            self.queue_ack(link, wire::ack_ref(r), AckState::Read, now);
         }
     }
 
@@ -313,7 +374,7 @@ impl Node {
         }
         if let Some(m) = self.seen.get(&h.msg_id) {
             // wiederholung vom selben vorgaenger = die quittung ist nicht angekommen
-            let again = h.kind == Kind::Data
+            let again = matches!(h.kind, Kind::Data | Kind::Frag)
                 && m.from == Some(link)
                 && now >= m.last + self.cfg.retry_ms / 2;
             if again {
@@ -357,6 +418,12 @@ impl Node {
                         return Ok(());
                     }
                     // ID-Kollision oder unbekannter absender: wie fremde nachricht behandeln
+                }
+                self.relay(&mut h, body, link, rx, now);
+            }
+            Kind::Frag => {
+                if h.dst == self.node_id {
+                    return self.on_fragment(&h, body, link, now);
                 }
                 self.relay(&mut h, body, link, rx, now);
             }
@@ -412,7 +479,44 @@ impl Node {
                 }
             }
             // reserviert / noch nicht umgesetzt
-            Kind::Announce | Kind::RouteReq | Kind::RouteRep | Kind::SyncReq | Kind::Frag => {}
+            Kind::Announce | Kind::RouteReq | Kind::RouteRep | Kind::SyncReq => {}
+        }
+        Ok(())
+    }
+
+    /// Fragment an mich: quittieren, sammeln, bei Vollstaendigkeit entschluesseln.
+    fn on_fragment(&mut self, h: &Header, body: &[u8], link: LinkId, now: u64) -> Result<()> {
+        let (fh, _) = FragHead::decode(body)?;
+        self.queue_ack(link, wire::ack_ref(h.msg_id), AckState::Delivered, now);
+        if self.group_last.contains_key(&fh.group) {
+            return Ok(()); // schon fertig
+        }
+        if !self.groups_in.contains_key(&fh.group) && self.groups_in.len() >= MAX_GROUPS_IN {
+            // aeltestes Unfertiges verwerfen
+            if let Some(k) = self.groups_in.iter().min_by_key(|(_, g)| g.expires).map(|(k, _)| *k) {
+                self.groups_in.remove(&k);
+            }
+        }
+        let g = self.groups_in.entry(fh.group).or_insert(GroupIn {
+            parts: Reassembly::default(),
+            prio: h.prio,
+            expires: now + h.ttl_ms(),
+        });
+        if g.parts.bytes() + body.len() > MAX_GROUP_BYTES {
+            self.groups_in.remove(&fh.group);
+            return Err(Error::Invalid("zu gross"));
+        }
+        let Some(sealed) = g.parts.add(body)? else { return Ok(()) };
+        let prio = g.prio;
+        self.groups_in.remove(&fh.group);
+        // gleicher Kopf wie beim Verschluesseln (siehe send)
+        let vh = Header::new(Kind::Data, prio, fh.group, self.node_id);
+        let day = crypto::epoch_day(now);
+        if let Some((i, plain)) = crypto::open(&self.me, &self.contacts, day, fh.group, &vh.aad(), &sealed) {
+            let content = Content::decode(&plain)?;
+            self.group_last.insert(fh.group, h.msg_id);
+            self.remember(fh.group, Some(link), &vh, now);
+            self.events.push(Event::Message { from: self.contacts[i], msg_id: fh.group, content, hops: h.hops + 1 });
         }
         Ok(())
     }
@@ -493,11 +597,31 @@ impl Node {
             if !mine.is_empty() {
                 for id in mine {
                     let dst = self.outbox[&id].dst;
-                    if matches!(s, AckState::Delivered | AckState::Read) && self.delivered.insert(id) {
-                        self.events.push(Event::Delivered { msg_id: id });
-                    }
-                    if s == AckState::Read && self.read.insert(id) {
-                        self.events.push(Event::Read { msg_id: id });
+                    if let Some(g) = self.outbox[&id].group {
+                        // Fragment: das Ganze ist zugestellt, wenn alle Teile quittiert sind
+                        if matches!(s, AckState::Delivered | AckState::Read) {
+                            self.delivered.insert(id);
+                        }
+                        let done = match self.groups_out.get_mut(&g) {
+                            Some(go) => {
+                                go.open.remove(&id);
+                                go.open.is_empty() || s == AckState::Read
+                            }
+                            None => false,
+                        };
+                        if done && self.delivered.insert(g) {
+                            self.events.push(Event::Delivered { msg_id: g });
+                        }
+                        if s == AckState::Read && self.read.insert(g) {
+                            self.events.push(Event::Read { msg_id: g });
+                        }
+                    } else {
+                        if matches!(s, AckState::Delivered | AckState::Read) && self.delivered.insert(id) {
+                            self.events.push(Event::Delivered { msg_id: id });
+                        }
+                        if s == AckState::Read && self.read.insert(id) {
+                            self.events.push(Event::Read { msg_id: id });
+                        }
                     }
                     self.routes.insert(dst, (from, now + self.cfg.route_ttl_ms));
                     self.store.remove(&id);
@@ -508,7 +632,7 @@ impl Node {
             let hits: Vec<([u8; 4], Option<LinkId>, NodeId)> = self
                 .seen
                 .iter()
-                .filter(|(id, m)| wire::ack_ref(**id) == r && m.kind == Kind::Data)
+                .filter(|(id, m)| wire::ack_ref(**id) == r && matches!(m.kind, Kind::Data | Kind::Frag))
                 .map(|(id, m)| (*id, m.from, m.dst))
                 .collect();
             for (id, back, dst) in hits {
@@ -567,7 +691,7 @@ impl Node {
             .outbox
             .iter()
             .filter(|(id, o)| {
-                o.retries < MAX_RETRIES
+                o.retries < if o.group.is_some() { MAX_RETRIES_FRAG } else { MAX_RETRIES }
                     && !self.delivered.contains(*id)
                     && now >= o.sent_at + self.cfg.retry_ms * (o.retries as u64 + 1)
             })
@@ -589,11 +713,14 @@ impl Node {
         self.seen.retain(|_, m| m.expires > now);
         self.routes.retain(|_, (_, t)| *t > now);
         self.outbox.retain(|_, o| now < o.sent_at + 25 * 3_600_000);
-        let outbox = &self.outbox;
-        self.delivered.retain(|id| outbox.contains_key(id));
-        self.read.retain(|id| outbox.contains_key(id));
+        self.groups_out.retain(|_, g| now < g.sent_at + 25 * 3_600_000);
+        self.groups_in.retain(|_, g| g.expires > now);
+        let (outbox, groups) = (&self.outbox, &self.groups_out);
+        self.delivered.retain(|id| outbox.contains_key(id) || groups.contains_key(id));
+        self.read.retain(|id| outbox.contains_key(id) || groups.contains_key(id));
         let seen = &self.seen;
         self.read_in.retain(|id| seen.contains_key(id));
         self.acked.retain(|id, _| seen.contains_key(id));
+        self.group_last.retain(|id, _| seen.contains_key(id));
     }
 }

@@ -43,9 +43,13 @@ Camping, Stromausfall, Katastrophenfall.
 
 Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 
-| Chats | Chat | Ich | Einrichtung |
+| Chats | Chat | Umfrage, Treffpunkt | Foto als ASCII |
 |:---:|:---:|:---:|:---:|
-| <img src="app/test/goldens/chats.png" width="190"> | <img src="app/test/goldens/chat.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> | <img src="app/test/goldens/setup.png" width="190"> |
+| <img src="app/test/goldens/chats.png" width="190"> | <img src="app/test/goldens/chat.png" width="190"> | <img src="app/test/goldens/attach_poll.png" width="190"> | <img src="app/test/goldens/attach.png" width="190"> |
+
+| Notruf | Ich | Einrichtung | Mesh |
+|:---:|:---:|:---:|:---:|
+| <img src="app/test/goldens/sos.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> | <img src="app/test/goldens/setup.png" width="190"> | <img src="app/test/goldens/mesh.png" width="190"> |
 
 ## Was schon drin ist
 
@@ -55,9 +59,11 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 - ✅ Mesh: gesteuertes Fluten, gelernte Wege, Wiederholung bei Verlust, Sprunggrenze
 - ✅ Quittungen: *zugestellt* und *gelesen*
 - ✅ Speichern und Weiterleiten bis 24 h, Abgleich beim Treffen (Bloom-Filter)
+- ✅ Große Inhalte (Fotos, Sprache) in Fragmente geteilt; nur fehlende Stücke werden wiederholt
 - ✅ Notruf (SOS) signiert an alle, Traceroute
 - ✅ Inhalte: Text, Status, Sticker, Position, Treffpunkt, Kontakt, Umfrage, Sensor, Bild, Sprache, Profil
 - ✅ Text-Codec `og-pack` (Kontext-Mischung, ca. 3,1 Bit pro Zeichen)
+- ✅ Foto → ASCII mit eigenem Bild-Codec (64 Zeichen breit in Farbe: meist unter 1 kB)
 - ✅ Bluetooth-Verbindungsschicht: Zerlegen in BLE-Pakete, HELLO mit Profil
 - ✅ Simulator für Netze mit vielen Knoten
 
@@ -68,6 +74,11 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 - ✅ 36 animierte Sticker, 12 animierte Profil-Logos
 - ✅ **Bluetooth Handy zu Handy:** Geräte in der Nähe finden, Kontakt per Fingerabdruck
   hinzufügen, Nachrichten auch über andere Handys weiterleiten lassen
+- ✅ **Anhänge im Chat:** Position, Treffpunkt mit Uhrzeit, Umfragen mit Abstimmung,
+  Sensoren (Akku, Luftdruck, Höhe), Foto als ASCII (48–96 Zeichen, Farbe), Sprachnachrichten
+  mit Codec2 (150 Byte pro Sekunde)
+- ✅ **Notruf:** lange drücken, Art wählen, geht signiert mit GPS-Position an alle; Empfänger
+  sehen einen roten Balken mit Entfernung und Richtung
 - ✅ Demo-Modus mit simulierten Kontakten, zum Ausprobieren ohne zweites Handy
 - ✅ Schlüssel im Schlüsselbund (Keychain/Keystore), Kontakte und Chats gespeichert
 
@@ -78,7 +89,8 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 3. ✅ Bluetooth Handy zu Handy (iOS und Android) – *Test auf echten Geräten steht aus*
 4. ⏳ Mesh über Bluetooth im Alltag: Hintergrundbetrieb, Akku, viele Geräte
 5. ⏳ WLAN: Fotos, Sprache und Kartenpakete von Handy zu Handy
-6. ⏳ Alle Inhaltstypen in der App: Foto → ASCII, Sprachnachrichten, Umfragen, Sensoren, SOS, Karte mit GPS
+6. ✅ Alle Inhaltstypen in der App: Foto → ASCII, Sprachnachrichten, Umfragen, Sensoren, SOS
+   ⏳ Karte mit GPS (Offline-Kartenpakete, Positionen und Treffpunkte auf der Karte)
 7. ⏳ Erste Testversion (TestFlight / APK) → [Download](https://github.com/HOAI-droid/OffGrid/releases/latest)
 8. ⏳ Firmware für LoRa-Begleiter (Heltec V3, XIAO ESP32-S3 + SX1262), eigenes Funkprotokoll neben Meshtastic
 
@@ -108,6 +120,8 @@ Satz ist nach dem Packen 15–40 Byte groß. Details stehen in [`docs/PROTOKOLL.
 | `app/` | Flutter-App (iOS zuerst, Android) |
 | `app/rust/` | Brücke App ↔ Kern (`flutter_rust_bridge`): Demo-Mesh und echter Funk-Knoten |
 | `app/packages/og_ble/` | Bluetooth für iOS (Swift, CoreBluetooth) und Android (Kotlin) |
+
+Sprachnachrichten nutzen die Rust-Bibliothek [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1); der übrige Code steht unter MIT oder Apache-2.0.
 
 Kern testen:
 

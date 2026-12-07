@@ -5,8 +5,9 @@
 //! Aufbau:  ich -- ben -- anna      (anna ist 2 Hops entfernt)
 //!           \-- cara -- camp       (camp 2 Hops ueber cara)
 
+use crate::api::content::{self as ct, Payload};
 use flutter_rust_bridge::frb;
-use og_core::content::Content;
+use og_core::content::{Content, Position};
 use og_core::identity::Logo;
 use og_core::mesh::Event;
 use og_core::sim::{LinkParams, Sim};
@@ -36,6 +37,8 @@ pub enum MeshEventKind {
     Read,
     /// Gegenueber tippt (Bot denkt nach) - nur Demo.
     Typing,
+    /// Notruf im Netz.
+    Sos,
 }
 
 /// Was im Mesh passiert ist (fuer die Chat-Ansicht).
@@ -46,11 +49,13 @@ pub struct MeshEvent {
     pub msg_id: u32,
     pub text: String,
     pub hops: u8,
+    /// Bei `Message` und `Sos`: der volle Inhalt.
+    pub payload: Option<Payload>,
 }
 
 impl MeshEvent {
     fn new(kind: MeshEventKind, peer: u32, msg_id: u32) -> Self {
-        Self { kind, peer, msg_id, text: String::new(), hops: 0 }
+        Self { kind, peer, msg_id, text: String::new(), hops: 0, payload: None }
     }
 }
 
@@ -75,8 +80,8 @@ pub struct MeshStats {
 
 struct Bot {
     node: usize,
-    /// (antwortzeitpunkt, text)
-    queue: Vec<(u64, String)>,
+    /// (antwortzeitpunkt, inhalt)
+    queue: Vec<(u64, Content)>,
     /// (lesezeitpunkt, msg_id)
     reads: Vec<(u64, [u8; 4])>,
     turn: usize,
@@ -170,6 +175,29 @@ impl DemoMesh {
         }
     }
 
+    /// Beliebigen Inhalt senden (Umfrage, Position, Foto, Sprache ...).
+    #[frb(sync)]
+    pub fn send(&mut self, peer: u32, payload: Payload) -> anyhow::Result<SendInfo> {
+        let c = ct::to_content(&payload)?;
+        let body = c.encode().len();
+        let id = self.sim.send(0, peer as usize, &c);
+        let frames = (28 + body).div_ceil(og_core::wire::MAX_FRAME) as u32;
+        Ok(SendInfo {
+            msg_id: id32(id),
+            text_bytes: 0,
+            packed_bytes: body as u32,
+            wire_bytes: (28 + body) as u32 + frames.saturating_sub(1) * 16,
+        })
+    }
+
+    /// Notruf an alle.
+    #[frb(sync)]
+    pub fn send_sos(&mut self, lat: f64, lon: f64, acc_m: f64, code: u8) -> u32 {
+        let now = self.sim.now;
+        let id = self.sim.nodes[0].send_sos(Position::from_degrees(lat, lon, acc_m, 0), code, now);
+        id32(id)
+    }
+
     /// Ich habe die Nachricht gelesen -> Lesequittung ins Mesh.
     #[frb(sync)]
     pub fn mark_read(&mut self, msg_id: u32) {
@@ -203,13 +231,26 @@ impl DemoMesh {
         // was bei den bots ankam -> lesen und antworten planen
         for b in &mut self.bots {
             for e in std::mem::take(&mut self.sim.events[b.node]) {
-                if let Event::Message { msg_id, content: Content::Text(t), .. } = e {
-                    b.reads.push((now + 1500, msg_id));
-                    let r = reply(NAMES[b.node], b.turn, &t);
-                    b.turn += 1;
-                    b.queue.push((now + 2500 + 40 * r.len() as u64, r));
-                    self.pending.push(MeshEvent::new(MeshEventKind::Typing, b.node as u32, 0));
-                }
+                let Event::Message { msg_id, content, .. } = e else { continue };
+                b.reads.push((now + 1500, msg_id));
+                let r = match content {
+                    Content::Text(t) => Content::Text(reply(NAMES[b.node], b.turn, &t)),
+                    Content::Poll { id, options, .. } => {
+                        Content::Vote { id, choice: ((b.node + b.turn) % options.len().max(1)) as u8 }
+                    }
+                    Content::Vote { .. } => continue,
+                    Content::Meet { .. } => Content::Text("bin dabei, sehe den treffpunkt".into()),
+                    Content::Position(_) => Content::Text("hab deine position, komme hin".into()),
+                    Content::Image(_) => Content::Text("schickes foto!".into()),
+                    Content::Voice { .. } => Content::Text("hab deine sprachnachricht gehoert".into()),
+                    Content::Sensor(_) => Content::Text("danke, sieht gut aus".into()),
+                    Content::Sticker(n) => Content::Sticker(n),
+                    _ => continue,
+                };
+                b.turn += 1;
+                let delay = if let Content::Text(t) = &r { 40 * t.len() as u64 } else { 400 };
+                b.queue.push((now + 2500 + delay, r));
+                self.pending.push(MeshEvent::new(MeshEventKind::Typing, b.node as u32, 0));
             }
         }
         let pubs: Vec<_> = self.sim.nodes.iter().map(|n| n.public()).collect();
@@ -217,11 +258,28 @@ impl DemoMesh {
             match e {
                 Event::Message { from, msg_id, content, hops } => {
                     let peer = pubs.iter().position(|p| *p == from).unwrap_or(0) as u32;
-                    let text = match content {
-                        Content::Text(t) => t,
-                        other => format!("[{:?}]", other),
-                    };
-                    self.pending.push(MeshEvent { kind: MeshEventKind::Message, peer, msg_id: id32(msg_id), text, hops });
+                    let p = ct::from_content(content);
+                    let text = ct::payload_summary(&p);
+                    self.pending.push(MeshEvent {
+                        kind: MeshEventKind::Message,
+                        peer,
+                        msg_id: id32(msg_id),
+                        text,
+                        hops,
+                        payload: Some(p),
+                    });
+                }
+                Event::Sos { msg_id, sos, hops } => {
+                    let peer = pubs.iter().position(|p| *p == sos.sender).unwrap_or(0) as u32;
+                    let p = ct::from_sos(&sos);
+                    self.pending.push(MeshEvent {
+                        kind: MeshEventKind::Sos,
+                        peer,
+                        msg_id: id32(msg_id),
+                        text: ct::payload_summary(&p),
+                        hops,
+                        payload: Some(p),
+                    });
                 }
                 Event::Delivered { msg_id } => {
                     self.pending.push(MeshEvent::new(MeshEventKind::Delivered, 0, id32(msg_id)))
@@ -245,9 +303,9 @@ impl DemoMesh {
                     true
                 }
             });
-            b.queue.retain(|(t, txt)| {
+            b.queue.retain(|(t, c)| {
                 if *t <= now {
-                    sends.push((b.node, txt.clone()));
+                    sends.push((b.node, c.clone()));
                     false
                 } else {
                     true
@@ -257,8 +315,8 @@ impl DemoMesh {
         for (n, id) in reads {
             self.sim.mark_read(n, id);
         }
-        for (n, txt) in sends {
-            self.sim.send(n, 0, &Content::Text(txt));
+        for (n, c) in sends {
+            self.sim.send(n, 0, &c);
         }
     }
 }
@@ -277,6 +335,7 @@ pub fn init_app() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::content::PayloadKind;
 
     #[test]
     fn chat_with_anna_over_two_hops() {
@@ -296,5 +355,28 @@ mod tests {
         assert!(!text.is_empty());
         m.mark_read(id);
         m.step(10_000);
+    }
+
+    #[test]
+    fn poll_gets_votes_and_photo_arrives() {
+        let mut m = DemoMesh::new(3);
+        let opts = vec!["ja".into(), "nein".into()];
+        let a = m.send(2, Payload::poll(5, "grillen?".into(), opts.clone())).unwrap();
+        let b = m.send(3, Payload::poll(5, "grillen?".into(), opts)).unwrap();
+        let rgba: Vec<u8> = (0..200 * 200).flat_map(|i| [(i % 200) as u8, 40, 200, 255]).collect();
+        let f = m.send(1, ct::image_from_rgba(rgba, 200, 200, 64, 16, true).unwrap()).unwrap();
+        let ev = m.step(40_000);
+        let votes: Vec<_> = ev
+            .iter()
+            .filter_map(|e| e.payload.as_ref().filter(|p| p.kind == PayloadKind::Vote).map(|p| (e.peer, p.num)))
+            .collect();
+        assert_eq!(votes.len(), 2, "{ev:?}");
+        assert!(votes.iter().all(|&(_, id)| id == 5));
+        for id in [a.msg_id, b.msg_id, f.msg_id] {
+            assert!(ev.iter().any(|e| e.kind == MeshEventKind::Delivered && e.msg_id == id));
+        }
+        assert!(ev.iter().any(|e| e.peer == 1 && e.text == "schickes foto!"));
+        m.send_sos(50.0, 8.0, 10.0, 0);
+        m.step(1000);
     }
 }

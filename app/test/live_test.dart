@@ -100,6 +100,55 @@ void main() {
     expect(ev[1].where((e) => e.kind == EvKind.message), isEmpty);
   }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
 
+  test('umfrage, stimme, foto, sprache, sos', () async {
+    final air = LoopbackAir();
+    final anna = await phone(air, 'anna');
+    final ben = await phone(air, 'ben');
+    await run(air, [anna, ben], 1500);
+    anna.addContact(anna.nearby.single.key);
+    ben.addContact(ben.nearby.single.key);
+    final sa = ChatStore(anna, autoTick: false, clock: clock);
+    final sb = ChatStore(ben, autoTick: false, clock: clock);
+    Future<void> go(int ms) async {
+      for (var t = 0; t < ms; t += 50) {
+        now = now.add(const Duration(milliseconds: 50));
+        if (t % 1000 == 0) air.announceAll();
+        sa.tick(50);
+        sb.tick(50);
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    sb.openChat(1);
+    final poll = sa.sendAttach(1, Attach.poll(77, 'grillen heute?', ['ja', 'nein', 'spaeter']))!;
+    final rgba = Uint8List.fromList([for (var i = 0; i < 320 * 240; i++) ...[i % 320, i ~/ 320, 80, 255]]);
+    final foto = anna.photo(rgba, 320, 240, cols: 64);
+    expect(foto.width, 64);
+    sa.sendAttach(1, foto);
+    final pcm = Int16List.fromList([for (var i = 0; i < 8000; i++) (9000 * ((i % 57) / 57 - .5)).round()]);
+    sa.sendAttach(1, anna.voice(pcm, 8000));
+    await go(8000);
+    final got = sb.of(1);
+    expect(got.map((m) => m.attach?.kind), [AttachKind.poll, AttachKind.image, AttachKind.voice]);
+    expect(got[1].attach!.shades, foto.shades);
+    expect(got[2].attach!.num, 1000);
+    expect(ben.voiceWav(got[2].attach!).length, 44 + 16000);
+    expect(poll.receipt, Receipt.read);
+
+    sb.vote(1, got[0], 2);
+    await go(3000);
+    expect(poll.votes, {1: 2});
+
+    sb.sendSos(50.11, 8.68, 20, 1);
+    await go(2000);
+    expect(sa.sos.single.peer, 1);
+    expect(sa.sos.single.attach.lat, closeTo(50.11, 1e-6));
+
+    // gespeichert und wieder geladen
+    final j = got[1].toJson();
+    expect(Msg.fromJson(Map<String, dynamic>.from(j)).attach!.shades, foto.shades);
+  }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+
   test('identitaet und kontakte bleiben nach neustart', () async {
     final air = LoopbackAir();
     final kv = MemStore(), secret = MemSecret();

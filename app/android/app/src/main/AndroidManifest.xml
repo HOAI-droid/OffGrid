@@ -1,4 +1,10 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Position, Treffpunkt, SOS (ersetzt die Begrenzung aus og_ble) -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="replace" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Sprachnachrichten -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <application
         android:label="offgrid"
         android:name="${applicationName}"

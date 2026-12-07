@@ -1,0 +1,227 @@
+// Inhalte ausser Text und Sticker: Position, Treffpunkt, Umfrage, Stimme,
+// Sensoren, ASCII-Foto, Sprache, Notruf. Reines Dart (auch ohne Rust nutzbar),
+// spiegelt `Payload` aus app/rust/src/api/content.rs.
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+enum AttachKind { position, meet, poll, vote, sensor, image, voice, sos, other }
+
+class Attach {
+  const Attach(
+    this.kind, {
+    this.text = '',
+    this.num = 0,
+    this.choice = 0,
+    this.options = const [],
+    this.lat = 0,
+    this.lon = 0,
+    this.accM = 0,
+    this.timeS = 0,
+    this.battery,
+    this.pressureHpa,
+    this.altitudeM,
+    this.tempC,
+    this.humidity,
+    this.width = 0,
+    this.height = 0,
+    this.levels = 0,
+    this.color = false,
+    this.shades = const [],
+    this.colors = const [],
+    this.mode = 0,
+    this.data = const [],
+    this.key = '',
+  });
+
+  final AttachKind kind;
+
+  /// Treffpunkt-Name, Umfrage-Frage
+  final String text;
+
+  /// Umfrage-ID, Alter (Position), Dauer in ms (Sprache), Code (SOS)
+  final int num;
+  final int choice;
+  final List<String> options;
+  final double lat, lon, accM;
+
+  /// Unix-Sekunden (Treffpunkt, SOS)
+  final int timeS;
+  final int? battery, altitudeM, humidity;
+  final double? pressureHpa, tempC;
+  final int width, height, levels;
+  final bool color;
+  final List<int> shades, colors;
+  final int mode;
+
+  /// gepacktes Bild bzw. Codec2-Rahmen
+  final List<int> data;
+
+  /// Absender (SOS), Hex
+  final String key;
+
+  factory Attach.position(double lat, double lon, double accM, {int ageS = 0}) =>
+      Attach(AttachKind.position, lat: lat, lon: lon, accM: accM, num: ageS);
+
+  factory Attach.meet(double lat, double lon, DateTime at, String label) =>
+      Attach(AttachKind.meet, lat: lat, lon: lon, timeS: at.millisecondsSinceEpoch ~/ 1000, text: label);
+
+  factory Attach.poll(int id, String question, List<String> options) =>
+      Attach(AttachKind.poll, num: id, text: question, options: options);
+
+  factory Attach.vote(int id, int choice) => Attach(AttachKind.vote, num: id, choice: choice);
+
+  bool get hasPosition => kind == AttachKind.position || kind == AttachKind.meet || kind == AttachKind.sos;
+
+  DateTime get time => DateTime.fromMillisecondsSinceEpoch(timeS * 1000);
+
+  /// Farbton der Zelle (x, y) bei Fotos, 0 = neutral.
+  int hueAt(int x, int y) => colors.isEmpty ? 0 : colors[(y ~/ 2) * ((width + 1) ~/ 2) + x ~/ 2];
+
+  /// Kurzfassung fuer Chatliste.
+  String get summary => switch (kind) {
+        AttachKind.position => '[position]',
+        AttachKind.meet => '[treffpunkt] $text',
+        AttachKind.poll => '[umfrage] $text',
+        AttachKind.vote => '[stimme]',
+        AttachKind.sensor => '[sensoren]',
+        AttachKind.image => '[foto ${width}x$height]',
+        AttachKind.voice => '[sprache ${(num / 1000).ceil()} s]',
+        AttachKind.sos => '[!sos]',
+        AttachKind.other => '[inhalt]',
+      };
+
+  Map<String, Object?> toJson() => {
+        'k': kind.name,
+        if (text.isNotEmpty) 't': text,
+        if (num != 0) 'n': num,
+        if (choice != 0) 'c': choice,
+        if (options.isNotEmpty) 'o': options,
+        if (hasPosition) ...{'la': lat, 'lo': lon, 'a': accM},
+        if (timeS != 0) 'ts': timeS,
+        if (battery != null) 'bat': battery,
+        if (pressureHpa != null) 'p': pressureHpa,
+        if (altitudeM != null) 'alt': altitudeM,
+        if (tempC != null) 'tc': tempC,
+        if (humidity != null) 'hu': humidity,
+        if (kind == AttachKind.image) ...{
+          'w': width,
+          'h': height,
+          'lv': levels,
+          'col': color,
+          'sh': base64Encode(Uint8List.fromList(shades)),
+          'cs': base64Encode(Uint8List.fromList(colors)),
+        },
+        if (mode != 0) 'm': mode,
+        if (data.isNotEmpty) 'd': base64Encode(Uint8List.fromList(data)),
+        if (key.isNotEmpty) 'key': key,
+      };
+
+  static Attach fromJson(Map<String, dynamic> j) {
+    List<int> b(String k) => j[k] == null ? const [] : base64Decode(j[k] as String);
+    double d(String k) => _dbl(j[k]) ?? 0;
+    return Attach(
+      AttachKind.values.firstWhere((k) => k.name == j['k'], orElse: () => AttachKind.other),
+      text: j['t'] as String? ?? '',
+      num: j['n'] as int? ?? 0,
+      choice: j['c'] as int? ?? 0,
+      options: [for (final o in (j['o'] as List<dynamic>? ?? const [])) o as String],
+      lat: d('la'),
+      lon: d('lo'),
+      accM: d('a'),
+      timeS: j['ts'] as int? ?? 0,
+      battery: j['bat'] as int?,
+      pressureHpa: _dbl(j['p']),
+      altitudeM: j['alt'] as int?,
+      tempC: _dbl(j['tc']),
+      humidity: j['hu'] as int?,
+      width: j['w'] as int? ?? 0,
+      height: j['h'] as int? ?? 0,
+      levels: j['lv'] as int? ?? 0,
+      color: j['col'] as bool? ?? false,
+      shades: b('sh'),
+      colors: b('cs'),
+      mode: j['m'] as int? ?? 0,
+      data: b('d'),
+      key: j['key'] as String? ?? '',
+    );
+  }
+}
+
+double? _dbl(Object? v) => (v as num?)?.toDouble();
+
+/// SOS-Katalog (Code → Text), in jeder App gleich.
+const sosCodes = ['hilfe', 'verletzt', 'medizinisch', 'verirrt', 'feuer', 'wasser/essen'];
+
+/// Entfernung in Metern (Haversine).
+double distanceM(double lat1, double lon1, double lat2, double lon2) {
+  const r = 6371000.0;
+  double rad(double d) => d * math.pi / 180;
+  final dla = rad(lat2 - lat1), dlo = rad(lon2 - lon1);
+  final a = math.pow(math.sin(dla / 2), 2) + math.cos(rad(lat1)) * math.cos(rad(lat2)) * math.pow(math.sin(dlo / 2), 2);
+  return 2 * r * math.asin(math.sqrt(a));
+}
+
+/// Richtung von 1 nach 2 in Grad (0 = Nord).
+double bearingDeg(double lat1, double lon1, double lat2, double lon2) {
+  double rad(double d) => d * math.pi / 180;
+  final y = math.sin(rad(lon2 - lon1)) * math.cos(rad(lat2));
+  final x = math.cos(rad(lat1)) * math.sin(rad(lat2)) - math.sin(rad(lat1)) * math.cos(rad(lat2)) * math.cos(rad(lon2 - lon1));
+  return (math.atan2(y, x) * 180 / math.pi + 360) % 360;
+}
+
+String formatDistance(double m) => m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(m < 10000 ? 1 : 0)} km';
+
+String compass(double deg) => const ['n', 'no', 'o', 'so', 's', 'sw', 'w', 'nw'][((deg + 22.5) % 360) ~/ 45];
+
+int _hue(double r, double g, double b) {
+  final mx = math.max(r, math.max(g, b)), mn = math.min(r, math.min(g, b));
+  if (mx < 40 || (mx - mn) / mx < .22) return 0;
+  final d = mx - mn;
+  final h = mx == r
+      ? 60 * (((g - b) / d) % 6)
+      : mx == g
+          ? 60 * ((b - r) / d + 2)
+          : 60 * ((r - g) / d + 4);
+  if (h < 20 || h >= 330) return 1;
+  if (h < 45) return 2;
+  if (h < 70) return 3;
+  if (h < 160) return 4;
+  if (h < 200) return 5;
+  if (h < 260) return 6;
+  return 7;
+}
+
+/// Foto → ASCII ohne Rust (fuer Tests/FakeBackend): Stichprobe je Zelle, ohne Packen.
+Attach asciiPhotoDart(Uint8List rgba, int w, int h, int cols, int levels, bool color) {
+  final rows = (cols * h / w * .5).round().clamp(1, 96);
+  final lum = <double>[];
+  final rgb = <List<double>>[];
+  for (var cy = 0; cy < rows; cy++) {
+    for (var cx = 0; cx < cols; cx++) {
+      final x = (cx + .5) * w ~/ cols, y = (cy + .5) * h ~/ rows;
+      final i = (y * w + x) * 4;
+      lum.add(.299 * rgba[i] + .587 * rgba[i + 1] + .114 * rgba[i + 2]);
+      rgb.add([rgba[i].toDouble(), rgba[i + 1].toDouble(), rgba[i + 2].toDouble()]);
+    }
+  }
+  final lo = lum.reduce(math.min), hi = math.max(lum.reduce(math.max), lo + 16);
+  final shades = [for (final l in lum) ((l - lo) / (hi - lo) * (levels - 1)).round()];
+  final colors = <int>[];
+  if (color) {
+    for (var by = 0; by < (rows + 1) ~/ 2; by++) {
+      for (var bx = 0; bx < (cols + 1) ~/ 2; bx++) {
+        final c = rgb[math.min(by * 2, rows - 1) * cols + math.min(bx * 2, cols - 1)];
+        colors.add(_hue(c[0], c[1], c[2]));
+      }
+    }
+  }
+  return Attach(AttachKind.image,
+      width: cols,
+      height: rows,
+      levels: levels,
+      color: color,
+      shades: shades,
+      colors: colors,
+      data: List.filled(shades.length * 3 ~/ 8, 0));
+}

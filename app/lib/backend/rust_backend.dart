@@ -1,9 +1,10 @@
 import '../src/rust/api/demo.dart' as rs;
 import 'backend.dart';
+import 'payload_map.dart';
 
 /// Kern in Rust (og-core): echte Kompression, Verschluesselung, Mesh-Weiterleitung.
 /// Funk ist noch simuliert (Demo-Mesh: ich - ben - anna, ich - cara - camp).
-class RustBackend extends Backend {
+class RustBackend extends Backend with RustMedia {
   RustBackend([int seed = 7]) : _m = rs.DemoMesh(seed: BigInt.from(seed)) {
     contacts = [
       for (final p in _m.peers())
@@ -40,6 +41,12 @@ class RustBackend extends Backend {
   }
 
   @override
+  Sent sendAttach(int peer, Attach a) => sentOf(_m.send(peer: peer, payload: toPayload(a)));
+
+  @override
+  int sendSos(double lat, double lon, double accM, int code) => _m.sendSos(lat: lat, lon: lon, accM: accM, code: code);
+
+  @override
   void markRead(int msgId) => _m.markRead(msgId: msgId);
 
   @override
@@ -51,11 +58,13 @@ class RustBackend extends Backend {
               rs.MeshEventKind.delivered => EvKind.delivered,
               rs.MeshEventKind.read => EvKind.read,
               rs.MeshEventKind.typing => EvKind.typing,
+              rs.MeshEventKind.sos => EvKind.sos,
             },
             peer: e.peer,
             msgId: e.msgId,
             text: e.text,
             hops: e.hops,
+            attach: fromPayload(e.payload),
           ),
       ];
 

@@ -200,3 +200,104 @@ fn overhead_is_28_bytes() {
     let frame_len = s.tx_bytes - before;
     assert_eq!(frame_len as usize, 28 + 2, "kopf 10 + hinweis 2 + tag 16 + typ 1 + code 1");
 }
+
+// ------------------------------------------------------------ grosse nachrichten
+
+fn image(n: usize) -> Content {
+    use og_core::content::Image;
+    Content::Image(Image {
+        width: 64,
+        height: 32,
+        levels: 16,
+        color: false,
+        codec: 0,
+        data: (0..n).map(|i| (i * 31 % 251) as u8).collect(),
+    })
+}
+
+fn frames_of(s: &Sim) -> u64 {
+    s.tx_frames
+}
+
+#[test]
+fn big_message_is_split_and_reassembled() {
+    let mut s = Sim::chain(4, 21, lora());
+    let img = image(1500);
+    let id = s.send(0, 3, &img);
+    s.run(30_000);
+    let got = s.messages(3);
+    assert_eq!(got.len(), 1, "genau einmal zusammengesetzt");
+    let Event::Message { content, msg_id, hops, .. } = got[0] else { unreachable!() };
+    assert_eq!(content, &img);
+    assert_eq!(*msg_id, id, "gleiche ID wie beim Senden");
+    assert_eq!(*hops, 3);
+    // zugestellt erst, wenn alle teile quittiert sind (genau ein ereignis)
+    let delivered: Vec<_> = s.events[0].iter().filter(|e| matches!(e, Event::Delivered { .. })).collect();
+    assert_eq!(delivered, vec![&Event::Delivered { msg_id: id }]);
+    // weiterleiter haben nach den quittungen nichts mehr gespeichert
+    assert!((1..3).all(|i| s.nodes[i].stored() == 0));
+    // kein rahmen groesser als MAX_FRAME (eigener zaehler: bytes / rahmen)
+    assert!(s.tx_bytes / frames_of(&s) <= wire::MAX_FRAME as u64);
+
+    s.mark_read(3, id);
+    s.run(10_000);
+    assert!(s.events[0].contains(&Event::Read { msg_id: id }));
+}
+
+#[test]
+fn big_message_survives_lossy_links() {
+    let mut s = Sim::new(3, 22);
+    s.all_contacts();
+    let bad = LinkParams { loss_permille: 200, ..lora() };
+    s.connect(0, 1, bad);
+    s.connect(1, 2, bad);
+    s.run(1_000);
+    let id = s.send(0, 2, &image(2000));
+    s.run(200_000);
+    assert_eq!(s.messages(2).len(), 1);
+    assert!(s.events[0].contains(&Event::Delivered { msg_id: id }));
+}
+
+#[test]
+fn big_message_via_carrier() {
+    let mut s = Sim::new(3, 23);
+    s.all_contacts();
+    s.connect(0, 1, lora());
+    s.run(500);
+    s.send(0, 2, &image(900));
+    s.run(10_000);
+    assert!(s.nodes[1].stored() >= 5, "traeger hat alle teile");
+    s.disconnect(0, 1);
+    s.skip(2 * H);
+    s.connect(1, 2, lora());
+    s.run(20_000);
+    assert_eq!(s.messages(2).len(), 1);
+}
+
+#[test]
+fn relays_see_only_fragments() {
+    // der weiterleiter bekommt keine nachricht, auch wenn alle teile durch ihn gehen
+    let mut s = Sim::chain(3, 24, lora());
+    s.send(0, 2, &image(1200));
+    s.run(20_000);
+    assert!(s.messages(1).is_empty());
+    assert_eq!(s.messages(2).len(), 1);
+}
+
+#[test]
+#[ignore]
+fn big_message_loss_statistics() {
+    let mut ok = 0;
+    for seed in 100..140 {
+        let mut s = Sim::new(3, seed);
+        s.all_contacts();
+        let bad = LinkParams { loss_permille: 200, ..lora() };
+        s.connect(0, 1, bad);
+        s.connect(1, 2, bad);
+        s.run(1_000);
+        s.send(0, 2, &image(2000));
+        s.run(200_000);
+        ok += s.messages(2).len();
+    }
+    println!("angekommen: {ok}/40");
+}

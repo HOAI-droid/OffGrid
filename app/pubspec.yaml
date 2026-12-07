@@ -42,6 +42,12 @@ dependencies:
     path: packages/og_ble
   path_provider: ^2.1.6
   flutter_secure_storage: ^11.2.0
+  geolocator: ^14.2.0
+  image_picker: ^1.2.4
+  record: ^7.2.0
+  audioplayers: ^6.8.1
+  battery_plus: ^7.1.2
+  sensors_plus: ^7.1.1
 
 dev_dependencies:
   flutter_test:

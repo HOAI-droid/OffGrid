@@ -213,15 +213,23 @@ fn primed() -> &'static Model {
 
 // ------------------------------------------------------------ arithmetik
 
-struct Encoder {
+/// Binaerer arithmetischer Coder (auch fuer Bilder, siehe `media`).
+pub(crate) struct Encoder {
     x1: u32,
     x2: u32,
     out: Vec<u8>,
 }
 
 impl Encoder {
+    pub(crate) fn new() -> Self {
+        Encoder { x1: 0, x2: 0xffff_ffff, out: vec![] }
+    }
     fn bit(&mut self, m: &mut Model, bit: u32) {
-        let p = m.p();
+        self.encode(m.p(), bit);
+        m.update(bit);
+    }
+    /// `p` = Wahrscheinlichkeit fuer eine 1, 12 bit (1..4095).
+    pub(crate) fn encode(&mut self, p: u32, bit: u32) {
         let r = self.x2 - self.x1;
         let xmid = self.x1 + (r >> 12) * p + (((r & 0xfff) * p) >> 12);
         if bit == 1 {
@@ -229,14 +237,13 @@ impl Encoder {
         } else {
             self.x1 = xmid + 1;
         }
-        m.update(bit);
         while (self.x1 ^ self.x2) & 0xff00_0000 == 0 {
             self.out.push((self.x2 >> 24) as u8);
             self.x1 <<= 8;
             self.x2 = (self.x2 << 8) | 255;
         }
     }
-    fn finish(mut self) -> Vec<u8> {
+    pub(crate) fn finish(mut self) -> Vec<u8> {
         self.out.push((self.x1 >> 24) as u8);
         // abschliessende 0xff-bytes sind beim dekodieren implizit
         while self.out.last() == Some(&0xff) {
@@ -246,7 +253,7 @@ impl Encoder {
     }
 }
 
-struct Decoder<'a> {
+pub(crate) struct Decoder<'a> {
     x1: u32,
     x2: u32,
     x: u32,
@@ -260,7 +267,7 @@ impl<'a> Decoder<'a> {
         self.pos += 1;
         b as u32
     }
-    fn new(data: &'a [u8]) -> Self {
+    pub(crate) fn new(data: &'a [u8]) -> Self {
         let mut d = Decoder { x1: 0, x2: 0xffff_ffff, x: 0, data, pos: 0 };
         for _ in 0..4 {
             d.x = (d.x << 8) | d.next_byte();
@@ -268,7 +275,11 @@ impl<'a> Decoder<'a> {
         d
     }
     fn bit(&mut self, m: &mut Model) -> u32 {
-        let p = m.p();
+        let bit = self.decode(m.p());
+        m.update(bit);
+        bit
+    }
+    pub(crate) fn decode(&mut self, p: u32) -> u32 {
         let r = self.x2 - self.x1;
         let xmid = self.x1 + (r >> 12) * p + (((r & 0xfff) * p) >> 12);
         let bit = (self.x <= xmid) as u32;
@@ -277,7 +288,6 @@ impl<'a> Decoder<'a> {
         } else {
             self.x1 = xmid + 1;
         }
-        m.update(bit);
         while (self.x1 ^ self.x2) & 0xff00_0000 == 0 {
             self.x1 <<= 8;
             self.x2 = (self.x2 << 8) | 255;
@@ -289,7 +299,7 @@ impl<'a> Decoder<'a> {
 
 fn pack1(text: &str) -> Vec<u8> {
     let mut m = primed().clone();
-    let mut e = Encoder { x1: 0, x2: 0xffff_ffff, out: vec![] };
+    let mut e = Encoder::new();
     for &b in text.as_bytes() {
         for i in (0..8).rev() {
             e.bit(&mut m, ((b >> i) & 1) as u32);

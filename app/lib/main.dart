@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:og_ble/og_ble.dart';
 
 import 'ascii/theme.dart';
+import 'backend/device.dart';
 import 'backend/session.dart';
 import 'backend/storage.dart';
 import 'screens/boot.dart';
@@ -19,7 +20,7 @@ Future<void> main() async {
     debugPrint('og-core nicht geladen: $e');
     rust = false;
   }
-  final session = Session(kv: FileStore(), secret: KeychainSecret(), ble: OgBle(), rust: rust);
+  final session = Session(kv: FileStore(), secret: KeychainSecret(), ble: OgBle(), device: PluginDevice(), rust: rust);
   await session.init();
   runApp(OffGridApp(session: session, setupDone: await session.setupDone));
 }

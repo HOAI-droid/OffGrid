@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../art/logos.dart';
@@ -5,12 +7,15 @@ import '../art/stickers.dart';
 import '../ascii/theme.dart';
 import '../ascii/widgets.dart';
 import '../backend/backend.dart';
+import '../backend/device.dart';
+import 'attach_ui.dart';
 import 'chats.dart';
 import 'shell.dart';
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, required this.store, required this.peer, required this.onBack});
+  const ChatScreen({super.key, required this.store, required this.peer, required this.onBack, required this.device});
   final ChatStore store;
+  final Device device;
   final int peer;
   final VoidCallback onBack;
 
@@ -21,8 +26,62 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final _ctl = TextEditingController();
   final _scroll = ScrollController();
-  bool _stickers = false;
+  bool _stickers = false, _menu = false;
   int _lastCount = 0;
+  String? _note;
+  Timer? _noteTimer;
+
+  void _say(String t) {
+    _noteTimer?.cancel();
+    setState(() => _note = t);
+    _noteTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _note = null);
+    });
+  }
+
+  Future<Fix?> _locate() async {
+    _say('suche gps ...');
+    final f = await widget.device.locate();
+    if (f == null) {
+      _say('kein gps: standort erlauben und draussen versuchen');
+      return null;
+    }
+    widget.store.here = (lat: f.lat, lon: f.lon, acc: f.accM);
+    setState(() => _note = null);
+    return f;
+  }
+
+  Future<void> _attach(AttachAction act) async {
+    setState(() => _menu = false);
+    final s = widget.store, b = s.backend, d = widget.device;
+    Attach? x;
+    switch (act) {
+      case AttachAction.position:
+        final f = await _locate();
+        if (f != null) x = Attach.position(f.lat, f.lon, f.accM);
+      case AttachAction.meet:
+        final f = await _locate();
+        if (f != null && mounted) x = await composeMeet(context, f, s.clock());
+      case AttachAction.poll:
+        x = await composePoll(context);
+      case AttachAction.photo:
+        final cam = await askCamera(context);
+        if (cam == null) return;
+        final img = await d.pickPhoto(camera: cam);
+        if (img != null && mounted) x = await composePhoto(context, b, img);
+      case AttachAction.voice:
+        x = await composeVoice(context, b, d);
+      case AttachAction.sensors:
+        final r = await d.sensors();
+        if (r.isEmpty) {
+          _say('keine sensoren verfuegbar');
+          return;
+        }
+        x = Attach(AttachKind.sensor, battery: r.battery, pressureHpa: r.pressureHpa, altitudeM: r.altitudeM);
+    }
+    if (x == null) return;
+    if (s.sendAttach(widget.peer, x) == null) _say('senden fehlgeschlagen');
+  }
 
   @override
   void initState() {
@@ -32,6 +91,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    _noteTimer?.cancel();
     _ctl.dispose();
     _scroll.dispose();
     super.dispose();
@@ -86,9 +146,10 @@ class _ChatScreenState extends State<ChatScreen> {
             controller: _scroll,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             itemCount: msgs.length,
-            itemBuilder: (context, i) => _Bubble(m: msgs[i], name: p.name),
+            itemBuilder: (context, i) => _Bubble(m: msgs[i], name: p.name, store: s, peer: widget.peer, device: widget.device),
           ),
         ),
+        if (_menu) AttachMenu(onPick: _attach),
         if (_stickers) _StickerPicker(onPick: (id) {
           s.send(widget.peer, '', sticker: id);
           setState(() => _stickers = false);
@@ -104,12 +165,31 @@ class _ChatScreenState extends State<ChatScreen> {
                     button: true,
                     label: 'Sticker',
                     child: InkWell(
-                      onTap: () => setState(() => _stickers = !_stickers),
+                      onTap: () => setState(() {
+                        _stickers = !_stickers;
+                        _menu = false;
+                      }),
                       child: Container(
                         width: 44,
                         height: 44,
                         alignment: Alignment.center,
                         child: Text(_stickers ? 'x' : ':)', style: ogStyle(14, a, bold: true)),
+                      ),
+                    ),
+                  ),
+                  Semantics(
+                    button: true,
+                    label: 'Anhang',
+                    child: InkWell(
+                      onTap: () => setState(() {
+                        _menu = !_menu;
+                        _stickers = false;
+                      }),
+                      child: Container(
+                        width: 36,
+                        height: 44,
+                        alignment: Alignment.center,
+                        child: Text(_menu ? 'x' : '+', style: ogStyle(16, a, bold: true)),
                       ),
                     ),
                   ),
@@ -132,6 +212,8 @@ class _ChatScreenState extends State<ChatScreen> {
                   OgButton('senden', onTap: draft.trim().isEmpty ? null : _send, filled: draft.trim().isNotEmpty, minHeight: 40),
                 ],
               ),
+              if (_note != null)
+                Align(alignment: Alignment.centerLeft, child: Text(_note!, style: ogStyle(10, Og.amber))),
               if (draft.isNotEmpty)
                 Align(
                   alignment: Alignment.centerLeft,
@@ -149,9 +231,12 @@ class _ChatScreenState extends State<ChatScreen> {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.m, required this.name});
+  const _Bubble({required this.m, required this.name, required this.store, required this.peer, required this.device});
   final Msg m;
   final String name;
+  final ChatStore store;
+  final int peer;
+  final Device device;
 
   @override
   Widget build(BuildContext context) {
@@ -165,7 +250,9 @@ class _Bubble extends StatelessWidget {
           }}'
         : '${hhmm(m.at)} · ${m.hops} hops';
     final metaColor = m.out && m.receipt == Receipt.read ? a : Og.dim;
-    final Widget body = m.sticker != null
+    final Widget body = m.attach != null
+        ? AttachBody(m: m, store: store, peer: peer, device: device)
+        : m.sticker != null
         ? _StickerView(stickers[m.sticker! % stickers.length], color: m.out ? a : Og.text)
         : Text(m.text, style: ogStyle(13, m.out ? Og.bright : Og.text, height: 1.35));
     return Align(

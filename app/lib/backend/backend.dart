@@ -1,9 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
+import 'attach.dart';
 import 'storage.dart';
+
+export 'attach.dart';
 
 /// Ein Kontakt. Index 0 in [Backend.contacts] bin ich selbst.
 class Contact {
@@ -86,14 +90,16 @@ class Nearby {
 }
 
 /// [EvKind.changed]: Kontakte, Nachbarn oder Funkzustand haben sich geaendert.
-enum EvKind { message, delivered, read, typing, changed }
+/// [EvKind.sos]: Notruf irgendwo im Netz ([MeshEv.attach] mit Position, [MeshEv.peer] = Kontakt oder 0).
+enum EvKind { message, delivered, read, typing, changed, sos }
 
 class MeshEv {
-  const MeshEv(this.kind, {this.peer = 0, this.msgId = 0, this.text = '', this.hops = 0, this.sticker});
+  const MeshEv(this.kind, {this.peer = 0, this.msgId = 0, this.text = '', this.hops = 0, this.sticker, this.attach});
   final EvKind kind;
   final int peer, msgId, hops;
   final String text;
   final int? sticker;
+  final Attach? attach;
 }
 
 class Sent {
@@ -116,6 +122,23 @@ abstract class Backend {
   Sent sendText(int peer, String text);
   Sent sendSticker(int peer, int sticker) => sendText(peer, '[sticker:$sticker]');
   void markRead(int msgId);
+
+  /// Position, Treffpunkt, Umfrage, Stimme, Sensoren, Foto, Sprache.
+  Sent sendAttach(int peer, Attach a);
+
+  /// Signierter Notruf an alle; liefert die Nachrichten-ID.
+  int sendSos(double lat, double lon, double accM, int code);
+
+  /// Foto (RGBA) → ASCII-Inhalt zum Senden.
+  Attach photo(Uint8List rgba, int width, int height, {int cols = 64, int levels = 16, bool color = true}) =>
+      asciiPhotoDart(rgba, width, height, cols, levels, color);
+
+  /// Aufnahme (16 bit mono) → Sprach-Inhalt (Codec2).
+  Attach voice(Int16List pcm, int sampleRate) => throw UnsupportedError('sprache braucht den rust-kern');
+
+  /// Sprach-Inhalt → WAV zum Abspielen.
+  Uint8List voiceWav(Attach a) => throw UnsupportedError('sprache braucht den rust-kern');
+
   List<MeshEv> step(int ms);
   int packedSize(String text);
   Stats get stats;
@@ -147,7 +170,7 @@ abstract class Backend {
 /// Ersatz ohne Rust: gleiche Abfolge (unterwegs -> zugestellt -> gelesen -> Antwort),
 /// feste Zeiten, Groessen grob geschaetzt (Faktor 0.4 wie og-pack im Mittel).
 class FakeBackend extends Backend {
-  int _now = 0, _id = 0x100, _frames = 0;
+  int _now = 0, _id = 0x100, _rid = 0x8000, _frames = 0;
   final _todo = <(int, MeshEv)>[];
 
   @override
@@ -165,19 +188,48 @@ class FakeBackend extends Backend {
   @override
   int packedSize(String text) => text.isEmpty ? 0 : (text.length * .4).ceil() + 1;
 
-  @override
-  Sent sendText(int peer, String text) {
+  int _queue(int peer, MeshEv? reply) {
     final id = ++_id;
     final hops = contacts[peer].hops;
     _frames += hops;
     _todo
       ..add((_now + 400 * hops, MeshEv(EvKind.delivered, peer: peer, msgId: id)))
       ..add((_now + 1500, MeshEv(EvKind.typing, peer: peer)))
-      ..add((_now + 2000, MeshEv(EvKind.read, peer: peer, msgId: id)))
-      ..add((_now + 3500, MeshEv(EvKind.message, peer: peer, msgId: ++_id, text: 'ok, verstanden', hops: hops)));
+      ..add((_now + 2000, MeshEv(EvKind.read, peer: peer, msgId: id)));
+    if (reply != null) _todo.add((_now + 3500, reply));
+    return id;
+  }
+
+  @override
+  Sent sendText(int peer, String text) {
+    final id = _queue(peer, MeshEv(EvKind.message, peer: peer, msgId: ++_rid, text: 'ok, verstanden', hops: contacts[peer].hops));
     final p = packedSize(text);
     return Sent(msgId: id, textBytes: text.length, packedBytes: p, wireBytes: 28 + 2 + p);
   }
+
+  @override
+  Sent sendAttach(int peer, Attach a) {
+    final hops = contacts[peer].hops;
+    final reply = switch (a.kind) {
+      AttachKind.poll => MeshEv(EvKind.message, peer: peer, msgId: ++_rid, hops: hops, attach: Attach.vote(a.num, peer % a.options.length)),
+      AttachKind.vote => null,
+      _ => MeshEv(EvKind.message, peer: peer, msgId: ++_rid, text: 'ok, verstanden', hops: hops),
+    };
+    final id = _queue(peer, reply);
+    final bytes = switch (a.kind) {
+      AttachKind.image => 4 + a.data.length,
+      AttachKind.voice => 1 + a.data.length,
+      AttachKind.poll => 4 + packedSize([a.text, ...a.options].join(' ')),
+      _ => 12,
+    };
+    return Sent(msgId: id, textBytes: 0, packedBytes: bytes, wireBytes: 29 + bytes);
+  }
+
+  @override
+  int sendSos(double lat, double lon, double accM, int code) => ++_id;
+
+  /// Ereignis von aussen einspeisen (Tests, Vorschau).
+  void inject(MeshEv e, {int afterMs = 0}) => _todo.add((_now + afterMs, e));
 
   @override
   void markRead(int msgId) {}
@@ -198,12 +250,19 @@ enum Receipt { waiting, inMesh, delivered, read }
 
 /// Eine Chat-Nachricht in der Ansicht.
 class Msg {
-  Msg({required this.out, required this.text, required this.at, this.msgId = 0, this.hops = 0, this.bytes = 0, this.sticker});
+  Msg({required this.out, required this.text, required this.at, this.msgId = 0, this.hops = 0, this.bytes = 0, this.sticker, this.attach});
   final bool out;
   final String text;
   final DateTime at;
   final int msgId, hops, bytes;
   final int? sticker;
+  final Attach? attach;
+
+  /// Bei Umfragen: Kontakt-Index (0 = ich) → gewaehlte Antwort.
+  final votes = <int, int>{};
+
+  /// Text fuer Chatliste.
+  String get summary => attach?.summary ?? (sticker != null ? '[sticker]' : text);
   Receipt receipt = Receipt.waiting;
   bool readByMe = false;
 
@@ -215,6 +274,8 @@ class Msg {
         'h': hops,
         'b': bytes,
         's': sticker,
+        if (attach != null) 'x': attach!.toJson(),
+        if (votes.isNotEmpty) 'v': {for (final e in votes.entries) '${e.key}': e.value},
         'r': receipt.index,
         'rm': readByMe,
       };
@@ -227,7 +288,9 @@ class Msg {
         hops: j['h'] as int,
         bytes: j['b'] as int,
         sticker: j['s'] as int?,
+        attach: j['x'] == null ? null : Attach.fromJson(j['x'] as Map<String, dynamic>),
       )
+        ..votes.addAll({for (final e in ((j['v'] as Map<String, dynamic>?) ?? const {}).entries) int.parse(e.key): e.value as int})
         ..receipt = Receipt.values[j['r'] as int]
         ..readByMe = j['rm'] as bool;
 }
@@ -249,6 +312,12 @@ class ChatStore extends ChangeNotifier {
   final chats = <int, List<Msg>>{};
   final typing = <int>{};
   int? open;
+
+  /// Empfangene Notrufe, neueste zuletzt.
+  final sos = <SosAlert>[];
+
+  /// Letzte eigene Position (fuer Entfernung zu Notrufen und Treffpunkten).
+  ({double lat, double lon, double acc})? here;
 
   List<Msg> of(int peer) => chats.putIfAbsent(peer, () => []);
 
@@ -297,6 +366,48 @@ class ChatStore extends ChangeNotifier {
     _changed();
   }
 
+  /// Position, Treffpunkt, Umfrage, Foto, Sprache ... senden.
+  Msg? sendAttach(int peer, Attach a) {
+    final Sent s;
+    try {
+      s = backend.sendAttach(peer, a);
+    } catch (e) {
+      debugPrint('senden fehlgeschlagen: $e');
+      return null;
+    }
+    final m = Msg(out: true, text: '', at: clock(), msgId: s.msgId, bytes: s.wireBytes, attach: a)..receipt = Receipt.inMesh;
+    of(peer).add(m);
+    _changed();
+    return m;
+  }
+
+  /// In einer Umfrage abstimmen (eigene oder fremde).
+  void vote(int peer, Msg poll, int choice) {
+    final a = poll.attach;
+    if (a == null || a.kind != AttachKind.poll || choice < 0 || choice >= a.options.length) return;
+    if (poll.votes[0] == choice) return;
+    poll.votes[0] = choice;
+    try {
+      backend.sendAttach(peer, Attach.vote(a.num, choice));
+    } catch (e) {
+      debugPrint('stimme fehlgeschlagen: $e');
+    }
+    _changed();
+  }
+
+  /// Notruf an alle senden.
+  int sendSos(double lat, double lon, double accM, int code) {
+    final id = backend.sendSos(lat, lon, accM, code);
+    sos.add(SosAlert(
+        mine: true,
+        peer: 0,
+        hops: 0,
+        at: clock(),
+        attach: Attach(AttachKind.sos, lat: lat, lon: lon, accM: accM, num: code, timeS: clock().millisecondsSinceEpoch ~/ 1000)));
+    _changed();
+    return id;
+  }
+
   /// Nachbarn als Kontakt aufnehmen.
   void addContact(String key) {
     backend.addContact(key);
@@ -329,6 +440,21 @@ class ChatStore extends ChangeNotifier {
     if (ev.isEmpty) return;
     for (final e in ev) {
       switch (e.kind) {
+        case EvKind.message when e.attach?.kind == AttachKind.vote:
+          typing.remove(e.peer);
+          final v = e.attach!;
+          for (final m in of(e.peer).reversed) {
+            if (m.attach?.kind == AttachKind.poll && m.attach!.num == v.num && v.choice < m.attach!.options.length) {
+              m.votes[e.peer] = v.choice;
+              break;
+            }
+          }
+        case EvKind.message when e.attach != null:
+          typing.remove(e.peer);
+          of(e.peer).add(Msg(out: false, text: '', attach: e.attach, at: clock(), msgId: e.msgId, hops: e.hops));
+          if (open == e.peer) _readAll(e.peer);
+        case EvKind.sos:
+          sos.add(SosAlert(mine: false, peer: e.peer, hops: e.hops, at: clock(), attach: e.attach!));
         case EvKind.message:
           typing.remove(e.peer);
           final st = e.sticker ?? int.tryParse(RegExp(_stickerRe).firstMatch(e.text)?.group(1) ?? '');
@@ -363,4 +489,16 @@ class ChatStore extends ChangeNotifier {
     _save?.cancel();
     super.dispose();
   }
+}
+
+/// Ein Notruf (eigener oder empfangener).
+class SosAlert {
+  SosAlert({required this.mine, required this.peer, required this.hops, required this.at, required this.attach});
+  final bool mine;
+
+  /// Kontakt-Index des Absenders, 0 = unbekannt bzw. ich.
+  final int peer, hops;
+  final DateTime at;
+  final Attach attach;
+  bool seen = false;
 }

@@ -62,7 +62,7 @@ class ChatsScreen extends StatelessWidget {
                   ? 'schreibt ...'
                   : last == null
                       ? 'noch keine nachricht'
-                      : '${last.out ? '${receiptMark(last.receipt)} ' : ''}${last.sticker != null ? '[sticker]' : last.text}';
+                      : '${last.out ? '${receiptMark(last.receipt)} ' : ''}${last.summary}';
               return Semantics(
                 button: true,
                 label: 'Chat mit ${p.name}${un > 0 ? ', $un ungelesen' : ''}',

@@ -1,0 +1,203 @@
+// Alles, was das Handy selbst kann: GPS, Kamera/Galerie, Mikrofon,
+// Abspielen, Akku, Luftdruck. Hinter einer Schnittstelle, damit Screens und
+// Tests nicht an den Plugins haengen.
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:battery_plus/battery_plus.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
+import 'package:sensors_plus/sensors_plus.dart';
+
+class Fix {
+  const Fix(this.lat, this.lon, this.accM);
+  final double lat, lon, accM;
+}
+
+class Rgba {
+  const Rgba(this.pixels, this.width, this.height);
+  final Uint8List pixels;
+  final int width, height;
+}
+
+class SensorRead {
+  const SensorRead({this.battery, this.pressureHpa, this.altitudeM});
+  final int? battery, altitudeM;
+  final double? pressureHpa;
+  bool get isEmpty => battery == null && pressureHpa == null;
+}
+
+/// Hoehe aus dem Luftdruck (Standardatmosphaere, Meeresspiegel 1013,25 hPa).
+int altitudeFromPressure(double hpa) => (44330 * (1 - math.pow(hpa / 1013.25, 1 / 5.255))).round();
+
+abstract class Device {
+  /// Aktuelle Position, `null` ohne Erlaubnis oder ohne Fix.
+  Future<Fix?> locate();
+
+  /// Foto aus Kamera oder Galerie, verkleinert, als RGBA.
+  Future<Rgba?> pickPhoto({required bool camera});
+
+  /// Aufnahme starten (16 bit mono, [sampleRate]). false ohne Mikrofon-Erlaubnis.
+  Future<bool> startRecording();
+
+  /// Aufnahme beenden: Samples.
+  Future<Int16List> stopRecording();
+  int get sampleRate => 16000;
+
+  /// WAV abspielen; endet, wenn fertig.
+  Future<void> play(Uint8List wav);
+  Future<void> stopPlaying();
+
+  Future<SensorRead> sensors();
+}
+
+/// Echte Geraete-Funktionen ueber Plugins.
+class PluginDevice extends Device {
+  final _rec = AudioRecorder();
+  final _player = AudioPlayer();
+  StreamSubscription<Uint8List>? _sub;
+  final _pcm = BytesBuilder();
+
+  @override
+  Future<Fix?> locate() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return null;
+      var p = await Geolocator.checkPermission();
+      if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
+      if (p == LocationPermission.denied || p == LocationPermission.deniedForever) return null;
+      final pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 20)));
+      return Fix(pos.latitude, pos.longitude, pos.accuracy);
+    } catch (_) {
+      final last = await Geolocator.getLastKnownPosition();
+      return last == null ? null : Fix(last.latitude, last.longitude, last.accuracy);
+    }
+  }
+
+  @override
+  Future<Rgba?> pickPhoto({required bool camera}) async {
+    final f = await ImagePicker()
+        .pickImage(source: camera ? ImageSource.camera : ImageSource.gallery, maxWidth: 640, maxHeight: 640);
+    if (f == null) return null;
+    return decodeRgba(await f.readAsBytes());
+  }
+
+  @override
+  Future<bool> startRecording() async {
+    if (!await _rec.hasPermission()) return false;
+    _pcm.clear();
+    final s = await _rec.startStream(
+        RecordConfig(encoder: AudioEncoder.pcm16bits, sampleRate: sampleRate, numChannels: 1));
+    _sub = s.listen(_pcm.add);
+    return true;
+  }
+
+  @override
+  Future<Int16List> stopRecording() async {
+    await _rec.stop();
+    await _sub?.cancel();
+    _sub = null;
+    final b = _pcm.takeBytes();
+    return b.buffer.asInt16List(b.offsetInBytes, b.lengthInBytes ~/ 2);
+  }
+
+  @override
+  Future<void> play(Uint8List wav) async {
+    final dir = await getTemporaryDirectory();
+    final f = File('${dir.path}/og_voice.wav');
+    await f.writeAsBytes(wav);
+    await _player.stop();
+    final done = _player.onPlayerComplete.first;
+    await _player.play(DeviceFileSource(f.path));
+    await done;
+  }
+
+  @override
+  Future<void> stopPlaying() => _player.stop();
+
+  @override
+  Future<SensorRead> sensors() async {
+    int? bat;
+    double? hpa;
+    try {
+      bat = await Battery().batteryLevel;
+    } catch (_) {}
+    try {
+      hpa = (await barometerEventStream().first.timeout(const Duration(seconds: 2))).pressure;
+    } catch (_) {}
+    return SensorRead(battery: bat, pressureHpa: hpa, altitudeM: hpa == null ? null : altitudeFromPressure(hpa));
+  }
+}
+
+/// Bilddatei (JPEG/PNG/HEIC je nach Plattform) → RGBA.
+Future<Rgba> decodeRgba(Uint8List bytes) async {
+  final codec = await ui.instantiateImageCodec(bytes, targetWidth: 640);
+  final img = (await codec.getNextFrame()).image;
+  final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+  final r = Rgba(data!.buffer.asUint8List(), img.width, img.height);
+  img.dispose();
+  return r;
+}
+
+/// Fuer Tests und Vorschau: feste Werte, keine Plugins.
+class FakeDevice extends Device {
+  FakeDevice({this.fix = const Fix(50.1109, 8.6821, 8), this.photo});
+  Fix? fix;
+  Rgba? photo;
+  bool recording = false;
+  final played = <int>[];
+
+  @override
+  Future<Fix?> locate() async => fix;
+
+  @override
+  Future<Rgba?> pickPhoto({required bool camera}) async => photo ?? testPhoto();
+
+  @override
+  Future<bool> startRecording() async => recording = true;
+
+  @override
+  Future<Int16List> stopRecording() async {
+    recording = false;
+    return Int16List.fromList([for (var i = 0; i < sampleRate * 2; i++) (8000 * math.sin(i * .09)).round()]);
+  }
+
+  @override
+  Future<void> play(Uint8List wav) async => played.add(wav.length);
+
+  @override
+  Future<void> stopPlaying() async {}
+
+  @override
+  Future<SensorRead> sensors() async => const SensorRead(battery: 81, pressureHpa: 1006.4, altitudeM: 57);
+}
+
+/// Kuenstliches Foto: Himmel, Sonne, Huegel.
+Rgba testPhoto([int w = 320, int h = 240]) {
+  final p = Uint8List(w * h * 4);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      final fx = x / w, fy = y / h;
+      final sun = math.sqrt(math.pow(fx - .72, 2) + math.pow((fy - .28) * .75, 2)) < .09;
+      final hill = fy > .62 + .08 * math.sin(fx * 7) + .03 * math.sin(fx * 23);
+      final c = sun
+          ? [255, 225, 90]
+          : hill
+              ? [40, (90 + 70 * fy).round(), 50]
+              : [(40 + 90 * fy).round(), (90 + 90 * fy).round(), 225];
+      final i = (y * w + x) * 4;
+      p
+        ..[i] = c[0]
+        ..[i + 1] = c[1]
+        ..[i + 2] = c[2]
+        ..[i + 3] = 255;
+    }
+  }
+  return Rgba(p, w, h);
+}

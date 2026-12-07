@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'content.dart';
 import 'demo.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -51,6 +52,23 @@ abstract class Radio implements RustOpaqueInterface {
   void onChunk({
     required int link,
     required List<int> data,
+    required BigInt nowMs,
+  });
+
+  /// Beliebiger Inhalt (Umfrage, Position, Foto, Sprache ...). Grosse Inhalte
+  /// werden im Kern automatisch in Fragmente geteilt.
+  SendInfo send({
+    required String to,
+    required Payload payload,
+    required BigInt nowMs,
+  });
+
+  /// Notruf, signiert, an alle im Netz. `code` aus dem SOS-Katalog der App.
+  int sendSos({
+    required double lat,
+    required double lon,
+    required double accM,
+    required int code,
     required BigInt nowMs,
   });
 
@@ -124,8 +142,13 @@ class RadioEvent {
   final int logoStyle;
   final int logoVariant;
   final int msgId;
+
+  /// Bei `Message`: Kurzfassung (Text bzw. `[foto 64x24]` ...).
   final String text;
   final int hops;
+
+  /// Bei `Message` und `Sos`: der volle Inhalt.
+  final Payload? payload;
 
   const RadioEvent({
     required this.kind,
@@ -139,6 +162,7 @@ class RadioEvent {
     required this.msgId,
     required this.text,
     required this.hops,
+    this.payload,
   });
 
   @override
@@ -153,7 +177,8 @@ class RadioEvent {
       logoVariant.hashCode ^
       msgId.hashCode ^
       text.hashCode ^
-      hops.hashCode;
+      hops.hashCode ^
+      payload.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -170,7 +195,8 @@ class RadioEvent {
           logoVariant == other.logoVariant &&
           msgId == other.msgId &&
           text == other.text &&
-          hops == other.hops;
+          hops == other.hops &&
+          payload == other.payload;
 }
 
 enum RadioEventKind {
@@ -182,4 +208,7 @@ enum RadioEventKind {
   message,
   delivered,
   read,
+
+  /// Notruf von irgendwem im Netz (signiert geprueft), `payload` mit Position.
+  sos,
 }

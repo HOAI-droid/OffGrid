@@ -7,6 +7,7 @@ import 'package:og_ble/og_ble.dart';
 import '../src/rust/api/demo.dart' as demo show SendInfo, packedSize;
 import '../src/rust/api/radio.dart' as rs;
 import 'backend.dart';
+import 'payload_map.dart';
 import 'storage.dart';
 
 /// Echter Knoten: Rust-Kern (`Radio`) + Bluetooth ([BleTransport]).
@@ -16,7 +17,7 @@ import 'storage.dart';
 /// * Jede Verbindung stellt sich per HELLO vor -> Liste "in der naehe".
 /// * Kontakte werden von Hand hinzugefuegt (Fingerabdruck vergleichen).
 ///   Nachrichten an Kontakte laufen ueber beliebig viele Handys (Mesh).
-class LiveBackend extends Backend {
+class LiveBackend extends Backend with RustMedia {
   LiveBackend._(this.radio, this.ble, this.kv, this._contacts, {DateTime Function()? clock})
       : _clock = clock ?? DateTime.now;
 
@@ -144,6 +145,20 @@ class LiveBackend extends Backend {
   }
 
   @override
+  Sent sendAttach(int peer, Attach a) {
+    final s = radio.send(to: _contacts[peer].key, payload: toPayload(a), nowMs: _now);
+    _flush();
+    return _sent(s);
+  }
+
+  @override
+  int sendSos(double lat, double lon, double accM, int code) {
+    final id = radio.sendSos(lat: lat, lon: lon, accM: accM, code: code, nowMs: _now);
+    _flush();
+    return id;
+  }
+
+  @override
   void markRead(int msgId) {
     radio.markRead(msgId: msgId, nowMs: _now);
     _flush();
@@ -236,7 +251,11 @@ class LiveBackend extends Backend {
           _contacts[i] = _contacts[i].copyWith(hops: e.hops);
           _saveContacts();
         }
-        _pending.add(MeshEv(EvKind.message, peer: i, msgId: e.msgId, text: e.text, hops: e.hops));
+        _pending.add(MeshEv(EvKind.message, peer: i, msgId: e.msgId, text: e.text, hops: e.hops, attach: fromPayload(e.payload)));
+      case rs.RadioEventKind.sos:
+        final i = _peerIndex(e.key);
+        _say('!sos von ${i > 0 ? _contacts[i].handle : e.key.substring(0, 8)}');
+        _pending.add(MeshEv(EvKind.sos, peer: i > 0 ? i : 0, msgId: e.msgId, hops: e.hops, attach: fromPayload(e.payload)));
       case rs.RadioEventKind.delivered:
         _pending.add(MeshEv(EvKind.delivered, msgId: e.msgId));
       case rs.RadioEventKind.read:

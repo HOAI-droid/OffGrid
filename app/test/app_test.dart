@@ -1,12 +1,18 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:offgrid/art/logos.dart';
 import 'package:offgrid/art/stickers.dart';
 import 'package:offgrid/ascii/theme.dart';
 import 'package:offgrid/backend/backend.dart';
+import 'package:offgrid/backend/device.dart';
+import 'package:offgrid/backend/payload_map.dart';
 import 'package:offgrid/backend/session.dart';
 import 'package:offgrid/main.dart';
+import 'package:offgrid/src/rust/frb_generated.dart';
 
 Future<void> loadFonts() async {
   final l = FontLoader(Og.font)
@@ -22,9 +28,15 @@ Future<void> phone(WidgetTester t) async {
   addTearDown(t.view.reset);
 }
 
-Future<ChatStore> pumpApp(WidgetTester t, Stage stage) async {
+/// Fake-Kern, aber Foto/Sprache ueber die echte Rust-Bibliothek (falls gebaut).
+class RustMediaFake extends FakeBackend with RustMedia {}
+
+const _lib = 'rust/target/debug/libog_bridge.so';
+final haveRust = File(_lib).existsSync();
+
+Future<ChatStore> pumpApp(WidgetTester t, Stage stage, {Backend? backend}) async {
   await phone(t);
-  final store = ChatStore(FakeBackend(), autoTick: false, clock: () => DateTime(2026, 12, 7, 12, 40));
+  final store = ChatStore(backend ?? FakeBackend(), autoTick: false, clock: () => DateTime(2026, 12, 7, 12, 40));
   await t.pumpWidget(OffGridApp(session: Session.fixed(store), stage: stage));
   return store;
 }
@@ -40,7 +52,10 @@ Future<void> frames(WidgetTester t, int n) async {
 }
 
 void main() {
-  setUpAll(loadFonts);
+  setUpAll(() async {
+    await loadFonts();
+    if (haveRust) await RustLib.init(externalLibrary: ExternalLibrary.open(_lib));
+  });
 
   test('36 sticker, alle frames gleich gross', () {
     expect(stickers.length, 36);
@@ -126,9 +141,109 @@ void main() {
     await t.tap(find.text('!sos'));
     await frames(t, 10);
     expect(find.textContaining('S O S'), findsOneWidget);
-    await t.tap(find.text('[ abbrechen ]'));
+    await t.longPress(find.textContaining('S O S'));
+    await frames(t, 5);
+    expect(store.sos.single.mine, isTrue);
+    expect(find.textContaining('gesendet an alle'), findsOneWidget);
+    await t.tap(find.text('[ zurueck ]'));
     await t.pump();
     expect(find.text('[1 chats]'), findsOneWidget);
+    done();
+  });
+
+  testWidgets('anhaenge: umfrage, position, treffpunkt, sensoren, foto, sos', (t) async {
+    final store = await pumpApp(t, Stage.app, backend: haveRust ? RustMediaFake() : FakeBackend());
+    final fake = store.backend as FakeBackend;
+    await t.tap(find.text('anna#9b6e'));
+    await t.pump();
+    Finder inDialog(Finder f) => find.descendant(of: find.byType(AlertDialog), matching: f);
+    Future<void> menu(String item) async {
+      await t.tap(find.text('+'));
+      await t.pump();
+      await t.tap(find.text(item));
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+    }
+
+    // Umfrage ueber den Dialog
+    await menu('?  umfrage');
+    final fields = inDialog(find.byType(TextField));
+    await t.enterText(fields.at(0), 'grillen heute abend?');
+    await t.enterText(fields.at(1), 'ja');
+    await t.enterText(fields.at(2), 'nein');
+    await t.tap(inDialog(find.text('+ antwort')));
+    await t.pump();
+    await t.enterText(inDialog(find.byType(TextField)).at(3), 'spaeter');
+    await t.tap(find.text('senden').last);
+    await t.pumpAndSettle(const Duration(milliseconds: 100));
+    final poll = store.of(2).last;
+    expect(poll.attach!.options, ['ja', 'nein', 'spaeter']);
+    await t.tap(find.textContaining('a) ja'));
+    await t.pump();
+    expect(poll.votes[0], 0);
+    store.tick(4000); // anna stimmt ab (fake: antwort 2 % 3)
+    await t.pump();
+    expect(poll.votes[2], 2);
+
+    // Position, Treffpunkt, Sensoren
+    await menu('[*] position');
+    expect(store.here, isNotNull);
+    expect(store.of(2).last.attach!.kind, AttachKind.position);
+    await menu('>> treffpunkt');
+    await t.enterText(inDialog(find.byType(TextField)), 'nordtor');
+    await t.tap(inDialog(find.text('1 h')));
+    await t.pump();
+    await t.tap(find.text('senden').last);
+    await t.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(store.of(2).last.attach!.text, 'nordtor');
+    await menu('~  sensoren');
+    expect(store.of(2).last.attach!.battery, 81);
+    await frames(t, 4);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/attach_poll.png'));
+
+    // Sprachnachricht (Codec2 nur mit Rust-Bibliothek)
+    if (haveRust) {
+      await menu(')) sprache');
+      await t.tap(find.text('[ aufnahme starten ]'));
+      await t.pump(const Duration(seconds: 2));
+      expect(find.textContaining('aufnahme  2 s'), findsOneWidget);
+      await t.tap(find.text('[ stopp ]'));
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.textContaining('2.0 s · 330 b'), findsOneWidget);
+      await t.tap(find.text('senden').last);
+      await t.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(store.of(2).last.attach!.kind, AttachKind.voice);
+      await t.tap(find.text('[ > ]'));
+      await t.pump();
+      final dev = (t.state(find.byType(OffGridApp)) as dynamic).widget.session.device as FakeDevice;
+      expect(dev.played.single, 44 + 32000);
+    }
+
+    // Foto aus der "Galerie"
+    await menu('#  foto');
+    await t.tap(find.text('[ galerie ]'));
+    await t.pumpAndSettle(const Duration(milliseconds: 100));
+    await t.tap(inDialog(find.text('64')));
+    await t.pump();
+    expect(find.textContaining('64x'), findsOneWidget);
+    await t.tap(find.text('senden').last);
+    await t.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(store.of(2).last.attach!.width, 64);
+    await frames(t, 6);
+    // echtes Foto-Format nur mit Rust-Bibliothek, sonst nicht vergleichen
+    if (haveRust) await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/attach.png'));
+    store.tick(4000);
+
+    // Notruf von anna kommt an: roter Balken, Entfernung und Richtung
+    fake.inject(const MeshEv(EvKind.sos,
+        peer: 2, hops: 2, attach: Attach(AttachKind.sos, lat: 50.1201, lon: 8.6950, accM: 12, num: 1)));
+    store.tick(100);
+    await frames(t, 2);
+    expect(find.textContaining('!! SOS  anna#9b6e · verletzt'), findsOneWidget);
+    expect(find.textContaining('1.4 km no von dir'), findsOneWidget);
+    await t.tap(find.textContaining('!! SOS'));
+    await frames(t, 8);
+    expect(store.sos.single.seen, isTrue);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/sos.png'));
     done();
   });
 }

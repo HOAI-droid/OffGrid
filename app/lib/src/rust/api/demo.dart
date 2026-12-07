@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'content.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -25,6 +26,17 @@ abstract class DemoMesh implements RustOpaqueInterface {
 
   List<Peer> peers();
 
+  /// Beliebigen Inhalt senden (Umfrage, Position, Foto, Sprache ...).
+  SendInfo send({required int peer, required Payload payload});
+
+  /// Notruf an alle.
+  int sendSos({
+    required double lat,
+    required double lon,
+    required double accM,
+    required int code,
+  });
+
   /// Text an Kontakt `peer` senden (komprimiert, verschluesselt, ins Mesh).
   SendInfo sendText({required int peer, required String text});
 
@@ -42,12 +54,16 @@ class MeshEvent {
   final String text;
   final int hops;
 
+  /// Bei `Message` und `Sos`: der volle Inhalt.
+  final Payload? payload;
+
   const MeshEvent({
     required this.kind,
     required this.peer,
     required this.msgId,
     required this.text,
     required this.hops,
+    this.payload,
   });
 
   @override
@@ -56,7 +72,8 @@ class MeshEvent {
       peer.hashCode ^
       msgId.hashCode ^
       text.hashCode ^
-      hops.hashCode;
+      hops.hashCode ^
+      payload.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -67,7 +84,8 @@ class MeshEvent {
           peer == other.peer &&
           msgId == other.msgId &&
           text == other.text &&
-          hops == other.hops;
+          hops == other.hops &&
+          payload == other.payload;
 }
 
 /// Art eines Mesh-Ereignisses.
@@ -83,6 +101,9 @@ enum MeshEventKind {
 
   /// Gegenueber tippt (Bot denkt nach) - nur Demo.
   typing,
+
+  /// Notruf im Netz.
+  sos,
 }
 
 /// Funk-Statistik des Demo-Mesh.

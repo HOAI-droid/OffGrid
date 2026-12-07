@@ -66,6 +66,14 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>OffGrid schickt deine Position nur, wenn du sie teilst, einen Treffpunkt setzt oder einen Notruf sendest.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Fotos werden als ASCII-Bild verschickt.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Fotos aus der Galerie werden als ASCII-Bild verschickt.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Fuer Sprachnachrichten, stark komprimiert mit Codec2.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>OffGrid sendet Nachrichten ohne Mobilfunk direkt von Handy zu Handy ueber Bluetooth.</string>
 	<key>UIBackgroundModes</key>

@@ -184,7 +184,7 @@ Erstes Byte: **Inhaltstyp**. Danach folgt das feste Format des Typs. Die Größe
 | 0x09 | STIMME | **3** | Umfrage-ID 2 + Wahl 1 |
 | 0x0A | SENSOR | 14 | siehe 5.10 |
 | 0x0B | FOTO | ~0,4–3 kB | siehe 5.11 |
-| 0x0C | SPRACHE | 88 B/s | Codec2 700C, 40-ms-Rahmen |
+| 0x0C | SPRACHE | 150 B/s | `modus 1 B` + Codec2-Rahmen, siehe 5.12 |
 | 0x0D | SKIZZE | ~100–300 | Striche als Delta-Punktfolgen |
 | 0x0E | PROFIL | ~12 | Name + Logo 2 B + Profil-Version 1 B; **nur bei Kontaktaufnahme oder Änderung** |
 | 0x0F | REAKTION | 3 | Ref 2 B + Sticker/Status 1 B |
@@ -219,30 +219,61 @@ trend    4 B     luftdruck der letzten 6 h, 8 x 4 bit relativ
 flags    1 B     welche felder gültig
 ```
 
-### 5.11 Foto als ASCII
+### 5.11 Foto als ASCII (umgesetzt in `og-core/src/media.rs`)
 
 ```
-kopf   4 B   breite 1 B, höhe 1 B, stufen (8|16) + farbe-an 1 B, codec 1 B
-hell   n B   helligkeitsstufen, 3 oder 4 bit je zeichen, lauflängen-codiert
-farbe  m B   optional: 3 bit (8 farbtöne) je 2x2-zeichen-block, lauflängen-codiert
+kopf   4 B   breite 1 B, höhe 1 B, flags 1 B (bit0: 16 stufen statt 8, bit1: farbe), codec 1 B
+daten  n B   ein arithmetisch codierter strom: erst alle helligkeiten, dann alle farbtöne
 ```
 
-- **Die Zeichen selbst werden nicht übertragen.** Der Empfänger kennt die Zeichen-Rampe.
-- Farbe kostet ca. 0,75 bit pro Zeichen zusätzlich.
-- **Bildgrößen (Breite in Zeichen)**:
-  - 48: ~0,4 kB
-  - 64: ~0,7 kB
-  - 80: ~1,2 kB
-  - 96: ~1,8–2,5 kB
+- **Die Zeichen selbst werden nicht übertragen.** Der Empfänger kennt die Zeichen-Rampe
+  (16 Stufen: `` .'`-:;=+*ox%#&@``, 8 Stufen: ` .:-=+#@`).
+- **Codec 1:** Jeder Wert wird über einen Bit-Baum codiert; Kontext sind der linke und der
+  obere Nachbar. Adaptive 12-bit-Wahrscheinlichkeiten, derselbe binäre arithmetische Coder
+  wie beim Text-Codec (Kapitel 7).
+- **Farbe:** 3 bit je 2x2-Zeichen-Block: 0 neutral, 1 rot, 2 orange, 3 gelb, 4 grün,
+  5 türkis, 6 blau, 7 magenta. Kostet typisch 5–10 % zusätzlich.
+- **Umrechnung im Sender:** Flächenmittel je Zelle, Kontrast auf 2 %/98 % gestreckt,
+  Zeilenzahl = Breite × Bildhöhe/Bildbreite × 0,5 (Zeichen sind halb so breit wie hoch),
+  höchstens 96 Zeilen, Breite 8–128 Zeichen.
+- **Bildgrößen (Breite in Zeichen)**, 16 Stufen mit Farbe, je nach Motiv:
+  - 48: ~0,2–0,6 kB
+  - 64: ~0,3–1 kB
+  - 80: ~0,5–1,5 kB
+  - 96: ~0,7–2,2 kB
 - Ab etwa 1 kB lieber über BLE oder WLAN, sonst als Fragmente über LoRa.
-- **Codec 2 (später):** Kontextmodell plus arithmetische Codierung statt Lauflängen. Erwartung: noch einmal ca. 30–40 % kleiner.
 
-### 5.x Fragmente
+### 5.12 Sprache (Codec2)
 
-`FRAG`: `gruppe 2 B`, `index 1 B`, `anzahl 1 B`, Nutzdaten.
+```
+modus  1 B   1 = codec2 1200 bit/s (6 B je 40 ms)
+             2 = codec2 1600 bit/s (8 B je 40 ms)
+             3 = codec2 3200 bit/s (8 B je 20 ms)
+rahmen n B   codec2-rahmen hintereinander, 8 kHz mono
+```
 
-- Der Empfänger meldet Lücken als Bitmaske im ACK (1 B je 8 Fragmente).
-- Es werden nur fehlende Fragmente wiederholt.
+- Standard ist Modus 1: **150 B pro Sekunde**, höchstens 30 s (4,5 kB).
+- Die App nimmt mit 16 kHz auf; der Sender mittelt auf 8 kHz herunter und normalisiert auf ca. −3 dBFS.
+- Umgesetzt mit der reinen Rust-Bibliothek `codec2` (LGPL-2.1) in `app/rust`, nicht im Kern.
+- Codec2 700C (88 B/s) ist dort noch nicht verfügbar; sobald es kommt, wird es Modus 4.
+
+### 5.x Fragmente (umgesetzt in `og-core/src/mesh.rs`)
+
+Passt ein Inhalt nicht in einen Rahmen (`MAX_FRAME` = 200 B), wird er **einmal** wie eine
+normale Nachricht verschlüsselt (Kopf mit der Nachrichten-ID als Gruppen-ID). Den fertigen
+verschlüsselten Rumpf teilt der Sender in Stücke:
+
+```
+FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 1 B | daten ≤ 184 B
+```
+
+- Jedes Fragment hat eine **eigene Nachrichten-ID** und wird wie jede Nachricht gespeichert,
+  weitergeleitet, quittiert und wiederholt. Weiterleiter sehen nur einzelne Stücke.
+- Es werden also nur **fehlende** Fragmente wiederholt (bis zu 8 Versuche statt 4).
+- Der Empfänger setzt die Gruppe zusammen (höchstens 64 offene Gruppen, je 64 kB) und
+  entschlüsselt erst dann.
+- *Zugestellt* gilt, wenn alle Fragmente quittiert sind. Die Lesebestätigung verweist auf das letzte Fragment.
+- Fotos, Sprache und Skizzen laufen mit niedriger Priorität (Hintergrund).
 
 ---
 

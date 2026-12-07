@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:og_ble/og_ble.dart';
 
 import 'backend.dart';
+import 'device.dart';
 import 'live_backend.dart';
 import 'rust_backend.dart';
 import 'storage.dart';
@@ -12,11 +13,12 @@ enum Mode { demo, funk }
 
 /// Haelt den aktiven [ChatStore] und wechselt zwischen Demo und echtem Funk.
 class Session extends ChangeNotifier {
-  Session({required this.kv, required this.secret, required this.ble, this.rust = true});
+  Session({required this.kv, required this.secret, required this.ble, required this.device, this.rust = true});
 
   /// Feste Sitzung (Tests, Vorschau ohne Rust).
-  Session.fixed(ChatStore s)
+  Session.fixed(ChatStore s, {Device? device})
       : kv = MemStore(),
+        device = device ?? FakeDevice(),
         secret = MemSecret(),
         ble = null,
         rust = false,
@@ -26,6 +28,9 @@ class Session extends ChangeNotifier {
   final KeyValueStore kv;
   final SecretStore secret;
   final BleTransport? ble;
+
+  /// GPS, Kamera, Mikrofon, Sensoren.
+  final Device device;
 
   /// Ist die Rust-Bibliothek geladen?
   final bool rust;

@@ -1,0 +1,328 @@
+//! Foto als ASCII (PROTOKOLL.md 5.11).
+//!
+//! Uebertragen werden nur Helligkeitsstufen (8 oder 16) je Zeichen und optional
+//! ein Farbton (3 bit) je 2x2-Zeichen-Block. Die Zeichen selbst waehlt der
+//! Empfaenger aus seiner Rampe.
+//!
+//! Codec 1: Kontextmodell (linker und oberer Nachbar) + binaerer
+//! arithmetischer Coder aus `pack`. Ein Foto mit 64 Zeichen Breite braucht
+//! damit typisch 0,4–0,8 kB.
+
+use crate::content::Image;
+use crate::pack::{Decoder, Encoder};
+use crate::{Error, Result};
+
+pub const CODEC_CTX1: u8 = 1;
+/// Breite eines Zeichens geteilt durch seine Hoehe (Monospace, Zeilenhoehe 1,0).
+pub const CELL_ASPECT: f64 = 0.5;
+/// Angebotene Breiten in Zeichen.
+pub const WIDTHS: [u8; 4] = [48, 64, 80, 96];
+pub const MAX_COLS: u8 = 128;
+pub const MAX_ROWS: u8 = 96;
+
+/// Farbtoene: 0 = neutral (grau), 1 rot, 2 orange, 3 gelb, 4 gruen, 5 tuerkis, 6 blau, 7 magenta.
+pub const HUES: usize = 8;
+
+/// Entpacktes ASCII-Bild.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Cells {
+    pub width: u8,
+    pub height: u8,
+    /// 8 oder 16
+    pub levels: u8,
+    /// `width * height` Stufen, zeilenweise; 0 = dunkel.
+    pub shades: Vec<u8>,
+    /// `ceil(w/2) * ceil(h/2)` Farbtoene oder leer.
+    pub colors: Vec<u8>,
+}
+
+impl Cells {
+    pub fn color_cols(&self) -> usize {
+        (self.width as usize).div_ceil(2)
+    }
+    /// Farbton der Zelle (x, y), 0 ohne Farbe.
+    pub fn hue_at(&self, x: usize, y: usize) -> u8 {
+        if self.colors.is_empty() {
+            return 0;
+        }
+        self.colors[(y / 2) * self.color_cols() + x / 2]
+    }
+}
+
+/// Anzahl Zeilen fuer ein Bild `w` x `h` Pixel bei `cols` Zeichen Breite.
+pub fn rows_for(w: usize, h: usize, cols: u8) -> u8 {
+    let r = (cols as f64 * h as f64 / w.max(1) as f64 * CELL_ASPECT).round();
+    r.clamp(1.0, MAX_ROWS as f64) as u8
+}
+
+fn hue_of(r: f64, g: f64, b: f64) -> u8 {
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    if max < 40.0 || (max - min) / max < 0.22 {
+        return 0;
+    }
+    let d = max - min;
+    let h = if max == r {
+        60.0 * (((g - b) / d).rem_euclid(6.0))
+    } else if max == g {
+        60.0 * ((b - r) / d + 2.0)
+    } else {
+        60.0 * ((r - g) / d + 4.0)
+    };
+    match h {
+        h if !(20.0..330.0).contains(&h) => 1,
+        h if h < 45.0 => 2,
+        h if h < 70.0 => 3,
+        h if h < 160.0 => 4,
+        h if h < 200.0 => 5,
+        h if h < 260.0 => 6,
+        _ => 7,
+    }
+}
+
+/// RGBA-Pixel (z. B. aus Kamera oder Galerie) in ASCII-Zellen umrechnen:
+/// Flaechenmittel je Zelle, Kontrast automatisch strecken, quantisieren.
+pub fn cells_from_rgba(rgba: &[u8], w: usize, h: usize, cols: u8, levels: u8, color: bool) -> Result<Cells> {
+    if w == 0 || h == 0 || rgba.len() < w * h * 4 {
+        return Err(Error::Invalid("bildgroesse"));
+    }
+    if levels != 8 && levels != 16 {
+        return Err(Error::Invalid("stufen"));
+    }
+    let cols = cols.clamp(8, MAX_COLS);
+    let rows = rows_for(w, h, cols);
+    let (cw, ch) = (cols as usize, rows as usize);
+    let mut lum = vec![0f64; cw * ch];
+    let mut rgb = vec![[0f64; 3]; cw * ch];
+    for cy in 0..ch {
+        let (y0, y1) = (cy * h / ch, ((cy + 1) * h / ch).max(cy * h / ch + 1));
+        for cx in 0..cw {
+            let (x0, x1) = (cx * w / cw, ((cx + 1) * w / cw).max(cx * w / cw + 1));
+            let mut s = [0f64; 3];
+            let mut n = 0f64;
+            for y in y0..y1.min(h) {
+                for x in x0..x1.min(w) {
+                    let p = &rgba[(y * w + x) * 4..(y * w + x) * 4 + 4];
+                    let a = p[3] as f64 / 255.0;
+                    s[0] += p[0] as f64 * a;
+                    s[1] += p[1] as f64 * a;
+                    s[2] += p[2] as f64 * a;
+                    n += 1.0;
+                }
+            }
+            let c = [s[0] / n, s[1] / n, s[2] / n];
+            lum[cy * cw + cx] = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+            rgb[cy * cw + cx] = c;
+        }
+    }
+    // Kontrast: 2 %- und 98 %-Perzentil auf volle Spanne
+    let mut sorted = lum.clone();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    let lo = sorted[sorted.len() * 2 / 100];
+    let hi = sorted[(sorted.len() * 98 / 100).min(sorted.len() - 1)];
+    let span = (hi - lo).max(16.0);
+    let top = (levels - 1) as f64;
+    let shades = lum.iter().map(|&l| (((l - lo) / span).clamp(0.0, 1.0) * top).round() as u8).collect();
+
+    let colors = if color {
+        let (bw, bh) = (cw.div_ceil(2), ch.div_ceil(2));
+        let mut v = Vec::with_capacity(bw * bh);
+        for by in 0..bh {
+            for bx in 0..bw {
+                let mut s = [0f64; 3];
+                let mut n = 0.0;
+                for y in by * 2..(by * 2 + 2).min(ch) {
+                    for x in bx * 2..(bx * 2 + 2).min(cw) {
+                        let c = rgb[y * cw + x];
+                        s = [s[0] + c[0], s[1] + c[1], s[2] + c[2]];
+                        n += 1.0;
+                    }
+                }
+                v.push(hue_of(s[0] / n, s[1] / n, s[2] / n));
+            }
+        }
+        v
+    } else {
+        vec![]
+    };
+    Ok(Cells { width: cols, height: rows, levels, shades, colors })
+}
+
+/// Adaptive Bit-Wahrscheinlichkeiten, 12 bit.
+struct Probs(Vec<u16>);
+
+impl Probs {
+    fn new(n: usize) -> Self {
+        Probs(vec![2048; n])
+    }
+    fn p(&self, i: usize) -> u32 {
+        self.0[i] as u32
+    }
+    fn update(&mut self, i: usize, bit: u32) {
+        let p = self.0[i] as i32;
+        let t = if bit == 1 { 4095 } else { 1 };
+        self.0[i] = (p + (t - p) / 16).clamp(32, 4063) as u16;
+    }
+}
+
+/// Wert mit `bits` Bit ueber einen Bit-Baum im Kontext `ctx` codieren.
+fn put(e: &mut Encoder, pr: &mut Probs, ctx: usize, bits: u32, v: u8) {
+    let mut node = 1usize;
+    for i in (0..bits).rev() {
+        let b = ((v >> i) & 1) as u32;
+        let k = (ctx << bits) | node;
+        e.encode(pr.p(k), b);
+        pr.update(k, b);
+        node = (node << 1) | b as usize;
+    }
+}
+
+fn get(d: &mut Decoder, pr: &mut Probs, ctx: usize, bits: u32) -> u8 {
+    let mut node = 1usize;
+    for _ in 0..bits {
+        let k = (ctx << bits) | node;
+        let b = d.decode(pr.p(k));
+        pr.update(k, b);
+        node = (node << 1) | b as usize;
+    }
+    (node - (1 << bits)) as u8
+}
+
+fn neighbors(v: &[u8], w: usize, i: usize) -> (usize, usize) {
+    let left = if !i.is_multiple_of(w) { v[i - 1] } else if i >= w { v[i - w] } else { 0 };
+    let up = if i >= w { v[i - w] } else { left };
+    (left as usize, up as usize)
+}
+
+/// Zellen fuer die Uebertragung packen.
+pub fn encode(c: &Cells) -> Result<Image> {
+    let (w, h) = (c.width as usize, c.height as usize);
+    if w == 0 || h == 0 || c.shades.len() != w * h || (c.levels != 8 && c.levels != 16) {
+        return Err(Error::Invalid("bild"));
+    }
+    let bits = if c.levels == 16 { 4 } else { 3 };
+    let mut e = Encoder::new();
+    let mut pr = Probs::new((c.levels as usize).pow(2) << bits);
+    for i in 0..w * h {
+        let (l, u) = neighbors(&c.shades, w, i);
+        put(&mut e, &mut pr, l * c.levels as usize + u, bits, c.shades[i].min(c.levels - 1));
+    }
+    let color = !c.colors.is_empty();
+    if color {
+        let bw = c.color_cols();
+        if c.colors.len() != bw * h.div_ceil(2) {
+            return Err(Error::Invalid("farben"));
+        }
+        let mut pc = Probs::new((HUES * HUES) << 3);
+        for i in 0..c.colors.len() {
+            let (l, u) = neighbors(&c.colors, bw, i);
+            put(&mut e, &mut pc, l * HUES + u, 3, c.colors[i] & 7);
+        }
+    }
+    Ok(Image { width: c.width, height: c.height, levels: c.levels, color, codec: CODEC_CTX1, data: e.finish() })
+}
+
+/// Empfangenes Bild entpacken.
+pub fn decode(img: &Image) -> Result<Cells> {
+    if img.codec != CODEC_CTX1 {
+        return Err(Error::Unknown(img.codec));
+    }
+    let (w, h) = (img.width as usize, img.height as usize);
+    if w == 0 || h == 0 || img.width > MAX_COLS || img.height > MAX_ROWS {
+        return Err(Error::Invalid("bildgroesse"));
+    }
+    let bits = if img.levels == 16 { 4 } else { 3 };
+    let mut d = Decoder::new(&img.data);
+    let mut pr = Probs::new((img.levels as usize).pow(2) << bits);
+    let mut shades = vec![0u8; w * h];
+    for i in 0..w * h {
+        let (l, u) = neighbors(&shades, w, i);
+        shades[i] = get(&mut d, &mut pr, l * img.levels as usize + u, bits);
+    }
+    let mut colors = vec![];
+    if img.color {
+        let bw = w.div_ceil(2);
+        colors = vec![0u8; bw * h.div_ceil(2)];
+        let mut pc = Probs::new((HUES * HUES) << 3);
+        for i in 0..colors.len() {
+            let (l, u) = neighbors(&colors, bw, i);
+            colors[i] = get(&mut d, &mut pc, l * HUES + u, 3);
+        }
+    }
+    Ok(Cells { width: img.width, height: img.height, levels: img.levels, shades, colors })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::content::Content;
+
+    /// Kuenstliches "Foto": Himmelsverlauf, Sonne, gruene Wiese.
+    fn photo(w: usize, h: usize) -> Vec<u8> {
+        let mut v = Vec::with_capacity(w * h * 4);
+        for y in 0..h {
+            for x in 0..w {
+                let (fx, fy) = (x as f64 / w as f64, y as f64 / h as f64);
+                let sun = ((fx - 0.7).powi(2) + (fy - 0.25).powi(2)).sqrt() < 0.08;
+                let px = if sun {
+                    [255, 220, 60]
+                } else if fy > 0.6 + 0.05 * (fx * 9.0).sin() {
+                    let t = ((x * 7 + y * 13) % 17) as f64 / 17.0;
+                    [30, (90.0 + 60.0 * t) as u8, 40]
+                } else {
+                    [(60.0 + 80.0 * fy) as u8, (110.0 + 80.0 * fy) as u8, 230]
+                };
+                v.extend_from_slice(&[px[0], px[1], px[2], 255]);
+            }
+        }
+        v
+    }
+
+    #[test]
+    fn rows_follow_aspect() {
+        assert_eq!(rows_for(400, 300, 64), 24);
+        assert_eq!(rows_for(300, 400, 64), 43);
+        assert_eq!(rows_for(10, 10_000, 96), MAX_ROWS);
+    }
+
+    #[test]
+    fn roundtrip_all_sizes() {
+        let px = photo(640, 480);
+        for &cols in &WIDTHS {
+            for &(levels, color) in &[(8, false), (16, false), (16, true)] {
+                let c = cells_from_rgba(&px, 640, 480, cols, levels, color).unwrap();
+                assert!(c.shades.iter().all(|&s| s < levels));
+                let img = encode(&c).unwrap();
+                let back = decode(&img).unwrap();
+                assert_eq!(back, c, "{cols} {levels} {color}");
+                // durch das Inhaltsformat
+                let wire = Content::Image(img.clone()).encode();
+                assert_eq!(Content::decode(&wire).unwrap(), Content::Image(img.clone()));
+                let raw = c.shades.len() * if levels == 16 { 4 } else { 3 } / 8;
+                assert!(img.data.len() < raw, "{cols}: {} >= {raw}", img.data.len());
+            }
+        }
+    }
+
+    #[test]
+    fn sizes_are_small() {
+        let px = photo(800, 600);
+        let c = cells_from_rgba(&px, 800, 600, 64, 16, true).unwrap();
+        let n = encode(&c).unwrap().data.len();
+        assert!(n < 700, "64 zeichen: {n} B");
+        // Sonne gelb, Wiese gruen, Himmel blau
+        assert_eq!(c.hue_at(44, 6), 3);
+        assert_eq!(c.hue_at(10, c.height as usize - 2), 4);
+        assert_eq!(c.hue_at(5, 2), 6);
+    }
+
+    #[test]
+    fn noise_does_not_panic() {
+        let img = Image { width: 30, height: 9, levels: 8, color: true, codec: 1, data: vec![0x5a; 7] };
+        let c = decode(&img).unwrap();
+        assert_eq!(c.shades.len(), 270);
+        assert!(decode(&Image { codec: 9, ..img.clone() }).is_err());
+        assert!(decode(&Image { width: 0, ..img }).is_err());
+        assert!(cells_from_rgba(&[0; 8], 4, 4, 48, 8, false).is_err());
+    }
+}

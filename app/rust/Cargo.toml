@@ -11,6 +11,8 @@ flutter_rust_bridge = "=2.13.0"
 og-core = { path = "../../core/og-core" }
 rand_core = { version = "0.6", features = ["getrandom"] }
 anyhow = "1"
+# Sprachnachrichten (reines Rust, LGPL-2.1; die App ist quelloffen)
+codec2 = "0.3"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../ascii/theme.dart';
+import '../backend/backend.dart';
 import '../backend/session.dart';
 import 'chat.dart';
 import 'chats.dart';
@@ -21,6 +22,18 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int tab = 0;
+  bool _locating = false;
+
+  /// Bei neuem Notruf einmal die eigene Position holen (fuer die Entfernung).
+  void _locateFor(ChatStore s) {
+    if (_locating || s.here != null) return;
+    _locating = true;
+    widget.session.device.locate().then((f) {
+      if (f != null) s.here = (lat: f.lat, lon: f.lon, acc: f.accM);
+      _locating = false;
+      if (mounted) setState(() {});
+    });
+  }
 
   void go(int t) {
     setState(() => tab = t);
@@ -36,15 +49,18 @@ class _ShellState extends State<Shell> {
         // ein Chat wurde von woanders geoeffnet (z. B. aus "in der naehe")
         if (s.open != null && tab != 0) tab = 0;
         final Widget body = switch (tab) {
-          0 when s.open != null => ChatScreen(store: s, peer: s.open!, onBack: () => s.openChat(null)),
+          0 when s.open != null => ChatScreen(store: s, peer: s.open!, device: widget.session.device, onBack: () => s.openChat(null)),
           0 => ChatsScreen(store: s, onFindPeople: () => go(2)),
           1 => const MapScreen(),
           2 => MeshScreen(session: widget.session),
           3 => MeScreen(store: s),
-          _ => SosScreen(onCancel: () => go(0)),
+          _ => SosScreen(store: s, device: widget.session.device, onCancel: () => go(0)),
         };
+        final alert = tab == 4 ? null : s.sos.where((a) => !a.mine && !a.seen).lastOrNull;
+        if (alert != null) _locateFor(s);
         return Column(
           children: [
+            if (alert != null) SosBanner(alert: alert, store: s, onTap: () => go(4)),
             Expanded(child: body),
             NavBar(tab: tab, onTap: go),
           ],
@@ -127,4 +143,34 @@ class OgHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Roter Balken oben bei einem neuen Notruf.
+class SosBanner extends StatelessWidget {
+  const SosBanner({super.key, required this.alert, required this.store, required this.onTap});
+  final SosAlert alert;
+  final ChatStore store;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        liveRegion: true,
+        label: 'Notruf empfangen',
+        child: InkWell(
+          onTap: onTap,
+          child: Frames(
+            builder: (context, f) => Container(
+              width: double.infinity,
+              color: f % 10 < 5 ? Og.red : Og.red.o(.8),
+              padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 6, 12, 6),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('!! SOS  ${sosWho(alert, store)} · ${sosCodes[alert.attach.num.clamp(0, sosCodes.length - 1)]}',
+                    style: ogStyle(13, Og.bg, bold: true)),
+                Text('${sosWhere(alert, store)} · ${alert.hops} hops · antippen', style: ogStyle(11, Og.bg)),
+              ]),
+            ),
+          ),
+        ),
+      );
 }

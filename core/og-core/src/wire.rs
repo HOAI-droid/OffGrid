@@ -55,7 +55,7 @@ impl Kind {
 
     /// Wird diese Art im Netz gespeichert und an spaeter auftauchende Nachbarn weitergegeben?
     pub fn store_and_forward(self) -> bool {
-        matches!(self, Kind::Data | Kind::Sos)
+        matches!(self, Kind::Data | Kind::Sos | Kind::Frag)
     }
 }
 
@@ -347,18 +347,42 @@ impl Bloom {
 
 // ---------------------------------------------------------------- FRAG
 
-/// Fragment: `[gruppe 2][index 1][anzahl 1][daten]` (4 B Aufwand).
-pub const FRAG_OVERHEAD: usize = 4;
+/// Groesster Mesh-Rahmen (passt in ein LoRa-Paket mit Reserve). Groessere
+/// Nachrichten werden in Fragmente geteilt.
+pub const MAX_FRAME: usize = 200;
 
-/// Teilt einen grossen Rahmen in Fragmente fuer einen Transport mit `mtu` Bytes
-/// (jedes Fragment bekommt einen eigenen Mesh-Kopf der Art `Frag`).
-pub fn fragment(group: u16, payload: &[u8], mtu: usize) -> Result<Vec<Vec<u8>>> {
-    let room = mtu.checked_sub(HEADER_LEN + FRAG_OVERHEAD).ok_or(Error::Invalid("mtu"))?;
+/// Fragment-Kopf im Rumpf eines `Frag`-Rahmens: `[gruppe 4][index 1][anzahl 1]`.
+/// `gruppe` ist die Nachrichten-ID des Ganzen.
+pub const FRAG_OVERHEAD: usize = 6;
+
+/// Nutzdaten pro Fragment.
+pub const FRAG_ROOM: usize = MAX_FRAME - HEADER_LEN - FRAG_OVERHEAD;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FragHead {
+    pub group: [u8; 4],
+    pub index: u8,
+    pub count: u8,
+}
+
+impl FragHead {
+    pub fn decode(body: &[u8]) -> Result<(Self, &[u8])> {
+        let mut r = Reader::new(body);
+        let h = FragHead { group: r.array()?, index: r.u8()?, count: r.u8()? };
+        if h.count == 0 || h.index >= h.count {
+            return Err(Error::Invalid("fragment"));
+        }
+        Ok((h, r.rest()))
+    }
+}
+
+/// Teilt `payload` in Fragment-Rumpfe zu hoechstens `room` Nutzbytes.
+pub fn fragment(group: [u8; 4], payload: &[u8], room: usize) -> Result<Vec<Vec<u8>>> {
     if room == 0 {
-        return Err(Error::Invalid("mtu"));
+        return Err(Error::Invalid("room"));
     }
     let chunks: Vec<&[u8]> = payload.chunks(room).collect();
-    if chunks.len() > 255 {
+    if chunks.is_empty() || chunks.len() > 255 {
         return Err(Error::Invalid("zu gross"));
     }
     let n = chunks.len() as u8;
@@ -367,7 +391,7 @@ pub fn fragment(group: u16, payload: &[u8], mtu: usize) -> Result<Vec<Vec<u8>>> 
         .enumerate()
         .map(|(i, c)| {
             let mut v = Vec::with_capacity(FRAG_OVERHEAD + c.len());
-            v.extend_from_slice(&group.to_be_bytes());
+            v.extend_from_slice(&group);
             v.push(i as u8);
             v.push(n);
             v.extend_from_slice(c);
@@ -377,7 +401,7 @@ pub fn fragment(group: u16, payload: &[u8], mtu: usize) -> Result<Vec<Vec<u8>>> 
 }
 
 /// Sammelt Fragmente einer Gruppe wieder zusammen.
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub struct Reassembly {
     parts: Vec<Option<Vec<u8>>>,
 }
@@ -385,22 +409,25 @@ pub struct Reassembly {
 impl Reassembly {
     /// Gibt den vollstaendigen Inhalt zurueck, sobald alle Teile da sind.
     pub fn add(&mut self, frag: &[u8]) -> Result<Option<Vec<u8>>> {
-        let mut r = Reader::new(frag);
-        let _group = r.u16()?;
-        let idx = r.u8()? as usize;
-        let n = r.u8()? as usize;
-        if n == 0 || idx >= n || (!self.parts.is_empty() && self.parts.len() != n) {
+        let (h, data) = FragHead::decode(frag)?;
+        let n = h.count as usize;
+        if !self.parts.is_empty() && self.parts.len() != n {
             return Err(Error::Invalid("fragment"));
         }
         if self.parts.is_empty() {
             self.parts = vec![None; n];
         }
-        self.parts[idx] = Some(r.rest().to_vec());
+        self.parts[h.index as usize] = Some(data.to_vec());
         Ok(if self.parts.iter().all(Option::is_some) {
             Some(self.parts.iter().flatten().flatten().copied().collect())
         } else {
             None
         })
+    }
+
+    /// Bytes bisher.
+    pub fn bytes(&self) -> usize {
+        self.parts.iter().flatten().map(Vec::len).sum()
     }
 
     /// Bitmaske der fehlenden Teile (1 bit pro Fragment) fuer gezielte Wiederholung.
@@ -467,8 +494,9 @@ mod tests {
     #[test]
     fn fragments_reassemble_in_any_order() {
         let data: Vec<u8> = (0..1000u32).map(|i| (i * 7) as u8).collect();
-        let mut fr = fragment(77, &data, 200).unwrap();
+        let mut fr = fragment([0, 0, 0, 77], &data, FRAG_ROOM).unwrap();
         assert_eq!(fr.len(), 6);
+        assert!(fr.iter().all(|f| HEADER_LEN + f.len() <= MAX_FRAME));
         fr.reverse();
         let mut r = Reassembly::default();
         let mut out = None;
