@@ -4,11 +4,17 @@ import '../art/logos.dart';
 import '../ascii/theme.dart';
 import '../ascii/widgets.dart';
 import '../backend/backend.dart';
+import '../backend/session.dart';
+import 'setup.dart';
 import 'shell.dart';
+import '../l10n/strings.dart';
 
 class MeScreen extends StatefulWidget {
-  const MeScreen({super.key, required this.store});
+  const MeScreen({super.key, required this.store, this.session});
   final ChatStore store;
+
+  /// Fuer die Sprachwahl; ohne Sitzung (Vorschau) keine Sprachwahl.
+  final Session? session;
 
   @override
   State<MeScreen> createState() => _MeScreenState();
@@ -29,7 +35,7 @@ class _MeScreenState extends State<MeScreen> {
       builder: (context) => AlertDialog(
         backgroundColor: Og.bg,
         shape: RoundedRectangleBorder(side: BorderSide(color: a.o(.5))),
-        title: Text('> name', style: ogStyle(14, a, bold: true)),
+        title: Text('> ${tr.name}', style: ogStyle(14, a, bold: true)),
         content: TextField(
           controller: c,
           autofocus: true,
@@ -51,7 +57,7 @@ class _MeScreenState extends State<MeScreen> {
     final a = set.accent;
     return Column(
       children: [
-        const OgHeader('> ich'),
+        OgHeader(tr.meTitle),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.all(12),
@@ -61,7 +67,7 @@ class _MeScreenState extends State<MeScreen> {
               Center(
                 child: Semantics(
                   button: true,
-                  label: 'Name aendern',
+                  label: tr.renameSem,
                   child: InkWell(
                     onTap: () => _rename(a),
                     child: Padding(
@@ -74,11 +80,11 @@ class _MeScreenState extends State<MeScreen> {
               Center(child: Text(me.fingerprint, style: ogStyle(11, Og.dim))),
               const SizedBox(height: 4),
               Center(
-                child: Text('logo: ${logoStyles[style]} · v${variant.toRadixString(16)} · 2 b, einmal uebertragen',
+                child: Text(tr.logoInfo(tr.logoNames[style], variant.toRadixString(16)),
                     style: ogStyle(10, Og.faint)),
               ),
               HatchPanel(
-                title: 'logo-stil',
+                title: tr.logoStyle,
                 child: GridView.count(
                   crossAxisCount: 4,
                   shrinkWrap: true,
@@ -89,7 +95,7 @@ class _MeScreenState extends State<MeScreen> {
                       Semantics(
                         button: true,
                         selected: k == style,
-                        label: 'Logo-Stil ${logoStyles[k]}',
+                        label: '${tr.logoStyle} ${tr.logoNames[k]}',
                         child: InkWell(
                           onTap: () => setState(() {
                             style = k;
@@ -105,7 +111,7 @@ class _MeScreenState extends State<MeScreen> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Expanded(child: FittedBox(child: LogoView(style: k, variant: variant, cols: 25, rows: 15, fontSize: 5))),
-                                Text(logoStyles[k], style: ogStyle(9, k == style ? Og.bright : Og.mid)),
+                                Text(tr.logoNames[k], style: ogStyle(9, k == style ? Og.bright : Og.mid)),
                               ],
                             ),
                           ),
@@ -116,7 +122,7 @@ class _MeScreenState extends State<MeScreen> {
               ),
               Row(children: [
                 Expanded(
-                  child: OgButton('[ # neue variante ]',
+                  child: OgButton(tr.newVariant,
                       onTap: () => setState(() {
                         variant = (variant * 2654435761 + 12345) & 0xfff;
                         _apply();
@@ -124,32 +130,37 @@ class _MeScreenState extends State<MeScreen> {
                 ),
               ]),
               HatchPanel(
-                title: 'darstellung',
+                title: tr.appearance,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Wrap(spacing: 6, runSpacing: 6, children: [
-                      for (final e in Og.accents.entries)
+                      for (final (i, e) in Og.accents.entries.indexed)
                         Semantics(
                           button: true,
                           selected: e.value == a,
-                          label: 'Akzentfarbe ${e.key}',
+                          label: tr.accentSem(tr.accentNames[i]),
                           child: InkWell(
                             onTap: () => set.accent = e.value,
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                               decoration: BoxDecoration(border: Border.all(color: e.value.o(e.value == a ? 1 : .35))),
-                              child: Text(e.key, style: ogStyle(11, e.value)),
+                              child: Text(tr.accentNames[i], style: ogStyle(11, e.value)),
                             ),
                           ),
                         ),
                     ]),
                     const SizedBox(height: 6),
-                    _Toggle('animation', set.animate, (v) => set.animate = v),
-                    _Toggle('scanlines', set.scanlines, (v) => set.scanlines = v),
+                    _Toggle(tr.animation, set.animate, (v) => set.animate = v),
+                    _Toggle(tr.scanlines, set.scanlines, (v) => set.scanlines = v),
                   ],
                 ),
               ),
+              if (widget.session case final ses?)
+                HatchPanel(
+                  title: tr.language,
+                  child: LangPicker(lang: ses.lang, onPick: ses.setLanguage),
+                ),
             ],
           ),
         ),

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ascii/theme.dart';
 import '../ascii/widgets.dart';
+import '../l10n/strings.dart';
 
 /// Profil-Logo-Katalog v1: 12 animierte Generatoren. Uebertragen werden nur
 /// Stil (4 bit) + Variante (12 bit) = 2 Byte, einmal beim Kennenlernen.
@@ -169,7 +170,7 @@ class LogoView extends StatelessWidget {
         return AsciiLayers(
           fontSize: fontSize,
           lineHeight: fontSize,
-          semanticLabel: 'Profil-Logo ${logoStyles[style]}',
+          semanticLabel: 'logo ${tr.logoNames[style % tr.logoNames.length]}',
           layers: [for (var q = 0; q < 5; q++) AsciiLayer(L[q], colors[q], glow: q == 4)],
         );
       }),

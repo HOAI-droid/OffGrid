@@ -1,0 +1,270 @@
+// Texte der App in allen Sprachen. Jede Sprache ist eine eigene Klasse
+// (s_de.dart, s_en.dart, ...), die [S] vollstaendig umsetzen muss: fehlt ein
+// Text, meldet es schon der Compiler.
+//
+// Nur Sprachen mit lateinischer Schrift; alle anderen bekommen Englisch.
+// Neue Texte: zuerst in s_en.dart, dann `S` hier und alle anderen Sprachen.
+import 'dart:ui' as ui;
+
+import 's_de.dart';
+import 's_en.dart';
+import 's_es.dart';
+import 's_fr.dart';
+import 's_pt.dart';
+import 's_tr.dart';
+
+enum Lang {
+  de('deutsch'),
+  en('english'),
+  es('español'),
+  fr('français'),
+  pt('português'),
+  tr('türkçe');
+
+  const Lang(this.label);
+
+  /// Name der Sprache in ihr selbst.
+  final String label;
+
+  static Lang? byCode(String? code) => Lang.values.where((l) => l.name == code).firstOrNull;
+}
+
+S of(Lang l) => switch (l) {
+      Lang.de => const SDe(),
+      Lang.en => const SEn(),
+      Lang.es => const SEs(),
+      Lang.fr => const SFr(),
+      Lang.pt => const SPt(),
+      Lang.tr => const STr(),
+    };
+
+/// Aktuelle Texte. Wechselt mit [setLang]. Kurz: `tr.send`, `tr.hops(2)`.
+S tr = const SEn();
+
+void setLang(Lang l) => tr = of(l);
+
+/// Sprache des Geraets, falls unterstuetzt, sonst Englisch.
+Lang deviceLang() {
+  for (final l in ui.PlatformDispatcher.instance.locales) {
+    final x = Lang.byCode(l.languageCode);
+    if (x != null) return x;
+  }
+  return Lang.en;
+}
+
+abstract class S {
+  Lang get lang;
+
+  // ------------------------------------------------------------ allgemein
+  String get back;
+  String get backBtn;
+  String get send;
+  String get ok;
+  String get close;
+  String get you;
+  String get none;
+  String get chat;
+  String get searchingGps;
+  String get noGps;
+  String get noGpsLong;
+  String hops(int n);
+  String get now;
+  String inMin(int m);
+  String inHours(int h);
+  String agoMin(int m);
+  String agoHours(int h);
+  List<String> get compass;
+  String get nearYou;
+  String fromYou(String dist, String dir);
+
+  // ------------------------------------------------------------ start
+  String get tagline;
+  String get bootKeys;
+  String get bootPack;
+  String get bootReady;
+  String get bootOn;
+  String get bootSlogan;
+  String get startApp;
+
+  // ------------------------------------------------------------ navigation
+  List<String> get tabs;
+  String get sosSemantic;
+  String get sosReceived;
+  String get tap;
+
+  // ------------------------------------------------------------ chats
+  String contacts(int n);
+  String get noContacts;
+  String get noContactsHint;
+  String get whoNearby;
+  String get typing;
+  String get noMessage;
+  String chatWith(String name, int unread);
+  String get receiptLegend;
+  List<String> get receipts;
+
+  // ------------------------------------------------------------ chat
+  String get noSensors;
+  String get sendFailed;
+  String get stickerSem;
+  String get attachSem;
+  String get messageHint;
+  String draftInfo(int chars, int packed, int air);
+  List<String> get stickerNames;
+
+  // ------------------------------------------------------------ inhalte
+  String get photoSem;
+  String get position;
+  String get onMap;
+  String get onMapSem;
+  String get meetTitle;
+  String get noName;
+  String get sensors;
+  String get battery;
+  String get pressure;
+  String get altitude;
+  String get temperature;
+  String get humidity;
+  String photoInfo(int w, int h, int levels, bool color);
+  String get unknownContent;
+  String get poll;
+  String answerSem(String o);
+  String get tapToVote;
+  String votes(int n);
+  String get stop;
+  String get playSem;
+  String voiceInfo(String secs);
+  List<String> get attachMenu;
+
+  // ------------------------------------------------------------ erstellen
+  String get pollTitle;
+  String get question;
+  String answer(String letter);
+  String get addAnswer;
+  String get meetHere;
+  String get meetHint;
+  String at(String time);
+  String get photoAscii;
+  String get colorOn;
+  String get colorOff;
+  String photoSize(int w, int h, int bytes);
+  String get photoBig;
+  String get voiceTitle;
+  String get voiceIntro;
+  String recording(int secs);
+  String voiceSize(String secs, int bytes);
+  String get noMic;
+  String get recStart;
+  String get listen;
+  String get photo;
+  String get camera;
+  String get gallery;
+
+  // ------------------------------------------------------------ kurzform
+  String get sumPosition;
+  String get sumMeet;
+  String get sumPoll;
+  String get sumVote;
+  String get sumSensors;
+  String get sumPhoto;
+  String sumVoice(int secs);
+  String get sumContent;
+
+  // ------------------------------------------------------------ karte
+  String get mapTitle;
+  String get loadingMap;
+  String get zoomIn;
+  String get zoomOut;
+  String get toMe;
+  String get meetDefault;
+
+  // ------------------------------------------------------------ sos
+  String get sosTitle;
+  String get sosInfo;
+  String get sosSendSem;
+  String get sosIdle;
+  String get sosSent;
+  String get sentNoPos;
+  String sentPos(String acc);
+  String sosInNet(int n);
+  List<String> get sosCodes;
+  String get unknown;
+  String get positionUnknown;
+
+  // ------------------------------------------------------------ ich
+  String get meTitle;
+  String get name;
+  String get renameSem;
+  String logoInfo(String style, String v);
+  String get logoStyle;
+  List<String> get logoNames;
+  String get newVariant;
+  String get appearance;
+  String accentSem(String n);
+  List<String> get accentNames;
+  String get animation;
+  String get scanlines;
+  String get language;
+  String get languageAuto;
+
+  // ------------------------------------------------------------ mesh
+  String get modeTitle;
+  String get modeRadio;
+  String get modeDemo;
+  String get radioTitle;
+  String radioStats(int frames, int bytes, int stored);
+  String get logTitle;
+  String nearbyTitle(int n);
+  String get searching;
+  String get nearbyHint;
+  String get contactHint;
+  String get topology;
+  String get addContact;
+  String addTitle(String handle);
+  String addBody(String fp, String name, String mine);
+  String get cancel;
+  String get matches;
+  String get wifi;
+  String get noWifi;
+  String myAddress(String a);
+  String get connect;
+  String get connected;
+  String get unreachable;
+
+  // ------------------------------------------------------------ funk-zustand
+  String get simulation;
+  List<String> get bleStates;
+  String status(String ble, String wifi, int near);
+  String get wifiNoNet;
+  String radioUnavailable(String e);
+  String logStarted(String h, String adv);
+  String logContact(String h);
+  String logHello(String h);
+  String logSos(String h);
+  String logConnecting(String n);
+  String logWifiConnecting(String a);
+  String logWifiUnreachable(String a);
+  String logLink(int link, bool me, int chunk);
+  String logLinkDown(int link);
+  String get demoReply;
+
+  // ------------------------------------------------------------ einrichtung
+  String get setupTitle;
+  String get setupInfo;
+  String get yourName;
+  String get nameHint;
+  String get gpsBtn;
+  String get gpsSem;
+  String get continent;
+  String get country;
+  String get region;
+  String get profile;
+  String get world;
+  Map<String, String> get profileNames;
+  Map<String, String> get profileInfo;
+  String total(int mb);
+  String download(int mb);
+  String get done;
+  String get skip;
+  Map<String, String> get places;
+}

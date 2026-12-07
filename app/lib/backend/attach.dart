@@ -4,6 +4,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import '../l10n/strings.dart';
 
 enum AttachKind { position, meet, poll, vote, sensor, image, voice, sos, other }
 
@@ -80,15 +81,15 @@ class Attach {
 
   /// Kurzfassung fuer Chatliste.
   String get summary => switch (kind) {
-        AttachKind.position => '[position]',
-        AttachKind.meet => '[treffpunkt] $text',
-        AttachKind.poll => '[umfrage] $text',
-        AttachKind.vote => '[stimme]',
-        AttachKind.sensor => '[sensoren]',
-        AttachKind.image => '[foto ${width}x$height]',
-        AttachKind.voice => '[sprache ${(num / 1000).ceil()} s]',
+        AttachKind.position => tr.sumPosition,
+        AttachKind.meet => '${tr.sumMeet} $text',
+        AttachKind.poll => '${tr.sumPoll} $text',
+        AttachKind.vote => tr.sumVote,
+        AttachKind.sensor => tr.sumSensors,
+        AttachKind.image => '[${tr.sumPhoto} ${width}x$height]',
+        AttachKind.voice => tr.sumVoice((num / 1000).ceil()),
         AttachKind.sos => '[!sos]',
-        AttachKind.other => '[inhalt]',
+        AttachKind.other => tr.sumContent,
       };
 
   Map<String, Object?> toJson() => {
@@ -150,8 +151,9 @@ class Attach {
 
 double? _dbl(Object? v) => (v as num?)?.toDouble();
 
-/// SOS-Katalog (Code → Text), in jeder App gleich.
-const sosCodes = ['hilfe', 'verletzt', 'medizinisch', 'verirrt', 'feuer', 'wasser/essen'];
+// SOS-Katalog: ueber die Luft geht nur die Nummer, der Text kommt aus der
+// Sprache des Empfaengers (tr.sosCodes): hilfe, verletzt, medizinisch,
+// verirrt, feuer, wasser/essen.
 
 /// Entfernung in Metern (Haversine).
 double distanceM(double lat1, double lon1, double lat2, double lon2) {
@@ -172,7 +174,7 @@ double bearingDeg(double lat1, double lon1, double lat2, double lon2) {
 
 String formatDistance(double m) => m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(m < 10000 ? 1 : 0)} km';
 
-String compass(double deg) => const ['n', 'no', 'o', 'so', 's', 'sw', 'w', 'nw'][((deg + 22.5) % 360) ~/ 45];
+String compass(double deg) => tr.compass[((deg + 22.5) % 360) ~/ 45];
 
 int _hue(double r, double g, double b) {
   final mx = math.max(r, math.max(g, b)), mn = math.min(r, math.min(g, b));

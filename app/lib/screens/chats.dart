@@ -5,6 +5,7 @@ import '../ascii/theme.dart';
 import '../backend/backend.dart';
 import '../ascii/widgets.dart';
 import 'shell.dart';
+import '../l10n/strings.dart';
 
 /// Zeichen fuer den Quittungsstand.
 String receiptMark(Receipt r) => switch (r) {
@@ -25,7 +26,7 @@ class ChatsScreen extends StatelessWidget {
     final peers = store.backend.contacts.skip(1).toList();
     return Column(
       children: [
-        OgHeader('> chats', right: Text('${peers.length} kontakte', style: ogStyle(11, Og.dim))),
+        OgHeader('> ${tr.tabs[0].substring(2)}', right: Text(tr.contacts(peers.length), style: ogStyle(11, Og.dim))),
         if (peers.isEmpty)
           Expanded(
             child: Padding(
@@ -38,12 +39,12 @@ class ChatsScreen extends StatelessWidget {
                     style: ogStyle(16, a, height: 1.1),
                   ),
                   const SizedBox(height: 16),
-                  Text('noch keine kontakte.', style: ogStyle(13, Og.bright)),
+                  Text(tr.noContacts, style: ogStyle(13, Og.bright)),
                   const SizedBox(height: 6),
-                  Text('trefft euch, oeffnet beide offgrid und\nfuegt euch unter 3 mesh hinzu.',
+                  Text(tr.noContactsHint,
                       textAlign: TextAlign.center, style: ogStyle(11, Og.dim, height: 1.4)),
                   const SizedBox(height: 16),
-                  if (onFindPeople != null) OgButton('[ wer ist in der naehe? ]', onTap: onFindPeople),
+                  if (onFindPeople != null) OgButton(tr.whoNearby, onTap: onFindPeople),
                 ],
               ),
             ),
@@ -59,13 +60,13 @@ class ChatsScreen extends StatelessWidget {
               final un = store.unread(p.index);
               final typing = store.typing.contains(p.index);
               final preview = typing
-                  ? 'schreibt ...'
+                  ? tr.typing
                   : last == null
-                      ? 'noch keine nachricht'
+                      ? tr.noMessage
                       : '${last.out ? '${receiptMark(last.receipt)} ' : ''}${last.summary}';
               return Semantics(
                 button: true,
-                label: 'Chat mit ${p.name}${un > 0 ? ', $un ungelesen' : ''}',
+                label: tr.chatWith(p.name, un),
                 child: InkWell(
                   onTap: () => store.openChat(p.index),
                   child: Padding(
@@ -81,7 +82,7 @@ class ChatsScreen extends StatelessWidget {
                               Row(children: [
                                 Text(p.handle, style: ogStyle(13, Og.bright, bold: true)),
                                 const SizedBox(width: 8),
-                                Text('${p.hops} hop${p.hops == 1 ? '' : 's'}', style: ogStyle(10, Og.dim)),
+                                Text(tr.hops(p.hops), style: ogStyle(10, Og.dim)),
                               ]),
                               const SizedBox(height: 3),
                               Text(preview,
@@ -107,7 +108,7 @@ class ChatsScreen extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.all(8),
-          child: Text('~ wartet  > im netz  >> zugestellt  >>> gelesen', style: ogStyle(10, Og.faint)),
+          child: Text(tr.receiptLegend, style: ogStyle(10, Og.faint)),
         ),
       ],
     );

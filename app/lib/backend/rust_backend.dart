@@ -1,4 +1,5 @@
 import '../src/rust/api/demo.dart' as rs;
+import '../l10n/strings.dart';
 import 'backend.dart';
 import 'payload_map.dart';
 
@@ -21,12 +22,13 @@ class RustBackend extends Backend with RustMedia {
   }
 
   final rs.DemoMesh _m;
+  Lang? _lang;
 
   @override
   late final List<Contact> contacts;
 
   @override
-  String get status => "simulation: ich - ben - anna, ich - cara - camp";
+  String get status => '${tr.simulation}: ich - ben - anna, ich - cara - camp';
 
   @override
   String get engine => 'og-core';
@@ -50,23 +52,27 @@ class RustBackend extends Backend with RustMedia {
   void markRead(int msgId) => _m.markRead(msgId: msgId);
 
   @override
-  List<MeshEv> step(int ms) => [
-        for (final e in _m.step(ms: BigInt.from(ms)))
-          MeshEv(
-            switch (e.kind) {
-              rs.MeshEventKind.message => EvKind.message,
-              rs.MeshEventKind.delivered => EvKind.delivered,
-              rs.MeshEventKind.read => EvKind.read,
-              rs.MeshEventKind.typing => EvKind.typing,
-              rs.MeshEventKind.sos => EvKind.sos,
-            },
-            peer: e.peer,
-            msgId: e.msgId,
-            text: e.text,
-            hops: e.hops,
-            attach: fromPayload(e.payload),
-          ),
-      ];
+  List<MeshEv> step(int ms) {
+    // Demo-Kontakte antworten in der eingestellten Sprache
+    if (_lang != tr.lang) _m.setLang(lang: (_lang = tr.lang).name);
+    return [
+      for (final e in _m.step(ms: BigInt.from(ms)))
+        MeshEv(
+          switch (e.kind) {
+            rs.MeshEventKind.message => EvKind.message,
+            rs.MeshEventKind.delivered => EvKind.delivered,
+            rs.MeshEventKind.read => EvKind.read,
+            rs.MeshEventKind.typing => EvKind.typing,
+            rs.MeshEventKind.sos => EvKind.sos,
+          },
+          peer: e.peer,
+          msgId: e.msgId,
+          text: e.text,
+          hops: e.hops,
+          attach: fromPayload(e.payload),
+        ),
+    ];
+  }
 
   @override
   Stats get stats {

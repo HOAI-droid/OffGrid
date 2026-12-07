@@ -9,6 +9,7 @@ import '../ascii/theme.dart';
 import '../ascii/widgets.dart';
 import '../backend/backend.dart';
 import '../backend/device.dart';
+import '../l10n/strings.dart';
 
 /// Zeichen-Rampen von dunkel nach hell (Hintergrund ist schwarz).
 const ramp16 = " .'`-:;=+*ox%#&@";
@@ -57,7 +58,7 @@ class AsciiPhoto extends StatelessWidget {
       lines.add(TextSpan(children: spans));
     }
     return Semantics(
-      label: 'ASCII-Foto',
+      label: tr.photoSem,
       child: FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
@@ -67,23 +68,24 @@ class AsciiPhoto extends StatelessWidget {
   }
 }
 
-String _coord(double lat, double lon) =>
-    '${lat.abs().toStringAsFixed(5)} ${lat >= 0 ? 'n' : 's'}  ${lon.abs().toStringAsFixed(5)} ${lon >= 0 ? 'o' : 'w'}';
+/// "50.11090 n  8.68210 o" (Himmelsrichtungen in der eingestellten Sprache).
+String coordText(double lat, double lon) =>
+    '${lat.abs().toStringAsFixed(5)} ${tr.compass[lat >= 0 ? 0 : 4]}  ${lon.abs().toStringAsFixed(5)} ${tr.compass[lon >= 0 ? 2 : 6]}';
 
 /// "1,2 km no" von meiner letzten Position aus, sonst leer.
 String distanceFrom(ChatStore s, double lat, double lon) {
   final h = s.here;
   if (h == null) return '';
   final d = distanceM(h.lat, h.lon, lat, lon);
-  if (d < math.max(10, h.acc)) return 'bei dir';
-  return '${formatDistance(d)} ${compass(bearingDeg(h.lat, h.lon, lat, lon))} von dir';
+  if (d < math.max(10, h.acc)) return tr.nearYou;
+  return tr.fromYou(formatDistance(d), compass(bearingDeg(h.lat, h.lon, lat, lon)));
 }
 
 String inMinutes(DateTime t, DateTime now) {
   final m = t.difference(now).inMinutes;
-  if (m.abs() < 1) return 'jetzt';
-  if (m > 0) return m < 120 ? 'in $m min' : 'in ${(m / 60).round()} h';
-  return -m < 120 ? 'vor ${-m} min' : 'vor ${(-m / 60).round()} h';
+  if (m.abs() < 1) return tr.now;
+  if (m > 0) return m < 120 ? tr.inMin(m) : tr.inHours((m / 60).round());
+  return -m < 120 ? tr.agoMin(-m) : tr.agoHours((-m / 60).round());
 }
 
 /// Inhalt einer Chat-Blase (ausser Text/Sticker).
@@ -107,47 +109,47 @@ class AttachBody extends StatelessWidget {
     switch (x.kind) {
       case AttachKind.position:
         return _onMap(lines([
-          ('[*] position  ±${formatDistance(x.accM)}', ogStyle(13, a, bold: true)),
-          (_coord(x.lat, x.lon), ogStyle(12, c)),
+          ('${tr.position}  ±${formatDistance(x.accM)}', ogStyle(13, a, bold: true)),
+          (coordText(x.lat, x.lon), ogStyle(12, c)),
           (m.out ? '' : distanceFrom(store, x.lat, x.lon), small),
-          ('> auf der karte', ogStyle(10, a)),
+          (tr.onMap, ogStyle(10, a)),
         ]));
       case AttachKind.meet:
         return _onMap(lines([
-          ('>> treffpunkt', ogStyle(11, a)),
-          (x.text.isEmpty ? '(ohne namen)' : x.text, ogStyle(14, c, bold: true)),
+          (tr.meetTitle, ogStyle(11, a)),
+          (x.text.isEmpty ? tr.noName : x.text, ogStyle(14, c, bold: true)),
           ('${hhmm(x.time)} · ${inMinutes(x.time, store.clock())}', ogStyle(12, a)),
-          (_coord(x.lat, x.lon), small),
+          (coordText(x.lat, x.lon), small),
           (m.out ? '' : distanceFrom(store, x.lat, x.lon), small),
-          ('> auf der karte', ogStyle(10, a)),
+          (tr.onMap, ogStyle(10, a)),
         ]));
       case AttachKind.poll:
         return _PollView(m: m, store: store, peer: peer);
       case AttachKind.sensor:
         return lines([
-          ('[~] sensoren', ogStyle(13, a, bold: true)),
-          if (x.battery != null) ('akku       ${x.battery} %', ogStyle(12, c)),
-          if (x.pressureHpa != null) ('luftdruck  ${x.pressureHpa!.toStringAsFixed(1)} hpa', ogStyle(12, c)),
-          if (x.altitudeM != null) ('hoehe      ~${x.altitudeM} m', ogStyle(12, c)),
-          if (x.tempC != null) ('temperatur ${x.tempC!.toStringAsFixed(1)} °c', ogStyle(12, c)),
-          if (x.humidity != null) ('feuchte    ${x.humidity} %', ogStyle(12, c)),
+          (tr.sensors, ogStyle(13, a, bold: true)),
+          if (x.battery != null) ('${tr.battery.padRight(11)}${x.battery} %', ogStyle(12, c)),
+          if (x.pressureHpa != null) ('${tr.pressure.padRight(11)}${x.pressureHpa!.toStringAsFixed(1)} hpa', ogStyle(12, c)),
+          if (x.altitudeM != null) ('${tr.altitude.padRight(11)}~${x.altitudeM} m', ogStyle(12, c)),
+          if (x.tempC != null) ('${tr.temperature.padRight(11)}${x.tempC!.toStringAsFixed(1)} °c', ogStyle(12, c)),
+          if (x.humidity != null) ('${tr.humidity.padRight(11)}${x.humidity} %', ogStyle(12, c)),
         ]);
       case AttachKind.image:
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           AsciiPhoto(x),
           const SizedBox(height: 3),
-          Text('foto ${x.width}x${x.height} · ${x.levels} stufen${x.color ? ' · farbe' : ''}', style: ogStyle(10, Og.dim)),
+          Text(tr.photoInfo(x.width, x.height, x.levels, x.color), style: ogStyle(10, Og.dim)),
         ]);
       case AttachKind.voice:
         return VoiceView(a: x, store: store, device: device);
       case AttachKind.vote || AttachKind.sos || AttachKind.other:
-        return Text('[inhalt, den diese version nicht kennt]', style: small);
+        return Text(tr.unknownContent, style: small);
     }
   }
 
   Widget _onMap(Widget child) => Semantics(
         button: true,
-        label: 'auf der Karte zeigen',
+        label: tr.onMapSem,
         child: InkWell(onTap: () => store.showOnMap(m.attach!.lat, m.attach!.lon), child: child),
       );
 }
@@ -164,7 +166,7 @@ class _PollView extends StatelessWidget {
     final x = m.attach!;
     final total = math.max(1, m.votes.length);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('? umfrage', style: ogStyle(11, a)),
+      Text(tr.poll, style: ogStyle(11, a)),
       Text(x.text, style: ogStyle(14, m.out ? Og.bright : Og.text, bold: true)),
       const SizedBox(height: 4),
       for (var i = 0; i < x.options.length; i++)
@@ -175,7 +177,7 @@ class _PollView extends StatelessWidget {
           return Semantics(
             button: true,
             selected: mine,
-            label: 'Antwort ${x.options[i]}',
+            label: tr.answerSem(x.options[i]),
             child: InkWell(
               onTap: () => store.vote(peer, m, i),
               child: Padding(
@@ -186,7 +188,7 @@ class _PollView extends StatelessWidget {
             ),
           );
         }),
-      Text(m.votes.isEmpty ? 'antippen zum abstimmen' : '${m.votes.length} stimme${m.votes.length == 1 ? '' : 'n'}',
+      Text(m.votes.isEmpty ? tr.tapToVote : tr.votes(m.votes.length),
           style: ogStyle(10, Og.dim)),
     ]);
   }
@@ -233,11 +235,11 @@ class _VoiceViewState extends State<VoiceView> {
       wave.write(bars[(x.data[i] >> 6) & 3]);
     }
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      OgButton(playing ? '[ stopp ]' : '[ > ]', onTap: _toggle, minHeight: 36, semantic: 'Sprachnachricht abspielen'),
+      OgButton(playing ? tr.stop : '[ > ]', onTap: _toggle, minHeight: 36, semantic: tr.playSem),
       const SizedBox(width: 8),
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(wave.toString(), style: ogStyle(13, a)),
-        Text('sprache ${(x.num / 1000).toStringAsFixed(1)} s · codec2', style: ogStyle(10, Og.dim)),
+        Text(tr.voiceInfo((x.num / 1000).toStringAsFixed(1)), style: ogStyle(10, Og.dim)),
       ]),
     ]);
   }
@@ -251,14 +253,6 @@ class AttachMenu extends StatelessWidget {
   const AttachMenu({super.key, required this.onPick});
   final ValueChanged<AttachAction> onPick;
 
-  static const labels = {
-    AttachAction.position: '[*] position',
-    AttachAction.meet: '>> treffpunkt',
-    AttachAction.poll: '?  umfrage',
-    AttachAction.photo: '#  foto',
-    AttachAction.voice: ')) sprache',
-    AttachAction.sensors: '~  sensoren',
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -270,10 +264,10 @@ class AttachMenu extends StatelessWidget {
         spacing: 6,
         runSpacing: 6,
         children: [
-          for (final e in labels.entries)
+          for (final e in AttachAction.values)
             SizedBox(
               width: (MediaQuery.sizeOf(context).width - 24) / 3,
-              child: OgButton(e.value, onTap: () => onPick(e.key), minHeight: 40, fontSize: 11),
+              child: OgButton(tr.attachMenu[e.index], onTap: () => onPick(e), minHeight: 40, fontSize: 11),
             ),
         ],
       ),
@@ -316,24 +310,24 @@ Future<Attach?> composePoll(BuildContext context) {
   final opts = [TextEditingController(), TextEditingController()];
   return ogDialog<Attach>(
     context,
-    'umfrage',
+    tr.pollTitle,
     (context, set) => SizedBox(
       width: 300,
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        TextField(controller: q, autofocus: true, maxLength: 60, style: ogStyle(13, Og.bright), cursorColor: a, decoration: _field('frage', a)),
+        TextField(controller: q, autofocus: true, maxLength: 60, style: ogStyle(13, Og.bright), cursorColor: a, decoration: _field(tr.question, a)),
         for (var i = 0; i < opts.length; i++)
           TextField(
             controller: opts[i],
             maxLength: 24,
             style: ogStyle(13, Og.text),
             cursorColor: a,
-            decoration: _field('antwort ${String.fromCharCode(97 + i)}', a),
+            decoration: _field(tr.answer(String.fromCharCode(97 + i)), a),
           ),
-        if (opts.length < 8) OgButton('+ antwort', onTap: () => set(() => opts.add(TextEditingController())), minHeight: 36),
+        if (opts.length < 8) OgButton(tr.addAnswer, onTap: () => set(() => opts.add(TextEditingController())), minHeight: 36),
       ]),
     ),
     actions: (context) => [
-      OgButton('senden', filled: true, minHeight: 40, onTap: () {
+      OgButton(tr.send, filled: true, minHeight: 40, onTap: () {
         final o = [for (final c in opts) c.text.trim()]..removeWhere((t) => t.isEmpty);
         if (q.text.trim().isEmpty || o.length < 2) return;
         Navigator.pop(context, Attach.poll(math.Random().nextInt(65535) + 1, q.text.trim(), o));
@@ -349,23 +343,23 @@ Future<Attach?> composeMeet(BuildContext context, Fix here, DateTime now) {
   var mins = 30;
   return ogDialog<Attach>(
     context,
-    'treffpunkt hier',
+    tr.meetHere,
     (context, set) => SizedBox(
       width: 300,
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(_coord(here.lat, here.lon), style: ogStyle(11, Og.mid)),
-        TextField(controller: label, autofocus: true, maxLength: 24, style: ogStyle(13, Og.bright), cursorColor: a, decoration: _field('name, z. b. nordtor', a)),
+        Text(coordText(here.lat, here.lon), style: ogStyle(11, Og.mid)),
+        TextField(controller: label, autofocus: true, maxLength: 24, style: ogStyle(13, Og.bright), cursorColor: a, decoration: _field(tr.meetHint, a)),
         const SizedBox(height: 6),
         Wrap(spacing: 6, children: [
           for (final m in [15, 30, 60, 120])
             OgButton(m < 60 ? '$m min' : '${m ~/ 60} h', filled: mins == m, minHeight: 34, onTap: () => set(() => mins = m)),
         ]),
         const SizedBox(height: 4),
-        Text('um ${hhmm(now.add(Duration(minutes: mins)))}', style: ogStyle(12, a)),
+        Text(tr.at(hhmm(now.add(Duration(minutes: mins)))), style: ogStyle(12, a)),
       ]),
     ),
     actions: (context) => [
-      OgButton('senden', filled: true, minHeight: 40, onTap: () {
+      OgButton(tr.send, filled: true, minHeight: 40, onTap: () {
         final t = now.add(Duration(minutes: mins));
         Navigator.pop(context, Attach.meet(here.lat, here.lon, DateTime(t.year, t.month, t.day, t.hour, t.minute), label.text.trim()));
       }),
@@ -381,7 +375,7 @@ Future<Attach?> composePhoto(BuildContext context, Backend b, Rgba img) {
   var cur = make();
   return ogDialog<Attach>(
     context,
-    'foto als ascii',
+    tr.photoAscii,
     (context, set) => SizedBox(
       width: 320,
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -393,17 +387,17 @@ Future<Attach?> composePhoto(BuildContext context, Backend b, Rgba img) {
                   cols = w;
                   cur = make();
                 })),
-          OgButton(color ? 'farbe an' : 'farbe aus', filled: color, minHeight: 34, onTap: () => set(() {
+          OgButton(color ? tr.colorOn : tr.colorOff, filled: color, minHeight: 34, onTap: () => set(() {
                 color = !color;
                 cur = make();
               })),
         ]),
         const SizedBox(height: 6),
-        Text('${cur.width}x${cur.height} zeichen · ${cur.data.length + 33} b auf dem funk', style: ogStyle(11, Og.mid)),
-        if (cur.data.length > 1500) Text('gross: besser ueber bluetooth/wlan', style: ogStyle(10, Og.amber)),
+        Text(tr.photoSize(cur.width, cur.height, cur.data.length + 33), style: ogStyle(11, Og.mid)),
+        if (cur.data.length > 1500) Text(tr.photoBig, style: ogStyle(10, Og.amber)),
       ]),
     ),
-    actions: (context) => [OgButton('senden', filled: true, minHeight: 40, onTap: () => Navigator.pop(context, cur))],
+    actions: (context) => [OgButton(tr.send, filled: true, minHeight: 40, onTap: () => Navigator.pop(context, cur))],
   );
 }
 
@@ -427,20 +421,20 @@ Future<Attach?> composeVoice(BuildContext context, Backend b, Device d) {
 
   final r = ogDialog<Attach>(
     context,
-    'sprachnachricht',
+    tr.voiceTitle,
     (context, set) => SizedBox(
       width: 300,
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(switch (state) {
-          0 => 'max. 30 s · codec2 1200 bit/s (150 b pro sekunde)',
-          1 => '● aufnahme  $secs s',
-          _ => err ?? '${((cur?.num ?? 0) / 1000).toStringAsFixed(1)} s · ${(cur?.data.length ?? 0) + 30} b auf dem funk',
+          0 => tr.voiceIntro,
+          1 => tr.recording(secs),
+          _ => err ?? tr.voiceSize(((cur?.num ?? 0) / 1000).toStringAsFixed(1), (cur?.data.length ?? 0) + 30),
         }, style: ogStyle(12, state == 1 ? Og.red : Og.mid)),
         const SizedBox(height: 10),
         if (state == 0)
-          OgButton('[ aufnahme starten ]', minHeight: 44, onTap: () async {
+          OgButton(tr.recStart, minHeight: 44, onTap: () async {
             if (!await d.startRecording()) {
-              set(() => err = 'kein mikrofon-zugriff');
+              set(() => err = tr.noMic);
               set(() => state = 2);
               return;
             }
@@ -450,9 +444,9 @@ Future<Attach?> composeVoice(BuildContext context, Backend b, Device d) {
               if (secs >= 30) stop(set);
             });
           }),
-        if (state == 1) OgButton('[ stopp ]', minHeight: 44, color: Og.red, onTap: () => stop(set)),
+        if (state == 1) OgButton(tr.stop, minHeight: 44, color: Og.red, onTap: () => stop(set)),
         if (state == 2 && cur != null)
-          OgButton('[ > anhoeren ]', minHeight: 40, onTap: () async {
+          OgButton(tr.listen, minHeight: 40, onTap: () async {
             try {
               await d.play(b.voiceWav(cur!));
             } catch (_) {}
@@ -460,7 +454,7 @@ Future<Attach?> composeVoice(BuildContext context, Backend b, Device d) {
       ]),
     ),
     actions: (context) => [
-      OgButton('senden', filled: true, minHeight: 40, onTap: () {
+      OgButton(tr.send, filled: true, minHeight: 40, onTap: () {
         if (cur != null) Navigator.pop(context, cur);
       }),
     ],
@@ -474,10 +468,10 @@ Future<Attach?> composeVoice(BuildContext context, Backend b, Device d) {
 /// Kamera oder Galerie?
 Future<bool?> askCamera(BuildContext context) => ogDialog<bool>(
       context,
-      'foto',
+      tr.photo,
       (context, set) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        OgButton('[ kamera ]', onTap: () => Navigator.pop(context, true)),
+        OgButton(tr.camera, onTap: () => Navigator.pop(context, true)),
         const SizedBox(height: 8),
-        OgButton('[ galerie ]', onTap: () => Navigator.pop(context, false)),
+        OgButton(tr.gallery, onTap: () => Navigator.pop(context, false)),
       ]),
     );

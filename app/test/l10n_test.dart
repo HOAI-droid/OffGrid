@@ -1,0 +1,87 @@
+// Sprachen: alle vollstaendig (das prueft schon der Compiler), keine leeren
+// Texte, Listen gleich lang, Platzhalter eingesetzt, nur lateinische Schrift.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:offgrid/art/logos.dart';
+import 'package:offgrid/art/stickers.dart';
+import 'package:offgrid/l10n/strings.dart';
+
+void main() {
+  tearDown(() => setLang(Lang.de));
+
+  test('sechs sprachen, jede mit eigenem namen', () {
+    expect(Lang.values.map((l) => l.name), ['de', 'en', 'es', 'fr', 'pt', 'tr']);
+    expect(Lang.byCode('tr'), Lang.tr);
+    expect(Lang.byCode('ar'), isNull, reason: 'arabisch: englisch');
+    for (final l in Lang.values) {
+      expect(of(l).lang, l);
+    }
+  });
+
+  test('listen haben in jeder sprache die richtige laenge', () {
+    for (final l in Lang.values) {
+      final x = of(l);
+      final why = l.name;
+      expect(x.tabs.length, 4, reason: why);
+      expect(x.compass.length, 8, reason: why);
+      expect(x.receipts.length, 4, reason: why);
+      expect(x.sosCodes.length, 6, reason: why);
+      expect(x.attachMenu.length, 6, reason: why);
+      expect(x.stickerNames.length, stickers.length, reason: why);
+      expect(x.logoNames.length, logoStyles.length, reason: why);
+      expect(x.accentNames.length, 5, reason: why);
+      expect(x.bleStates.length, 5, reason: why);
+      expect(x.profileNames.keys, ['eco', 'normal', 'detail'], reason: why);
+      expect(x.profileInfo.keys, ['eco', 'normal', 'detail'], reason: why);
+      expect(x.places.keys.toSet(), of(Lang.en).places.keys.toSet(), reason: why);
+    }
+  });
+
+  test('keine leeren texte, platzhalter eingesetzt, nur lateinische schrift', () {
+    // nur Latein (mit Akzenten), Ziffern, Satzzeichen, ein paar Zeichen der App
+    final ok = RegExp(r"^[\x20-\x7e -ɏ–●·\n]*$");
+    for (final l in Lang.values) {
+      final x = of(l);
+      final all = <String>[
+        x.back, x.send, x.searchingGps, x.noGpsLong, x.hops(1), x.hops(3), x.inMin(5), x.agoHours(2),
+        x.fromYou('1,2 km', x.compass[1]), x.tagline, x.bootSlogan, x.contacts(1), x.contacts(4),
+        x.noContactsHint, x.chatWith('anna', 2), x.draftInfo(40, 18, 49), x.photoInfo(64, 24, 16, true),
+        x.votes(1), x.votes(3), x.voiceInfo('2.0'), x.photoSize(64, 24, 900), x.recording(3),
+        x.voiceSize('2.0', 330), x.sentPos('8 m'), x.sosInNet(2), x.logoInfo('orb', 'a21'),
+        x.radioStats(3, 120, 0), x.nearbyTitle(2), x.nearbyHint, x.contactHint, x.addTitle('ben#b31c'),
+        x.addBody('b31c 0e4a', 'ben', '5a21 77c0'), x.myAddress('192.168.1.5:47474'),
+        x.status('on', ' · wifi 10.0.0.2', 1), x.radioUnavailable('x'), x.logLink(3, true, 182),
+        x.total(80), x.download(80), x.sumVoice(3), x.chatWith('ben', 0),
+        ...x.tabs, ...x.receipts, ...x.sosCodes, ...x.attachMenu, ...x.stickerNames, ...x.logoNames,
+        ...x.accentNames, ...x.profileNames.values, ...x.profileInfo.values, ...x.places.values,
+      ];
+      for (final t in all) {
+        expect(t.trim(), isNotEmpty, reason: l.name);
+        expect(t.contains(r'$'), isFalse, reason: '${l.name}: "$t"');
+        expect(ok.hasMatch(t), isTrue, reason: '${l.name}: "$t"');
+      }
+      // Platzhalter tauchen wirklich auf
+      expect(x.chatWith('anna', 2), contains('anna'));
+      expect(x.chatWith('anna', 2), contains('2'));
+      expect(x.addBody('b31c 0e4a', 'ben', '5a21 77c0'), allOf(contains('b31c 0e4a'), contains('5a21 77c0')));
+      expect(x.myAddress('192.168.1.5:47474'), contains('192.168.1.5:47474'));
+    }
+  });
+
+  test('tuerkisch: echte buchstaben, kein falsches i', () {
+    setLang(Lang.tr);
+    expect(tr.sosCodes.first, 'yardım');
+    expect(tr.tabs.last, '4 ben');
+    expect(tr.noGps, 'gps yok');
+  });
+
+  test('wechseln wirkt sofort', () {
+    setLang(Lang.es);
+    expect(tr.send, 'enviar');
+    setLang(Lang.pt);
+    expect(tr.send, 'enviar');
+    setLang(Lang.fr);
+    expect(tr.send, 'envoyer');
+    setLang(Lang.en);
+    expect(tr.send, 'send');
+  });
+}

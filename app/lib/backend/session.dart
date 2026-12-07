@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:og_ble/og_ble.dart';
 
+import '../l10n/strings.dart';
 import '../net/wlan.dart';
 import 'backend.dart';
 import 'device.dart';
@@ -41,6 +42,9 @@ class Session extends ChangeNotifier {
   final bool rust;
 
   ChatStore? _store;
+
+  /// Gewaehlte Sprache; null = wie das Geraet.
+  Lang? lang;
   Mode mode = Mode.funk;
   String? error;
   bool busy = false;
@@ -51,6 +55,8 @@ class Session extends ChangeNotifier {
   Future<bool> get setupDone async => await kv.read('setup') != null;
 
   Future<void> init() async {
+    lang = Lang.byCode(await kv.read('lang'));
+    setLang(lang ?? deviceLang());
     final m = await kv.read('mode');
     mode = m == 'demo' || !canFunk ? Mode.demo : Mode.funk;
     await _open();
@@ -65,7 +71,7 @@ class Session extends ChangeNotifier {
         await _store!.load();
         return;
       } catch (e) {
-        error = 'funk nicht verfuegbar: $e';
+        error = tr.radioUnavailable('$e');
         mode = Mode.demo;
       }
     }
@@ -84,6 +90,14 @@ class Session extends ChangeNotifier {
     await kv.write('mode', m.name);
     await _open();
     busy = false;
+    notifyListeners();
+  }
+
+  /// Sprache umstellen (null = wie das Geraet).
+  Future<void> setLanguage(Lang? l) async {
+    lang = l;
+    setLang(l ?? deviceLang());
+    await kv.write('lang', l?.name ?? '');
     notifyListeners();
   }
 

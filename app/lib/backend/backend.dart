@@ -8,6 +8,7 @@ import 'attach.dart';
 import 'storage.dart';
 
 export 'attach.dart';
+import '../l10n/strings.dart';
 
 /// Ein Kontakt. Index 0 in [Backend.contacts] bin ich selbst.
 class Contact {
@@ -153,7 +154,7 @@ abstract class Backend {
   List<Nearby> get nearby => const [];
 
   /// Zustand des Funks, z. B. "ble an · 2 nachbarn".
-  String get status => 'simulation';
+  String get status => tr.simulation;
 
   /// Letzte Meldungen der Funkschicht.
   List<String> get log => const [];
@@ -208,7 +209,7 @@ class FakeBackend extends Backend {
 
   @override
   Sent sendText(int peer, String text) {
-    final id = _queue(peer, MeshEv(EvKind.message, peer: peer, msgId: ++_rid, text: 'ok, verstanden', hops: contacts[peer].hops));
+    final id = _queue(peer, MeshEv(EvKind.message, peer: peer, msgId: ++_rid, text: tr.demoReply, hops: contacts[peer].hops));
     final p = packedSize(text);
     return Sent(msgId: id, textBytes: text.length, packedBytes: p, wireBytes: 28 + 2 + p);
   }
@@ -219,7 +220,7 @@ class FakeBackend extends Backend {
     final reply = switch (a.kind) {
       AttachKind.poll => MeshEv(EvKind.message, peer: peer, msgId: ++_rid, hops: hops, attach: Attach.vote(a.num, peer % a.options.length)),
       AttachKind.vote => null,
-      _ => MeshEv(EvKind.message, peer: peer, msgId: ++_rid, text: 'ok, verstanden', hops: hops),
+      _ => MeshEv(EvKind.message, peer: peer, msgId: ++_rid, text: tr.demoReply, hops: hops),
     };
     final id = _queue(peer, reply);
     final bytes = switch (a.kind) {

@@ -65,7 +65,7 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 - ✅ Text-Codec `og-pack` (Kontext-Mischung, ca. 3,1 Bit pro Zeichen)
 - ✅ Foto → ASCII mit eigenem Bild-Codec (64 Zeichen breit in Farbe: meist unter 1 kB)
 - ✅ Bluetooth-Verbindungsschicht: Zerlegen in BLE-Pakete, HELLO mit Profil
-- ✅ Simulator für Netze mit vielen Knoten
+- ✅ Simulator für Netze mit vielen Knoten, Last-Test `cargo run --release --example load`
 
 **App (Flutter, iOS und Android)**
 - ✅ ASCII-Engine: animierte Text-Ebenen, Entschlüsselungs-Effekt, Scanlines, Akzentfarben
@@ -87,6 +87,9 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
   Bluetooth und WLAN laufen gleichzeitig
 - ✅ **Browser-Version** zum Ausprobieren (Demo-Modus mit echtem Rust-Kern als WebAssembly):
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
+- ✅ **Sechs Sprachen:** Deutsch, English, Español, Français, Português, Türkçe. Die App nimmt
+  die Sprache des Handys (sonst Englisch); umstellen bei der Einrichtung oder unter *ich*.
+  Notrufe und Quittungen gehen als Code über den Funk, jeder liest sie in seiner Sprache
 - ✅ Demo-Modus mit simulierten Kontakten, zum Ausprobieren ohne zweites Handy
 - ✅ Schlüssel im Schlüsselbund (Keychain/Keystore), Kontakte und Chats gespeichert
 

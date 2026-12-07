@@ -9,6 +9,7 @@ import 'map.dart';
 import 'me.dart';
 import 'mesh.dart';
 import 'sos.dart';
+import '../l10n/strings.dart';
 
 /// Haupt-Rahmen: Inhalt oben, Navigationsleiste unten – immer sichtbar,
 /// auch im geoeffneten Chat.
@@ -54,7 +55,7 @@ class _ShellState extends State<Shell> {
           0 => ChatsScreen(store: s, onFindPeople: () => go(2)),
           1 => MapScreen(key: ValueKey(s.mapFocus), store: s, device: widget.session.device),
           2 => MeshScreen(session: widget.session),
-          3 => MeScreen(store: s),
+          3 => MeScreen(store: s, session: widget.session),
           _ => SosScreen(store: s, device: widget.session.device, onCancel: () => go(0)),
         };
         final alert = tab == 4 ? null : s.sos.where((a) => !a.mine && !a.seen).lastOrNull;
@@ -76,11 +77,11 @@ class NavBar extends StatelessWidget {
   final int tab;
   final ValueChanged<int> onTap;
 
-  static const items = ['1 chats', '2 karte', '3 mesh', '4 ich'];
 
   @override
   Widget build(BuildContext context) {
     final a = OgScope.of(context).accent;
+    final items = tr.tabs;
     return Container(
       decoration: BoxDecoration(color: Og.bg, border: Border(top: BorderSide(color: a.o(.33)))),
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
@@ -105,7 +106,7 @@ class NavBar extends StatelessWidget {
             ),
           Semantics(
             button: true,
-            label: 'Notruf',
+            label: tr.sosSemantic,
             child: InkWell(
               onTap: () => onTap(4),
               child: Container(
@@ -157,7 +158,7 @@ class SosBanner extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
         button: true,
         liveRegion: true,
-        label: 'Notruf empfangen',
+        label: tr.sosReceived,
         child: InkWell(
           onTap: onTap,
           child: Frames(
@@ -166,9 +167,9 @@ class SosBanner extends StatelessWidget {
               color: f % 10 < 5 ? Og.red : Og.red.o(.8),
               padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 6, 12, 6),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('!! SOS  ${sosWho(alert, store)} · ${sosCodes[alert.attach.num.clamp(0, sosCodes.length - 1)]}',
+                Text('!! SOS  ${sosWho(alert, store)} · ${tr.sosCodes[alert.attach.num.clamp(0, tr.sosCodes.length - 1)]}',
                     style: ogStyle(13, Og.bg, bold: true)),
-                Text('${sosWhere(alert, store)} · ${alert.hops} hops · antippen', style: ogStyle(11, Og.bg)),
+                Text('${sosWhere(alert, store)} · ${tr.hops(alert.hops)} · ${tr.tap}', style: ogStyle(11, Og.bg)),
               ]),
             ),
           ),

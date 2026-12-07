@@ -6,6 +6,7 @@ import '../ascii/widgets.dart';
 import '../backend/backend.dart';
 import '../backend/session.dart';
 import 'shell.dart';
+import '../l10n/strings.dart';
 
 /// Mesh: Modus (Demo / Funk), Geraete in der Naehe, Kontakte hinzufuegen, Funk-Protokoll.
 class MeshScreen extends StatelessWidget {
@@ -20,20 +21,20 @@ class MeshScreen extends StatelessWidget {
     final st = b.stats;
     return Column(
       children: [
-        OgHeader('> mesh', right: Text(b.engine, style: ogStyle(11, Og.dim))),
+        OgHeader('> ${tr.tabs[2].substring(2)}', right: Text(b.engine, style: ogStyle(11, Og.dim))),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.all(12),
             children: [
               HatchPanel(
-                title: 'modus',
+                title: tr.modeTitle,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(children: [
                       Expanded(
                         child: OgButton(
-                          session.mode == Mode.funk ? '[x] funk' : '[ ] funk',
+                          '[${session.mode == Mode.funk ? 'x' : ' '}] ${tr.modeRadio}',
                           filled: session.mode == Mode.funk,
                           onTap: session.canFunk && !session.busy ? () => session.switchTo(Mode.funk) : null,
                         ),
@@ -41,7 +42,7 @@ class MeshScreen extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: OgButton(
-                          session.mode == Mode.demo ? '[x] demo' : '[ ] demo',
+                          '[${session.mode == Mode.demo ? 'x' : ' '}] ${tr.modeDemo}',
                           filled: session.mode == Mode.demo,
                           onTap: session.busy ? null : () => session.switchTo(Mode.demo),
                         ),
@@ -55,17 +56,15 @@ class MeshScreen extends StatelessWidget {
               ),
               if (b.live) ..._live(context, store, a) else _demo(b),
               HatchPanel(
-                title: 'funk',
+                title: tr.radioTitle,
                 child: Text(
-                  'gesendet        ${st.txFrames} stuecke · ${st.txBytes} b\n'
-                  'fuer andere gespeichert ${st.stored} b\n'
-                  'kopf 10 b · hinweis 2 b · tag 16 b',
+                  tr.radioStats(st.txFrames, st.txBytes, st.stored),
                   style: ogStyle(12, Og.text, height: 1.4),
                 ),
               ),
               if (b.live)
                 HatchPanel(
-                  title: 'protokoll',
+                  title: tr.logTitle,
                   child: Text(
                     b.log.reversed.take(14).join('\n'),
                     style: ogStyle(10, Og.dim, height: 1.35),
@@ -84,22 +83,18 @@ class MeshScreen extends StatelessWidget {
     final near = b.nearby;
     return [
       HatchPanel(
-        title: 'in der naehe (${near.length})',
+        title: tr.nearbyTitle(near.length),
         child: near.isEmpty
             ? Frames(
                 builder: (context, f) => Text(
-                  'suche ${'.' * (f ~/ 3 % 4)}\n\n'
-                  'andere handys mit offgrid im funk-modus\n'
-                  'erscheinen hier (bluetooth an oder im selben\n'
-                  'wlan / hotspot, app offen).',
+                  '${tr.searching} ${'.' * (f ~/ 3 % 4)}\n\n${tr.nearbyHint}',
                   style: ogStyle(11, Og.dim, height: 1.35),
                 ),
               )
             : Column(children: [for (final n in near) _NearbyRow(n: n, store: store, myFingerprint: me.fingerprint)]),
       ),
       if (session.wlan != null) _WlanPanel(backend: b),
-      Text('kontakt = schluessel. vergleicht beim hinzufuegen den fingerabdruck auf beiden handys.\n'
-          'beide muessen einander hinzufuegen. danach geht es auch ueber andere handys (mesh).',
+      Text(tr.contactHint,
           style: ogStyle(10, Og.dim, height: 1.35)),
     ];
   }
@@ -108,7 +103,7 @@ class MeshScreen extends StatelessWidget {
     final c = b.contacts;
     String n(int i) => c.length > i ? c[i].name : '?';
     return HatchPanel(
-      title: 'topologie (demo)',
+      title: tr.topology,
       child: Frames(builder: (context, f) {
         final p = '.oO@Oo.'[f % 7];
         return Text(
@@ -158,13 +153,13 @@ class _NearbyRow extends StatelessWidget {
               children: [
                 Text(n.handle, style: ogStyle(13, Og.bright, bold: true)),
                 Text(n.fingerprint, style: ogStyle(10, Og.dim)),
-                Text(n.link >= 0x10000 ? 'wlan' : '${bars(n.rssi)} ${n.rssi} dbm', style: ogStyle(10, Og.faint)),
+                Text(n.link >= 0x10000 ? tr.wifi : '${bars(n.rssi)} ${n.rssi} dbm', style: ogStyle(10, Og.faint)),
               ],
             ),
           ),
           known
-              ? OgButton('chat', onTap: () => store.openChat(idx), minHeight: 40)
-              : OgButton('+ kontakt', minHeight: 40, onTap: () => _confirm(context, a)),
+              ? OgButton(tr.chat, onTap: () => store.openChat(idx), minHeight: 40)
+              : OgButton(tr.addContact, minHeight: 40, onTap: () => _confirm(context, a)),
         ],
       ),
     );
@@ -176,18 +171,14 @@ class _NearbyRow extends StatelessWidget {
       builder: (context) => AlertDialog(
         backgroundColor: Og.bg,
         shape: RoundedRectangleBorder(side: BorderSide(color: a.o(.5))),
-        title: Text('> ${n.handle} hinzufuegen?', style: ogStyle(14, a, bold: true)),
+        title: Text(tr.addTitle(n.handle), style: ogStyle(14, a, bold: true)),
         content: Text(
-          'vergleicht die fingerabdruecke.\n'
-          'auf dem anderen handy muss stehen:\n\n'
-          '  ${n.fingerprint}   (${n.name})\n'
-          '  $myFingerprint   (du)\n\n'
-          'stimmt es nicht, ist es jemand anderes.',
+          tr.addBody(n.fingerprint, n.name, myFingerprint),
           style: ogStyle(12, Og.text, height: 1.4),
         ),
         actions: [
-          OgButton('abbrechen', onTap: () => Navigator.pop(context, false), color: Og.mid, minHeight: 40),
-          OgButton('stimmt', onTap: () => Navigator.pop(context, true), filled: true, minHeight: 40),
+          OgButton(tr.cancel, onTap: () => Navigator.pop(context, false), color: Og.mid, minHeight: 40),
+          OgButton(tr.matches, onTap: () => Navigator.pop(context, true), filled: true, minHeight: 40),
         ],
       ),
     );
@@ -207,7 +198,7 @@ class _WlanPanel extends StatefulWidget {
 class _WlanPanelState extends State<_WlanPanel> {
   final _addr = TextEditingController();
   String? _msg;
-  bool _busy = false;
+  bool _busy = false, _ok = false;
 
   @override
   void dispose() {
@@ -224,7 +215,8 @@ class _WlanPanelState extends State<_WlanPanel> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _msg = ok ? 'verbunden' : 'nicht erreichbar. selbes wlan? adresse richtig?';
+      _ok = ok;
+      _msg = ok ? tr.connected : tr.unreachable;
     });
   }
 
@@ -233,16 +225,12 @@ class _WlanPanelState extends State<_WlanPanel> {
     final a = OgScope.of(context).accent;
     final mine = widget.backend.wlanAddresses;
     return HatchPanel(
-      title: 'wlan',
+      title: tr.wifi,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            mine.isEmpty
-                ? 'kein wlan. router oder hotspot eines handys an,\nbeide handys im selben netz.'
-                : 'meine adresse  ${mine.join('  ')}\n'
-                    'handys im selben wlan finden sich von selbst.\n'
-                    'sonst: adresse des anderen handys eingeben.',
+            mine.isEmpty ? tr.noWifi : tr.myAddress(mine.join('  ')),
             style: ogStyle(11, Og.mid, height: 1.35),
           ),
           const SizedBox(height: 6),
@@ -264,9 +252,9 @@ class _WlanPanelState extends State<_WlanPanel> {
                 ),
               ),
             ),
-            OgButton(_busy ? '...' : 'verbinden', minHeight: 40, onTap: _busy ? null : _go),
+            OgButton(_busy ? '...' : tr.connect, minHeight: 40, onTap: _busy ? null : _go),
           ]),
-          if (_msg != null) Text(_msg!, style: ogStyle(11, _msg == 'verbunden' ? a : Og.red)),
+          if (_msg != null) Text(_msg!, style: ogStyle(11, _ok ? a : Og.red)),
         ],
       ),
     );

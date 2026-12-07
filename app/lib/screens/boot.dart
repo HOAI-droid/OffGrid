@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ascii/theme.dart';
 import '../ascii/widgets.dart';
+import '../l10n/strings.dart';
 
 const _logo = r'''
   ___  ___ ___  ___     _    _
@@ -22,13 +23,16 @@ class BootScreen extends StatefulWidget {
 class _BootScreenState extends State<BootScreen> {
   late final int _start = OgClock.instance.frame.value;
 
+  /// "label ........ wert", rechtsbuendig auf 37 Zeichen.
+  static String _row(String label, String value) => '$label ${'.' * (35 - label.length - value.length).clamp(3, 40)} $value';
+
   List<String> get lines => [
-        'og-core ${widget.engine} .......... ok',
-        'schluessel ed25519/x25519 ..... ok',
-        'og-pack 1 (kontext-mix) ....... ok',
-        'mesh: ble · wlan · lora ....... bereit',
-        'store & forward 24h ........... an',
-        'kein netz? kein problem.',
+        _row(widget.engine, tr.ok),
+        _row(tr.bootKeys, tr.ok),
+        _row(tr.bootPack, tr.ok),
+        _row('mesh: ble · wlan · lora', tr.bootReady),
+        _row('store & forward 24h', tr.bootOn),
+        tr.bootSlogan,
       ];
 
   @override
@@ -48,7 +52,7 @@ class _BootScreenState extends State<BootScreen> {
               Text(decode(_logo, f, _start, speed: 6, animate: anim),
                   style: ogStyle(13, a, bold: true, height: 1.1).copyWith(shadows: [Shadow(color: a, blurRadius: 8)])),
               const SizedBox(height: 8),
-              Text('messenger ohne netz · v0.1', style: ogStyle(11, Og.dim)),
+              Text(tr.tagline, style: ogStyle(11, Og.dim)),
               const SizedBox(height: 24),
               for (var i = 0; i < shown; i++)
                 Padding(
@@ -58,7 +62,7 @@ class _BootScreenState extends State<BootScreen> {
               if (shown < lines.length) Text(f % 6 < 3 ? '_' : ' ', style: ogStyle(11, a)),
               const Spacer(),
               if (shown == lines.length)
-                OgButton('[ enter ]', onTap: widget.onEnter, filled: true, semantic: 'App starten'),
+                OgButton('[ enter ]', onTap: widget.onEnter, filled: true, semantic: tr.startApp),
             ],
           ),
         ),

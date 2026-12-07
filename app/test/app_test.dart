@@ -14,6 +14,7 @@ import 'package:offgrid/backend/session.dart';
 import 'package:offgrid/main.dart';
 import 'package:offgrid/map/basemap.dart';
 import 'package:offgrid/src/rust/frb_generated.dart';
+import 'package:offgrid/l10n/strings.dart';
 
 Future<void> loadFonts() async {
   final l = FontLoader(Og.font)
@@ -54,6 +55,8 @@ Future<void> frames(WidgetTester t, int n) async {
 
 void main() {
   setUpAll(() async {
+    // Bildvergleiche sind auf Deutsch; die anderen Sprachen prueft l10n_test.dart
+    setLang(Lang.de);
     await loadFonts();
     if (haveRust) await RustLib.init(externalLibrary: ExternalLibrary.open(_lib));
   });
@@ -84,7 +87,8 @@ void main() {
     await frames(t, 12);
     expect(find.text('> hessen'), findsOneWidget);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/setup.png'));
-    await t.tap(find.text('ueberspringen'));
+    await t.scrollUntilVisible(find.text('überspringen'), 300, scrollable: find.byType(Scrollable).first);
+    await t.tap(find.text('überspringen'));
     await t.pump();
     expect(find.text('[1 chats]'), findsOneWidget);
     done();
@@ -112,7 +116,7 @@ void main() {
     // sticker
     await t.tap(find.text(':)'));
     await t.pump();
-    await t.tap(find.text(stickers[0].name));
+    await t.tap(find.text(tr.stickerNames[0]));
     await frames(t, 8);
     // nav bleibt sichtbar
     expect(find.text('2 karte'), findsOneWidget);
@@ -146,7 +150,7 @@ void main() {
     await frames(t, 5);
     expect(store.sos.single.mine, isTrue);
     expect(find.textContaining('gesendet an alle'), findsOneWidget);
-    await t.tap(find.text('[ zurueck ]'));
+    await t.tap(find.text('[ zurück ]'));
     await t.pump();
     expect(find.text('[1 chats]'), findsOneWidget);
     done();
@@ -285,6 +289,29 @@ void main() {
     await t.tap(find.text('chat'));
     await t.pump();
     expect(store.open, 2);
+    done();
+  });
+
+  testWidgets('sprachen: tuerkisch und englisch in der app', (t) async {
+    addTearDown(() => setLang(Lang.de));
+    setLang(Lang.tr);
+    final store = await pumpApp(t, Stage.app);
+    await frames(t, 10);
+    store.send(1, 'merhaba, neredesin?');
+    for (var i = 0; i < 10; i++) {
+      store.tick(500);
+      await frames(t, 2);
+    }
+    expect(find.text('[1 sohbet]'), findsOneWidget);
+    expect(find.text('2 harita'), findsOneWidget);
+    expect(find.text(tr.demoReply), findsOneWidget, reason: 'antwort der demo auf tuerkisch');
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/chats_tr.png'));
+
+    setLang(Lang.en);
+    await t.tap(find.text('3 ağ'));
+    await frames(t, 10);
+    expect(find.text('[3 mesh]'), findsOneWidget);
+    expect(find.textContaining('topology'), findsOneWidget);
     done();
   });
 }

@@ -9,6 +9,7 @@ import '../map/map_view.dart';
 import 'attach_ui.dart';
 import 'shell.dart';
 import 'sos.dart';
+import '../l10n/strings.dart';
 
 /// Treffpunkte so lange nach ihrer Uhrzeit noch zeigen.
 const meetKeep = Duration(hours: 3);
@@ -29,7 +30,7 @@ List<MapMarker> markersOf(ChatStore s) {
       final a = m.attach;
       if (a?.kind != AttachKind.meet || a!.time.isBefore(now.subtract(meetKeep))) continue;
       out.add(MapMarker(
-          lat: a.lat, lon: a.lon, kind: MarkerKind.meet, label: '${a.text.isEmpty ? 'treffpunkt' : a.text} ${hhmm(a.time)}', id: 'm${c.index}:${m.msgId}'));
+          lat: a.lat, lon: a.lon, kind: MarkerKind.meet, label: '${a.text.isEmpty ? tr.meetDefault : a.text} ${hhmm(a.time)}', id: 'm${c.index}:${m.msgId}'));
     }
   }
   for (var i = 0; i < s.sos.length; i++) {
@@ -38,7 +39,7 @@ List<MapMarker> markersOf(ChatStore s) {
     out.add(MapMarker(lat: al.attach.lat, lon: al.attach.lon, kind: MarkerKind.sos, label: sosWho(al, s), id: 's$i'));
   }
   final h = s.here;
-  if (h != null) out.add(MapMarker(lat: h.lat, lon: h.lon, kind: MarkerKind.me, label: 'du', id: 'me'));
+  if (h != null) out.add(MapMarker(lat: h.lat, lon: h.lon, kind: MarkerKind.me, label: tr.you, id: 'me'));
   return out;
 }
 
@@ -97,11 +98,11 @@ class _MapScreenState extends State<MapScreen> {
   }
 
   Future<void> _locate({bool center = true}) async {
-    setState(() => note = 'suche gps ...');
+    setState(() => note = tr.searchingGps);
     final f = await widget.device.locate();
     if (!mounted) return;
     if (f == null) {
-      setState(() => note = 'kein gps');
+      setState(() => note = tr.noGps);
       return;
     }
     s.here = (lat: f.lat, lon: f.lon, acc: f.accM);
@@ -116,23 +117,23 @@ class _MapScreenState extends State<MapScreen> {
     final sel = ctl.selected;
     return Column(
       children: [
-        OgHeader('> karte',
+        OgHeader(tr.mapTitle,
             right: Text(
-                'z ${ctl.zoom.toStringAsFixed(0)} · ${ctl.lat.abs().toStringAsFixed(3)}${ctl.lat >= 0 ? 'n' : 's'} '
-                '${ctl.lon.abs().toStringAsFixed(3)}${ctl.lon >= 0 ? 'o' : 'w'}',
+                'z ${ctl.zoom.toStringAsFixed(0)} · ${ctl.lat.abs().toStringAsFixed(3)}${ctl.lat >= 0 ? tr.compass[0] : tr.compass[4]} '
+                '${ctl.lon.abs().toStringAsFixed(3)}${ctl.lon >= 0 ? tr.compass[2] : tr.compass[6]}',
                 style: ogStyle(10, Og.dim))),
         Expanded(
           child: Stack(children: [
             Positioned.fill(child: MapView(base: base, markers: markers, controller: ctl)),
-            if (base == null) Center(child: DecodeText('lade karte ...', style: ogStyle(12, a))),
+            if (base == null) Center(child: DecodeText(tr.loadingMap, style: ogStyle(12, a))),
             Positioned(
               right: 8,
               top: 8,
               child: Column(children: [
                 for (final (l, sem, f) in [
-                  ('+', 'hineinzoomen', () => ctl.zoomBy(1)),
-                  ('-', 'herauszoomen', () => ctl.zoomBy(-1)),
-                  ('@', 'zu mir', () => s.here == null ? _locate() : ctl.moveTo(s.here!.lat, s.here!.lon, zoom: 12)),
+                  ('+', tr.zoomIn, () => ctl.zoomBy(1)),
+                  ('-', tr.zoomOut, () => ctl.zoomBy(-1)),
+                  ('@', tr.toMe, () => s.here == null ? _locate() : ctl.moveTo(s.here!.lat, s.here!.lon, zoom: 12)),
                 ])
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
@@ -168,7 +169,7 @@ class _Info extends StatelessWidget {
       _ => a,
     };
     final title = switch (m.kind) {
-      MarkerKind.me => 'du',
+      MarkerKind.me => tr.you,
       MarkerKind.contact => m.label,
       MarkerKind.meet => '>> ${m.label}',
       MarkerKind.sos => '!! sos ${m.label}',
@@ -188,14 +189,14 @@ class _Info extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: ogStyle(13, color, bold: true)),
             Text(
-                '${m.lat.abs().toStringAsFixed(5)} ${m.lat >= 0 ? 'n' : 's'}  ${m.lon.abs().toStringAsFixed(5)} ${m.lon >= 0 ? 'o' : 'w'}',
+                coordText(m.lat, m.lon),
                 style: ogStyle(11, Og.text)),
             if (d.isNotEmpty) Text(d, style: ogStyle(11, Og.mid)),
           ]),
         ),
-        if (peer != null) OgButton('chat', onTap: () => store.openChat(peer), minHeight: 36),
+        if (peer != null) OgButton(tr.chat, onTap: () => store.openChat(peer), minHeight: 36),
         const SizedBox(width: 6),
-        OgButton('x', onTap: onClose, minHeight: 36, semantic: 'schliessen'),
+        OgButton('x', onTap: onClose, minHeight: 36, semantic: tr.close),
       ]),
     );
   }

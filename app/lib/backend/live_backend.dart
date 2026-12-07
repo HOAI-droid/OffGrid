@@ -10,6 +10,7 @@ import '../src/rust/api/radio.dart' as rs;
 import 'backend.dart';
 import 'payload_map.dart';
 import 'storage.dart';
+import '../l10n/strings.dart';
 
 /// Echter Knoten: Rust-Kern (`Radio`) + Bluetooth ([BleTransport]).
 ///
@@ -89,7 +90,7 @@ class LiveBackend extends Backend with RustMedia {
     b._sub = t.events.listen(b._onBle);
     await t.start(r.advName());
     await b.refreshWlan();
-    b._say('gestartet als ${r.handle()} (${r.advName()})');
+    b._say(tr.logStarted(r.handle(), r.advName()));
     return b;
   }
 
@@ -129,19 +130,14 @@ class LiveBackend extends Backend with RustMedia {
 
   @override
   String get status {
-    final st = switch (_state) {
-      BleState.on => 'an',
-      BleState.off => 'aus',
-      BleState.unauthorized => 'nicht erlaubt',
-      BleState.unsupported => 'nicht vorhanden',
-      BleState.unknown => '...',
-    };
+    // BleState: unknown, on, off, unauthorized, unsupported
+    final st = tr.bleStates[_state.index];
     final w = wlan == null
         ? ''
         : _wlanAddr.isEmpty
-            ? ' · wlan: kein netz'
-            : ' · wlan ${_wlanAddr.first}';
-    return 'bluetooth $st$w · ${nearby.length} in der naehe';
+            ? ' · ${tr.wifiNoNet}'
+            : ' · ${tr.wifi} ${_wlanAddr.first}';
+    return tr.status(st, w, nearby.length);
   }
 
   @override
@@ -202,7 +198,7 @@ class LiveBackend extends Backend with RustMedia {
       logoVariant: n.logoVariant,
       hops: 1,
     ));
-    _say('kontakt: ${n.handle}');
+    _say(tr.logContact(n.handle));
     _saveContacts();
     _pending.add(const MeshEv(EvKind.changed));
   }
@@ -262,12 +258,12 @@ class LiveBackend extends Backend with RustMedia {
     final w = wlan;
     if (w == null || address.trim().isEmpty) return false;
     final (h, p) = WlanTransport.parseAddress(address);
-    _say('verbinde per wlan mit $h:$p');
+    _say(tr.logWifiConnecting('$h:$p'));
     try {
       await w.connect('${WlanTransport.prefix}$h:$p');
       return true;
     } catch (_) {
-      _say('wlan: $h:$p nicht erreichbar');
+      _say(tr.logWifiUnreachable('$h:$p'));
       return false;
     }
   }
@@ -294,7 +290,7 @@ class LiveBackend extends Backend with RustMedia {
               name: e.name, handle: e.handle, logoStyle: e.logoStyle, logoVariant: e.logoVariant, hops: 1);
           _saveContacts();
         }
-        _say('hallo von ${e.handle}');
+        _say(tr.logHello(e.handle));
         _pending.add(const MeshEv(EvKind.changed));
       case rs.RadioEventKind.neighborGone:
         _nearby.remove(e.link);
@@ -309,7 +305,7 @@ class LiveBackend extends Backend with RustMedia {
         _pending.add(MeshEv(EvKind.message, peer: i, msgId: e.msgId, text: e.text, hops: e.hops, attach: fromPayload(e.payload)));
       case rs.RadioEventKind.sos:
         final i = _peerIndex(e.key);
-        _say('!sos von ${i > 0 ? _contacts[i].handle : e.key.substring(0, 8)}');
+        _say(tr.logSos(i > 0 ? _contacts[i].handle : e.key.substring(0, 8)));
         _pending.add(MeshEv(EvKind.sos, peer: i > 0 ? i : 0, msgId: e.msgId, hops: e.hops, attach: fromPayload(e.payload)));
       case rs.RadioEventKind.delivered:
         _pending.add(MeshEv(EvKind.delivered, msgId: e.msgId));
@@ -349,7 +345,7 @@ class LiveBackend extends Backend with RustMedia {
         final now = _clock();
         if (last != null && now.difference(last).inSeconds < 8) return;
         _attempt[device] = now;
-        _say('verbinde mit $name');
+        _say(tr.logConnecting(name));
         ble.connect(device);
       case BleLinkUp(:final link, :final chunk, :final device, :final central):
         if (device != null) _linkDevice[link] = device;
@@ -357,14 +353,14 @@ class LiveBackend extends Backend with RustMedia {
         // Verbindung oft erst nach der ersten Benachrichtigung.
         if (!central) _hold[link] = _clock().add(const Duration(milliseconds: 400));
         radio.linkUp(link: link, chunk: chunk, nowMs: _now);
-        _say('verbindung $link (${central ? 'ich' : 'gegenseite'}, $chunk b)');
+        _say(tr.logLink(link, central, chunk));
         _flush();
       case BleLinkDown(:final link):
         _linkDevice.remove(link);
         _hold.remove(link);
         _held.removeWhere((c) => c.link == link);
         radio.linkDown(link: link);
-        _say('verbindung $link getrennt');
+        _say(tr.logLinkDown(link));
       case BleData(:final link, :final data):
         radio.onChunk(link: link, data: data, nowMs: _now);
       case BleRssi(:final link, :final rssi):

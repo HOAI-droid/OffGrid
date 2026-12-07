@@ -499,6 +499,11 @@ Zum Vergleich: Bei 1 % Duty-Cycle stehen in EU868 **36 s Sendezeit pro Stunde** 
 4. **Kartengrößen:** an echten OSM-Extrakten verifizieren.
 5. **Funk- und Rechtsfragen je Land:** Leistung, Duty-Cycle, Amateurfunk, PMR.
 6. **Metadaten-Schutz:** Auffüllen auf feste Größenklassen kostet Bytes. Vermutlich nur als Option.
+7. **Last und Reichweite** (`core/og-core/examples/load.rs`, 100 Handys im 10×10-Gitter über Bluetooth):
+   100–3000 Nachrichten pro Minute kosten je Handy ~40–1000 B/s. Das tragen Bluetooth und WLAN
+   leicht; LoRa (~2 B/s im Mittel je Gerät) ist der Engpass. Ankunft ~60 %, unabhängig von der
+   Last: Paare, die mehr als 7 Sprünge auseinander liegen, erreicht die Sprunggrenze nicht.
+   Geplant: mehr Sprünge auf gelernten Wegen, Vorrang-Warteschlange je Verbindung, Sendebremse je Absender.
 
 ## 11. Nächste Schritte
 

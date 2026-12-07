@@ -1,0 +1,432 @@
+import 'strings.dart';
+
+class SFr implements S {
+  const SFr();
+  @override
+  Lang get lang => Lang.fr;
+
+  // ------------------------------------------------------------ allgemein
+  @override
+  String get back => 'retour';
+  @override
+  String get backBtn => '[ retour ]';
+  @override
+  String get send => 'envoyer';
+  @override
+  String get ok => 'ok';
+  @override
+  String get close => 'fermer';
+  @override
+  String get you => 'toi';
+  @override
+  String get none => 'aucun';
+  @override
+  String get chat => 'chat';
+  @override
+  String get searchingGps => 'recherche gps ...';
+  @override
+  String get noGps => 'pas de gps';
+  @override
+  String get noGpsLong => 'pas de gps : autorise la localisation et essaie dehors';
+  @override
+  String hops(int n) => '$n saut${n == 1 ? '' : 's'}';
+  @override
+  String get now => 'maintenant';
+  @override
+  String inMin(int m) => 'dans $m min';
+  @override
+  String inHours(int h) => 'dans $h h';
+  @override
+  String agoMin(int m) => 'il y a $m min';
+  @override
+  String agoHours(int h) => 'il y a $h h';
+  @override
+  List<String> get compass => const ['n', 'ne', 'e', 'se', 's', 'so', 'o', 'no'];
+  @override
+  String get nearYou => 'près de toi';
+  @override
+  String fromYou(String dist, String dir) => '$dist au $dir de toi';
+
+  // ------------------------------------------------------------ start
+  @override
+  String get tagline => 'messagerie sans réseau · v0.1';
+  @override
+  String get bootKeys => 'clés ed25519/x25519';
+  @override
+  String get bootPack => 'og-pack 1 (mélange contextuel)';
+  @override
+  String get bootReady => 'prêt';
+  @override
+  String get bootOn => 'actif';
+  @override
+  String get bootSlogan => 'pas de réseau ? pas de problème.';
+  @override
+  String get startApp => 'démarrer l\'app';
+
+  // ------------------------------------------------------------ navigation
+  @override
+  List<String> get tabs => const ['1 chats', '2 carte', '3 maillage', '4 moi'];
+  @override
+  String get sosSemantic => 'appel d\'urgence';
+  @override
+  String get sosReceived => 'appel d\'urgence reçu';
+  @override
+  String get tap => 'toucher';
+
+  // ------------------------------------------------------------ chats
+  @override
+  String contacts(int n) => '$n contact${n == 1 ? '' : 's'}';
+  @override
+  String get noContacts => 'pas encore de contacts.';
+  @override
+  String get noContactsHint => 'retrouvez-vous, ouvrez tous les deux offgrid\net ajoutez-vous sous 3 maillage.';
+  @override
+  String get whoNearby => '[ qui est à proximité ? ]';
+  @override
+  String get typing => 'écrit ...';
+  @override
+  String get noMessage => 'pas encore de message';
+  @override
+  String chatWith(String name, int unread) => 'chat avec $name${unread > 0 ? ', $unread non lu${unread == 1 ? '' : 's'}' : ''}';
+  @override
+  String get receiptLegend => '~ attente  > en réseau  >> remis  >>> lu';
+  @override
+  List<String> get receipts => const ['attente', 'en réseau', 'remis', 'lu'];
+
+  // ------------------------------------------------------------ chat
+  @override
+  String get noSensors => 'aucun capteur disponible';
+  @override
+  String get sendFailed => 'échec de l\'envoi';
+  @override
+  String get stickerSem => 'sticker';
+  @override
+  String get attachSem => 'pièce jointe';
+  @override
+  String get messageHint => 'message ...';
+  @override
+  String draftInfo(int chars, int packed, int air) => '$chars caractères -> og-pack $packed o -> radio $air o';
+  @override
+  List<String> get stickerNames => const [
+        'salut', 'pouce levé', 'merci', 'rire', 'triste', 'cœur', 'câlin', 'bof', 'fatigué', 'bluffé', 'cool', 'hein ?', //
+        'en route', 'tente', 'feu', 'repas', 'eau', 'café', 'attendre', 'maison', 'voiture', 'vélo', 'par ici', 'montagne', //
+        'soleil', 'pluie', 'orage', 'neige', 'nuit', 'arbre', 'radio', 'batterie vide', 'réseau', 'sos', 'premiers secours', 'à bientôt',
+      ];
+
+  // ------------------------------------------------------------ inhalte
+  @override
+  String get photoSem => 'photo ascii';
+  @override
+  String get position => '[*] position';
+  @override
+  String get onMap => '> sur la carte';
+  @override
+  String get onMapSem => 'afficher sur la carte';
+  @override
+  String get meetTitle => '>> point de rendez-vous';
+  @override
+  String get noName => '(sans nom)';
+  @override
+  String get sensors => '[~] capteurs';
+  @override
+  String get battery => 'batterie';
+  @override
+  String get pressure => 'pression';
+  @override
+  String get altitude => 'altitude';
+  @override
+  String get temperature => 'température';
+  @override
+  String get humidity => 'humidité';
+  @override
+  String photoInfo(int w, int h, int levels, bool color) => 'photo ${w}x$h · $levels niveaux${color ? ' · couleur' : ''}';
+  @override
+  String get unknownContent => '[contenu inconnu de cette version]';
+  @override
+  String get poll => '? sondage';
+  @override
+  String answerSem(String o) => 'réponse $o';
+  @override
+  String get tapToVote => 'toucher pour voter';
+  @override
+  String votes(int n) => '$n vote${n == 1 ? '' : 's'}';
+  @override
+  String get stop => '[ stop ]';
+  @override
+  String get playSem => 'écouter le message vocal';
+  @override
+  String voiceInfo(String secs) => 'voix $secs s · codec2';
+  @override
+  List<String> get attachMenu => const ['[*] position', '>> rendez-vous', '?  sondage', '#  photo', ')) voix', '~  capteurs'];
+
+  // ------------------------------------------------------------ erstellen
+  @override
+  String get pollTitle => 'sondage';
+  @override
+  String get question => 'question';
+  @override
+  String answer(String letter) => 'réponse $letter';
+  @override
+  String get addAnswer => '+ réponse';
+  @override
+  String get meetHere => 'rendez-vous ici';
+  @override
+  String get meetHint => 'nom, p. ex. porte nord';
+  @override
+  String at(String time) => 'à $time';
+  @override
+  String get photoAscii => 'photo en ascii';
+  @override
+  String get colorOn => 'couleur oui';
+  @override
+  String get colorOff => 'couleur non';
+  @override
+  String photoSize(int w, int h, int bytes) => '${w}x$h caractères · $bytes o par radio';
+  @override
+  String get photoBig => 'gros : mieux par bluetooth/wifi';
+  @override
+  String get voiceTitle => 'message vocal';
+  @override
+  String get voiceIntro => 'max. 30 s · codec2 1200 bit/s (150 o par seconde)';
+  @override
+  String recording(int secs) => '● enregistrement  $secs s';
+  @override
+  String voiceSize(String secs, int bytes) => '$secs s · $bytes o par radio';
+  @override
+  String get noMic => 'pas d\'accès au micro';
+  @override
+  String get recStart => '[ enregistrer ]';
+  @override
+  String get listen => '[ > écouter ]';
+  @override
+  String get photo => 'photo';
+  @override
+  String get camera => '[ appareil photo ]';
+  @override
+  String get gallery => '[ galerie ]';
+
+  // ------------------------------------------------------------ kurzform
+  @override
+  String get sumPosition => '[position]';
+  @override
+  String get sumMeet => '[rendez-vous]';
+  @override
+  String get sumPoll => '[sondage]';
+  @override
+  String get sumVote => '[vote]';
+  @override
+  String get sumSensors => '[capteurs]';
+  @override
+  String get sumPhoto => 'photo';
+  @override
+  String sumVoice(int secs) => '[voix $secs s]';
+  @override
+  String get sumContent => '[contenu]';
+
+  // ------------------------------------------------------------ karte
+  @override
+  String get mapTitle => '> carte';
+  @override
+  String get loadingMap => 'chargement de la carte ...';
+  @override
+  String get zoomIn => 'zoomer';
+  @override
+  String get zoomOut => 'dézoomer';
+  @override
+  String get toMe => 'vers moi';
+  @override
+  String get meetDefault => 'rendez-vous';
+
+  // ------------------------------------------------------------ sos
+  @override
+  String get sosTitle => '!! urgence';
+  @override
+  String get sosInfo => 'va à tout le maillage, avec position, signé. priorité maximale, portée maximale.';
+  @override
+  String get sosSendSem => 'envoyer l\'urgence, appui long';
+  @override
+  String get sosIdle => 'S O S\n\nappui\nlong';
+  @override
+  String get sosSent => 'envoyé\n\nencore :\nappui long';
+  @override
+  String get sentNoPos => 'envoyé à tous – sans position (pas de gps)';
+  @override
+  String sentPos(String acc) => 'envoyé à tous · position ±$acc';
+  @override
+  String sosInNet(int n) => 'urgences dans le réseau ($n)';
+  @override
+  List<String> get sosCodes => const ['aide', 'blessé', 'médical', 'perdu', 'feu', 'eau/nourriture'];
+  @override
+  String get unknown => 'inconnu';
+  @override
+  String get positionUnknown => 'position inconnue';
+
+  // ------------------------------------------------------------ ich
+  @override
+  String get meTitle => '> moi';
+  @override
+  String get name => 'nom';
+  @override
+  String get renameSem => 'changer le nom';
+  @override
+  String logoInfo(String style, String v) => 'logo : $style · v$v · 2 o, envoyé une fois';
+  @override
+  String get logoStyle => 'style de logo';
+  @override
+  List<String> get logoNames => const [
+        'orbe', 'pouls', 'cristal', 'fleur', 'spirale', 'moiré', //
+        'planète', 'œil', 'flamme', 'étoile', 'vague', 'alvéoles',
+      ];
+  @override
+  String get newVariant => '[ # nouvelle variante ]';
+  @override
+  String get appearance => 'apparence';
+  @override
+  String accentSem(String n) => 'couleur d\'accent $n';
+  @override
+  List<String> get accentNames => const ['phosphore', 'ambre', 'cyan', 'magenta', 'glace'];
+  @override
+  String get animation => 'animation';
+  @override
+  String get scanlines => 'lignes de balayage';
+  @override
+  String get language => 'langue';
+  @override
+  String get languageAuto => 'comme le téléphone';
+
+  // ------------------------------------------------------------ mesh
+  @override
+  String get modeTitle => 'mode';
+  @override
+  String get modeRadio => 'radio';
+  @override
+  String get modeDemo => 'démo';
+  @override
+  String get radioTitle => 'radio';
+  @override
+  String radioStats(int frames, int bytes, int stored) =>
+      'envoyé          $frames morceaux · $bytes o\nstocké pour d\'autres $stored o\nen-tête 10 o · indice 2 o · tag 16 o';
+  @override
+  String get logTitle => 'journal';
+  @override
+  String nearbyTitle(int n) => 'à proximité ($n)';
+  @override
+  String get searching => 'recherche';
+  @override
+  String get nearbyHint => 'les autres téléphones avec offgrid en mode radio\napparaissent ici (bluetooth actif ou même\nwifi / partage de connexion, app ouverte).';
+  @override
+  String get contactHint => 'contact = clé. comparez l\'empreinte sur les deux téléphones en l\'ajoutant.\n'
+      'les deux doivent s\'ajouter. ensuite ça marche aussi via d\'autres téléphones (maillage).';
+  @override
+  String get topology => 'topologie (démo)';
+  @override
+  String get addContact => '+ contact';
+  @override
+  String addTitle(String handle) => '> ajouter $handle ?';
+  @override
+  String addBody(String fp, String name, String mine) => 'comparez les empreintes.\n'
+      'l\'autre téléphone doit afficher :\n\n'
+      '  $fp   ($name)\n'
+      '  $mine   (toi)\n\n'
+      'si ça ne correspond pas, c\'est quelqu\'un d\'autre.';
+  @override
+  String get cancel => 'annuler';
+  @override
+  String get matches => 'c\'est bon';
+  @override
+  String get wifi => 'wifi';
+  @override
+  String get noWifi => 'pas de wifi. allume un routeur ou le partage\nde connexion d\'un téléphone, même réseau.';
+  @override
+  String myAddress(String a) => 'mon adresse  $a\n'
+      'les téléphones du même wifi se trouvent seuls.\n'
+      'sinon : saisir l\'adresse de l\'autre téléphone.';
+  @override
+  String get connect => 'connecter';
+  @override
+  String get connected => 'connecté';
+  @override
+  String get unreachable => 'injoignable. même wifi ? adresse correcte ?';
+
+  // ------------------------------------------------------------ funk-zustand
+  @override
+  String get simulation => 'simulation';
+  @override
+  List<String> get bleStates => const ['...', 'actif', 'éteint', 'non autorisé', 'absent'];
+  @override
+  String status(String ble, String wifi, int near) => 'bluetooth $ble$wifi · $near à proximité';
+  @override
+  String get wifiNoNet => 'wifi : pas de réseau';
+  @override
+  String radioUnavailable(String e) => 'radio indisponible : $e';
+  @override
+  String logStarted(String h, String adv) => 'démarré comme $h ($adv)';
+  @override
+  String logContact(String h) => 'contact : $h';
+  @override
+  String logHello(String h) => 'bonjour de $h';
+  @override
+  String logSos(String h) => '!sos de $h';
+  @override
+  String logConnecting(String n) => 'connexion à $n';
+  @override
+  String logWifiConnecting(String a) => 'connexion wifi à $a';
+  @override
+  String logWifiUnreachable(String a) => 'wifi : $a injoignable';
+  @override
+  String logLink(int link, bool me, int chunk) => 'lien $link (${me ? 'moi' : 'l\'autre'}, $chunk o)';
+  @override
+  String logLinkDown(int link) => 'lien $link fermé';
+  @override
+  String get demoReply => 'ok, compris';
+
+  // ------------------------------------------------------------ einrichtung
+  @override
+  String get setupTitle => '> configuration / cartes hors ligne';
+  @override
+  String get setupInfo => 'le monde est toujours inclus. plus c\'est près de toi, plus c\'est détaillé.';
+  @override
+  String get yourName => '0 ton nom';
+  @override
+  String get nameHint => 'p. ex. anna (pas forcément unique)';
+  @override
+  String get gpsBtn => '[ gps : trouver ma position ]';
+  @override
+  String get gpsSem => 'trouver la position par gps';
+  @override
+  String get continent => '1 continent';
+  @override
+  String get country => '2 pays';
+  @override
+  String get region => '3 région';
+  @override
+  String get profile => '4 profil';
+  @override
+  String get world => 'monde';
+  @override
+  Map<String, String> get profileNames => const {'eco': 'léger', 'normal': 'normal', 'detail': 'détaillé'};
+  @override
+  Map<String, String> get profileInfo => const {
+        'eco': 'frontières, villes, routes principales',
+        'normal': 'plus toutes les rues, chemins, eaux',
+        'detail': 'plus bâtiments, courbes de niveau, pois',
+      };
+  @override
+  String total(int mb) => 'total ~$mb mo · plus tard en charger plus, aussi par wifi de téléphone à téléphone';
+  @override
+  String download(int mb) => '[ télécharger · $mb mo ]';
+  @override
+  String get done => '[ terminé ]';
+  @override
+  String get skip => 'passer';
+  @override
+  Map<String, String> get places => const {
+        'europe': 'europe', 'africa': 'afrique', 'asia': 'asie', 'north-america': 'amérique du nord',
+        'south-america': 'amérique du sud', 'oceania': 'océanie', //
+        'germany': 'allemagne', 'austria': 'autriche', 'switzerland': 'suisse', 'france': 'france',
+        'spain': 'espagne', 'portugal': 'portugal', 'turkey': 'turquie', 'kenya': 'kenya', 'morocco': 'maroc',
+        'south-africa': 'afrique du sud', 'mozambique': 'mozambique', 'japan': 'japon', 'india': 'inde',
+        'philippines': 'philippines', 'usa': 'états-unis', 'canada': 'canada', 'mexico': 'mexique', 'haiti': 'haïti',
+        'brazil': 'brésil', 'chile': 'chili', 'australia': 'australie', 'new-zealand': 'nouvelle-zélande',
+      };
+}

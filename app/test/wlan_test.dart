@@ -110,7 +110,7 @@ void main() {
     final ben = await phone('ben');
     expect(anna.engine, 'og-core · ble+wlan');
     expect(anna.wlanAddresses.single, startsWith('127.0.0.1:'));
-    expect(anna.status, contains('wlan 127.0.0.1:'));
+    expect(anna.status, contains(' 127.0.0.1:'));
 
     final sa = ChatStore(anna, autoTick: false, clock: clock);
     final sb = ChatStore(ben, autoTick: false, clock: clock);

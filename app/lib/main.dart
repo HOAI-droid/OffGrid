@@ -7,6 +7,7 @@ import 'backend/device.dart';
 import 'backend/session.dart';
 import 'backend/storage.dart';
 import 'backend/web_store.dart';
+import 'l10n/strings.dart';
 import 'net/bonjour.dart';
 import 'net/wlan.dart';
 import 'screens/boot.dart';
@@ -69,6 +70,10 @@ class _OffGridAppState extends State<OffGridApp> {
         builder: (context, _) => MaterialApp(
           title: 'OffGrid',
           debugShowCheckedModeBanner: false,
+          // Texte der App: lib/l10n; hier nur fuer Systemtexte (Kopieren, Einfuegen ...)
+          locale: Locale(tr.lang.name),
+          supportedLocales: [for (final l in Lang.values) Locale(l.name)],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: ThemeData(
             brightness: Brightness.dark,
             scaffoldBackgroundColor: Og.bg,
@@ -94,6 +99,8 @@ class _OffGridAppState extends State<OffGridApp> {
                   onEnter: () => setState(() => stage = widget.setupDone ? Stage.app : Stage.setup),
                 ),
               Stage.setup => SetupScreen(
+                  lang: s.lang,
+                  onLang: s.setLanguage,
                   onDone: (name) async {
                     await s.finishSetup(name);
                     setState(() => stage = Stage.app);

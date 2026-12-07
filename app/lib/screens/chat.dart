@@ -11,6 +11,7 @@ import '../backend/device.dart';
 import 'attach_ui.dart';
 import 'chats.dart';
 import 'shell.dart';
+import '../l10n/strings.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.store, required this.peer, required this.onBack, required this.device});
@@ -40,10 +41,10 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<Fix?> _locate() async {
-    _say('suche gps ...');
+    _say(tr.searchingGps);
     final f = await widget.device.locate();
     if (f == null) {
-      _say('kein gps: standort erlauben und draussen versuchen');
+      _say(tr.noGpsLong);
       return null;
     }
     widget.store.here = (lat: f.lat, lon: f.lon, acc: f.accM);
@@ -74,13 +75,13 @@ class _ChatScreenState extends State<ChatScreen> {
       case AttachAction.sensors:
         final r = await d.sensors();
         if (r.isEmpty) {
-          _say('keine sensoren verfuegbar');
+          _say(tr.noSensors);
           return;
         }
         x = Attach(AttachKind.sensor, battery: r.battery, pressureHpa: r.pressureHpa, altitudeM: r.altitudeM);
     }
     if (x == null) return;
-    if (s.sendAttach(widget.peer, x) == null) _say('senden fehlgeschlagen');
+    if (s.sendAttach(widget.peer, x) == null) _say(tr.sendFailed);
   }
 
   @override
@@ -126,7 +127,7 @@ class _ChatScreenState extends State<ChatScreen> {
           p.handle,
           leading: Semantics(
             button: true,
-            label: 'zurueck',
+            label: tr.back,
             child: InkWell(
               onTap: widget.onBack,
               child: Padding(padding: const EdgeInsets.only(right: 10), child: Text('<', style: ogStyle(18, a, bold: true))),
@@ -134,7 +135,7 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           right: Row(children: [
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(s.typing.contains(p.index) ? 'schreibt ...' : '${p.hops} hops · e2e', style: ogStyle(10, Og.dim)),
+              Text(s.typing.contains(p.index) ? tr.typing : '${tr.hops(p.hops)} · e2e', style: ogStyle(10, Og.dim)),
               Text(p.fingerprint.substring(0, 9), style: ogStyle(10, Og.faint)),
             ]),
             const SizedBox(width: 8),
@@ -163,7 +164,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 children: [
                   Semantics(
                     button: true,
-                    label: 'Sticker',
+                    label: tr.stickerSem,
                     child: InkWell(
                       onTap: () => setState(() {
                         _stickers = !_stickers;
@@ -179,7 +180,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                   Semantics(
                     button: true,
-                    label: 'Anhang',
+                    label: tr.attachSem,
                     child: InkWell(
                       onTap: () => setState(() {
                         _menu = !_menu;
@@ -201,7 +202,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       style: ogStyle(13, Og.bright),
                       decoration: InputDecoration(
                         isDense: true,
-                        hintText: 'nachricht ...',
+                        hintText: tr.messageHint,
                         hintStyle: ogStyle(13, Og.faint),
                         prefixText: '> ',
                         prefixStyle: ogStyle(13, a),
@@ -209,7 +210,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       ),
                     ),
                   ),
-                  OgButton('senden', onTap: draft.trim().isEmpty ? null : _send, filled: draft.trim().isNotEmpty, minHeight: 40),
+                  OgButton(tr.send, onTap: draft.trim().isEmpty ? null : _send, filled: draft.trim().isNotEmpty, minHeight: 40),
                 ],
               ),
               if (_note != null)
@@ -218,7 +219,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    '${draft.length} zeichen -> og-pack $packed b -> funk ${packed + 31} b',
+                    tr.draftInfo(draft.length, packed, packed + 31),
                     style: ogStyle(10, Og.dim),
                   ),
                 ),
@@ -242,13 +243,8 @@ class _Bubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = OgScope.of(context).accent;
     final meta = m.out
-        ? '${hhmm(m.at)} · ${m.bytes} b · ${receiptMark(m.receipt)} ${switch (m.receipt) {
-            Receipt.waiting => 'wartet',
-            Receipt.inMesh => 'im netz',
-            Receipt.delivered => 'zugestellt',
-            Receipt.read => 'gelesen',
-          }}'
-        : '${hhmm(m.at)} · ${m.hops} hops';
+        ? '${hhmm(m.at)} · ${m.bytes} b · ${receiptMark(m.receipt)} ${tr.receipts[m.receipt.index]}'
+        : '${hhmm(m.at)} · ${tr.hops(m.hops)}';
     final metaColor = m.out && m.receipt == Receipt.read ? a : Og.dim;
     final Widget body = m.attach != null
         ? AttachBody(m: m, store: store, peer: peer, device: device)
@@ -292,7 +288,7 @@ class _StickerView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        label: 'Sticker ${s.name}',
+        label: '${tr.stickerSem} ${tr.stickerNames[s.id % tr.stickerNames.length]}',
         child: Frames(
           builder: (context, f) => Text(
             s.frames[(f ~/ 4) % s.frames.length],
@@ -328,7 +324,7 @@ class _StickerPicker extends StatelessWidget {
                 Expanded(
                   child: FittedBox(child: _StickerView(stickers[i], color: Og.text, size: 9)),
                 ),
-                Text(stickers[i].name, style: ogStyle(8, Og.dim)),
+                Text(tr.stickerNames[i % tr.stickerNames.length], style: ogStyle(8, Og.dim)),
               ],
             ),
           ),

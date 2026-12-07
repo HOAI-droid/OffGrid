@@ -5,6 +5,7 @@
 //! Aufbau:  ich -- ben -- anna      (anna ist 2 Hops entfernt)
 //!           \-- cara -- camp       (camp 2 Hops ueber cara)
 
+use crate::api::bots::{self, Topic};
 use crate::api::content::{self as ct, Payload};
 use flutter_rust_bridge::frb;
 use og_core::content::{Content, Position};
@@ -55,7 +56,14 @@ pub struct MeshEvent {
 
 impl MeshEvent {
     fn new(kind: MeshEventKind, peer: u32, msg_id: u32) -> Self {
-        Self { kind, peer, msg_id, text: String::new(), hops: 0, payload: None }
+        Self {
+            kind,
+            peer,
+            msg_id,
+            text: String::new(),
+            hops: 0,
+            payload: None,
+        }
     }
 }
 
@@ -88,39 +96,25 @@ struct Bot {
 }
 
 const NAMES: [&str; 5] = ["ich", "ben", "anna", "cara", "camp"];
-const LOGOS: [(u8, u16); 5] = [(0, 0x5a21), (8, 0xb31c), (6, 0x9b6e), (7, 0x2e77), (11, 0x5a21)];
+const LOGOS: [(u8, u16); 5] = [
+    (0, 0x5a21),
+    (8, 0xb31c),
+    (6, 0x9b6e),
+    (7, 0x2e77),
+    (11, 0x5a21),
+];
 
 #[frb(opaque)]
 pub struct DemoMesh {
     sim: Sim,
     bots: Vec<Bot>,
     pending: Vec<MeshEvent>,
+    /// Sprache der Bot-Antworten (de, en, es, fr, pt, tr).
+    lang: String,
 }
 
 fn id32(id: [u8; 4]) -> u32 {
     u32::from_be_bytes(id)
-}
-
-fn reply(name: &str, turn: usize, incoming: &str) -> String {
-    let t = incoming.to_lowercase();
-    if t.contains("wo ") || t.contains("wo?") {
-        return "am alten wasserturm, komm einfach vorbei".into();
-    }
-    if t.contains("ping") {
-        return "pong :)".into();
-    }
-    let lines: &[&str] = match name {
-        "anna" => &[
-            "hab dich! empfang ist mies, aber das mesh haelt",
-            "bin gleich am treffpunkt, ca. 20 min",
-            "ben hat die nachricht weitergereicht, cool oder?",
-            "alles gut hier, akku noch 60%",
-        ],
-        "ben" => &["jo, bin da", "hab wasser und powerbank dabei", "treffpunkt bleibt wie besprochen?"],
-        "cara" => &["angekommen!", "sehe dich auf der karte", "bis spaeter"],
-        _ => &["ok", "verstanden"],
-    };
-    lines[turn % lines.len()].into()
 }
 
 impl DemoMesh {
@@ -128,15 +122,43 @@ impl DemoMesh {
     pub fn new(seed: u64) -> DemoMesh {
         let mut sim = Sim::new(NAMES.len(), seed);
         sim.all_contacts();
-        let ble = LinkParams { rssi: -70, latency_ms: 30, ms_per_byte: 0.05, loss_permille: 0 };
-        let lora = LinkParams { rssi: -112, latency_ms: 40, ms_per_byte: 4.5, loss_permille: 20 };
+        let ble = LinkParams {
+            rssi: -70,
+            latency_ms: 30,
+            ms_per_byte: 0.05,
+            loss_permille: 0,
+        };
+        let lora = LinkParams {
+            rssi: -112,
+            latency_ms: 40,
+            ms_per_byte: 4.5,
+            loss_permille: 20,
+        };
         sim.connect(0, 1, ble);
         sim.connect(1, 2, lora);
         sim.connect(0, 3, ble);
         sim.connect(3, 4, lora);
         sim.run(500);
-        let bots = (1..NAMES.len()).map(|node| Bot { node, queue: vec![], reads: vec![], turn: 0 }).collect();
-        DemoMesh { sim, bots, pending: vec![] }
+        let bots = (1..NAMES.len())
+            .map(|node| Bot {
+                node,
+                queue: vec![],
+                reads: vec![],
+                turn: 0,
+            })
+            .collect();
+        DemoMesh {
+            sim,
+            bots,
+            pending: vec![],
+            lang: "de".into(),
+        }
+    }
+
+    /// Sprache der Antworten der Demo-Kontakte (de, en, es, fr, pt, tr; sonst englisch).
+    #[frb(sync)]
+    pub fn set_lang(&mut self, lang: String) {
+        self.lang = lang;
     }
 
     #[frb(sync)]
@@ -231,32 +253,58 @@ impl DemoMesh {
         // was bei den bots ankam -> lesen und antworten planen
         for b in &mut self.bots {
             for e in std::mem::take(&mut self.sim.events[b.node]) {
-                let Event::Message { msg_id, content, .. } = e else { continue };
+                let Event::Message {
+                    msg_id, content, ..
+                } = e
+                else {
+                    continue;
+                };
                 b.reads.push((now + 1500, msg_id));
                 let r = match content {
-                    Content::Text(t) => Content::Text(reply(NAMES[b.node], b.turn, &t)),
-                    Content::Poll { id, options, .. } => {
-                        Content::Vote { id, choice: ((b.node + b.turn) % options.len().max(1)) as u8 }
+                    Content::Text(t) => {
+                        Content::Text(bots::reply_text(NAMES[b.node], b.turn, &t, &self.lang))
                     }
+                    Content::Poll { id, options, .. } => Content::Vote {
+                        id,
+                        choice: ((b.node + b.turn) % options.len().max(1)) as u8,
+                    },
                     Content::Vote { .. } => continue,
-                    Content::Meet { .. } => Content::Text("bin dabei, sehe den treffpunkt".into()),
-                    Content::Position(_) => Content::Text("hab deine position, komme hin".into()),
-                    Content::Image(_) => Content::Text("schickes foto!".into()),
-                    Content::Voice { .. } => Content::Text("hab deine sprachnachricht gehoert".into()),
-                    Content::Sensor(_) => Content::Text("danke, sieht gut aus".into()),
+                    Content::Meet { .. } => {
+                        Content::Text(bots::reply_topic(Topic::Meet, &self.lang))
+                    }
+                    Content::Position(_) => {
+                        Content::Text(bots::reply_topic(Topic::Position, &self.lang))
+                    }
+                    Content::Image(_) => Content::Text(bots::reply_topic(Topic::Photo, &self.lang)),
+                    Content::Voice { .. } => {
+                        Content::Text(bots::reply_topic(Topic::Voice, &self.lang))
+                    }
+                    Content::Sensor(_) => {
+                        Content::Text(bots::reply_topic(Topic::Sensor, &self.lang))
+                    }
                     Content::Sticker(n) => Content::Sticker(n),
                     _ => continue,
                 };
                 b.turn += 1;
-                let delay = if let Content::Text(t) = &r { 40 * t.len() as u64 } else { 400 };
+                let delay = if let Content::Text(t) = &r {
+                    40 * t.len() as u64
+                } else {
+                    400
+                };
                 b.queue.push((now + 2500 + delay, r));
-                self.pending.push(MeshEvent::new(MeshEventKind::Typing, b.node as u32, 0));
+                self.pending
+                    .push(MeshEvent::new(MeshEventKind::Typing, b.node as u32, 0));
             }
         }
         let pubs: Vec<_> = self.sim.nodes.iter().map(|n| n.public()).collect();
         for e in std::mem::take(&mut self.sim.events[0]) {
             match e {
-                Event::Message { from, msg_id, content, hops } => {
+                Event::Message {
+                    from,
+                    msg_id,
+                    content,
+                    hops,
+                } => {
                     let peer = pubs.iter().position(|p| *p == from).unwrap_or(0) as u32;
                     let p = ct::from_content(content);
                     let text = ct::payload_summary(&p);
@@ -282,9 +330,13 @@ impl DemoMesh {
                     });
                 }
                 Event::Delivered { msg_id } => {
-                    self.pending.push(MeshEvent::new(MeshEventKind::Delivered, 0, id32(msg_id)))
+                    self.pending
+                        .push(MeshEvent::new(MeshEventKind::Delivered, 0, id32(msg_id)))
                 }
-                Event::Read { msg_id } => self.pending.push(MeshEvent::new(MeshEventKind::Read, 0, id32(msg_id))),
+                Event::Read { msg_id } => {
+                    self.pending
+                        .push(MeshEvent::new(MeshEventKind::Read, 0, id32(msg_id)))
+                }
                 _ => {}
             }
         }
@@ -361,19 +413,37 @@ mod tests {
     fn poll_gets_votes_and_photo_arrives() {
         let mut m = DemoMesh::new(3);
         let opts = vec!["ja".into(), "nein".into()];
-        let a = m.send(2, Payload::poll(5, "grillen?".into(), opts.clone())).unwrap();
-        let b = m.send(3, Payload::poll(5, "grillen?".into(), opts)).unwrap();
-        let rgba: Vec<u8> = (0..200 * 200).flat_map(|i| [(i % 200) as u8, 40, 200, 255]).collect();
-        let f = m.send(1, ct::image_from_rgba(rgba, 200, 200, 64, 16, true).unwrap()).unwrap();
+        let a = m
+            .send(2, Payload::poll(5, "grillen?".into(), opts.clone()))
+            .unwrap();
+        let b = m
+            .send(3, Payload::poll(5, "grillen?".into(), opts))
+            .unwrap();
+        let rgba: Vec<u8> = (0..200 * 200)
+            .flat_map(|i| [(i % 200) as u8, 40, 200, 255])
+            .collect();
+        let f = m
+            .send(
+                1,
+                ct::image_from_rgba(rgba, 200, 200, 64, 16, true).unwrap(),
+            )
+            .unwrap();
         let ev = m.step(40_000);
         let votes: Vec<_> = ev
             .iter()
-            .filter_map(|e| e.payload.as_ref().filter(|p| p.kind == PayloadKind::Vote).map(|p| (e.peer, p.num)))
+            .filter_map(|e| {
+                e.payload
+                    .as_ref()
+                    .filter(|p| p.kind == PayloadKind::Vote)
+                    .map(|p| (e.peer, p.num))
+            })
             .collect();
         assert_eq!(votes.len(), 2, "{ev:?}");
         assert!(votes.iter().all(|&(_, id)| id == 5));
         for id in [a.msg_id, b.msg_id, f.msg_id] {
-            assert!(ev.iter().any(|e| e.kind == MeshEventKind::Delivered && e.msg_id == id));
+            assert!(ev
+                .iter()
+                .any(|e| e.kind == MeshEventKind::Delivered && e.msg_id == id));
         }
         assert!(ev.iter().any(|e| e.peer == 1 && e.text == "schickes foto!"));
         m.send_sos(50.0, 8.0, 10.0, 0);
