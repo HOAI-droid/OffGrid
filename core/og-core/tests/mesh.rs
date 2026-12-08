@@ -537,8 +537,8 @@ fn found_reaches_everyone_once() {
     s.found(0, 15);
     s.run(20_000);
     let me = s.nodes[15].public();
-    for n in 1..16 {
-        let got: Vec<_> = s.events[n]
+    for (n, ev) in s.events.iter().enumerate().skip(1) {
+        let got: Vec<_> = ev
             .iter()
             .filter(|e| matches!(e, Event::Found { .. }))
             .collect();
@@ -568,10 +568,9 @@ fn marks_and_votes_are_counted_everywhere() {
     let mut s = Sim::grid(4, 4, 22, lora());
     let w = s.mark(0, mark_kind::WATER, 50.11, 8.68);
     s.run(20_000);
-    for n in 1..16 {
+    for (n, ev) in s.events.iter().enumerate().skip(1) {
         assert_eq!(
-            s.events[n]
-                .iter()
+            ev.iter()
                 .filter(|e| matches!(e, Event::Mark { .. }))
                 .count(),
             1,

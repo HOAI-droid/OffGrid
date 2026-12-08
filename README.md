@@ -8,16 +8,19 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HOAI-droid/OffGrid/releases/latest"><b>⬇&nbsp;Download (iOS&nbsp;/&nbsp;Android)</b></a>
+  <a href="https://github.com/HOAI-droid/OffGrid/releases/latest"><b>⬇&nbsp;Download (Android-APK)</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://hoai-droid.github.io/OffGrid/"><b>Im Browser ausprobieren</b></a>
   &nbsp;·&nbsp;
   <a href="docs/PROTOKOLL.md">Protokoll</a>
   &nbsp;·&nbsp;
   <a href="#fahrplan">Fahrplan</a>
 </p>
 
-> **Stand:** frühe Entwicklung. Es gibt noch keine fertige Version zum Herunterladen.
-> Sobald die erste Testversion da ist (TestFlight für iPhone, APK für Android),
-> erscheint sie unter dem Download-Link oben.
+> **Stand:** frühe Entwicklung. Für Android gibt es eine Test-APK unter dem Download-Link
+> (bei jedem Stand automatisch gebaut, noch nicht auf echten Geräten erprobt). Die
+> Browser-Version zeigt die App im Demo-Modus mit simulierten Kontakten.
+> Eine iPhone-Testversion (TestFlight) folgt.
 
 ---
 
@@ -36,6 +39,13 @@ Camping, Stromausfall, Katastrophenfall.
   Kontakte werden persönlich per Fingerabdruck bestätigt.
 - **Winzige Nachrichten:** Ein eigener Text-Codec spart ca. 60 % der Bytes. Sticker und
   Profil-Logos sind in jeder App eingebaut und kosten 1 bzw. 2 Byte.
+- **Für den Notfall gebaut:** Notruf mit Position, Verschüttet-Modus mit tagelangem
+  Lebenszeichen, Suchmodus für Retter, „ich bin in Sicherheit“ und Personensuche,
+  eine gemeinsame Lagekarte (Wasser, Gefahr, Sammelpunkt …) und fertige Notfallsätze,
+  die jeder in seiner Sprache liest.
+- **Schutz für Menschen in Gefahr:** leise oder unsichtbar funken, alles mit einem Griff löschen.
+- **Weitergeben ohne Internet:** Ein Handy verteilt die App per eigenem WLAN; wer sie nicht
+  installieren kann, macht im Browser mit.
 - **Alles in ASCII:** Die Oberfläche besteht komplett aus animiertem Text, wie ein
   Terminal, aber bunt.
 
@@ -77,14 +87,15 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 - ✅ Inhalte: Text, Status, Sticker, Position, Treffpunkt, Kontakt, Umfrage, Sensor, Bild, Sprache, Profil
 - ✅ Text-Codec `og-pack` (Kontext-Mischung, ca. 3,1 Bit pro Zeichen)
 - ✅ Foto → ASCII mit eigenem Bild-Codec (64 Zeichen breit in Farbe: meist unter 1 kB)
-- ✅ Bluetooth-Verbindungsschicht: Zerlegen in BLE-Pakete, HELLO mit Profil
+- ✅ Bluetooth-Verbindungsschicht: Zerlegen in BLE-Pakete, HELLO mit Profil;
+  Notfall-Kennzeichen im Werbe-Namen (Verschüttete werden von jedem Handy angefunkt)
 - ✅ `og-web`: schlanker Kern für Browser-Gäste (WebAssembly, ohne Threads, ~190 kB komprimiert)
 - ✅ Simulator für Netze mit vielen Knoten, Last-Test `cargo run --release --example load`
 
 **App (Flutter, iOS und Android)**
 - ✅ ASCII-Engine: animierte Text-Ebenen, Entschlüsselungs-Effekt, Scanlines, Akzentfarben
 - ✅ Einrichtung: Name, Region (Kontinent → Land → Bundesland), Kartenprofil
-- ✅ Chats mit Quittungen `~ > >> >>>`, Byte-Anzeige beim Tippen
+- ✅ Chats mit Quittungen `~ > >> >>>`, Byte-Anzeige beim Tippen, Lesebestätigungen abschaltbar
 - ✅ 36 animierte Sticker, 12 animierte Profil-Logos
 - ✅ **Bluetooth Handy zu Handy:** Geräte in der Nähe finden, Kontakt per Fingerabdruck
   hinzufügen, Nachrichten auch über andere Handys weiterleiten lassen
@@ -135,11 +146,12 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 1. ✅ Rust-Kern mit Tests und Mesh-Simulator
 2. ✅ Flutter-App-Gerüst mit ASCII-Engine, Screens, Simulationsmodus
 3. ✅ Bluetooth Handy zu Handy (iOS und Android) – *Test auf echten Geräten steht aus*
-4. ⏳ Mesh über Bluetooth im Alltag: Hintergrundbetrieb, Akku, viele Geräte
+4. ⏳ Mesh über Bluetooth im Alltag: Hintergrundbetrieb (Android-Vordergrund-Dienst), Akku, viele Geräte
 5. ✅ WLAN Handy zu Handy (selbes Netz oder Hotspot) – *Kartenpakete und WLAN ohne gemeinsames Netz folgen*
 6. ✅ Alle Inhaltstypen in der App: Foto → ASCII, Sprachnachrichten, Umfragen, Sensoren, SOS, Karte mit GPS
    (Straßenkarten für die Nahansicht folgen mit den Kartenpaketen in Schritt 5)
-7. ⏳ Erste Testversion (TestFlight / APK) → [Download](https://github.com/HOAI-droid/OffGrid/releases/latest)
+7. ⏳ Erste Testversion: Android-APK ✅ → [Download](https://github.com/HOAI-droid/OffGrid/releases/latest),
+   TestFlight für iPhone folgt
 8. ⏳ Firmware für LoRa-Begleiter (Heltec V3, XIAO ESP32-S3 + SX1262), eigenes Funkprotokoll neben Meshtastic,
    dazu ein offenes Notruf-WLAN: Wer es antippt, bekommt die Notfall-Seite automatisch (wie im Hotel-WLAN), ohne App und ohne Kamera
 9. ✅ **Verschüttet-Modus:** nach dem Notruf sendet das Handy tagelang sparsam ein Lebenszeichen
@@ -227,6 +239,12 @@ cd app && flutter_rust_bridge_codegen generate
 *funk* wählen. Die Handys erscheinen gegenseitig unter *in der nähe*. Auf beiden
 *+ kontakt* drücken und den Fingerabdruck vergleichen, dann kann man schreiben.
 Mit einem dritten Handy dazwischen läuft die Nachricht über das mittlere Gerät.
+
+**Notfall-Funktionen ausprobieren** (geht auch im Demo-Modus und im Browser):
+*!sos* → lange drücken für einen Notruf, *verschüttet* für den Verschüttet-Modus; Reiter *sicher*,
+*personen* und *orten* (Suchmodus, braucht ein zweites Handy im Verschüttet-Modus). Auf der
+Karte lange drücken, um einen Punkt zu setzen; einen Punkt antippen, um abzustimmen.
+Schutzmodus und Schnell-Löschen stehen unter *4 ich*.
 
 **WLAN ausprobieren:** beide Handys ins selbe WLAN (oder eins macht einen Hotspot,
 das andere verbindet sich), Modus *funk*. Die Handys erscheinen unter *in der nähe*
