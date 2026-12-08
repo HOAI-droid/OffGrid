@@ -99,46 +99,79 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   }
 }
 
-/// Rechenwerk wie ein einfacher Tischrechner (Eingabe -> Operator -> Eingabe -> =).
+/// Rechenwerk wie ein normaler Taschenrechner: Punkt vor Strich
+/// (5 + 2 × 3 = 11), Zwischenergebnisse erscheinen beim Druck auf einen Operator.
 class Calculator {
   String display = '0';
-  double? _acc;
-  String? _op;
   bool _fresh = true;
+
+  /// Offene Rechnung: Zahl, Operator, Zahl, Operator, ...
+  final _st = <Object>[];
+
+  /// Zuletzt wurde ein Operator gedrueckt (ein weiterer ersetzt ihn).
+  bool _opLast = false;
 
   /// Ziffern seit dem letzten Operator, "=" oder "C" (fuer den Code).
   String typed = '';
+
+  static bool _high(String op) => op == '×' || op == '÷';
+
+  /// Rechnet die offene Rechnung von hinten zusammen; mit [onlyHigh] nur
+  /// Mal und Geteilt (Strichrechnungen bleiben offen).
+  void _reduce({bool onlyHigh = false}) {
+    while (_st.length >= 3) {
+      final op = _st[_st.length - 2] as String;
+      if (onlyHigh && !_high(op)) break;
+      final b = _st.removeLast() as double;
+      _st.removeLast();
+      final a = _st.removeLast() as double;
+      _st.add(_apply(a, b, op));
+    }
+  }
 
   void press(String k) {
     switch (k) {
       case 'C':
         display = '0';
-        _acc = null;
-        _op = null;
+        _st.clear();
+        _opLast = false;
         _fresh = true;
         typed = '';
       case '±':
         if (display != '0') display = display.startsWith('-') ? display.substring(1) : '-$display';
+        _opLast = false;
       case '%':
         display = _fmt(_val / 100);
+        _opLast = false;
         _fresh = true;
       case '÷' || '×' || '−' || '+':
-        if (_op != null && !_fresh) {
-          display = _fmt(_apply(_acc!, _val, _op!));
+        if (_opLast && _st.isNotEmpty) {
+          _st.removeLast();
+        } else {
+          _st.add(_val);
         }
-        _acc = _val;
-        _op = k;
+        _reduce(onlyHigh: _high(k));
+        display = _fmt(_st.last as double);
+        _st.add(k);
+        _opLast = true;
         _fresh = true;
         typed = '';
       case '=':
-        if (_op != null) {
-          display = _fmt(_apply(_acc!, _val, _op!));
-          _acc = null;
-          _op = null;
+        if (_st.isNotEmpty) {
+          if (_opLast) {
+            _st.removeLast();
+          } else {
+            _st.add(_val);
+          }
+          _reduce();
+          display = _fmt(_st.last as double);
+          _st.clear();
         }
+        _opLast = false;
         _fresh = true;
         typed = '';
       case '.':
+        _opLast = false;
         if (_fresh) {
           display = '0.';
           _fresh = false;
@@ -146,6 +179,7 @@ class Calculator {
           display = '$display.';
         }
       default:
+        _opLast = false;
         typed = typed.length >= 16 ? typed : '$typed$k';
         if (_fresh || display == '0') {
           display = k;

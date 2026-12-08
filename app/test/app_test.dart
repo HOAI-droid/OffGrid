@@ -572,8 +572,22 @@ void main() {
       }
     }
 
-    keys('1 2 + 3 × 2 =');
-    expect(c.display, '30', reason: 'der reihe nach: (12 + 3) x 2');
+    keys('5 + 2 × 3 =');
+    expect(c.display, '11', reason: 'punkt vor strich');
+    keys('C 2 × 3 + 4 × 5 −');
+    expect(c.display, '26', reason: 'zwischenergebnis beim operator');
+    keys('1 =');
+    expect(c.display, '25');
+    keys('C 1 0 − 6 ÷ 2 × 3 =');
+    expect(c.display, '1');
+    keys('C 8 + × 2 =');
+    expect(c.display, '16', reason: 'zweiter operator ersetzt den ersten');
+    keys('C 1 + 2 × 3');
+    expect(c.display, '3');
+    keys('× 2 =');
+    expect(c.display, '13', reason: '1 + 2 x 3 x 2');
+    keys('C 5 + 5 = × 3 =');
+    expect(c.display, '30', reason: 'mit dem ergebnis weiterrechnen');
     keys('C 7 ÷ 2 =');
     expect(c.display, '3.5');
     keys('C 1 ÷ 3 =');
