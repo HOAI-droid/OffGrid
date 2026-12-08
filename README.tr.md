@@ -1,0 +1,263 @@
+<p align="center">
+  <img src="docs/img/banner.png" alt="OffGrid – şebekesiz mesajlaşma" width="100%">
+</p>
+
+<p align="center">
+  <a href="README.md">Deutsch</a> · <a href="README.en.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <b>Türkçe</b>
+</p>
+
+<p align="center">
+  <b>Şebeke yokken yazışmak.</b><br>
+  Telefondan telefona Bluetooth, wifi ve LoRa ile – şifreli, birçok cihaz üzerinden.
+</p>
+
+<p align="center">
+  <a href="https://github.com/HOAI-droid/OffGrid/releases/latest"><b>⬇&nbsp;İndir (Android APK)</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://hoai-droid.github.io/OffGrid/"><b>Tarayıcıda dene</b></a>
+  &nbsp;·&nbsp;
+  <a href="docs/PROTOKOLL.md">Protokol (Almanca)</a>
+  &nbsp;·&nbsp;
+  <a href="#yol-haritası">Yol haritası</a>
+</p>
+
+> **Durum:** erken geliştirme. Android için indirme bağlantısında bir test APK'sı var (her sürümde
+> otomatik derlenir, henüz gerçek cihazlarda denenmedi). Tarayıcı sürümü uygulamayı benzetilmiş
+> kişilerle demo modunda gösterir. iPhone için bir test sürümü (TestFlight) daha sonra gelecek.
+
+---
+
+## Bu nedir?
+
+**OffGrid**, mobil şebekenin olmadığı yerler ve anlar için bir mesajlaşma uygulamasıdır: festivaller,
+doğa yürüyüşü, kamp, elektrik kesintisi, afet.
+
+- **Şebekesiz:** telefonlar Bluetooth ve wifi üzerinden doğrudan konuşur.
+  Daha sonra küçük telsiz modülleriyle LoRa gelecek; birkaç kilometre menzil için.
+- **Ağ (mesh):** alıcı çok uzaktaysa, diğer OffGrid telefonları mesajı iletir. Mesajı okuyamazlar.
+- **Sabırlı:** alıcıya ulaşılamıyorsa, mesaj 24 saate kadar ağda kalır ve bir yol açılır açılmaz ulaşır.
+- **Uçtan uca şifreli:** X25519 + ChaCha20-Poly1305, Ed25519 imzaları.
+  Kişiler yüz yüze parmak izi ile doğrulanır.
+- **Minicik mesajlar:** kendi metin kodeği baytların yaklaşık %60'ını kazandırır. Çıkartmalar ve profil
+  logoları her uygulamada hazırdır ve 1 ya da 2 bayt tutar.
+- **Acil durum için yapıldı:** konumlu SOS, günlerce yaşam belirtisi gönderen enkaz modu, kurtarıcılar için
+  arama, "güvendeyim" ve kişi arama, ortak bir durum haritası (su, tehlike, toplanma noktası …) ve herkesin
+  kendi dilinde okuduğu hazır acil durum cümleleri.
+- **Tehlikedeki insanlar için koruma:** sessiz ya da görünmez yayın, tek hareketle her şeyi silme,
+  uygulamayı hesap makinesi gibi gizleme.
+- **İnternetsiz paylaşma:** bir telefon uygulamayı kendi wifi'si üzerinden dağıtır; kuramayanlar
+  tarayıcıdan katılır.
+- **Her şey ASCII:** arayüz, bir terminal gibi ama renkli, hareketli metinden oluşur.
+
+## Ekran görüntüleri
+
+Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almancaydı):
+
+| Sohbetler | Sohbet | Anket, buluşma | ASCII fotoğraf |
+|:---:|:---:|:---:|:---:|
+| <img src="app/test/goldens/chats.png" width="190"> | <img src="app/test/goldens/chat.png" width="190"> | <img src="app/test/goldens/attach_poll.png" width="190"> | <img src="app/test/goldens/attach.png" width="190"> |
+
+| SOS | Güvendeyim | Kişi arama | Acil durum cümleleri |
+|:---:|:---:|:---:|:---:|
+| <img src="app/test/goldens/sos.png" width="190"> | <img src="app/test/goldens/safe.png" width="190"> | <img src="app/test/goldens/people.png" width="190"> | <img src="app/test/goldens/phrases.png" width="190"> |
+
+| Harita | Harita (şehir) | Durum haritası | Ben |
+|:---:|:---:|:---:|:---:|
+| <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map.png" width="190"> | <img src="app/test/goldens/map_points.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> |
+
+| Enkaz altında | Kurtarma araması | Koruma | Hesap makinesi modu |
+|:---:|:---:|:---:|:---:|
+| <img src="app/test/goldens/buried.png" width="190"> | <img src="app/test/goldens/search.png" width="190"> | <img src="app/test/goldens/protect.png" width="190"> | <img src="app/test/goldens/calc.png" width="190"> |
+
+## Neler hazır
+
+**Çekirdek (Rust, `core/og-core`)**
+- ✅ Kimlik: anahtar çifti, takma ad `isim#7f3a`, parmak izi, 2 baytlık profil logosu
+- ✅ Her gün değişen anahtarla şifreleme; gönderen, iletenlerden gizli kalır
+- ✅ Ağ: kontrollü taşma (flooding), öğrenilmiş rotalar, kayıpta yeniden deneme
+- ✅ Yüke dayanıklı: menzil her yeniden denemede büyür (7 → 11 → 15 atlama), öğrenilmiş rotalarda daha da
+  ötesine; SOS kuyrukta öne geçer; ağı dolduran telefonlara karşı komşu başına gönderim freni
+- ✅ Çekirdekte koruma: iletme, onaylama ve aramalara yanıt verme ayrı ayrı kapatılabilir
+- ✅ "Bulundu" bildirimleri, ağda 24 saatten uzun kalan noktalar ve oylarla durum haritası
+- ✅ Onaylar: *teslim edildi* ve *okundu*
+- ✅ 24 saate kadar saklayıp iletme, karşılaşmalarda eşitleme (Bloom filtresi)
+- ✅ Büyük içerikler (fotoğraf, ses) parçalara bölünür; yalnızca eksik parçalar yeniden gönderilir
+- ✅ Herkese imzalı SOS, traceroute
+- ✅ Herkese imzalı "güvendeyim", frenlenmiş yanıtlarla isimle kişi arama
+- ✅ İçerikler: metin, durum, çıkartma, konum, buluşma, kişi, anket, sensör, resim, ses, profil
+- ✅ Metin kodeği `og-pack` (bağlam karışımı, karakter başına yaklaşık 3,1 bit)
+- ✅ Kendi resim kodeğiyle fotoğraf → ASCII (renkli 64 karakter genişlik: çoğu zaman 1 KB'tan az)
+- ✅ Bluetooth bağlantı katmanı: BLE paketlerine bölme, profilli HELLO;
+  yayın adında acil durum işareti (yakındaki her telefon enkaz altındakilerle bağlantı kurar)
+- ✅ `og-web`: tarayıcı misafirleri için hafif çekirdek (WebAssembly, iş parçacığı yok, sıkıştırılmış ~190 KB)
+- ✅ Çok düğümlü ağlar için simülatör, yük testi `cargo run --release --example load`
+
+**Uygulama (Flutter, iOS ve Android)**
+- ✅ ASCII motoru: hareketli metin katmanları, şifre çözme efekti, tarama çizgileri, vurgu renkleri
+- ✅ Kurulum: ad, bölge (kıta → ülke → bölge), harita profili
+- ✅ `~ > >> >>>` onaylı sohbetler, yazarken bayt sayacı, kapatılabilir okundu bilgisi
+- ✅ 36 hareketli çıkartma, 12 hareketli profil logosu
+- ✅ **Telefondan telefona Bluetooth:** yakındaki cihazları bulma, parmak iziyle kişi ekleme,
+  mesajları diğer telefonlar üzerinden iletme
+- ✅ **Ekler:** konum, saatli buluşma, oylamalı anketler, sensörler (pil, basınç, yükseklik), nokta ya da
+  ASCII fotoğraf (48–96 karakter, renk, kontrast ve parlaklık ayarlanabilir), Codec2 ile sesli mesajlar
+  (saniyede 150 bayt)
+- ✅ **Acil durum cümleleri:** "4 kişiyiz", "su lazım", "yol kapalı" gibi hazır cümleler
+  (`+` → `!  acil` altında). Her biri 1 bayt tutar ve alıcı onu **kendi** dilinde okur
+- ✅ **SOS:** uzun bas, türü seç, GPS konumuyla imzalı olarak herkese gönderilir; alıcılar mesafe ve yön
+  içeren kırmızı bir çubuk görür
+- ✅ **Enkaz modu:** ekran kararır ve yalnızca en önemlisini gösterir. Telefon Bluetooth ile tutumlu bir
+  şekilde kendini duyurur; yakındaki her OffGrid telefonunun tanıyıp hemen bağlandığı bir acil durum
+  işaretiyle. SOS önce 10, sonra 30 dakikada bir tekrarlanır. Uygulama pil süresini tahmin eder (önce
+  tahmini, sonra ölçülmüş) ve "bağırmak yerine vur" gibi kısa ipuçları verir
+- ✅ **Kurtarma araması** (acil → *bul*): yakındaki enkaz altındaki telefonlar sinyal gücüne göre,
+  yumuşatılmış, geçmişle ve bir çığ arama cihazı gibi "sıcak / soğuk", isteğe bağlı bip sesiyle. Birden
+  fazla kişi ayrı ayrı, ad ve SOS ile gösterilir. Diğer kurtarıcılar "bulundu" görür
+- ✅ **Durum haritası:** nokta koymak için haritaya uzun bas: su, yiyecek, barınak, doktor, elektrik,
+  şebeke, toplanma noktası, tehlike, kapalı, yangın, sel, çökme (16 bayt). Diğerleri "doğru" ya da
+  "artık değil" ile onaylar; harita "7 kişi onayladı · sonuncusu 40 dk önce" gösterir, eski ya da tartışmalı
+  noktalar solar, tehlikelerin kesik çizgili bir alanı vardır
+- ✅ **Koruma modu** (*ben* altında): normal, sessiz (kendini duyurmaz, yine de iletir) ya da görünmez
+  (yalnızca alır). İsteğe bağlı "her 60 sn'de kısa görünür", rastgele bir adla; böylece iki sessiz telefon
+  birbirini bulur. Uzun basarak ya da 5 kez sallayarak hızlı silme
+- ✅ **Hesap makinesi modu:** uygulama sıradan bir hesap makinesi gibi görünür (gerçekten hesaplar) ve
+  altında yayına devam eder. Geri dönüş yalnızca kendi kodun ve `=` ile; hesap makinesi yeniden başlatmadan
+  sonra da kalır
+- ✅ **Arka planda iletmeye devam et (Android):** sessiz, kalıcı bir bildirimle ("arka planda iletiyor ·
+  yakında 3") çalışan bir ön plan hizmeti, uygulama kapalıyken bile ağı ve enkaz modunu çalışır tutar
+- ✅ **Güvendeyim / kişi arama:** durum (güvende, hafif yaralı, barınak …), kişi sayısı ve istersen kaba
+  konum (~1 km), herkese açık. Diğerleri seni adınla bulur, günler sonra bile: mesajını bilen telefonlar
+  aramaya yanıt verir. Biri seni ararsa sarı bir çubuk çıkar; bir dokunuşla yanıt gider
+- ✅ **Çevrimdışı harita:** yerleşik temel harita (kıyılar, sınırlar, bölgeler, nehirler, ~7.300 yer),
+  noktalı tarama stilinde yakınlaştırılabilir; konumunu, paylaşılan konumları, buluşmaları ve SOS'ları
+  gösterir. Bir konum ya da buluşma balonuna dokunmak doğrudan haritaya götürür
+- ✅ **Telefondan telefona wifi:** aynı wifi ya da erişim noktasında telefonlar birbirini kendiliğinden bulur
+  (Bonjour), yoksa adres girilir. Fotoğraf ve ses saniyenin bir kesrinde geçer; Bluetooth ve wifi aynı
+  anda çalışır
+- ✅ **Uygulamayı internetsiz paylaşma:** telefon kendi wifi'sini açar ve iki QR kod gösterir (wifi ve adres).
+  Android'ler oradan tam uygulamayı indirir. iPhone'lar ve diğer herkes hemen tarayıcıdan katılır: mesajlar,
+  acil durum cümleleri, SOS, "güvendeyim" ve kişi aramayla hafif bir acil durum sayfası (~250 KB). Tarayıcı,
+  ağın tam bir düğümüdür
+- ✅ Denemek için **tarayıcı sürümü** (WebAssembly'de gerçek Rust çekirdeğiyle demo modu):
+  [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
+- ✅ **Altı dil:** Deutsch, English, Español, Français, Português, Türkçe. Uygulama telefonun dilini kullanır
+  (yoksa İngilizce); kurulumda ya da *ben* altında değiştirilebilir. SOS ve onaylar kod olarak gider, herkes
+  kendi dilinde okur
+- ✅ İkinci telefon olmadan denemek için benzetilmiş kişilerle demo modu
+- ✅ Anahtarlar anahtar zincirinde (Keychain/Keystore), kişiler ve sohbetler kaydedilir
+
+## Yol haritası
+
+1. ✅ Testler ve ağ simülatörüyle Rust çekirdeği
+2. ✅ ASCII motoru, ekranlar ve simülasyon moduyla Flutter uygulama iskeleti
+3. ✅ Telefondan telefona Bluetooth (iOS ve Android) – *gerçek cihazlarda test bekliyor*
+4. ⏳ Günlük kullanımda Bluetooth ağı: arka plan çalışması ✅ (Android ön plan hizmeti), pil, çok sayıda cihaz
+5. ✅ Telefondan telefona wifi (aynı ağ ya da erişim noktası) – *harita paketleri ve ortak ağ olmadan wifi daha sonra*
+6. ✅ Uygulamada tüm içerik türleri: fotoğraf → ASCII, sesli mesajlar, anketler, sensörler, SOS, GPS'li harita
+   (yakın görünüm için sokak haritaları 5. adımdaki harita paketleriyle gelecek)
+7. ⏳ İlk test sürümü: Android APK ✅ → [İndir](https://github.com/HOAI-droid/OffGrid/releases/latest),
+   iPhone için TestFlight daha sonra
+8. ⏳ LoRa yoldaşları için yazılım (Heltec V3, XIAO ESP32-S3 + SX1262), Meshtastic'in yanında kendi telsiz protokolü,
+   ayrıca açık bir acil durum wifi'si: bağlanan herkes acil durum sayfasını otomatik alır (otel wifi'si gibi), uygulama ve kamera olmadan
+9. ✅ **Enkaz modu:** SOS'tan sonra telefon günlerce, tutumlu şekilde yaşam belirtisi gönderir
+   (*gerçek cihazlarda pil ölçümleri bekliyor*)
+10. ✅ **Kurtarma araması:** yakındaki SOS telefonlarının sinyal gücü, çığ arama cihazı gibi "sıcak – soğuk"
+    (*mesafeyi gerçek cihazlarda ayarlamak gerekiyor*)
+11. ✅ **Koruma modu** (normal / sessiz / görünmez, kısa görünür, hızlı silme, hesap makinesi modu)
+12. ✅ **Durum haritası:** oylu noktalar, türe göre süresi dolar
+13. ✅ **Yüke dayanıklılık:** simülatörde 100 telefonla mesajların %99,8–100'ü ulaşır (önce ~%60);
+    SOS bir tıkanıklıktan 7 kat daha hızlı geçer
+
+Daha sonra: acil durum yolu olarak telsizler (UV-K5) ve alıcılar (ATS-20+), gruplar, paylaşılabilir çevrimdışı haritalar.
+
+## Nasıl çalışır
+
+```
+  Uygulama (Flutter, ASCII)     ┐
+  ─────────────────────────────  │  her telefonda
+  og-core (Rust)                 │
+    içerik · og-pack · kripto    │
+    ağ: iletme, saklama          │
+  ─────────────────────────────  ┘
+  Taşıyıcılar:  Bluetooth · wifi · LoRa · telsiz
+```
+
+Bir mesaj havada içeriğe ek olarak **28 bayt yönetim** tutar. Tipik bir cümle sıkıştırıldıktan sonra
+15–40 bayttır. Ayrıntılar [`docs/PROTOKOLL.md`](docs/PROTOKOLL.md) içinde (Almanca).
+
+## Geliştiriciler için
+
+| Klasör | İçerik |
+|---|---|
+| `docs/PROTOKOLL.md` | OGP v0.1 protokol taslağı (biçimler, kripto, telsiz, haritalar), Almanca |
+| `core/` | Rust çekirdeği: kimlik, kripto, ağ, içerikler, metin kodeği, BLE bağlantı katmanı, simülatör |
+| `app/` | Flutter uygulaması (önce iOS, Android) |
+| `app/rust/` | Uygulama ↔ çekirdek köprüsü (`flutter_rust_bridge`): demo ağ ve gerçek telsiz düğümü |
+| `app/packages/og_ble/` | iOS (Swift, CoreBluetooth) ve Android (Kotlin) için Bluetooth, Android ön plan hizmeti |
+| `app/lib/net/` | Telefondan telefona wifi (TCP + Bonjour), Bluetooth ile birlikte |
+| `.github/workflows/` | Sürüm olarak Android APK, GitHub Pages'ta tarayıcı sürümü |
+
+Yerleşik temel harita [Natural Earth](https://www.naturalearthdata.com) kaynaklıdır (kamu malı);
+`tools/build_basemap.py` ile yeniden oluşturulur. Sesli mesajlar Rust kütüphanesi [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1) kullanır; kodun geri kalanı MIT ya da Apache-2.0'dır.
+
+Çekirdeği test etmek:
+
+```bash
+cd core
+cargo test
+cargo run --release --example demo
+```
+
+Uygulamayı derlemek (Flutter ≥ 3.50, kararlı Rust; iOS için Xcode'lu bir Mac). Rust kütüphanesi otomatik
+derlenir.
+
+```bash
+cd app
+flutter pub get
+flutter run
+```
+
+Tarayıcı misafirleri için acil durum sayfası (WebAssembly çekirdeği `app/assets/guest/` içine gider;
+o olmadan uygulama yalnızca APK sunar):
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.92
+tools/build_guest.sh
+```
+
+Uygulama testleri (telsiz testleri bilgisayar için Rust kütüphanesine ihtiyaç duyar):
+
+```bash
+cd app/rust && cargo build && cd ..
+flutter test
+```
+
+`app/rust/src/api/` içindeki değişikliklerden sonra Dart bağlamalarını yeniden üret:
+
+```bash
+cargo install flutter_rust_bridge_codegen --version 2.13.0
+cd app && flutter_rust_bridge_codegen generate
+```
+
+**Bluetooth'u denemek:** uygulamayı iki telefonda aç ve *3 ağ* altında *telsiz* modunu seç. Telefonlar
+birbirinde *yakında* altında görünür. İkisinde de *+ kişi*'ye dokun ve parmak izini karşılaştır; sonra
+yazışabilirsiniz. Arada üçüncü bir telefon varsa, mesaj ortadaki üzerinden gider.
+
+**Acil durum işlevlerini denemek** (demo modunda ve tarayıcıda da):
+*!acil* → SOS için uzun bas, enkaz modu için *[ enkaz modu ]*; *güvende*, *kişiler* ve *bul* sekmeleri
+(kurtarma araması, enkaz modunda ikinci bir telefon gerekir). Nokta koymak için haritaya uzun bas; oy vermek
+için bir noktaya dokun. Koruma modu, *[ hesap makinesi modu ]*, hızlı silme ve (Android)
+*arka planda iletmeye devam et* *4 ben* altında.
+
+**Wifi'yi denemek:** iki telefonu aynı wifi'ye bağla (ya da biri erişim noktası açsın, diğeri bağlansın),
+*telsiz* modu. Telefonlar *yakında* altında *wifi* işaretiyle görünür. Birbirlerini bulamazlarsa *wifi* kendi
+adresini gösterir; onu diğer telefona gir ve *bağlan*'a dokun.
+
+**Otomatik derlemeler (GitHub Actions):**
+
+- *Tarayıcı sürümü:* `main`'e her push'ta derlenir ve GitHub Pages'ta yayınlanır.
+  Bir kez: *Settings → Pages → Source: GitHub Actions*.
+- *Android APK:* `main`'e her push'ta derlenir ve sürüm olarak eklenir.
+  İsteğe bağlı kendi anahtarınla imzalanır (secrets `ANDROID_KEYSTORE_BASE64`,
+  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`), yoksa hata ayıklama anahtarıyla.

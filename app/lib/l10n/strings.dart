@@ -382,4 +382,17 @@ abstract class S {
   String markLeft(String d);
   String get markYes;
   String get markNo;
+  String get bgTitle;
+  String get bgToggle;
+  String get bgInfo;
+  String bgText(int n);
+  String get bgBuried;
+  String get protectBlink;
+  String get protectBlinkInfo;
+  String get calcTitle;
+  String get calcBtn;
+  String get calcInfo;
+  String get calcCodeHint;
+  String get calcStart;
+  String get calcBadCode;
 }

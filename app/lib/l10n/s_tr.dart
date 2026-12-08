@@ -690,4 +690,30 @@ class STr implements S {
   String get markYes => '[ doğru ]';
   @override
   String get markNo => '[ artık değil ]';
+  @override
+  String get bgTitle => 'arka plan';
+  @override
+  String get bgToggle => 'arka planda iletmeye devam et';
+  @override
+  String get bgInfo => 'aksi halde android uygulamayı arka planda bir süre sonra kapatır. böylece offgrid kalıcı bir bildirim gösterir ve uygulama kapalıyken de mesajları iletmeye devam eder. biraz pil harcar.';
+  @override
+  String bgText(int n) => 'arka planda iletiyor · yakında $n';
+  @override
+  String get bgBuried => 'enkaz modu: yaşam sinyali gönderiliyor';
+  @override
+  String get protectBlink => 'her 60 sn kısa süre görünür';
+  @override
+  String get protectBlinkInfo => 'iki sessiz telefon birbirini bulsun diye: her 60 sn de 3 sn rastgele bir adla yayın yapar.';
+  @override
+  String get calcTitle => 'hesap makinesi';
+  @override
+  String get calcBtn => '[ hesap makinesi modu ]';
+  @override
+  String get calcInfo => 'uygulama o zaman hesap makinesi gibi görünür (gerçekten hesaplar) ve iletmeye devam eder. geri dönmek için: kodu yaz ve = bas. yeniden başlatınca da kod girilene kadar hesap makinesi kalır.';
+  @override
+  String get calcCodeHint => 'kod (4–8 rakam)';
+  @override
+  String get calcStart => '[ başlat ]';
+  @override
+  String get calcBadCode => 'kod 4–8 rakam olmalı';
 }

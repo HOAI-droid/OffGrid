@@ -688,4 +688,30 @@ class SEn implements S {
   String get markYes => '[ true ]';
   @override
   String get markNo => '[ no longer true ]';
+  @override
+  String get bgTitle => 'background';
+  @override
+  String get bgToggle => 'keep relaying in the background';
+  @override
+  String get bgInfo => 'otherwise android stops the app in the background after a while. with this, offgrid shows a permanent notification and keeps relaying messages, even when the app is closed. uses some battery.';
+  @override
+  String bgText(int n) => 'relaying in the background · $n nearby';
+  @override
+  String get bgBuried => 'trapped mode: sending signs of life';
+  @override
+  String get protectBlink => 'briefly visible every 60 s';
+  @override
+  String get protectBlinkInfo => 'so two quiet phones can find each other: advertises for 3 s every 60 s under a random name.';
+  @override
+  String get calcTitle => 'calculator';
+  @override
+  String get calcBtn => '[ calculator mode ]';
+  @override
+  String get calcInfo => 'the app then looks like a calculator (it really calculates) and keeps relaying. to return: type the code and press =. the calculator stays even after a restart until the code is entered.';
+  @override
+  String get calcCodeHint => 'code (4–8 digits)';
+  @override
+  String get calcStart => '[ start ]';
+  @override
+  String get calcBadCode => 'the code needs 4–8 digits';
 }

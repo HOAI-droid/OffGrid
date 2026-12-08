@@ -153,9 +153,16 @@ weiterleiten, quittieren, auf Suchen antworten, Lesebestätigungen.
 | unsichtbar | nein | nein | nein | nein | nein |
 
 - Wer nicht wirbt, sucht selbst und verbindet sich mit jedem Handy, das er sieht. Zwei leise Handys finden
-  sich deshalb nicht gegenseitig.
+  sich deshalb nicht gegenseitig, außer mit der Option **„alle 60 s kurz sichtbar“**: Das Handy wirbt dann
+  alle 50–70 s für 3 s unter einem zufälligen Namen (`og` + 6 Zufalls-Hex), nicht unter seiner Node-ID.
+  Das andere leise Handy sucht ständig, sieht das Fenster und verbindet sich.
 - **Unsichtbar** gibt beim Abgleich (SYNC-OFFER) nur eigene Nachrichten heraus, keine fremden.
 - Ehrlich: Jeder Funk ist ortbar. Auch „unsichtbar“ sendet, sobald man schreibt oder sich verbindet.
+- **Taschenrechner-Modus:** In der laufenden App wählbar (Code aus 4–8 Ziffern). Die App zeigt dann einen
+  gewöhnlichen, funktionierenden Rechner und funkt darunter weiter; die eigentliche App bleibt unsichtbar im
+  Hintergrund und ist nach dem Code genau wie vorher. Zurück nur mit Code + `=`. Der Modus bleibt auch nach
+  einem Neustart. Die Hintergrund-Benachrichtigung heißt dann nur „Rechner“ (den App-Namen zeigt Android
+  trotzdem im Kopf der Benachrichtigung und in den Einstellungen).
 - **Schnell-Löschen:** langer Druck auf den Knopf (oder, wenn eingeschaltet, 5× kräftig schütteln in 3 s)
   löscht Schlüssel, Kontakte, Chats und Einstellungen. Danach startet die App wie neu installiert.
 
@@ -446,6 +453,9 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
 - **Werbung:** Werbe-Name `og` + 6 Hex-Zeichen der Node-ID; in GROSSBUCHSTABEN als Notfall-Kennzeichen
   (Verschüttet-Modus). Im Schutzmodus *leise* und *unsichtbar* wird nicht geworben. Im Suchmodus meldet
   Android Funde alle 250 ms statt alle 2 s.
+- **Hintergrund (Android):** ein Vordergrund-Dienst (`connectedDevice`) mit dauerhafter, leiser
+  Benachrichtigung („funkt im hintergrund · 3 in der nähe“), abschaltbar unter *ich*. Die Flutter-Engine
+  überlebt das Wegwischen der App, solange der Dienst läuft; Mesh, Bluetooth und Verschüttet-Modus laufen weiter.
 - **Vorrang:** Die Bridge gibt die Stücke wartender Rahmen nach `prio` sortiert heraus (stabil, die
   Stücke eines Rahmens bleiben zusammen).
 - **iOS-Hintergrund:** Scannen geht nur mit Service-UUID und deutlich langsamer. Das Begleitgerät übernimmt das Speichern, während das iPhone schläft.
@@ -716,11 +726,11 @@ Zum Vergleich: Bei 1 % Duty-Cycle stehen in EU868 **36 s Sendezeit pro Stunde** 
 2. **Firmware für Heltec V3 / XIAO ESP32-S3 + SX1262:** RadioLib, OGL-Rahmen, Begleiter-Protokoll über BLE, Relais-Modus mit Speichern.
    Dazu ein **offenes Notruf-WLAN** mit Anmeldeseite (eigener DNS, wie im Hotel-WLAN): Handys ohne App bekommen
    die Gast-Seite (8.5) automatisch angezeigt, ohne Passwort und ohne QR-Code.
-3. **Verschüttet-Modus und Suchmodus:** umgesetzt (6.1.1, 4.6). Offen ist ein Vordergrund-Dienst, damit Android
-   die App nicht nach Stunden im Hintergrund beendet. Dazu kommen Messungen von Akkuverbrauch und Signalstärke
+3. **Verschüttet-Modus und Suchmodus:** umgesetzt (6.1.1, 4.6), mit Vordergrund-Dienst auf Android (6.1).
+   Offen: ob Android im Tiefschlaf (Doze) die Wiederholungen verzögert, dazu Messungen von Akkuverbrauch und Signalstärke
    auf echten Geräten (Entfernungsschätzung kalibrieren) und ein automatischer Start, wenn das Handy nach einem
    Notruf lange still liegt.
-4. **Schutzmodus:** umgesetzt (3.6). Offen ist eine Tarnansicht (die App sieht aus wie ein Taschenrechner).
+4. **Schutzmodus:** umgesetzt (3.6), mit „kurz sichtbar“ und Taschenrechner-Modus.
 5. **Testaufbau:** 2 Handys + Heltec + XIAO, Messung von Reichweite, Airtime und Meshtastic-Koexistenz.
 6. **Benchmark-Korpus für og-pack** und Prototyp des Codecs.
 7. **Kartenpaket-Pipeline:** OSM-Extrakt → ASCII-Schema → PMTiles, Größe messen.

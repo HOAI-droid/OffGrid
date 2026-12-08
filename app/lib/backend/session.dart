@@ -9,6 +9,7 @@ import '../l10n/strings.dart';
 import '../net/share_native.dart';
 import '../net/share_server.dart';
 import '../net/wlan.dart';
+import 'background.dart';
 import 'backend.dart';
 import 'device.dart';
 import 'live_backend.dart';
@@ -19,25 +20,38 @@ enum Mode { demo, funk }
 
 /// Haelt den aktiven [ChatStore] und wechselt zwischen Demo und echtem Funk.
 class Session extends ChangeNotifier {
-  Session({required this.kv, required this.secret, required this.ble, required this.device, this.wlan, this.rust = true})
+  Session(
+      {required this.kv,
+      required this.secret,
+      required this.ble,
+      required this.device,
+      this.wlan,
+      this.rust = true,
+      this.background = const NoBackground()})
       : autoTick = true;
 
   /// Neue Stores ticken selbst (Tests: nein, sonst bleibt ein Timer offen).
   final bool autoTick;
 
   /// Feste Sitzung (Tests, Vorschau ohne Rust).
-  Session.fixed(ChatStore s, {Device? device, KeyValueStore? kv, SecretStore? secret})
+  Session.fixed(ChatStore s,
+      {Device? device, KeyValueStore? kv, SecretStore? secret, Background? background, this.mode = Mode.demo})
       : kv = kv ?? MemStore(),
+        background = background ?? const NoBackground(),
         device = device ?? FakeDevice(),
         secret = secret ?? MemSecret(),
         autoTick = false,
         ble = null,
         wlan = null,
         rust = false,
-        _store = s,
-        mode = Mode.demo;
+        _store = s {
+    _watch();
+  }
 
   final KeyValueStore kv;
+
+  /// Im Hintergrund weiterfunken (Android-Vordergrund-Dienst).
+  final Background background;
   final SecretStore secret;
   final BleTransport? ble;
 
@@ -120,6 +134,81 @@ class Session extends ChangeNotifier {
     mode = m == 'demo' || !canFunk ? Mode.demo : Mode.funk;
     await _open();
     if (await kv.read('shakeWipe') == '1') await setShakeWipe(true);
+    bgFunk = await kv.read('bg') != '0';
+    calcCode = await kv.read('calcCode');
+    calc = calcCode != null && await kv.read('calc') == '1';
+    _watch();
+  }
+
+  // ------------------------------------------------------------ hintergrund
+
+  /// Im Hintergrund weiterfunken (Standard: an, nur im Funk-Modus).
+  bool bgFunk = true;
+  ChatStore? _watched;
+  String? _bgText;
+
+  Future<void> setBgFunk(bool on) async {
+    bgFunk = on;
+    await kv.write('bg', on ? '1' : '0');
+    _syncBg();
+    notifyListeners();
+  }
+
+  /// Dem aktuellen Store zuhoeren (Benachrichtigung aktuell halten).
+  void _watch() {
+    if (!identical(_watched, _store)) {
+      _watched?.removeListener(_syncBg);
+      _watched = _store;
+      _watched?.addListener(_syncBg);
+    }
+    _syncBg();
+  }
+
+  void _syncBg() {
+    final st = _store;
+    final on = bgFunk && background.supported && mode == Mode.funk && st != null && st.backend.live;
+    // im Taschenrechner-Modus nichts Verraeterisches in der Benachrichtigung
+    final text = !on
+        ? null
+        : calc
+            ? ''
+            : st.buried != null
+                ? tr.bgBuried
+                : tr.bgText(st.backend.nearby.length);
+    if (text == _bgText) return;
+    _bgText = text;
+    background.set(on, title: calc ? tr.calcTitle : 'OffGrid', text: text ?? '');
+  }
+
+  // ------------------------------------------------------------ taschenrechner
+
+  /// Taschenrechner-Modus: die App sieht aus wie ein Rechner, bis der Code kommt.
+  bool calc = false;
+  String? calcCode;
+
+  /// Gueltiger Code: 4-8 Ziffern.
+  static bool validCode(String c) => RegExp(r'^[0-9]{4,8}$').hasMatch(c);
+
+  Future<void> startCalc(String code) async {
+    if (!validCode(code)) return;
+    calcCode = code;
+    calc = true;
+    await kv.write('calcCode', code);
+    await kv.write('calc', '1');
+    _bgText = '#';
+    _syncBg();
+    notifyListeners();
+  }
+
+  /// Eingabe im Rechner vor "=": stimmt sie, geht es zurueck in die App.
+  Future<bool> tryUnlock(String typed) async {
+    if (!calc || typed != calcCode) return false;
+    calc = false;
+    await kv.write('calc', '');
+    _bgText = '#';
+    _syncBg();
+    notifyListeners();
+    return true;
   }
 
   Future<void> _open() async {
@@ -144,11 +233,14 @@ class Session extends ChangeNotifier {
     notifyListeners();
     final old = _store;
     old?.openChat(null);
+    _watched?.removeListener(_syncBg);
+    _watched = null;
     await old?.backend.dispose();
     old?.dispose();
     mode = m;
     await kv.write('mode', m.name);
     await _open();
+    _watch();
     busy = false;
     notifyListeners();
   }
@@ -163,6 +255,8 @@ class Session extends ChangeNotifier {
     await stopShare();
     final old = _store;
     old?.openChat(null);
+    _watched?.removeListener(_syncBg);
+    _watched = null;
     await old?.backend.dispose();
     old?.dispose();
     _store = null;
@@ -173,7 +267,11 @@ class Session extends ChangeNotifier {
     shakeWipe = false;
     _shakeSub?.cancel();
     _shakeSub = null;
+    bgFunk = true;
+    calc = false;
+    calcCode = null;
     await _open();
+    _watch();
     wiped = true;
     busy = false;
     notifyListeners();

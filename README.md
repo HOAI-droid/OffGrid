@@ -3,6 +3,10 @@
 </p>
 
 <p align="center">
+  <b>Deutsch</b> · <a href="README.en.md">English</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a>
+</p>
+
+<p align="center">
   <b>Schreiben, wenn kein Netz da ist.</b><br>
   Handy zu Handy über Bluetooth, WLAN und LoRa – verschlüsselt, über viele Geräte hinweg.
 </p>
@@ -65,9 +69,9 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 |:---:|:---:|:---:|:---:|
 | <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map.png" width="190"> | <img src="app/test/goldens/map_points.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> |
 
-| Verschüttet | Suchmodus für Retter | Schutzmodus |
-|:---:|:---:|:---:|
-| <img src="app/test/goldens/buried.png" width="190"> | <img src="app/test/goldens/search.png" width="190"> | <img src="app/test/goldens/protect.png" width="190"> |
+| Verschüttet | Suchmodus für Retter | Schutzmodus | Taschenrechner-Modus |
+|:---:|:---:|:---:|:---:|
+| <img src="app/test/goldens/buried.png" width="190"> | <img src="app/test/goldens/search.png" width="190"> | <img src="app/test/goldens/protect.png" width="190"> | <img src="app/test/goldens/calc.png" width="190"> |
 
 ## Was schon drin ist
 
@@ -118,7 +122,12 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
   „stimmt nicht mehr“; die Karte zeigt „von 7 bestätigt · zuletzt vor 40 min“, alte und bestrittene Punkte
   verblassen, Gefahren bekommen eine gepunktete Fläche
 - ✅ **Schutzmodus** (unter *ich*): normal, leise (wirbt nicht, leitet weiter) oder unsichtbar (nur empfangen).
+  Wahlweise „alle 60 s kurz sichtbar“ unter zufälligem Namen, damit sich zwei leise Handys finden.
   Schnell-Löschen mit langem Druck oder 5× Schütteln
+- ✅ **Taschenrechner-Modus:** Die App sieht aus wie ein gewöhnlicher Taschenrechner (der wirklich rechnet) und
+  funkt darunter weiter. Zurück nur mit dem selbst gewählten Code und `=`; der Rechner bleibt auch nach einem Neustart
+- ✅ **Im Hintergrund weiterfunken (Android):** ein Vordergrund-Dienst mit dauerhafter, leiser Benachrichtigung
+  („funkt im hintergrund · 3 in der nähe“) hält Mesh und Verschüttet-Modus am Leben, auch wenn die App zu ist
 - ✅ **Ich bin in Sicherheit / Personensuche:** Zustand (sicher, leicht verletzt, Unterkunft …),
   Anzahl Personen und auf Wunsch eine ungefähre Position (~1 km) offen an alle. Andere finden
   dich über deinen Namen, auch Tage später: Handys, die deine Meldung kennen, antworten auf
@@ -146,7 +155,7 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 1. ✅ Rust-Kern mit Tests und Mesh-Simulator
 2. ✅ Flutter-App-Gerüst mit ASCII-Engine, Screens, Simulationsmodus
 3. ✅ Bluetooth Handy zu Handy (iOS und Android) – *Test auf echten Geräten steht aus*
-4. ⏳ Mesh über Bluetooth im Alltag: Hintergrundbetrieb (Android-Vordergrund-Dienst), Akku, viele Geräte
+4. ⏳ Mesh über Bluetooth im Alltag: Hintergrundbetrieb ✅ (Android-Vordergrund-Dienst), Akku, viele Geräte
 5. ✅ WLAN Handy zu Handy (selbes Netz oder Hotspot) – *Kartenpakete und WLAN ohne gemeinsames Netz folgen*
 6. ✅ Alle Inhaltstypen in der App: Foto → ASCII, Sprachnachrichten, Umfragen, Sensoren, SOS, Karte mit GPS
    (Straßenkarten für die Nahansicht folgen mit den Kartenpaketen in Schritt 5)
@@ -155,10 +164,10 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 8. ⏳ Firmware für LoRa-Begleiter (Heltec V3, XIAO ESP32-S3 + SX1262), eigenes Funkprotokoll neben Meshtastic,
    dazu ein offenes Notruf-WLAN: Wer es antippt, bekommt die Notfall-Seite automatisch (wie im Hotel-WLAN), ohne App und ohne Kamera
 9. ✅ **Verschüttet-Modus:** nach dem Notruf sendet das Handy tagelang sparsam ein Lebenszeichen
-   (*Hintergrund-Dienst und Akku-Messungen auf echten Geräten folgen*)
+   (*Akku-Messungen auf echten Geräten folgen*)
 10. ✅ **Suchmodus für Retter:** Signalstärke von Notruf-Handys in der Nähe, „wärmer – kälter“ wie ein Lawinensuchgerät
     (*Entfernung auf echten Geräten kalibrieren*)
-11. ✅ **Schutzmodus** (normal / leise / unsichtbar, Schnell-Löschen) – *Tarnansicht folgt*
+11. ✅ **Schutzmodus** (normal / leise / unsichtbar, kurz sichtbar, Schnell-Löschen, Taschenrechner-Modus)
 12. ✅ **Lagekarte:** Punkte mit Abstimmung, verfallen je Art
 13. ✅ **Lastfestigkeit:** im Simulator kommen bei 100 Handys 99,8–100 % an (vorher ~60 %); Notrufe kommen im Stau
     7× schneller durch
@@ -188,7 +197,7 @@ Satz ist nach dem Packen 15–40 Byte groß. Details stehen in [`docs/PROTOKOLL.
 | `core/` | Rust-Kern: Identität, Krypto, Mesh, Inhalte, Text-Codec, BLE-Verbindungsschicht, Simulator |
 | `app/` | Flutter-App (iOS zuerst, Android) |
 | `app/rust/` | Brücke App ↔ Kern (`flutter_rust_bridge`): Demo-Mesh und echter Funk-Knoten |
-| `app/packages/og_ble/` | Bluetooth für iOS (Swift, CoreBluetooth) und Android (Kotlin) |
+| `app/packages/og_ble/` | Bluetooth für iOS (Swift, CoreBluetooth) und Android (Kotlin), Android-Vordergrund-Dienst |
 | `app/lib/net/` | WLAN Handy zu Handy (TCP + Bonjour), Bündelung mit Bluetooth |
 | `.github/workflows/` | Android-APK als Release, Browser-Version auf GitHub Pages |
 
@@ -244,7 +253,7 @@ Mit einem dritten Handy dazwischen läuft die Nachricht über das mittlere Gerä
 *!sos* → lange drücken für einen Notruf, *verschüttet* für den Verschüttet-Modus; Reiter *sicher*,
 *personen* und *orten* (Suchmodus, braucht ein zweites Handy im Verschüttet-Modus). Auf der
 Karte lange drücken, um einen Punkt zu setzen; einen Punkt antippen, um abzustimmen.
-Schutzmodus und Schnell-Löschen stehen unter *4 ich*.
+Schutzmodus, Taschenrechner-Modus, Schnell-Löschen und (Android) *im hintergrund weiterfunken* stehen unter *4 ich*.
 
 **WLAN ausprobieren:** beide Handys ins selbe WLAN (oder eins macht einen Hotspot,
 das andere verbindet sich), Modus *funk*. Die Handys erscheinen unter *in der nähe*

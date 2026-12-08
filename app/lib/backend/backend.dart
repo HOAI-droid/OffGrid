@@ -273,6 +273,10 @@ abstract class Backend {
   int get protect => Protect.normal;
   void setProtect(int mode) {}
 
+  /// Leise, aber alle ~60 s kurz sichtbar (damit sich zwei leise Handys finden).
+  bool get quietBlink => false;
+  void setQuietBlink(bool on) {}
+
   /// Lagekarte: Punkt setzen (Art [MarkKinds]); liefert die ID.
   int sendMark(int kind, double lat, double lon) => throw UnsupportedError('lagekarte');
 
@@ -437,6 +441,14 @@ class FakeBackend extends Backend {
 
   @override
   void setProtect(int mode) => _protect = mode;
+
+  bool _blink = false;
+
+  @override
+  bool get quietBlink => _blink;
+
+  @override
+  void setQuietBlink(bool on) => _blink = on;
 
   final _points = <MapPoint>[
     const MapPoint(id: 0x51, kind: MarkKinds.water, lat: 50.1150, lon: 8.6950, timeS: _t0 - 5400, yes: 4, lastYesS: _t0 - 1200),
@@ -820,6 +832,13 @@ class ChatStore extends ChangeNotifier {
 
   void setProtect(int mode) {
     backend.setProtect(mode);
+    _changed();
+  }
+
+  bool get quietBlink => backend.quietBlink;
+
+  void setQuietBlink(bool on) {
+    backend.setQuietBlink(on);
     _changed();
   }
 

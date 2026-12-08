@@ -688,4 +688,30 @@ class SEs implements S {
   String get markYes => '[ es cierto ]';
   @override
   String get markNo => '[ ya no ]';
+  @override
+  String get bgTitle => 'segundo plano';
+  @override
+  String get bgToggle => 'seguir transmitiendo en segundo plano';
+  @override
+  String get bgInfo => 'si no, android cierra la app en segundo plano al cabo de un rato. así offgrid muestra una notificación fija y sigue reenviando mensajes, aunque la app esté cerrada. gasta algo de batería.';
+  @override
+  String bgText(int n) => 'transmitiendo en segundo plano · $n cerca';
+  @override
+  String get bgBuried => 'modo atrapado: enviando señales de vida';
+  @override
+  String get protectBlink => 'visible un momento cada 60 s';
+  @override
+  String get protectBlinkInfo => 'para que dos móviles discretos se encuentren: se anuncia 3 s cada 60 s con un nombre aleatorio.';
+  @override
+  String get calcTitle => 'calculadora';
+  @override
+  String get calcBtn => '[ modo calculadora ]';
+  @override
+  String get calcInfo => 'la app parece entonces una calculadora (calcula de verdad) y sigue transmitiendo. para volver: teclea el código y pulsa =. la calculadora sigue tras reiniciar hasta que llegue el código.';
+  @override
+  String get calcCodeHint => 'código (4–8 cifras)';
+  @override
+  String get calcStart => '[ iniciar ]';
+  @override
+  String get calcBadCode => 'el código necesita 4–8 cifras';
 }

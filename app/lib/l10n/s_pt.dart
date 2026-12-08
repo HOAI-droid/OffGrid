@@ -688,4 +688,30 @@ class SPt implements S {
   String get markYes => '[ é verdade ]';
   @override
   String get markNo => '[ não vale mais ]';
+  @override
+  String get bgTitle => 'segundo plano';
+  @override
+  String get bgToggle => 'continuar transmitindo em segundo plano';
+  @override
+  String get bgInfo => 'senão o android encerra o app em segundo plano depois de um tempo. assim o offgrid mostra uma notificação fixa e continua repassando mensagens, mesmo com o app fechado. gasta um pouco de bateria.';
+  @override
+  String bgText(int n) => 'transmitindo em segundo plano · $n por perto';
+  @override
+  String get bgBuried => 'modo soterrado: enviando sinais de vida';
+  @override
+  String get protectBlink => 'visível por um instante a cada 60 s';
+  @override
+  String get protectBlinkInfo => 'para dois celulares discretos se acharem: se anuncia por 3 s a cada 60 s com um nome aleatório.';
+  @override
+  String get calcTitle => 'calculadora';
+  @override
+  String get calcBtn => '[ modo calculadora ]';
+  @override
+  String get calcInfo => 'o app passa a parecer uma calculadora (que calcula de verdade) e continua transmitindo. para voltar: digite o código e aperte =. a calculadora continua mesmo após reiniciar, até o código.';
+  @override
+  String get calcCodeHint => 'código (4–8 dígitos)';
+  @override
+  String get calcStart => '[ iniciar ]';
+  @override
+  String get calcBadCode => 'o código precisa de 4–8 dígitos';
 }

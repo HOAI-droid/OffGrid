@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../art/logos.dart';
@@ -161,6 +162,17 @@ class _MeScreenState extends State<MeScreen> {
                   title: tr.language,
                   child: LangPicker(lang: ses.lang, onPick: ses.setLanguage),
                 ),
+              if (widget.session case final ses? when ses.background.supported)
+                HatchPanel(
+                  title: tr.bgTitle,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _Toggle(tr.bgToggle, ses.bgFunk, ses.setBgFunk),
+                      Text(tr.bgInfo, style: ogStyle(10, Og.dim)),
+                    ],
+                  ),
+                ),
               HatchPanel(
                 title: tr.protectTitle,
                 child: ProtectPanel(store: widget.store, session: widget.session),
@@ -227,7 +239,13 @@ class ProtectPanel extends StatelessWidget {
         Text(tr.protectInfo[mode], style: ogStyle(11, Og.text)),
         const SizedBox(height: 4),
         Text(tr.protectWarn, style: ogStyle(10, Og.dim)),
+        if (mode == Protect.quiet) ...[
+          _Toggle(tr.protectBlink, store.quietBlink, store.setQuietBlink),
+          Text(tr.protectBlinkInfo, style: ogStyle(10, Og.dim)),
+        ],
         if (ses != null) ...[
+          const SizedBox(height: 10),
+          CalcStart(session: ses),
           const SizedBox(height: 8),
           _Toggle(tr.wipeShake, ses.shakeWipe, ses.setShakeWipe),
           Semantics(
@@ -240,6 +258,67 @@ class ProtectPanel extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(tr.wipeInfo, style: ogStyle(10, Og.dim)),
+        ],
+      ],
+    );
+  }
+}
+
+/// Taschenrechner-Modus einschalten: Code waehlen (4-8 Ziffern), starten.
+class CalcStart extends StatefulWidget {
+  const CalcStart({super.key, required this.session});
+  final Session session;
+
+  @override
+  State<CalcStart> createState() => _CalcStartState();
+}
+
+class _CalcStartState extends State<CalcStart> {
+  bool open = false;
+  final code = TextEditingController();
+  String? error;
+
+  @override
+  void dispose() {
+    code.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OgButton(tr.calcBtn, color: a, minHeight: 38, filled: open, onTap: () => setState(() => open = !open)),
+        if (open) ...[
+          const SizedBox(height: 6),
+          Text(tr.calcInfo, style: ogStyle(10, Og.dim)),
+          TextField(
+            controller: code,
+            maxLength: 8,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            style: ogStyle(14, Og.bright),
+            cursorColor: a,
+            decoration: InputDecoration(
+              isDense: true,
+              prefixText: '> ',
+              prefixStyle: ogStyle(14, a),
+              hintText: tr.calcCodeHint,
+              hintStyle: ogStyle(12, Og.faint),
+              border: InputBorder.none,
+              counterText: '',
+            ),
+          ),
+          if (error != null) Text(error!, style: ogStyle(11, Og.red)),
+          OgButton(tr.calcStart, color: a, minHeight: 38, onTap: () {
+            if (!Session.validCode(code.text)) {
+              setState(() => error = tr.calcBadCode);
+              return;
+            }
+            widget.session.startCalc(code.text);
+          }),
         ],
       ],
     );

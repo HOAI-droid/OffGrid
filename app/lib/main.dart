@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:og_ble/og_ble.dart';
 
 import 'ascii/theme.dart';
+import 'backend/background.dart';
 import 'backend/device.dart';
 import 'backend/session.dart';
 import 'backend/storage.dart';
@@ -11,6 +12,7 @@ import 'l10n/strings.dart';
 import 'net/bonjour.dart';
 import 'net/wlan.dart';
 import 'screens/boot.dart';
+import 'screens/calc.dart';
 import 'screens/setup.dart';
 import 'screens/shell.dart';
 import 'src/rust/frb_generated.dart';
@@ -32,7 +34,8 @@ Future<void> main() async {
       ble: kIsWeb ? null : OgBle(),
       wlan: kIsWeb ? null : WlanTransport(discovery: BonjourDiscovery()),
       device: PluginDevice(),
-      rust: rust);
+      rust: rust,
+      background: PluginBackground());
   await session.init();
   runApp(OffGridApp(session: session, setupDone: await session.setupDone));
 }
@@ -82,7 +85,7 @@ class _OffGridAppState extends State<OffGridApp> {
       child: ListenableBuilder(
         listenable: Listenable.merge([settings, s]),
         builder: (context, _) => MaterialApp(
-          title: 'OffGrid',
+          title: s.calc ? tr.calcTitle : 'OffGrid',
           debugShowCheckedModeBanner: false,
           // Texte der App: lib/l10n; hier nur fuer Systemtexte (Kopieren, Einfuegen ...)
           locale: Locale(tr.lang.name),
@@ -103,11 +106,18 @@ class _OffGridAppState extends State<OffGridApp> {
           ),
           builder: (context, child) => Stack(children: [
             child!,
-            if (settings.scanlines) const IgnorePointer(child: Scanlines()),
+            if (settings.scanlines && !s.calc) const IgnorePointer(child: Scanlines()),
           ]),
           home: Scaffold(
             resizeToAvoidBottomInset: true,
-            body: switch (stage) {
+            // Taschenrechner-Modus verdeckt alles, bis der Code kommt. Die App bleibt
+            // darunter (unsichtbar, ohne Animationen) und ist danach genau wie vorher.
+            body: Stack(children: [
+              Offstage(
+                offstage: s.calc,
+                child: TickerMode(
+                  enabled: !s.calc,
+                  child: switch (stage) {
               Stage.boot => BootScreen(
                   engine: s.store.backend.engine,
                   onEnter: () => setState(() => stage = widget.setupDone ? Stage.app : Stage.setup),
@@ -122,6 +132,10 @@ class _OffGridAppState extends State<OffGridApp> {
                 ),
               Stage.app => Shell(session: s),
             },
+                ),
+              ),
+              if (s.calc) CalculatorScreen(onCode: s.tryUnlock),
+            ]),
           ),
         ),
       ),

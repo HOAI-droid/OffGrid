@@ -2,6 +2,7 @@ package app.offgrid.offgrid
 
 import android.Manifest
 import android.annotation.TargetApi
+import android.content.Context
 import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -19,6 +20,20 @@ import io.flutter.plugin.common.MethodChannel
  */
 class MainActivity : FlutterActivity() {
     private var hotspot: WifiManager.LocalOnlyHotspotReservation? = null
+
+    companion object {
+        /**
+         * Eine Engine fuer die ganze Laufzeit des Prozesses: Wird die App weggewischt,
+         * bleibt sie (mit Mesh, Bluetooth und Verschuettet-Modus) am Leben, solange der
+         * Vordergrund-Dienst laeuft. Beim naechsten Oeffnen haengt sich die Ansicht wieder an.
+         */
+        private var engine: FlutterEngine? = null
+    }
+
+    override fun provideFlutterEngine(context: Context): FlutterEngine =
+        engine ?: FlutterEngine(context.applicationContext).also { engine = it }
+
+    override fun shouldDestroyEngineWithHost(): Boolean = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

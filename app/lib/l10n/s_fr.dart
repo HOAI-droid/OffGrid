@@ -688,4 +688,30 @@ class SFr implements S {
   String get markYes => '[ c\'est vrai ]';
   @override
   String get markNo => '[ plus vrai ]';
+  @override
+  String get bgTitle => 'arrière-plan';
+  @override
+  String get bgToggle => 'continuer à relayer en arrière-plan';
+  @override
+  String get bgInfo => 'sinon android arrête l\'app en arrière-plan au bout d\'un moment. ainsi offgrid affiche une notification permanente et continue de relayer les messages, même app fermée. use un peu de batterie.';
+  @override
+  String bgText(int n) => 'relais en arrière-plan · $n à proximité';
+  @override
+  String get bgBuried => 'mode coincé : signes de vie en cours';
+  @override
+  String get protectBlink => 'visible brièvement toutes les 60 s';
+  @override
+  String get protectBlinkInfo => 'pour que deux téléphones discrets se trouvent : s\'annonce 3 s toutes les 60 s sous un nom aléatoire.';
+  @override
+  String get calcTitle => 'calculatrice';
+  @override
+  String get calcBtn => '[ mode calculatrice ]';
+  @override
+  String get calcInfo => 'l\'app ressemble alors à une calculatrice (qui calcule vraiment) et continue de relayer. pour revenir : tape le code puis =. la calculatrice reste même après un redémarrage jusqu\'au code.';
+  @override
+  String get calcCodeHint => 'code (4–8 chiffres)';
+  @override
+  String get calcStart => '[ démarrer ]';
+  @override
+  String get calcBadCode => 'le code doit avoir 4–8 chiffres';
 }

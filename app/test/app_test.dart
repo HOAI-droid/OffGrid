@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:offgrid/art/logos.dart';
 import 'package:offgrid/art/stickers.dart';
 import 'package:offgrid/ascii/theme.dart';
+import 'package:offgrid/backend/background.dart';
 import 'package:offgrid/backend/backend.dart';
 import 'package:offgrid/backend/device.dart';
 import 'package:offgrid/backend/payload_map.dart';
@@ -15,6 +16,7 @@ import 'package:offgrid/ascii/widgets.dart';
 import 'package:offgrid/map/map_view.dart';
 import 'package:offgrid/backend/storage.dart';
 import 'package:offgrid/main.dart';
+import 'package:offgrid/screens/calc.dart';
 import 'package:offgrid/map/basemap.dart';
 import 'package:offgrid/src/rust/frb_generated.dart';
 import 'package:offgrid/l10n/strings.dart';
@@ -23,6 +25,17 @@ Future<void> loadFonts() async {
   final l = FontLoader(Og.font)
     ..addFont(rootBundle.load('assets/fonts/JetBrainsMonoNL-Regular.ttf'))
     ..addFont(rootBundle.load('assets/fonts/JetBrainsMonoNL-Bold.ttf'));
+  await l.load();
+}
+
+/// Systemschrift von Android fuer den Taschenrechner (aus dem Flutter-SDK, falls vorhanden).
+Future<void> loadRoboto() async {
+  final dir = '${Platform.environment['FLUTTER_ROOT'] ?? '/opt/flutter'}/bin/cache/artifacts/material_fonts';
+  final r = File('$dir/Roboto-Regular.ttf'), light = File('$dir/Roboto-Light.ttf');
+  if (!r.existsSync()) return;
+  final l = FontLoader('Roboto')
+    ..addFont(Future.value(ByteData.sublistView(r.readAsBytesSync())))
+    ..addFont(Future.value(ByteData.sublistView(light.readAsBytesSync())));
   await l.load();
 }
 
@@ -551,6 +564,115 @@ void main() {
     done();
   });
 
+  test('rechenwerk: wie ein tischrechner, merkt sich die ziffern vor =', () {
+    final c = Calculator();
+    void keys(String ks) {
+      for (final k in ks.split(' ')) {
+        c.press(k);
+      }
+    }
+
+    keys('1 2 + 3 × 2 =');
+    expect(c.display, '30', reason: 'der reihe nach: (12 + 3) x 2');
+    keys('C 7 ÷ 2 =');
+    expect(c.display, '3.5');
+    keys('C 1 ÷ 3 =');
+    expect(c.display, '0.3333333333');
+    keys('C 7 ÷ 0 =');
+    expect(c.display, 'Error');
+    keys('C 5 0 %');
+    expect(c.display, '0.5');
+    keys('C 4 ± −');
+    expect(c.display, '-4');
+    keys('C 1 2 + 1 9 8 4');
+    expect(c.typed, '1984', reason: 'nur die ziffern seit dem letzten operator');
+  });
+
+  testWidgets('taschenrechner-modus: rechnet, zurueck nur mit code, bleibt nach neustart', (t) async {
+    await phone(t);
+    await t.runAsync(loadRoboto);
+    final kv = MemStore();
+    await kv.write('setup', '1');
+    final store = ChatStore(FakeBackend(), autoTick: false, clock: () => DateTime(2026, 12, 8, 9, 15));
+    final ses = Session.fixed(store, kv: kv);
+    await t.pumpWidget(OffGridApp(session: ses, stage: Stage.app));
+    await t.tap(find.text('4 ich'));
+    await frames(t, 10);
+    await t.dragUntilVisible(find.text(tr.calcBtn), find.byType(ListView).first, const Offset(0, -300));
+    await t.tap(find.text(tr.calcBtn));
+    await t.pump();
+    await t.dragUntilVisible(find.text(tr.calcStart), find.byType(ListView).first, const Offset(0, -200));
+    await t.enterText(find.byType(TextField).last, '12');
+    await t.tap(find.text(tr.calcStart));
+    await t.pump();
+    expect(find.text(tr.calcBadCode), findsOneWidget);
+    expect(ses.calc, isFalse);
+    await t.enterText(find.byType(TextField).last, '1984');
+    await t.tap(find.text(tr.calcStart));
+    await frames(t, 3);
+    expect(find.byType(CalculatorScreen), findsOneWidget);
+    expect(find.text('4 ich'), findsNothing, reason: 'nichts von offgrid zu sehen');
+    expect(await kv.read('calc'), '1');
+
+    Future<void> keys(String ks) async {
+      for (final k in ks.split(' ')) {
+        await t.tap(find.descendant(of: find.byType(CalculatorScreen), matching: find.text(k)).last);
+        await t.pump();
+        await t.pump();
+      }
+    }
+
+    String shown() => (t.widget<Text>(find.byKey(const ValueKey('calc-display')))).data!;
+    await keys('1 9 8 5 =');
+    expect(shown(), '1985', reason: 'falscher code: einfach eine zahl');
+    expect(ses.calc, isTrue);
+    await keys('C 2 4 × 1 2 =');
+    expect(shown(), '288');
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/calc.png'));
+
+    // neustart: der rechner bleibt
+    final again = Session(kv: kv, secret: MemSecret(), ble: null, device: FakeDevice(), rust: false);
+    await again.init();
+    setLang(Lang.de); // init nimmt die sprache des geraets
+    expect(again.calc, isTrue);
+    expect(await again.tryUnlock('1985'), isFalse);
+    again.store.dispose();
+
+    await keys('C 1 9 8 4 =');
+    await frames(t, 10);
+    expect(ses.calc, isFalse);
+    expect(find.byType(CalculatorScreen), findsNothing);
+    expect(find.text(tr.calcBtn, skipOffstage: false), findsOneWidget, reason: 'wieder da, wo man war (unter ich)');
+    expect(await kv.read('calc'), '');
+    done();
+  });
+
+  test('hintergrund: benachrichtigung nur im funk-modus, zeigt nachbarn, im rechner neutral', () async {
+    final bg = FakeBackground();
+    final fake = _LiveFake();
+    final store = ChatStore(fake, autoTick: false);
+    final ses = Session.fixed(store, background: bg, mode: Mode.funk);
+    expect(bg.on, isTrue);
+    expect(bg.title, 'OffGrid');
+    expect(bg.text, tr.bgText(0));
+    fake.n = 3;
+    store.tick(50);
+    expect(bg.text, tr.bgText(3));
+    final calls = bg.calls;
+    store.tick(50);
+    expect(bg.calls, calls, reason: 'nur bei aenderung');
+    await ses.startCalc('2468');
+    expect((bg.title, bg.text), (tr.calcTitle, ''));
+    await ses.tryUnlock('2468');
+    expect(bg.text, tr.bgText(3));
+    await ses.setBgFunk(false);
+    expect(bg.on, isFalse);
+    // demo-modus: nie
+    final demo = FakeBackground();
+    Session.fixed(ChatStore(_LiveFake(), autoTick: false), background: demo);
+    expect(demo.on, isFalse);
+  });
+
   test('schuetteln: 5 kraeftige spitzen in 3 s', () {
     final c = ShakeCounter();
     final t0 = DateTime(2026);
@@ -667,3 +789,29 @@ void main() {
     done();
   });
 }
+
+/// Ersatz-Backend, das sich als Funk ausgibt (fuer den Hintergrund-Dienst).
+class _LiveFake extends FakeBackend {
+  int _n = 0;
+  bool _moved = false;
+  int get n => _n;
+  set n(int v) {
+    _n = v;
+    _moved = true;
+  }
+
+  @override
+  List<MeshEv> step(int ms) {
+    final ev = super.step(ms);
+    if (!_moved) return ev;
+    _moved = false;
+    return [...ev, const MeshEv(EvKind.changed)];
+  }
+
+  @override
+  bool get live => true;
+
+  @override
+  List<Nearby> get nearby => [for (var i = 0; i < _n; i++) Nearby(link: i, key: '', name: 'p$i', handle: 'p$i', fingerprint: '', logoStyle: 0, logoVariant: 0)];
+}
+

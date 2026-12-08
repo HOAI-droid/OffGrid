@@ -146,3 +146,14 @@ class OgBle implements BleTransport {
   @override
   Future<void> send(int link, Uint8List data) => _m.invokeMethod('send', {'link': link, 'data': data});
 }
+
+/// Im Hintergrund weiterfunken (Android: Vordergrund-Dienst mit dauerhafter
+/// Benachrichtigung; sonst ohne Wirkung).
+class OgBackground {
+  static const _m = MethodChannel('offgrid/ble');
+
+  /// Starten bzw. Text aendern ([on] = true) oder beenden.
+  static Future<void> set({required bool on, String title = 'OffGrid', String text = ''}) =>
+      _m.invokeMethod('background', {'on': on, 'title': title, 'text': text});
+}
+

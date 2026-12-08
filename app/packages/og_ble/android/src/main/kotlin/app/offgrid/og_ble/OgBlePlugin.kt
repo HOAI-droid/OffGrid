@@ -182,6 +182,18 @@ class OgBlePlugin :
                 }
                 result.success(null)
             }
+            "background" -> {
+                if (call.argument<Boolean>("on") == true) {
+                    OgMeshService.start(
+                        ctx,
+                        call.argument<String>("title") ?: "OffGrid",
+                        call.argument<String>("text") ?: "",
+                    )
+                } else {
+                    OgMeshService.stop(ctx)
+                }
+                result.success(null)
+            }
             "stop" -> {
                 running = false
                 stopAll()
@@ -228,7 +240,9 @@ class OgBlePlugin :
             return
         }
         pendingStart = true
-        a.requestPermissions(needed(), REQ)
+        // Benachrichtigung fuer den Hintergrund-Dienst (Android 13+), nicht zwingend
+        val extra = if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else arrayOf()
+        a.requestPermissions(needed() + extra, REQ)
     }
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray): Boolean {

@@ -688,4 +688,30 @@ class SDe implements S {
   String get markYes => '[ stimmt ]';
   @override
   String get markNo => '[ stimmt nicht mehr ]';
+  @override
+  String get bgTitle => 'hintergrund';
+  @override
+  String get bgToggle => 'im hintergrund weiterfunken';
+  @override
+  String get bgInfo => 'sonst beendet android die app im hintergrund nach einiger zeit. so zeigt offgrid eine dauerhafte benachrichtigung und leitet weiter nachrichten weiter, auch wenn die app zu ist. kostet etwas akku.';
+  @override
+  String bgText(int n) => 'funkt im hintergrund · $n in der nähe';
+  @override
+  String get bgBuried => 'verschüttet-modus: lebenszeichen läuft';
+  @override
+  String get protectBlink => 'alle 60 s kurz sichtbar';
+  @override
+  String get protectBlinkInfo => 'damit sich zwei leise handys finden: wirbt alle 60 s für 3 s unter einem zufälligen namen.';
+  @override
+  String get calcTitle => 'rechner';
+  @override
+  String get calcBtn => '[ taschenrechner-modus ]';
+  @override
+  String get calcInfo => 'die app sieht dann aus wie ein taschenrechner (er rechnet wirklich) und funkt weiter. zurück: code eintippen und = drücken. auch nach einem neustart bleibt der rechner, bis der code kommt.';
+  @override
+  String get calcCodeHint => 'code (4–8 ziffern)';
+  @override
+  String get calcStart => '[ starten ]';
+  @override
+  String get calcBadCode => 'der code braucht 4–8 ziffern';
 }

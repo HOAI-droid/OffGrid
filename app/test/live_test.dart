@@ -278,4 +278,33 @@ void main() {
     await go(2000);
     expect(sb.points.single.no, 1);
   }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+
+  test('leise: zwei finden sich nur mit "kurz sichtbar", unter zufaelligem namen', () async {
+    final air = LoopbackAir();
+    final anna = await phone(air, 'anna');
+    final ben = await phone(air, 'ben');
+    anna.setProtect(Protect.quiet);
+    ben.setProtect(Protect.quiet);
+    await run(air, [anna, ben], 70000);
+    expect(anna.nearby, isEmpty, reason: 'zwei leise sehen sich nicht');
+    expect(ben.nearby, isEmpty);
+
+    anna.setQuietBlink(true);
+    expect(anna.quietBlink, isTrue);
+    final names = <String?>{};
+    for (var i = 0; i < 140; i++) {
+      await run(air, [anna, ben], 500);
+      final l = anna.ble as dynamic;
+      if (l.hidden == false) names.add(l.name as String?);
+    }
+    printOnFailure('anna: ${anna.log.join("\n")}\nben: ${ben.log.join("\n")}');
+    expect(ben.nearby.map((n) => n.name), ['anna'], reason: 'ben hat anna im fenster gesehen und verbunden');
+    expect(names, isNotEmpty);
+    expect(names.contains(anna.advertisedName), isFalse);
+    expect(names.every((n) => n != null && RegExp(r'^og[0-9a-f]{6}$').hasMatch(n)), isTrue);
+    expect((anna.ble as dynamic).hidden, isTrue, reason: 'nach dem fenster wieder unsichtbar');
+    // ausschalten
+    anna.setQuietBlink(false);
+    expect(anna.quietBlink, isFalse);
+  }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
 }

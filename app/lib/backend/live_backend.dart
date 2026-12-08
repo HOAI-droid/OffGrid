@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:og_ble/og_ble.dart';
@@ -48,6 +49,15 @@ class LiveBackend extends Backend with RustMedia {
   final _devAdv = <String, String>{};
   bool _buried = false, _search = false;
   int _protect = Protect.normal;
+
+  /// Leise, aber alle ~60 s fuer 3 s sichtbar (unter zufaelligem Namen),
+  /// damit sich zwei leise Handys finden.
+  bool _blink = false;
+  DateTime _blinkNext = DateTime(2000);
+  DateTime? _blinkUntil;
+  String _blinkName = '';
+  final _rnd = math.Random.secure();
+  static const blinkEvery = Duration(seconds: 60), blinkFor = Duration(seconds: 3);
   BleState _state = BleState.unknown;
   int _txFrames = 0, _txBytes = 0;
 
@@ -99,6 +109,7 @@ class LiveBackend extends Backend with RustMedia {
     // Schutzmodus vom letzten Mal
     final pm = int.tryParse(await kv.read('protect') ?? '') ?? Protect.normal;
     if (pm != Protect.normal) b.setProtect(pm);
+    if (await kv.read('quietBlink') == '1') b.setQuietBlink(true);
     await b.refreshWlan();
     b._say(tr.logStarted(r.handle(), r.advName()));
     return b;
@@ -218,8 +229,40 @@ class LiveBackend extends Backend with RustMedia {
 
   /// Werbung und Suche nach Zustand: verschuettet (sparsam, Kennzeichen),
   /// Suchmodus (schnell), Schutzmodus (nicht werben).
-  void _applyAdv() =>
-      ble.advertise(radio.advName(), lowPower: _buried && !_search, hidden: !radio.advertises(), fast: _search);
+  void _applyAdv() {
+    final open = _blinkUntil != null;
+    ble.advertise(open ? _blinkName : radio.advName(),
+        lowPower: _buried && !_search, hidden: !radio.advertises() && !open, fast: _search);
+  }
+
+  @override
+  bool get quietBlink => _blink;
+
+  @override
+  void setQuietBlink(bool on) {
+    _blink = on;
+    _blinkNext = _clock().add(const Duration(seconds: 2));
+    if (!on && _blinkUntil != null) {
+      _blinkUntil = null;
+      _applyAdv();
+    }
+    kv.write('quietBlink', on ? '1' : '');
+  }
+
+  /// Kurzes Sichtbar-Fenster im leisen Modus oeffnen bzw. schliessen.
+  void _blinkStep(DateTime t) {
+    final want = _blink && _protect == Protect.quiet && !_buried;
+    if (_blinkUntil != null && (!want || !t.isBefore(_blinkUntil!))) {
+      _blinkUntil = null;
+      _applyAdv();
+    } else if (want && _blinkUntil == null && !t.isBefore(_blinkNext)) {
+      _blinkName = 'og${[for (var i = 0; i < 3; i++) _rnd.nextInt(256).toRadixString(16).padLeft(2, '0')].join()}';
+      _blinkUntil = t.add(blinkFor);
+      // nicht alle im selben takt: 50-70 s
+      _blinkNext = t.add(blinkEvery + Duration(seconds: _rnd.nextInt(21) - 10));
+      _applyAdv();
+    }
+  }
 
   @override
   void setSearch(bool on) {
@@ -322,6 +365,7 @@ class LiveBackend extends Backend with RustMedia {
   List<MeshEv> step(int ms) {
     radio.tick(nowMs: _now);
     final t = _clock();
+    _blinkStep(t);
     if (wlan != null && t.difference(_wlanChecked).inSeconds >= 10) {
       _wlanChecked = t;
       refreshWlan();
