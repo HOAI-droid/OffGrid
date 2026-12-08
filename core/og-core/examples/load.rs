@@ -8,7 +8,7 @@
 
 use og_core::content::Content;
 use og_core::mesh::Event;
-use og_core::sim::{LinkParams, Sim};
+use og_core::sim::{Airtime, LinkParams, Sim};
 
 fn run(n_msgs: usize, seed: u64) {
     let side: usize = std::env::var("SIDE")
@@ -74,10 +74,49 @@ fn run(n_msgs: usize, seed: u64) {
     );
 }
 
+/// Stau: 300 Nachrichten in 10 s ueber langsamen Funk (lora-aehnlich), dann ein
+/// Notruf aus der Ecke. Wie lange bis zur gegenueberliegenden Ecke?
+fn jam(mode: Airtime) -> (u64, u64) {
+    let slow = LinkParams {
+        rssi: -90,
+        latency_ms: 20,
+        ms_per_byte: 4.5,
+        loss_permille: 20,
+    };
+    let mut s = Sim::grid(6, 6, 3, slow);
+    s.airtime = mode;
+    let mut r = 17u64;
+    for i in 0..300 {
+        r = r
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let a = (r >> 33) as usize % 36;
+        let b = (a + 1 + (r >> 40) as usize % 35) % 36;
+        s.send(
+            a,
+            b,
+            &Content::Text(format!("lagebericht {i}: alles ruhig hier")),
+        );
+        s.run(33);
+    }
+    let t0 = s.now;
+    s.sos(0, 1);
+    while !s.events[35].iter().any(|e| matches!(e, Event::Sos { .. })) && s.now - t0 < 600_000 {
+        s.run(100);
+    }
+    (s.now - t0, s.backlog() as u64)
+}
+
 fn main() {
     println!("== 100 handys (10x10, bluetooth), zufaellige paare, 1 minute ==");
     for m in [100, 300, 1000, 3000] {
         run(m, 7);
+    }
+    println!();
+    println!("== stau: 36 handys, langsamer funk (lora, 4,5 ms/byte), 300 nachrichten in 10 s, dann ein notruf ==");
+    for (name, m) in [("reihenfolge", Airtime::Fifo), ("vorrang", Airtime::Prio)] {
+        let (ms, backlog) = jam(m);
+        println!("  {name:<12} notruf quer durchs netz nach {:>5.1} s (noch {backlog} sprueche in den warteschlangen)", ms as f64 / 1000.0);
     }
     println!();
     println!("tragfaehigkeit grob: bluetooth le ~ 10 000-50 000 b/s je verbindung, wlan > 1 000 000 b/s,");

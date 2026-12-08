@@ -44,6 +44,10 @@ class LiveBackend extends Backend with RustMedia {
   final _pending = <MeshEv>[];
   final _log = <String>[];
   StreamSubscription<BleEvent>? _sub;
+  final _signals = <String, BuriedSignal>{};
+  final _devAdv = <String, String>{};
+  bool _buried = false, _search = false;
+  int _protect = Protect.normal;
   BleState _state = BleState.unknown;
   int _txFrames = 0, _txBytes = 0;
 
@@ -92,6 +96,9 @@ class LiveBackend extends Backend with RustMedia {
     final b = LiveBackend._(r, t, kv, contacts, wlan: wlan, clock: clock);
     b._sub = t.events.listen(b._onBle);
     await t.start(r.advName());
+    // Schutzmodus vom letzten Mal
+    final pm = int.tryParse(await kv.read('protect') ?? '') ?? Protect.normal;
+    if (pm != Protect.normal) b.setProtect(pm);
     await b.refreshWlan();
     b._say(tr.logStarted(r.handle(), r.advName()));
     return b;
@@ -203,10 +210,75 @@ class LiveBackend extends Backend with RustMedia {
 
   @override
   void setBuried(bool on) {
+    _buried = on;
     radio.setBuried(buried: on);
-    ble.advertise(radio.advName(), lowPower: on);
+    _applyAdv();
     _say(on ? tr.logBuriedOn(radio.advName()) : tr.logBuriedOff);
   }
+
+  /// Werbung und Suche nach Zustand: verschuettet (sparsam, Kennzeichen),
+  /// Suchmodus (schnell), Schutzmodus (nicht werben).
+  void _applyAdv() =>
+      ble.advertise(radio.advName(), lowPower: _buried && !_search, hidden: !radio.advertises(), fast: _search);
+
+  @override
+  void setSearch(bool on) {
+    _search = on;
+    _applyAdv();
+  }
+
+  @override
+  List<BuriedSignal> get buriedNearby {
+    final now = _clock();
+    _signals.removeWhere((_, s) => now.difference(s.last!) > const Duration(minutes: 10));
+    return _signals.values.toList()..sort((a, b) => b.rssi!.compareTo(a.rssi!));
+  }
+
+  @override
+  String? buriedAdvName(String key) => rs.buriedAdvName(key: key);
+
+  @override
+  void sendFound(String key) {
+    radio.sendFound(key: key, nowMs: _now);
+    _flush();
+  }
+
+  @override
+  List<FoundReport> get founds =>
+      [for (final f in radio.founds()) FoundReport(found: f.found, finder: f.finder, timeS: f.timeS)];
+
+  @override
+  int get protect => _protect;
+
+  @override
+  void setProtect(int mode) {
+    _protect = mode;
+    radio.setProtect(mode: mode);
+    _applyAdv();
+    kv.write('protect', '$mode');
+    _say(tr.logProtect(tr.protectModes[mode]));
+  }
+
+  @override
+  int sendMark(int kind, double lat, double lon) {
+    final id = radio.sendMark(kind: kind, lat: lat, lon: lon, nowMs: _now);
+    _flush();
+    return id;
+  }
+
+  @override
+  void voteMark(int id, bool yes) {
+    radio.vote(mark: id, yes: yes, nowMs: _now);
+    _flush();
+  }
+
+  @override
+  List<MapPoint> get mapPoints => [
+        for (final m in radio.marks(nowMs: _now))
+          MapPoint(
+              id: m.id, kind: m.kind, lat: m.lat, lon: m.lon, timeS: m.timeS, yes: m.yes, no: m.no, mine: m.mine,
+              lastYesS: m.lastYesS),
+      ];
 
   @override
   void markRead(int msgId) {
@@ -325,6 +397,12 @@ class LiveBackend extends Backend with RustMedia {
         _say(tr.logHello(e.handle));
         // Browser-Gast, der die Seite von diesem Handy hat: gleich als Kontakt (der Gast macht es auch so)
         if (i <= 0 && (_linkDevice[e.link]?.startsWith(WlanTransport.guestPrefix) ?? false)) addContact(e.key);
+        // verbunden mit einem Verschuetteten: Schluessel und Name zum Signal
+        final sig = _signals[_devAdv[_linkDevice[e.link]]];
+        if (sig != null) {
+          sig.key = e.key;
+          sig.name = e.handle;
+        }
         _pending.add(const MeshEv(EvKind.changed));
       case rs.RadioEventKind.neighborGone:
         _nearby.remove(e.link);
@@ -346,6 +424,11 @@ class LiveBackend extends Backend with RustMedia {
         _pending.add(MeshEv(EvKind.safe, peer: i > 0 ? i : 0, msgId: e.msgId, hops: e.hops, attach: fromPayload(e.payload)));
       case rs.RadioEventKind.seek:
         _pending.add(MeshEv(EvKind.seek, msgId: e.msgId, hops: e.hops, attach: fromPayload(e.payload)));
+      case rs.RadioEventKind.found:
+        _say(tr.logFound(e.key.substring(0, 8), e.text.substring(0, 8)));
+        _pending.add(MeshEv(EvKind.found, msgId: e.msgId, hops: e.hops));
+      case rs.RadioEventKind.map:
+        _pending.add(MeshEv(EvKind.map, msgId: e.msgId, hops: e.hops));
       case rs.RadioEventKind.delivered:
         _pending.add(MeshEv(EvKind.delivered, msgId: e.msgId));
       case rs.RadioEventKind.read:
@@ -378,6 +461,12 @@ class LiveBackend extends Backend with RustMedia {
         _say('bluetooth: ${state.name}');
         _pending.add(const MeshEv(EvKind.changed));
       case BleFound(:final device, :final name, :final rssi):
+        // Verschuettete: Signal immer mitschreiben, auch wenn schon verbunden
+        if (name != null && isBuriedAdv(name)) {
+          _devAdv[device] = name;
+          _signals.putIfAbsent(name, () => BuriedSignal(name)).add(_clock(), rssi);
+          if (_search) _pending.add(const MeshEv(EvKind.changed));
+        }
         if (name == null || _linkDevice.containsValue(device)) return;
         if (!radio.shouldConnect(peerAdvName: name)) return;
         final last = _attempt[device];
@@ -405,6 +494,7 @@ class LiveBackend extends Backend with RustMedia {
         radio.onChunk(link: link, data: data, nowMs: _now);
       case BleRssi(:final link, :final rssi):
         radio.setRssi(link: link, rssi: rssi);
+        _signals[_devAdv[_linkDevice[link]]]?.add(_clock(), rssi);
         final n = _nearby[link];
         if (n != null) {
           _nearby[link] = n.withRssi(rssi);
@@ -419,6 +509,9 @@ class LiveBackend extends Backend with RustMedia {
 /// Zwei (oder mehr) Geraete im Speicher verbunden, ohne Funk. Fuer Tests.
 class LoopbackAir {
   final _devices = <_LoopBle>[];
+
+  /// Signalstaerke zwischen zwei Geraeten (Kennungen `dev0`, `dev1` ...), sonst -60 dBm.
+  int Function(String from, String to)? rssiOf;
   int _nextLink = 1;
 
   BleTransport device() {
@@ -433,8 +526,8 @@ class LoopbackAir {
   void announceAll() {
     for (final a in _devices) {
       for (final b in _devices) {
-        if (a != b && a.running && b.running && !_apart.contains((a.id, b.id))) {
-          a.ctl.add(BleFound(b.id, b.name, -60));
+        if (a != b && a.running && b.running && !b.hidden && !_apart.contains((a.id, b.id))) {
+          a.ctl.add(BleFound(b.id, b.name, rssiOf?.call(a.id, b.id) ?? -60));
         }
       }
     }
@@ -476,7 +569,7 @@ class _LoopBle implements BleTransport {
   final ctl = StreamController<BleEvent>.broadcast();
   final peers = <int, (_LoopBle, int)>{};
   String? name;
-  bool running = false, lowPower = false;
+  bool running = false, lowPower = false, hidden = false, fast = false;
 
   @override
   Stream<BleEvent> get events => ctl.stream;
@@ -489,9 +582,11 @@ class _LoopBle implements BleTransport {
   }
 
   @override
-  Future<void> advertise(String name, {bool lowPower = false}) async {
+  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false}) async {
     this.name = name;
     this.lowPower = lowPower;
+    this.hidden = hidden;
+    this.fast = fast;
   }
 
   @override

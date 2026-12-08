@@ -9,9 +9,14 @@ import 'demo.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `emit`, `hex`, `new`, `peer_key`, `pump`, `unhex32`
+// These functions are ignored because they are not marked as `pub`: `emit`, `hex`, `map_mark`, `new`, `peer_key`, `pump`, `unhex32`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `LinkState`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
+/// Werbe-Name, mit dem das Handy mit diesem Schluessel im Verschuettet-Modus
+/// wirbt (`OG` + Node-ID). Damit ordnet der Suchmodus Notrufe und Signale zu.
+String? buriedAdvName({required String key}) =>
+    RustLib.instance.api.crateApiRadioBuriedAdvName(key: key);
 
 /// Neuer geheimer Schluessel (32 B) aus dem Zufallsgenerator des Systems.
 Uint8List newSecret() => RustLib.instance.api.crateApiRadioNewSecret();
@@ -24,7 +29,14 @@ abstract class Radio implements RustOpaqueInterface {
   /// in Grossbuchstaben (`OG9B6E01`).
   String advName();
 
+  /// Soll Bluetooth werben? Im Schutzmodus nicht – ausser verschuettet,
+  /// dann muss man gefunden werden.
+  bool advertises();
+
   String fingerprint();
+
+  /// Alle Gefunden-Meldungen, neueste zuerst.
+  List<FoundInfo> founds();
 
   String handle();
 
@@ -36,6 +48,9 @@ abstract class Radio implements RustOpaqueInterface {
   void linkUp({required int link, required int chunk, required BigInt nowMs});
 
   void markRead({required int msgId, required BigInt nowMs});
+
+  /// Gueltige Punkte der Lagekarte, neueste zuerst.
+  List<MapMark> marks({required BigInt nowMs});
 
   factory Radio({
     required List<int> secret,
@@ -64,6 +79,17 @@ abstract class Radio implements RustOpaqueInterface {
   SendInfo send({
     required String to,
     required Payload payload,
+    required BigInt nowMs,
+  });
+
+  /// Retter: Person mit diesem Schluessel (Hex) als gefunden melden.
+  int sendFound({required String key, required BigInt nowMs});
+
+  /// Punkt auf die Lagekarte setzen. Liefert die Punkt-ID.
+  int sendMark({
+    required int kind,
+    required double lat,
+    required double lon,
     required BigInt nowMs,
   });
 
@@ -115,6 +141,10 @@ abstract class Radio implements RustOpaqueInterface {
     required int logoVariant,
   });
 
+  /// Schutzmodus: 0 normal, 1 leise (wirbt nicht, sendet nichts von selbst,
+  /// leitet weiter), 2 unsichtbar (wirbt nicht, nur empfangen, Name verborgen).
+  void setProtect({required int mode});
+
   void setRssi({required int link, required int rssi});
 
   /// Soll ich mich mit dem Geraet mit diesem Werbe-Namen verbinden?
@@ -130,6 +160,9 @@ abstract class Radio implements RustOpaqueInterface {
   List<RadioEvent> takeEvents();
 
   void tick({required BigInt nowMs});
+
+  /// "stimmt" / "stimmt nicht mehr" zu einem Punkt.
+  void vote({required int mark, required bool yes, required BigInt nowMs});
 }
 
 /// Ein Stueck fuer die BLE-Schicht.
@@ -149,6 +182,85 @@ class Chunk {
           runtimeType == other.runtimeType &&
           link == other.link &&
           data == other.data;
+}
+
+/// Gefunden-Meldung fuer die App (Schluessel als Hex).
+class FoundInfo {
+  final String found;
+  final String finder;
+  final int timeS;
+
+  const FoundInfo({
+    required this.found,
+    required this.finder,
+    required this.timeS,
+  });
+
+  @override
+  int get hashCode => found.hashCode ^ finder.hashCode ^ timeS.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FoundInfo &&
+          runtimeType == other.runtimeType &&
+          found == other.found &&
+          finder == other.finder &&
+          timeS == other.timeS;
+}
+
+/// Punkt der Lagekarte fuer die App.
+class MapMark {
+  final int id;
+  final int kind;
+  final double lat;
+  final double lon;
+  final int timeS;
+  final int yes;
+  final int no;
+
+  /// meine Stimme: -1 keine, 0 stimmt nicht mehr, 1 stimmt
+  final int mine;
+  final int lastYesS;
+
+  const MapMark({
+    required this.id,
+    required this.kind,
+    required this.lat,
+    required this.lon,
+    required this.timeS,
+    required this.yes,
+    required this.no,
+    required this.mine,
+    required this.lastYesS,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      kind.hashCode ^
+      lat.hashCode ^
+      lon.hashCode ^
+      timeS.hashCode ^
+      yes.hashCode ^
+      no.hashCode ^
+      mine.hashCode ^
+      lastYesS.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MapMark &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          kind == other.kind &&
+          lat == other.lat &&
+          lon == other.lon &&
+          timeS == other.timeS &&
+          yes == other.yes &&
+          no == other.no &&
+          mine == other.mine &&
+          lastYesS == other.lastYesS;
 }
 
 /// Ereignis fuer die App. Nicht jedes Feld ist bei jeder Art gesetzt.
@@ -239,4 +351,10 @@ enum RadioEventKind {
 
   /// Jemand sucht nach einem Namen, `payload` = Seek.
   seek,
+
+  /// Ein Retter hat jemanden gefunden: `key` = gefunden, `text` = Finder (Hex).
+  found,
+
+  /// Lagekarte geaendert (neuer Punkt oder Stimme): [Radio::marks] neu lesen.
+  map,
 }

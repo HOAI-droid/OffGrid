@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -18,13 +19,18 @@ enum Mode { demo, funk }
 
 /// Haelt den aktiven [ChatStore] und wechselt zwischen Demo und echtem Funk.
 class Session extends ChangeNotifier {
-  Session({required this.kv, required this.secret, required this.ble, required this.device, this.wlan, this.rust = true});
+  Session({required this.kv, required this.secret, required this.ble, required this.device, this.wlan, this.rust = true})
+      : autoTick = true;
+
+  /// Neue Stores ticken selbst (Tests: nein, sonst bleibt ein Timer offen).
+  final bool autoTick;
 
   /// Feste Sitzung (Tests, Vorschau ohne Rust).
-  Session.fixed(ChatStore s, {Device? device})
-      : kv = MemStore(),
+  Session.fixed(ChatStore s, {Device? device, KeyValueStore? kv, SecretStore? secret})
+      : kv = kv ?? MemStore(),
         device = device ?? FakeDevice(),
-        secret = MemSecret(),
+        secret = secret ?? MemSecret(),
+        autoTick = false,
         ble = null,
         wlan = null,
         rust = false,
@@ -113,6 +119,7 @@ class Session extends ChangeNotifier {
     final m = await kv.read('mode');
     mode = m == 'demo' || !canFunk ? Mode.demo : Mode.funk;
     await _open();
+    if (await kv.read('shakeWipe') == '1') await setShakeWipe(true);
   }
 
   Future<void> _open() async {
@@ -128,7 +135,7 @@ class Session extends ChangeNotifier {
         mode = Mode.demo;
       }
     }
-    _store = ChatStore(rust ? RustBackend() : FakeBackend());
+    _store = ChatStore(rust ? RustBackend() : FakeBackend(), autoTick: autoTick);
   }
 
   Future<void> switchTo(Mode m) async {
@@ -143,6 +150,50 @@ class Session extends ChangeNotifier {
     await kv.write('mode', m.name);
     await _open();
     busy = false;
+    notifyListeners();
+  }
+
+  /// Nach [wipe] gesetzt: die App beginnt wieder mit der Einrichtung.
+  bool wiped = false;
+
+  /// Schnell-Loeschen: Schluessel, Kontakte, Chats, Einstellungen sofort weg;
+  /// danach eine neue Identitaet, als waere die App frisch installiert.
+  Future<void> wipe() async {
+    busy = true;
+    await stopShare();
+    final old = _store;
+    old?.openChat(null);
+    await old?.backend.dispose();
+    old?.dispose();
+    _store = null;
+    await kv.clear();
+    await secret.clear();
+    lang = null;
+    setLang(deviceLang());
+    shakeWipe = false;
+    _shakeSub?.cancel();
+    _shakeSub = null;
+    await _open();
+    wiped = true;
+    busy = false;
+    notifyListeners();
+  }
+
+  /// 5x kraeftig schuetteln loescht alles (abschaltbar, Standard aus).
+  bool shakeWipe = false;
+  StreamSubscription<double>? _shakeSub;
+
+  Future<void> setShakeWipe(bool on) async {
+    shakeWipe = on;
+    await kv.write('shakeWipe', on ? '1' : '');
+    _shakeSub?.cancel();
+    _shakeSub = null;
+    if (on) {
+      final c = ShakeCounter();
+      _shakeSub = device.shakes().listen((g) {
+        if (c.add(DateTime.now(), g)) wipe();
+      });
+    }
     notifyListeners();
   }
 

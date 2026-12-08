@@ -503,7 +503,7 @@ class SPt implements S {
   @override
   String get seekTag => 'busca';
   @override
-  List<String> get notfallTabs => const ['sos', 'seguro', 'pessoas'];
+  List<String> get notfallTabs => const ['sos', 'seguro', 'pessoas', 'localizar'];
   @override
   String get safeTitle => 'estou em segurança';
   @override
@@ -628,4 +628,64 @@ class SPt implements S {
   String get logBuriedOff => 'modo soterrado desligado';
   @override
   String logBuriedSeen(String n, int rssi) => '!! pessoa soterrada por perto: $n ($rssi dBm)';
+  @override
+  String get searchTitle => 'busca de resgate';
+  @override
+  String get searchInfo => 'mostra celulares soterrados por perto. ande devagar, segure o celular parado: quanto mais forte o sinal, mais perto. o bluetooth busca rápido e gasta mais bateria.';
+  @override
+  String searchCount(int n) => 'soterrados por perto: $n';
+  @override
+  String get searchSoundOn => '[ som: sim ]';
+  @override
+  String get searchSoundOff => '[ som: não ]';
+  @override
+  String get searchNone => 'nenhum celular soterrado ao alcance ainda (bluetooth alcança uns 10–30 m, menos entre escombros).';
+  @override
+  String get searchWarmer => 'mais perto ++';
+  @override
+  String get searchColder => 'mais longe --';
+  @override
+  String get searchSteady => 'igual';
+  @override
+  String searchDist(String d) => '~$d';
+  @override
+  String searchSeen(int s) => 'há $s s';
+  @override
+  String get searchFoundBtn => '[ encontrado ]';
+  @override
+  String searchFoundBy(String who, String at) => 'encontrado por $who · $at';
+  @override
+  String logFound(String a, String b) => 'encontrado: $a (por $b)';
+  @override
+  String get protectTitle => 'modo proteção';
+  @override
+  List<String> get protectModes => const ['normal', 'discreto', 'invisível'];
+  @override
+  List<String> get protectInfo => const ['como sempre: outros te veem por perto, você repassa e confirma.', 'não se anuncia por bluetooth, sem confirmação de leitura, não responde a buscas. continua repassando para outros.', 'só receber: não se anuncia, não repassa, não confirma, seu nome fica oculto.'];
+  @override
+  String get protectWarn => 'com honestidade: todo rádio pode ser localizado. até "invisível" transmite assim que você escreve ou se conecta.';
+  @override
+  String get wipeShake => 'sacudir forte 5× apaga tudo';
+  @override
+  String get wipeBtn => '[ apagar tudo: pressione e segure ]';
+  @override
+  String get wipeInfo => 'apaga na hora chave, contatos, conversas e ajustes. não dá para desfazer.';
+  @override
+  String logProtect(String m) => 'modo proteção: $m';
+  @override
+  List<String> get markKinds => const ['água', 'comida', 'abrigo', 'médico', 'luz/carregar', 'rede', 'ponto de encontro', 'perigo', 'bloqueado', 'fogo', 'alagado', 'desabamento'];
+  @override
+  String get markHint => 'pressione o mapa: adicionar ponto (água, perigo, encontro ...)';
+  @override
+  String get markAddTitle => 'adicionar ponto aqui – visível para todos:';
+  @override
+  String markSent(String k) => '"""$k""" enviado';
+  @override
+  String markInfo(int yes, int no, String ago) => 'confirmado por $yes${no > 0 ? ' · $no: não vale mais' : ''} · último $ago';
+  @override
+  String markLeft(String d) => 'vale mais $d';
+  @override
+  String get markYes => '[ é verdade ]';
+  @override
+  String get markNo => '[ não vale mais ]';
 }

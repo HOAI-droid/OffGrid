@@ -503,7 +503,7 @@ class SFr implements S {
   @override
   String get seekTag => 'recherche';
   @override
-  List<String> get notfallTabs => const ['urgence', 'sécurité', 'personnes'];
+  List<String> get notfallTabs => const ['urgence', 'sécurité', 'personnes', 'localiser'];
   @override
   String get safeTitle => 'je suis en sécurité';
   @override
@@ -615,7 +615,7 @@ class SFr implements S {
   @override
   String duration(int d, int h) => d > 0 ? '$d j $h h' : '$h h';
   @override
-  List<String> get buriedTips => const ['laisse l’écran éteint, garde le téléphone au chaud contre toi', 'frappe au lieu de crier : 3 coups, pause – porte plus loin, économise tes forces', 'protège bouche et nez de la poussière avec un tissu', 'si tu entends des secours : frappe, puis appelle'];
+  List<String> get buriedTips => const ['laisse l\'écran éteint, garde le téléphone au chaud contre toi', 'frappe au lieu de crier : 3 coups, pause – porte plus loin, économise tes forces', 'protège bouche et nez de la poussière avec un tissu', 'si tu entends des secours : frappe, puis appelle'];
   @override
   String get buriedSendNow => '[ envoyer sos maintenant ]';
   @override
@@ -628,4 +628,64 @@ class SFr implements S {
   String get logBuriedOff => 'mode coincé arrêté';
   @override
   String logBuriedSeen(String n, int rssi) => '!! personne coincée à proximité : $n ($rssi dBm)';
+  @override
+  String get searchTitle => 'recherche de secours';
+  @override
+  String get searchInfo => 'montre les téléphones coincés à proximité. marche lentement, tiens le téléphone immobile : plus le signal est fort, plus c\'est proche. le bluetooth cherche vite et use plus de batterie.';
+  @override
+  String searchCount(int n) => 'personnes coincées à proximité : $n';
+  @override
+  String get searchSoundOn => '[ son : oui ]';
+  @override
+  String get searchSoundOff => '[ son : non ]';
+  @override
+  String get searchNone => 'aucun téléphone coincé à portée pour l\'instant (le bluetooth porte à 10–30 m environ, moins à travers les décombres).';
+  @override
+  String get searchWarmer => 'plus chaud ++';
+  @override
+  String get searchColder => 'plus froid --';
+  @override
+  String get searchSteady => 'stable';
+  @override
+  String searchDist(String d) => '~$d';
+  @override
+  String searchSeen(int s) => 'il y a $s s';
+  @override
+  String get searchFoundBtn => '[ trouvé ]';
+  @override
+  String searchFoundBy(String who, String at) => 'trouvé par $who · $at';
+  @override
+  String logFound(String a, String b) => 'trouvé : $a (par $b)';
+  @override
+  String get protectTitle => 'mode protégé';
+  @override
+  List<String> get protectModes => const ['normal', 'discret', 'invisible'];
+  @override
+  List<String> get protectInfo => const ['comme d\'habitude : les autres te voient à proximité, tu relaies et confirmes.', 'pas d\'annonce bluetooth, pas d\'accusés de lecture, pas de réponse aux recherches. relaie toujours pour les autres.', 'réception seule : pas d\'annonce, pas de relais, pas de confirmations, ton nom reste caché.'];
+  @override
+  String get protectWarn => 'honnêtement : toute émission radio est localisable. même "invisible" émet dès que tu écris ou te connectes.';
+  @override
+  String get wipeShake => 'secouer fort 5× efface tout';
+  @override
+  String get wipeBtn => '[ tout effacer : appui long ]';
+  @override
+  String get wipeInfo => 'efface tout de suite clé, contacts, discussions et réglages. irréversible.';
+  @override
+  String logProtect(String m) => 'mode protégé : $m';
+  @override
+  List<String> get markKinds => const ['eau', 'nourriture', 'abri', 'médecin', 'courant/charge', 'réseau', 'point de rassemblement', 'danger', 'bloqué', 'feu', 'inondé', 'effondrement'];
+  @override
+  String get markHint => 'appui long sur la carte : ajouter un point (eau, danger, rassemblement ...)';
+  @override
+  String get markAddTitle => 'ajouter un point ici – visible par tous :';
+  @override
+  String markSent(String k) => '« $k » envoyé';
+  @override
+  String markInfo(int yes, int no, String ago) => 'confirmé par $yes${no > 0 ? ' · $no : plus vrai' : ''} · dernier $ago';
+  @override
+  String markLeft(String d) => 'valable encore $d';
+  @override
+  String get markYes => '[ c\'est vrai ]';
+  @override
+  String get markNo => '[ plus vrai ]';
 }

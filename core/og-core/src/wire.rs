@@ -3,7 +3,7 @@
 //! ```text
 //! byte  bits   feld
 //! 0     4|4    version (=1) | art
-//! 1     2|3|3  prio | hops | max-hops
+//! 1     2|4|2  prio | hops (0-15) | reichweite (0, 7, 11, 15 spruenge)
 //! 2-5   32     nachrichten-id
 //! 6-8   24     ziel (node-id, kanal-id, ffffff = alle, 000000 = rueckweg)
 //! 9     8      restlaufzeit in 6-min-schritten (240 = 24 h)
@@ -20,6 +20,19 @@ pub const TTL_UNIT_MS: u64 = 6 * 60 * 1000;
 /// 24 h.
 pub const TTL_MAX_UNITS: u8 = 240;
 pub const DEFAULT_MAX_HOPS: u8 = 7;
+/// Moegliche Reichweiten (2 Bit im Kopf). Erst 7 Spruenge; kommt keine Quittung,
+/// wird die Wiederholung weiter gestreut (11, dann 15) – wie Ringe auf dem Wasser.
+pub const REACH: [u8; 4] = [0, 7, 11, 15];
+
+/// Kleinste Reichweite-Stufe, die `max` Spruenge erlaubt.
+pub fn reach_code(max: u8) -> u8 {
+    REACH.iter().position(|&r| r >= max).unwrap_or(3) as u8
+}
+
+/// Reichweite eines fertigen Rahmens aendern (bei Wiederholungen).
+pub fn set_reach(frame: &mut [u8], max: u8) {
+    frame[1] = (frame[1] & !3) | reach_code(max);
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
@@ -38,6 +51,12 @@ pub enum Kind {
     Safe = 10,
     /// Personensuche: Name, an alle
     Seek = 11,
+    /// Retter: "diese verschuettete Person ist gefunden", signiert, an alle
+    Found = 12,
+    /// Lagekarte: Punkt (Wasser, Gefahr, Sammelpunkt ...), an alle
+    Mark = 13,
+    /// Lagekarte: "stimmt" / "stimmt nicht mehr" zu einem Punkt
+    Vote = 14,
 }
 
 impl Kind {
@@ -55,13 +74,26 @@ impl Kind {
             9 => Kind::Frag,
             10 => Kind::Safe,
             11 => Kind::Seek,
+            12 => Kind::Found,
+            13 => Kind::Mark,
+            14 => Kind::Vote,
             x => return Err(Error::Unknown(x)),
         })
     }
 
     /// Wird diese Art im Netz gespeichert und an spaeter auftauchende Nachbarn weitergegeben?
     pub fn store_and_forward(self) -> bool {
-        matches!(self, Kind::Data | Kind::Sos | Kind::Frag | Kind::Safe | Kind::Seek)
+        matches!(
+            self,
+            Kind::Data
+                | Kind::Sos
+                | Kind::Frag
+                | Kind::Safe
+                | Kind::Seek
+                | Kind::Found
+                | Kind::Mark
+                | Kind::Vote
+        )
     }
 }
 
@@ -89,13 +121,21 @@ pub struct Header {
 
 impl Header {
     pub fn new(kind: Kind, prio: Prio, msg_id: [u8; 4], dst: NodeId) -> Self {
-        Self { kind, prio, hops: 0, max_hops: DEFAULT_MAX_HOPS, msg_id, dst, ttl_units: TTL_MAX_UNITS }
+        Self {
+            kind,
+            prio,
+            hops: 0,
+            max_hops: DEFAULT_MAX_HOPS,
+            msg_id,
+            dst,
+            ttl_units: TTL_MAX_UNITS,
+        }
     }
 
     pub fn encode(&self) -> [u8; HEADER_LEN] {
         let mut b = [0u8; HEADER_LEN];
         b[0] = (VERSION << 4) | (self.kind as u8);
-        b[1] = ((self.prio.0 & 3) << 6) | ((self.hops & 7) << 3) | (self.max_hops & 7);
+        b[1] = ((self.prio.0 & 3) << 6) | (self.hops.min(15) << 2) | reach_code(self.max_hops);
         b[2..6].copy_from_slice(&self.msg_id);
         b[6..9].copy_from_slice(&self.dst.0);
         b[9] = self.ttl_units;
@@ -112,8 +152,8 @@ impl Header {
         let h = Header {
             kind: Kind::from_u8(buf[0] & 0x0f)?,
             prio: Prio(buf[1] >> 6),
-            hops: (buf[1] >> 3) & 7,
-            max_hops: buf[1] & 7,
+            hops: (buf[1] >> 2) & 15,
+            max_hops: REACH[(buf[1] & 3) as usize],
             msg_id: [buf[2], buf[3], buf[4], buf[5]],
             dst: NodeId([buf[6], buf[7], buf[8]]),
             ttl_units: buf[9],
@@ -251,7 +291,11 @@ impl Trace {
                 transport: r.u8()?,
             });
         }
-        Ok(Self { reply, reference, hops })
+        Ok(Self {
+            reply,
+            reference,
+            hops,
+        })
     }
 }
 
@@ -289,7 +333,13 @@ impl Sos {
         code: u8,
         time_s: u32,
     ) -> Self {
-        let mut s = Sos { sender: me.public(), position, code, time_s, sig: [0; 64] };
+        let mut s = Sos {
+            sender: me.public(),
+            position,
+            code,
+            time_s,
+            sig: [0; 64],
+        };
         s.sig = me.sign(&s.signed_part(msg_id));
         s
     }
@@ -409,13 +459,25 @@ impl Safe {
         let status = r.u8()?;
         let people = r.u8()?;
         let flags = r.u8()?;
-        let position = if flags & 1 != 0 { Some(crate::content::Position::decode(&mut r)?) } else { None };
+        let position = if flags & 1 != 0 {
+            Some(crate::content::Position::decode(&mut r)?)
+        } else {
+            None
+        };
         let time_s = u32::from_be_bytes(r.array()?);
         let name = r.short_str()?;
         if name.len() > SAFE_NAME_MAX {
             return Err(Error::Invalid("name"));
         }
-        let s = Safe { sender, status, people, position, time_s, name, sig: r.array()? };
+        let s = Safe {
+            sender,
+            status,
+            people,
+            position,
+            time_s,
+            name,
+            sig: r.array()?,
+        };
         r.finish()?;
         Ok(s)
     }
@@ -449,9 +511,203 @@ impl Seek {
         if query.len() > SAFE_NAME_MAX || query.trim().chars().count() < 2 {
             return Err(Error::Invalid("suche"));
         }
-        let s = Seek { query, time_s: u32::from_be_bytes(r.array()?) };
+        let s = Seek {
+            query,
+            time_s: u32::from_be_bytes(r.array()?),
+        };
         r.finish()?;
         Ok(s)
+    }
+}
+
+// ---------------------------------------------------------------- GEFUNDEN
+
+/// Retter meldet eine verschuettete Person als gefunden (PROTOKOLL.md 4.6).
+///
+/// `[gefunden 32][finder 32][zeit 4][signatur 64]` = 132 B, signiert vom Finder.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Found {
+    pub found: crate::identity::PublicId,
+    pub finder: crate::identity::PublicId,
+    pub time_s: u32,
+    pub sig: [u8; 64],
+}
+
+impl Found {
+    fn signed_part(&self) -> Vec<u8> {
+        let mut v = b"og/1/found".to_vec();
+        v.extend_from_slice(&self.found.0);
+        v.extend_from_slice(&self.finder.0);
+        v.extend_from_slice(&self.time_s.to_be_bytes());
+        v
+    }
+
+    pub fn new(
+        me: &crate::identity::Identity,
+        found: crate::identity::PublicId,
+        time_s: u32,
+    ) -> Self {
+        let mut f = Found {
+            found,
+            finder: me.public(),
+            time_s,
+            sig: [0; 64],
+        };
+        f.sig = me.sign(&f.signed_part());
+        f
+    }
+
+    pub fn verify(&self) -> Result<()> {
+        self.finder.verify(&self.signed_part(), &self.sig)
+    }
+
+    pub fn encode(&self) -> Vec<u8> {
+        let mut v = Vec::with_capacity(132);
+        v.extend_from_slice(&self.found.0);
+        v.extend_from_slice(&self.finder.0);
+        v.extend_from_slice(&self.time_s.to_be_bytes());
+        v.extend_from_slice(&self.sig);
+        v
+    }
+
+    pub fn decode(body: &[u8]) -> Result<Self> {
+        let mut r = Reader::new(body);
+        let f = Found {
+            found: crate::identity::PublicId(r.array()?),
+            finder: crate::identity::PublicId(r.array()?),
+            time_s: u32::from_be_bytes(r.array()?),
+            sig: r.array()?,
+        };
+        r.finish()?;
+        Ok(f)
+    }
+}
+
+// ---------------------------------------------------------------- LAGEKARTE
+
+/// Arten von Kartenpunkten. Ueber die Luft geht nur die Nummer.
+pub mod mark_kind {
+    pub const WATER: u8 = 0;
+    pub const FOOD: u8 = 1;
+    pub const SHELTER: u8 = 2;
+    pub const DOCTOR: u8 = 3;
+    pub const POWER: u8 = 4;
+    pub const NETWORK: u8 = 5;
+    pub const MEETING: u8 = 6;
+    pub const DANGER: u8 = 7;
+    pub const BLOCKED: u8 = 8;
+    pub const FIRE: u8 = 9;
+    pub const FLOOD: u8 = 10;
+    pub const COLLAPSE: u8 = 11;
+    pub const COUNT: u8 = 12;
+}
+
+/// Wie lange ein Punkt gilt, je nach Art (6 h bis 3 Tage).
+pub fn mark_life_ms(kind: u8) -> u64 {
+    use mark_kind::*;
+    let h = match kind {
+        FIRE => 6,
+        FOOD | POWER | NETWORK => 12,
+        SHELTER | MEETING | COLLAPSE => 72,
+        _ => 24,
+    };
+    h * 3_600_000
+}
+
+/// Lagekarten-Punkt (PROTOKOLL.md 4.7): `[art 1][position 11][zeit 4]` = 16 B,
+/// unsigniert. Die ID sind die ersten 4 B eines Hashs ueber diese 16 B: jeder,
+/// der den Punkt kennt, kann ihn unter neuer Nachrichten-ID weitergeben.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Mark {
+    pub kind: u8,
+    pub position: crate::content::Position,
+    pub time_s: u32,
+}
+
+impl Mark {
+    pub fn encode(&self) -> Vec<u8> {
+        let mut v = Vec::with_capacity(16);
+        v.push(self.kind);
+        self.position.encode(&mut v);
+        v.extend_from_slice(&self.time_s.to_be_bytes());
+        v
+    }
+
+    pub fn decode(body: &[u8]) -> Result<Self> {
+        let mut r = Reader::new(body);
+        let m = Mark {
+            kind: r.u8()?,
+            position: crate::content::Position::decode(&mut r)?,
+            time_s: u32::from_be_bytes(r.array()?),
+        };
+        r.finish()?;
+        Ok(m)
+    }
+
+    pub fn id(&self) -> [u8; 4] {
+        use blake2::{Blake2s256, Digest};
+        let h: [u8; 32] = Blake2s256::new()
+            .chain_update(b"og/1/mark")
+            .chain_update(self.encode())
+            .finalize()
+            .into();
+        [h[0], h[1], h[2], h[3]]
+    }
+
+    /// Ablauf in ms seit 1970.
+    pub fn expires_ms(&self) -> u64 {
+        self.time_s as u64 * 1000 + mark_life_ms(self.kind)
+    }
+}
+
+/// Bestaetigung zu einem Punkt: `[punkt 4][wert 1][waehler 4][zeit 4]` = 13 B.
+/// `waehler` = 4 B Hash des Schluessels, damit jede Stimme nur einmal zaehlt
+/// (faelschbar; geprueft wird erst mit Stufe 3).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Vote {
+    pub mark: [u8; 4],
+    /// true = stimmt, false = stimmt nicht mehr
+    pub yes: bool,
+    pub voter: [u8; 4],
+    pub time_s: u32,
+}
+
+impl Vote {
+    pub fn voter_tag(p: &crate::identity::PublicId) -> [u8; 4] {
+        use blake2::{Blake2s256, Digest};
+        let h: [u8; 32] = Blake2s256::new()
+            .chain_update(b"og/1/voter")
+            .chain_update(p.0)
+            .finalize()
+            .into();
+        [h[0], h[1], h[2], h[3]]
+    }
+
+    pub fn encode(&self) -> Vec<u8> {
+        let mut v = Vec::with_capacity(13);
+        v.extend_from_slice(&self.mark);
+        v.push(self.yes as u8);
+        v.extend_from_slice(&self.voter);
+        v.extend_from_slice(&self.time_s.to_be_bytes());
+        v
+    }
+
+    pub fn decode(body: &[u8]) -> Result<Self> {
+        let mut r = Reader::new(body);
+        let mark = r.array()?;
+        let yes = match r.u8()? {
+            0 => false,
+            1 => true,
+            _ => return Err(Error::Invalid("stimme")),
+        };
+        let v = Vote {
+            mark,
+            yes,
+            voter: r.array()?,
+            time_s: u32::from_be_bytes(r.array()?),
+        };
+        r.finish()?;
+        Ok(v)
     }
 }
 
@@ -472,7 +728,11 @@ impl Bloom {
     fn bits(id: [u8; 4]) -> [usize; 3] {
         let v = u32::from_be_bytes(id);
         let h = v.wrapping_mul(0x9E37_79B1);
-        [(v & 511) as usize, ((v >> 9) & 511) as usize, ((h >> 20) & 511) as usize]
+        [
+            (v & 511) as usize,
+            ((v >> 9) & 511) as usize,
+            ((h >> 20) & 511) as usize,
+        ]
     }
     pub fn insert(&mut self, id: [u8; 4]) {
         for b in Self::bits(id) {
@@ -480,7 +740,9 @@ impl Bloom {
         }
     }
     pub fn contains(&self, id: [u8; 4]) -> bool {
-        Self::bits(id).iter().all(|&b| self.0[b / 8] & (1 << (b % 8)) != 0)
+        Self::bits(id)
+            .iter()
+            .all(|&b| self.0[b / 8] & (1 << (b % 8)) != 0)
     }
 }
 
@@ -507,7 +769,11 @@ pub struct FragHead {
 impl FragHead {
     pub fn decode(body: &[u8]) -> Result<(Self, &[u8])> {
         let mut r = Reader::new(body);
-        let h = FragHead { group: r.array()?, index: r.u8()?, count: r.u8()? };
+        let h = FragHead {
+            group: r.array()?,
+            index: r.u8()?,
+            count: r.u8()?,
+        };
         if h.count == 0 || h.index >= h.count {
             return Err(Error::Invalid("fragment"));
         }
@@ -586,6 +852,45 @@ mod tests {
     use super::*;
 
     #[test]
+    fn found_mark_vote_roundtrip() {
+        use crate::identity::Identity;
+        let me = Identity::from_secret([3; 32]);
+        let other = Identity::from_secret([4; 32]).public();
+        let f = Found::new(&me, other, 1000);
+        let b = f.encode();
+        assert_eq!(b.len(), 132);
+        let d = Found::decode(&b).unwrap();
+        assert!(d.verify().is_ok());
+        let mut bad = d.clone();
+        bad.found = me.public();
+        assert!(bad.verify().is_err());
+
+        let m = Mark {
+            kind: mark_kind::FIRE,
+            position: crate::content::Position::from_degrees(50.0, 8.0, 10.0, 0),
+            time_s: 7,
+        };
+        let b = m.encode();
+        assert_eq!(b.len(), 16);
+        assert_eq!(Mark::decode(&b).unwrap(), m);
+        assert_eq!(Mark::decode(&b).unwrap().id(), m.id());
+        assert_eq!(m.expires_ms(), 7000 + 6 * 3_600_000);
+
+        let v = Vote {
+            mark: m.id(),
+            yes: false,
+            voter: Vote::voter_tag(&other),
+            time_s: 9,
+        };
+        let b = v.encode();
+        assert_eq!(b.len(), 13);
+        assert_eq!(Vote::decode(&b).unwrap(), v);
+        let mut b2 = b.clone();
+        b2[4] = 7;
+        assert!(Vote::decode(&b2).is_err());
+    }
+
+    #[test]
     fn safe_and_seek_roundtrip_small_and_signed() {
         use crate::content::Position;
         use crate::identity::Identity;
@@ -600,7 +905,11 @@ mod tests {
         assert_eq!(back, s);
         assert!(back.verify().is_ok());
         let ohne = Safe::new(&me, 0, 0, None, 1, "ben");
-        assert_eq!(ohne.encode().len(), 32 + 3 + 4 + 1 + 3 + 64, "108 b ohne position");
+        assert_eq!(
+            ohne.encode().len(),
+            32 + 3 + 4 + 1 + 3 + 64,
+            "108 b ohne position"
+        );
         // jede aenderung bricht die signatur
         let mut f = back.clone();
         f.status = 0;
@@ -613,10 +922,22 @@ mod tests {
         assert!(lang.name.len() <= SAFE_NAME_MAX && lang.verify().is_ok());
         // suche: teilwort, gross/klein egal
         assert!(s.matches("LÓPEZ") && s.matches("mar") && !s.matches("m") && !s.matches("ben"));
-        let q = Seek { query: "maria".into(), time_s: 7 };
+        let q = Seek {
+            query: "maria".into(),
+            time_s: 7,
+        };
         assert_eq!(Seek::decode(&q.encode()).unwrap(), q);
-        assert!(Seek::decode(&Seek { query: "m".into(), time_s: 7 }.encode()).is_err());
-        assert!(Kind::from_u8(10).unwrap() == Kind::Safe && Kind::from_u8(11).unwrap() == Kind::Seek);
+        assert!(Seek::decode(
+            &Seek {
+                query: "m".into(),
+                time_s: 7
+            }
+            .encode()
+        )
+        .is_err());
+        assert!(
+            Kind::from_u8(10).unwrap() == Kind::Safe && Kind::from_u8(11).unwrap() == Kind::Seek
+        );
     }
 
     #[test]
@@ -629,6 +950,16 @@ mod tests {
         let (d, rest) = Header::decode(&e).unwrap();
         assert_eq!(d, h);
         assert!(rest.is_empty());
+        // reichweite in stufen, hops bis 15
+        for (max, want) in [(0, 0), (7, 7), (9, 11), (15, 15)] {
+            h.max_hops = max;
+            h.hops = 15;
+            let (d, _) = Header::decode(&h.encode()).unwrap();
+            assert_eq!((d.max_hops, d.hops), (want, 15));
+        }
+        let mut f = frame(&h, &[]);
+        set_reach(&mut f, 11);
+        assert_eq!(Header::decode(&f).unwrap().0.max_hops, 11);
     }
 
     #[test]
@@ -651,7 +982,12 @@ mod tests {
         let t = Trace {
             reply: true,
             reference: [1, 2, 3, 4],
-            hops: vec![TraceHop { node: NodeId([1, 1, 1]), rssi_neg: 48, snr_q: -12, transport: 2 }],
+            hops: vec![TraceHop {
+                node: NodeId([1, 1, 1]),
+                rssi_neg: 48,
+                snr_q: -12,
+                transport: 2,
+            }],
         };
         assert_eq!(Trace::decode(&t.encode()).unwrap(), t);
     }
@@ -659,7 +995,9 @@ mod tests {
     #[test]
     fn bloom_has_no_false_negatives() {
         let mut b = Bloom::default();
-        let ids: Vec<[u8; 4]> = (0..50u32).map(|i| i.wrapping_mul(2654435761).to_be_bytes()).collect();
+        let ids: Vec<[u8; 4]> = (0..50u32)
+            .map(|i| i.wrapping_mul(2654435761).to_be_bytes())
+            .collect();
         ids.iter().for_each(|&i| b.insert(i));
         assert!(ids.iter().all(|&i| b.contains(i)));
     }

@@ -59,6 +59,20 @@ class RustBackend extends Backend with RustMedia {
   List<Attach> get safes => [for (final p in _m.safes()) fromPayload(p)!];
 
   @override
+  int sendMark(int kind, double lat, double lon) => _m.sendMark(kind: kind, lat: lat, lon: lon);
+
+  @override
+  void voteMark(int id, bool yes) => _m.vote(mark: id, yes: yes);
+
+  @override
+  List<MapPoint> get mapPoints => [
+        for (final m in _m.marks())
+          MapPoint(
+              id: m.id, kind: m.kind, lat: m.lat, lon: m.lon, timeS: m.timeS, yes: m.yes, no: m.no, mine: m.mine,
+              lastYesS: m.lastYesS),
+      ];
+
+  @override
   void markRead(int msgId) => _m.markRead(msgId: msgId);
 
   @override

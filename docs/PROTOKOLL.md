@@ -68,7 +68,7 @@ Die 12 Logo-Generatoren sind Teil der App und deterministisch. `stil + variante`
 ```
 byte  bits  feld
 0     4|4   version (=1) | art
-1     2|3|3 prio | hops (bisher) | max-hops
+1     2|4|2 prio | hops (bisher, 0-15) | reichweite (0, 7, 11, 15 sprünge)
 2-5   32    nachrichten-id (zufall)         -> duplikate erkennen
 6-8   24    ziel (node-id, kanal-id oder 0xFFFFFF = alle)
 9     8     restlaufzeit in 6-min-schritten (240 = 24 h)
@@ -90,7 +90,10 @@ byte  bits  feld
 | 9 | FRAG | Fragment einer großen Nachricht |
 | 10 | SAFE | „ich bin in sicherheit“: **unverschlüsselt, signiert**, an alle (4.5) |
 | 11 | SEEK | Personensuche nach einem Namen, an alle (4.5) |
-| 12–15 | — | reserviert |
+| 12 | FOUND | Retter: „diese verschüttete Person ist gefunden“, **signiert**, an alle (4.6) |
+| 13 | MARK | Lagekarte: Punkt (Wasser, Gefahr, Sammelpunkt …), an alle (4.7) |
+| 14 | VOTE | Lagekarte: „stimmt“ / „stimmt nicht mehr“ zu einem Punkt (4.7) |
+| 15 | — | reserviert |
 
 **`prio`:** 0 = SOS, 1 = Nachricht, 2 = Quittung/Status, 3 = Hintergrund (Profil, Sync).
 
@@ -107,7 +110,19 @@ Quittungen und Antworten laufen über den **Rückweg**: Jeder Knoten merkt sich 
    - Vorher wartet er eine Zeit, die **mit besserem Empfang länger** wird. Dadurch senden weit entfernte Knoten zuerst.
    - Hört ein Knoten in der Wartezeit dieselbe Nachricht von einem anderen, lässt er sie fallen.
 2. **Bekanntes Ziel: gerichtet.** Nach der ersten Zustellung kennt jeder Knoten auf dem Weg den nächsten Hop zum Ziel. Folgenachrichten gehen nur diesen Weg. Fällt der Weg aus, wird wieder geflutet.
-3. **Transportwahl pro Hop:** schnellster verfügbarer Weg (WLAN > BLE > LoRa-schnell > LoRa-weit > Funk). Bei großen Inhalten gilt: Fotos und Sprache warten lieber auf BLE oder WLAN, wenn der Empfänger in den nächsten Minuten erreichbar ist.
+3. **Reichweite in Ringen.** Eine Nachricht startet mit 7 Sprüngen. Kommt nach 20 s keine Quittung,
+   geht die Wiederholung mit 11, danach mit 15 Sprüngen hinaus (2 Bit im Kopf: 0, 7, 11, 15). Wer die
+   Nachricht schon kennt, streut sie bei größerer Reichweite genau einmal weiter; wer ihre Quittung schon
+   gesehen hat, schickt nur die Quittung zurück. Notrufe starten gleich mit 11 Sprüngen.
+4. **Gelernte Wege zählen nicht gegen die Grenze.** Ist die Reichweite verbraucht, geht eine Nachricht
+   trotzdem weiter, wenn der Knoten einen gelernten Weg zum Ziel kennt (gerichtet, ein Funkspruch je Sprung).
+   Nach dem ersten Kontakt erreichen Folgenachrichten so auch Ziele hinter 15 Sprüngen.
+5. **Vorrang beim Senden.** Was auf dieselbe Verbindung wartet, geht nach `prio` hinaus: Notruf vor
+   Nachricht vor Quittung/Status vor Hintergrund. Ein laufender Funkspruch wird nicht unterbrochen.
+6. **Sendebremse je Nachbar.** Fremde Rahmen eines Nachbarn leitet ein Handy mit höchstens 20 je Sekunde
+   weiter (Vorrat 200 für Spitzen); Notrufe sind ausgenommen. Notrufe desselben Absenders werden höchstens
+   alle 20 s weitergeleitet (angezeigt werden alle). Ein Handy, das das Netz flutet, bremst so nur sich selbst.
+7. **Transportwahl pro Hop:** schnellster verfügbarer Weg (WLAN > BLE > LoRa-schnell > LoRa-weit > Funk). Bei großen Inhalten gilt: Fotos und Sprache warten lieber auf BLE oder WLAN, wenn der Empfänger in den nächsten Minuten erreichbar ist.
 
 ### 3.4 Speichern und weiterleiten
 
@@ -125,6 +140,24 @@ zustand: 1 = zugestellt (gerät), 2 = gelesen (person), 3 = abgelehnt/unbekannt
 - **Eine Quittung kostet 3 B.** Sie wird gesammelt und an die nächste Nachricht in Gegenrichtung angehängt, wenn diese innerhalb von 30 s kommt.
 - **Anzeige:** `~ wartet` · `> im netz` · `>> zugestellt` · `>>> gelesen`.
 - Lesebestätigungen lassen sich abschalten (Datenschutz). Dann wird nur `zugestellt` gesendet.
+
+### 3.6 Schutzmodus (umgesetzt)
+
+Wer sich verstecken muss, schaltet unter *ich* um. Der Kern kennt dafür vier Schalter (`Config`):
+weiterleiten, quittieren, auf Suchen antworten, Lesebestätigungen.
+
+| Modus | wirbt (BLE) | leitet weiter | quittiert | antwortet auf Suchen | Name im HELLO |
+|---|---|---|---|---|---|
+| normal | ja | ja | ja | ja | ja |
+| leise | nein | ja | ja | nein | ja |
+| unsichtbar | nein | nein | nein | nein | nein |
+
+- Wer nicht wirbt, sucht selbst und verbindet sich mit jedem Handy, das er sieht. Zwei leise Handys finden
+  sich deshalb nicht gegenseitig.
+- **Unsichtbar** gibt beim Abgleich (SYNC-OFFER) nur eigene Nachrichten heraus, keine fremden.
+- Ehrlich: Jeder Funk ist ortbar. Auch „unsichtbar“ sendet, sobald man schreibt oder sich verbindet.
+- **Schnell-Löschen:** langer Druck auf den Knopf (oder, wenn eingeschaltet, 5× kräftig schütteln in 3 s)
+  löscht Schlüssel, Kontakte, Chats und Einstellungen. Danach startet die App wie neu installiert.
 
 ---
 
@@ -205,6 +238,46 @@ In der Simulation (Gitter 5×5, alle kennen die Meldung) kommen so 1–2 Antwort
 
 Wer selbst gesucht wird und noch nichts gemeldet hat, sieht in der App einen gelben Balken
 „jemand sucht nach dir“ und kann mit einem Tippen antworten.
+
+### 4.6 Gefunden (umgesetzt)
+
+Der **Suchmodus für Retter** (Notfall → *orten*) zeigt verschüttete Handys in der Nähe nach Signalstärke:
+geglättet (gleitender Mittelwert), mit Verlauf, „wärmer / kälter“ und auf Wunsch einem Ton, der schneller
+wird, je näher man kommt. Bluetooth sucht schnell, solange die Seite offen ist (Android: Funde alle 250 ms
+statt 2 s). Name und Schlüssel kommen aus dem HELLO, sobald der Retter verbunden ist; sonst aus dem Notruf
+mit passendem Werbe-Namen.
+
+**FOUND** (Art 12, Priorität Nachricht, an alle, signiert, 132 B):
+
+```
+32 B  gefunden (öffentlicher schlüssel der verschütteten person)
+32 B  retter (öffentlicher schlüssel)
+4 B   zeit (unix-sekunden)
+64 B  ed25519-signatur des retters über "og/1/found" + alle felder davor
+```
+
+Andere Retter sehen „gefunden von …“ und suchen dort nicht weiter. Die Meldung bleibt 3 Tage im Netz.
+
+### 4.7 Lagekarte (umgesetzt)
+
+Punkte auf der Karte, die alle sehen: Wasser, Essen, Unterkunft, Arzt, Strom, Netz, Sammelpunkt, Gefahr,
+gesperrt, Feuer, Überflutung, Einsturz.
+
+**MARK** (Art 13, Priorität Status, 16 B): `[art 1 B][position 11 B][zeit 4 B]`.
+Die Punkt-ID sind die ersten 4 B von `blake2s("og/1/mark" + punkt)`; derselbe Punkt hat überall dieselbe ID.
+Punkte verfallen je Art: Feuer nach 6 h; Essen, Strom, Netz nach 12 h; Unterkunft, Sammelpunkt, Einsturz
+nach 3 Tagen; alles andere nach 24 h.
+
+**VOTE** (Art 14, Priorität Status, 13 B): `[punkt-id 4 B][stimmt 1 B][wähler 4 B][zeit 4 B]`.
+`wähler` = erste 4 B von `blake2s("og/1/voter" + schlüssel)`: jede Person zählt je Punkt einmal (neueste
+Stimme gilt), ohne dass ihr Schlüssel sichtbar wird. Wer einen Punkt setzt, zählt als erste Bestätigung.
+Die Karte zeigt „von 7 bestätigt · zuletzt vor 40 min“; Punkte verblassen mit dem Alter der letzten
+Bestätigung und noch stärker, wenn mehr „stimmt nicht mehr“ als „stimmt“ sagen. Gefahren (Feuer,
+Überflutung, Einsturz, Gefahr) haben eine gepunktete Fläche.
+
+Punkte, Stimmen und Gefunden-Meldungen leben länger als der 24-h-Speicher: Läuft die gespeicherte Kopie ab,
+legt jedes Handy sie unter neuer ID wieder in den Speicher (ohne zu senden). Neue Nachbarn bekommen sie beim
+Abgleich. Was ein Handy schon kennt, leitet es nicht erneut weiter.
 
 ---
 
@@ -370,6 +443,11 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
   [len 1 B][cmd 1 B][daten]
   cmd: 0x01 SEND  0x02 RECV  0x03 CONFIG(region, preset, leistung)  0x04 STATUS(akku, airtime, nachbarn)
   ```
+- **Werbung:** Werbe-Name `og` + 6 Hex-Zeichen der Node-ID; in GROSSBUCHSTABEN als Notfall-Kennzeichen
+  (Verschüttet-Modus). Im Schutzmodus *leise* und *unsichtbar* wird nicht geworben. Im Suchmodus meldet
+  Android Funde alle 250 ms statt alle 2 s.
+- **Vorrang:** Die Bridge gibt die Stücke wartender Rahmen nach `prio` sortiert heraus (stabil, die
+  Stücke eines Rahmens bleiben zusammen).
 - **iOS-Hintergrund:** Scannen geht nur mit Service-UUID und deutlich langsamer. Das Begleitgerät übernimmt das Speichern, während das iPhone schläft.
 
 #### 6.1.1 BLE-Verbindungsschicht (umgesetzt in `og-core/src/link.rs`)
@@ -624,10 +702,13 @@ Zum Vergleich: Bei 1 % Duty-Cycle stehen in EU868 **36 s Sendezeit pro Stunde** 
 5. **Funk- und Rechtsfragen je Land:** Leistung, Duty-Cycle, Amateurfunk, PMR.
 6. **Metadaten-Schutz:** Auffüllen auf feste Größenklassen kostet Bytes. Vermutlich nur als Option.
 7. **Last und Reichweite** (`core/og-core/examples/load.rs`, 100 Handys im 10×10-Gitter über Bluetooth):
-   100–3000 Nachrichten pro Minute kosten je Handy ~40–1000 B/s. Das tragen Bluetooth und WLAN
-   leicht; LoRa (~2 B/s im Mittel je Gerät) ist der Engpass. Ankunft ~60 %, unabhängig von der
-   Last: Paare, die mehr als 7 Sprünge auseinander liegen, erreicht die Sprunggrenze nicht.
-   Geplant: mehr Sprünge auf gelernten Wegen, Vorrang-Warteschlange je Verbindung, Sendebremse je Absender.
+   100–3000 Nachrichten pro Minute kosten je Handy ~30–500 B/s. Das tragen Bluetooth und WLAN
+   leicht; LoRa (~2 B/s im Mittel je Gerät) ist der Engpass.
+   Mit Reichweite in Ringen und gelernten Wegen (3.3) kommen 99,8–100 % an (vorher ~60 %, weil Paare
+   hinter 7 Sprüngen nie erreicht wurden), mit 54–100 statt ~105 Funksprüchen je Nachricht.
+   Im Stau (36 Handys, LoRa-Geschwindigkeit, 300 Nachrichten in 10 s) braucht ein Notruf quer durchs
+   Netz mit Vorrang 7 s, in einfacher Reihenfolge 48 s. Offen: echte Kanal-Kollisionen, die der
+   Simulator nicht kennt, und Messungen auf Geräten.
 
 ## 11. Nächste Schritte
 
@@ -635,11 +716,11 @@ Zum Vergleich: Bei 1 % Duty-Cycle stehen in EU868 **36 s Sendezeit pro Stunde** 
 2. **Firmware für Heltec V3 / XIAO ESP32-S3 + SX1262:** RadioLib, OGL-Rahmen, Begleiter-Protokoll über BLE, Relais-Modus mit Speichern.
    Dazu ein **offenes Notruf-WLAN** mit Anmeldeseite (eigener DNS, wie im Hotel-WLAN): Handys ohne App bekommen
    die Gast-Seite (8.5) automatisch angezeigt, ohne Passwort und ohne QR-Code.
-3. **Verschüttet-Modus:** umgesetzt (6.1.1). Offen ist ein Vordergrund-Dienst, damit Android die App nicht nach
-   Stunden im Hintergrund beendet. Dazu kommen Messungen des Akkuverbrauchs auf echten Geräten und ein automatischer
-   Start, wenn das Handy nach einem Notruf lange still liegt.
-4. **Suchmodus für Retter:** Signalstärke (RSSI) von Notruf-Handys in der Nähe, geglättet, mit Verlauf
-   („wärmer – kälter“ wie ein Lawinensuchgerät), mehrere Verschüttete getrennt.
+3. **Verschüttet-Modus und Suchmodus:** umgesetzt (6.1.1, 4.6). Offen ist ein Vordergrund-Dienst, damit Android
+   die App nicht nach Stunden im Hintergrund beendet. Dazu kommen Messungen von Akkuverbrauch und Signalstärke
+   auf echten Geräten (Entfernungsschätzung kalibrieren) und ein automatischer Start, wenn das Handy nach einem
+   Notruf lange still liegt.
+4. **Schutzmodus:** umgesetzt (3.6). Offen ist eine Tarnansicht (die App sieht aus wie ein Taschenrechner).
 5. **Testaufbau:** 2 Handys + Heltec + XIAO, Messung von Reichweite, Airtime und Meshtastic-Koexistenz.
 6. **Benchmark-Korpus für og-pack** und Prototyp des Codecs.
 7. **Kartenpaket-Pipeline:** OSM-Extrakt → ASCII-Schema → PMTiles, Größe messen.

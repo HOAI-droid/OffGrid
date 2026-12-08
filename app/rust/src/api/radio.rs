@@ -39,6 +39,40 @@ pub enum RadioEventKind {
     Safe,
     /// Jemand sucht nach einem Namen, `payload` = Seek.
     Seek,
+    /// Ein Retter hat jemanden gefunden: `key` = gefunden, `text` = Finder (Hex).
+    Found,
+    /// Lagekarte geaendert (neuer Punkt oder Stimme): [Radio::marks] neu lesen.
+    Map,
+}
+
+/// Punkt der Lagekarte fuer die App.
+#[derive(Clone, Debug)]
+pub struct MapMark {
+    pub id: u32,
+    pub kind: u8,
+    pub lat: f64,
+    pub lon: f64,
+    pub time_s: u32,
+    pub yes: u32,
+    pub no: u32,
+    /// meine Stimme: -1 keine, 0 stimmt nicht mehr, 1 stimmt
+    pub mine: i8,
+    pub last_yes_s: u32,
+}
+
+/// Gefunden-Meldung fuer die App (Schluessel als Hex).
+#[derive(Clone, Debug)]
+pub struct FoundInfo {
+    pub found: String,
+    pub finder: String,
+    pub time_s: u32,
+}
+
+/// Werbe-Name, mit dem das Handy mit diesem Schluessel im Verschuettet-Modus
+/// wirbt (`OG` + Node-ID). Damit ordnet der Suchmodus Notrufe und Signale zu.
+#[frb(sync)]
+pub fn buried_adv_name(key: String) -> Option<String> {
+    unhex32(&key).map(|k| link::adv_name_buried(PublicId(k).node_id().0))
 }
 
 /// Ereignis fuer die App. Nicht jedes Feld ist bei jeder Art gesetzt.
@@ -91,9 +125,28 @@ pub struct Radio {
     node: Node,
     hello: Hello,
     links: BTreeMap<LinkId, LinkState>,
-    out: Vec<Chunk>,
+    /// Ausgehende Stuecke mit Prioritaet (0 = Notruf/Verwaltung ... 3 = Hintergrund)
+    out: Vec<(u8, Chunk)>,
     events: Vec<RadioEvent>,
     buried: bool,
+    /// Schutzmodus: 0 normal, 1 leise, 2 unsichtbar
+    protect: u8,
+    /// eigener Name (im HELLO fehlt er, wenn unsichtbar)
+    name: String,
+}
+
+pub(crate) fn map_mark(m: og_core::mesh::MarkInfo) -> MapMark {
+    MapMark {
+        id: u32::from_be_bytes(m.id),
+        kind: m.mark.kind,
+        lat: m.mark.position.lat(),
+        lon: m.mark.position.lon(),
+        time_s: m.mark.time_s,
+        yes: m.yes,
+        no: m.no,
+        mine: m.mine.map_or(-1, |y| y as i8),
+        last_yes_s: m.last_yes_s,
+    }
 }
 
 fn hex(b: &[u8]) -> String {
@@ -131,6 +184,7 @@ impl Radio {
         let s: [u8; 32] = secret.try_into().map_err(|_| anyhow::anyhow!("schluessel muss 32 B haben"))?;
         let id = Identity::from_secret(s);
         let logo = Logo::new(logo_style, logo_variant & 0x0fff).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        let hello_name = name.clone();
         let hello = Hello { key: id.public(), logo, profile_version: 1, name };
         Ok(Radio {
             node: Node::new(id, Box::new(OsRng), Config::default()),
@@ -139,6 +193,8 @@ impl Radio {
             out: vec![],
             events: vec![],
             buried: false,
+            protect: 0,
+            name: hello_name,
         })
     }
 
@@ -171,11 +227,36 @@ impl Radio {
         self.buried = buried;
     }
 
+    /// Schutzmodus: 0 normal, 1 leise (wirbt nicht, sendet nichts von selbst,
+    /// leitet weiter), 2 unsichtbar (wirbt nicht, nur empfangen, Name verborgen).
+    #[frb(sync)]
+    pub fn set_protect(&mut self, mode: u8) {
+        use og_core::mesh::Protect;
+        self.protect = mode.min(2);
+        self.node.cfg.set_protect(match self.protect {
+            0 => Protect::Normal,
+            1 => Protect::Quiet,
+            _ => Protect::Hidden,
+        });
+        self.hello.name = if self.protect >= 2 { String::new() } else { self.name.clone() };
+    }
+
+    /// Soll Bluetooth werben? Im Schutzmodus nicht – ausser verschuettet,
+    /// dann muss man gefunden werden.
+    #[frb(sync)]
+    pub fn advertises(&self) -> bool {
+        self.buried || self.protect == 0
+    }
+
     /// Soll ich mich mit dem Geraet mit diesem Werbe-Namen verbinden?
     /// (Nur einer von beiden baut die Verbindung auf; zu Verschuetteten
     /// verbindet sich jeder, sie selbst verbinden nie.)
     #[frb(sync)]
     pub fn should_connect(&self, peer_adv_name: String) -> bool {
+        // wer nicht wirbt, wird nicht gefunden: dann baue ich selbst auf
+        if !self.advertises() {
+            return link::parse_adv_name(&peer_adv_name).is_some();
+        }
         link::should_connect_to(self.node.node_id().0, self.buried, &peer_adv_name)
     }
 
@@ -185,12 +266,13 @@ impl Radio {
         if let Ok(l) = Logo::new(logo_style, logo_variant & 0x0fff) {
             self.hello.logo = l;
         }
-        self.hello.name = name;
+        self.hello.name = if self.protect >= 2 { String::new() } else { name.clone() };
+        self.name = name;
         self.hello.profile_version = self.hello.profile_version.wrapping_add(1);
         let p = Packet::Hello(self.hello.clone());
         for (&id, l) in &mut self.links {
             for data in l.codec.split(&p) {
-                self.out.push(Chunk { link: id, data });
+                self.out.push((0, Chunk { link: id, data }));
             }
         }
     }
@@ -207,7 +289,7 @@ impl Radio {
     pub fn link_up(&mut self, link: u32, chunk: u32, now_ms: u64) {
         let mut codec = LinkCodec::new(chunk as usize);
         for data in codec.split(&Packet::Hello(self.hello.clone())) {
-            self.out.push(Chunk { link, data });
+            self.out.push((0, Chunk { link, data }));
         }
         self.links.insert(link, LinkState { codec, peer: None, rssi: -70 });
         self.node.link_up(link, now_ms);
@@ -359,6 +441,51 @@ impl Radio {
         self.node.safes().into_iter().map(ct::from_safe).collect()
     }
 
+    /// Retter: Person mit diesem Schluessel (Hex) als gefunden melden.
+    #[frb(sync)]
+    pub fn send_found(&mut self, key: String, now_ms: u64) -> anyhow::Result<u32> {
+        let k = unhex32(&key).ok_or_else(|| anyhow::anyhow!("schluessel ungueltig"))?;
+        let id = self.node.send_found(PublicId(k), now_ms);
+        self.pump();
+        Ok(u32::from_be_bytes(id))
+    }
+
+    /// Alle Gefunden-Meldungen, neueste zuerst.
+    #[frb(sync)]
+    pub fn founds(&self) -> Vec<FoundInfo> {
+        self.node
+            .founds()
+            .into_iter()
+            .map(|f| FoundInfo { found: hex(&f.found.0), finder: hex(&f.finder.0), time_s: f.time_s })
+            .collect()
+    }
+
+    /// Punkt auf die Lagekarte setzen. Liefert die Punkt-ID.
+    #[frb(sync)]
+    pub fn send_mark(&mut self, kind: u8, lat: f64, lon: f64, now_ms: u64) -> anyhow::Result<u32> {
+        anyhow::ensure!((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon), "koordinate ungueltig");
+        let id = self
+            .node
+            .send_mark(kind, Position::from_degrees(lat, lon, 30.0, 0), now_ms)
+            .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        self.pump();
+        Ok(u32::from_be_bytes(id))
+    }
+
+    /// "stimmt" / "stimmt nicht mehr" zu einem Punkt.
+    #[frb(sync)]
+    pub fn vote(&mut self, mark: u32, yes: bool, now_ms: u64) -> anyhow::Result<()> {
+        self.node.vote(mark.to_be_bytes(), yes, now_ms).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        self.pump();
+        Ok(())
+    }
+
+    /// Gueltige Punkte der Lagekarte, neueste zuerst.
+    #[frb(sync)]
+    pub fn marks(&self, now_ms: u64) -> Vec<MapMark> {
+        self.node.marks(now_ms).into_iter().map(map_mark).collect()
+    }
+
     #[frb(sync)]
     pub fn send_sos(&mut self, lat: f64, lon: f64, acc_m: f64, code: u8, now_ms: u64) -> anyhow::Result<u32> {
         anyhow::ensure!((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon), "koordinate ungueltig");
@@ -375,7 +502,11 @@ impl Radio {
 
     #[frb(sync)]
     pub fn take_chunks(&mut self) -> Vec<Chunk> {
-        std::mem::take(&mut self.out)
+        // Vorrang: Notrufe vor Nachrichten vor Status vor Hintergrund. Stabil sortiert,
+        // die Stuecke eines Rahmens bleiben zusammen und in Reihenfolge.
+        let mut out = std::mem::take(&mut self.out);
+        out.sort_by_key(|(p, _)| *p);
+        out.into_iter().map(|(_, c)| c).collect()
     }
 
     #[frb(sync)]
@@ -392,7 +523,7 @@ impl Radio {
     fn emit(&mut self, link: LinkId, frame: &[u8]) {
         if let Some(l) = self.links.get_mut(&link) {
             for data in l.codec.split(&Packet::Frame(frame.to_vec())) {
-                self.out.push(Chunk { link, data });
+                self.out.push((frame[1] >> 6, Chunk { link, data }));
             }
         }
     }
@@ -449,6 +580,20 @@ impl Radio {
                     e.hops = hops;
                     e.text = ct::payload_summary(&p);
                     e.payload = Some(p);
+                    e
+                }
+                Event::Found { msg_id, found, hops } => {
+                    let mut e = RadioEvent::new(RadioEventKind::Found);
+                    e.key = hex(&found.found.0);
+                    e.text = hex(&found.finder.0);
+                    e.msg_id = u32::from_be_bytes(msg_id);
+                    e.hops = hops;
+                    e
+                }
+                Event::Mark { msg_id, hops, .. } | Event::Vote { msg_id, hops, .. } => {
+                    let mut e = RadioEvent::new(RadioEventKind::Map);
+                    e.msg_id = u32::from_be_bytes(msg_id);
+                    e.hops = hops;
                     e
                 }
                 Event::Delivered { msg_id } => {

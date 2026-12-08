@@ -156,7 +156,7 @@ class WlanTransport implements BleTransport {
 
   /// WLAN hat keine eigene Werbung; die Verbindungen bleiben, wie sie sind.
   @override
-  Future<void> advertise(String name, {bool lowPower = false}) async {}
+  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false}) async {}
 
   @override
   Future<void> start(String name) async {
@@ -290,9 +290,9 @@ class MultiTransport implements BleTransport {
   Stream<BleEvent> get events => _ctl.stream;
 
   @override
-  Future<void> advertise(String name, {bool lowPower = false}) async {
-    await wlan.advertise(name, lowPower: lowPower);
-    await ble.advertise(name, lowPower: lowPower);
+  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false}) async {
+    await wlan.advertise(name, lowPower: lowPower, hidden: hidden, fast: fast);
+    await ble.advertise(name, lowPower: lowPower, hidden: hidden, fast: fast);
   }
 
   @override

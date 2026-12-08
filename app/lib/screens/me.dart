@@ -161,6 +161,10 @@ class _MeScreenState extends State<MeScreen> {
                   title: tr.language,
                   child: LangPicker(lang: ses.lang, onPick: ses.setLanguage),
                 ),
+              HatchPanel(
+                title: tr.protectTitle,
+                child: ProtectPanel(store: widget.store, session: widget.session),
+              ),
             ],
           ),
         ),
@@ -189,6 +193,55 @@ class _Toggle extends StatelessWidget {
           child: Text('[${value ? 'x' : ' '}] $label', style: ogStyle(12, value ? a : Og.mid)),
         ),
       ),
+    );
+  }
+}
+
+/// Schutzmodus: normal / leise / unsichtbar, dazu Schnell-Loeschen.
+class ProtectPanel extends StatelessWidget {
+  const ProtectPanel({super.key, required this.store, this.session});
+  final ChatStore store;
+  final Session? session;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    final mode = store.protect;
+    const colors = [null, Og.amber, Og.red];
+    final ses = session;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            for (var i = 0; i < 3; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(
+                child: OgButton(tr.protectModes[i],
+                    color: colors[i] ?? a, filled: mode == i, minHeight: 34, fontSize: 11, onTap: () => store.setProtect(i)),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(tr.protectInfo[mode], style: ogStyle(11, Og.text)),
+        const SizedBox(height: 4),
+        Text(tr.protectWarn, style: ogStyle(10, Og.dim)),
+        if (ses != null) ...[
+          const SizedBox(height: 8),
+          _Toggle(tr.wipeShake, ses.shakeWipe, ses.setShakeWipe),
+          Semantics(
+            button: true,
+            label: tr.wipeBtn,
+            child: GestureDetector(
+              onLongPress: ses.wipe,
+              child: OgButton(tr.wipeBtn, color: Og.red, minHeight: 40, onTap: () {}),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(tr.wipeInfo, style: ogStyle(10, Og.dim)),
+        ],
+      ],
     );
   }
 }

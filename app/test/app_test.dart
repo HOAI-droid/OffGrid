@@ -11,6 +11,9 @@ import 'package:offgrid/backend/backend.dart';
 import 'package:offgrid/backend/device.dart';
 import 'package:offgrid/backend/payload_map.dart';
 import 'package:offgrid/backend/session.dart';
+import 'package:offgrid/ascii/widgets.dart';
+import 'package:offgrid/map/map_view.dart';
+import 'package:offgrid/backend/storage.dart';
 import 'package:offgrid/main.dart';
 import 'package:offgrid/map/basemap.dart';
 import 'package:offgrid/src/rust/frb_generated.dart';
@@ -456,6 +459,148 @@ void main() {
     expect(back.summary, 'somos 4 pessoas, precisamos de água, estrada bloqueada');
     setLang(Lang.de);
     expect(Attach.phrases(const [(120, null)]).summary, '[baustein 120]', reason: 'neuere app');
+    done();
+  });
+
+  testWidgets('suchmodus fuer retter: signale, waermer, gefunden', (t) async {
+    final fake = FakeBackend();
+    final store = await pumpApp(t, Stage.app, backend: fake);
+    // ein verschuetteter hat gerufen; sein signal kommt naeher
+    final key = 'c4a1d3e8${'0' * 56}';
+    fake.inject(MeshEv(EvKind.sos,
+        hops: 2, attach: Attach(AttachKind.sos, lat: 50.1201, lon: 8.6950, accM: 30, num: sosBuriedCode, key: key)));
+    store.tick(100);
+    final t0 = store.clock();
+    final near = BuriedSignal(fake.buriedAdvName(key)!);
+    for (final r in [-84, -82, -80, -77, -75, -72, -70, -68, -66, -64]) {
+      near.add(t0, r);
+    }
+    final far = BuriedSignal('OG77AA01');
+    for (final r in [-88, -90, -91, -93]) {
+      far.add(t0, r);
+    }
+    fake.signals.addAll([far, near]);
+    await t.tap(find.text('!sos'));
+    await frames(t, 4);
+    await t.tap(find.text('orten'));
+    await frames(t, 20);
+    expect(fake.searching, isTrue, reason: 'bluetooth sucht schnell');
+    expect(find.text('verschüttete in der nähe: 2'), findsOneWidget);
+    expect(find.textContaining('wärmer ++'), findsOneWidget);
+    expect(find.textContaining('!! unbekannt#c4a1 · verschüttet'), findsOneWidget, reason: 'zum notruf zugeordnet');
+    expect(find.textContaining('!! OG77AA01'), findsOneWidget);
+    expect(find.text('[ gefunden ]'), findsOneWidget, reason: 'nur wer einen schluessel hat');
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/search.png'));
+
+    await t.tap(find.text('[ gefunden ]'));
+    await frames(t, 2);
+    expect(store.foundOf(key)?.finder, 'me');
+    expect(find.text('gefunden von du · ${hhmm(DateTime.fromMillisecondsSinceEpoch(store.founds.first.timeS * 1000))}'),
+        findsOneWidget);
+    expect(find.text('verschüttete in der nähe: 1'), findsOneWidget);
+    // auch beim notruf vermerkt
+    await t.tap(find.text('notruf'));
+    await frames(t, 4);
+    expect(find.textContaining('gefunden von du'), findsOneWidget);
+    expect(fake.searching, isFalse, reason: 'suchmodus aus, sobald die seite zu ist');
+    done();
+  });
+
+  testWidgets('schutzmodus und schnell-loeschen', (t) async {
+    await phone(t);
+    addTearDown(() => setLang(Lang.de));
+    final kv = MemStore(), secret = MemSecret();
+    await kv.write('setup', '1');
+    await kv.write('chats', '{}');
+    secret.v = List.filled(32, 7);
+    final fake = FakeBackend();
+    final store = ChatStore(fake, autoTick: false, clock: () => DateTime(2026, 12, 7, 12, 40));
+    final ses = Session.fixed(store, kv: kv, secret: secret);
+    await t.pumpWidget(OffGridApp(session: ses, stage: Stage.app));
+    await t.tap(find.text('4 ich'));
+    await frames(t, 10);
+    await t.dragUntilVisible(find.text(tr.wipeBtn), find.byType(ListView).first, const Offset(0, -300));
+    await t.pump();
+    expect(find.text(tr.protectInfo[0]), findsOneWidget);
+    await t.tap(find.text('leise'));
+    await t.pump();
+    expect(fake.protect, Protect.quiet);
+    expect(find.text(tr.protectInfo[1]), findsOneWidget);
+    await t.tap(find.text('unsichtbar'));
+    await t.pump();
+    expect(store.protect, Protect.hidden);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/protect.png'));
+
+    // schuetteln einschalten (gespeichert)
+    await t.tap(find.text('[ ] ${tr.wipeShake}'));
+    await t.pump();
+    expect(ses.shakeWipe, isTrue);
+    expect(await kv.read('shakeWipe'), '1');
+
+    // kurzes tippen loescht nicht, langes druecken schon
+    await t.tap(find.text(tr.wipeBtn));
+    await t.pump();
+    expect(secret.v, isNotNull);
+    await t.longPress(find.text(tr.wipeBtn));
+    await frames(t, 30);
+    expect(secret.v, isNull);
+    expect(kv.data, isEmpty);
+    expect(ses.shakeWipe, isFalse);
+    expect(find.text(tr.setupTitle), findsOneWidget, reason: 'wieder bei der einrichtung');
+    expect(ses.store, isNot(same(store)), reason: 'frischer zustand');
+    done();
+  });
+
+  test('schuetteln: 5 kraeftige spitzen in 3 s', () {
+    final c = ShakeCounter();
+    final t0 = DateTime(2026);
+    DateTime at(int ms) => t0.add(Duration(milliseconds: ms));
+    expect(c.add(at(0), 10), isFalse, reason: 'zu schwach');
+    for (var i = 0; i < 4; i++) {
+      expect(c.add(at(i * 300), 30), isFalse);
+    }
+    expect(c.add(at(1000), 30), isFalse, reason: 'zu dicht an der letzten spitze');
+    expect(c.add(at(1500), 30), isTrue);
+    // langsames schuetteln zaehlt nicht
+    for (var i = 0; i < 6; i++) {
+      expect(c.add(at(10000 + i * 1000), 30), isFalse);
+    }
+  });
+
+  testWidgets('lagekarte: punkte, gefahrenflaeche, setzen, abstimmen', (t) async {
+    await t.runAsync(() => BaseMap.load());
+    final fake = FakeBackend();
+    final store = await pumpApp(t, Stage.app, backend: fake);
+    store.here = (lat: 50.1109, lon: 8.6821, acc: 8.0);
+    expect(store.points.length, 4);
+    // die wasserstelle direkt anwaehlen
+    store.showOnMap(50.1150, 8.6950);
+    await t.pump();
+    await frames(t, 4);
+    expect(find.text('~ wasser'), findsOneWidget);
+    expect(find.textContaining('von 4 bestätigt · zuletzt vor 20 min'), findsOneWidget);
+    await t.tap(find.text('[ stimmt nicht mehr ]'));
+    await t.pump();
+    final w = store.points.firstWhere((p) => p.id == 0x51);
+    expect((w.yes, w.no, w.mine), (4, 1, 0));
+    expect(find.textContaining('1: stimmt nicht mehr'), findsOneWidget);
+    await t.tap(find.text('x').last);
+    await t.pump();
+    // weiter heraus: ueberflutung als gerasterte flaeche sichtbar
+    await t.tap(find.text('-'));
+    await frames(t, 2);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/map_points.png'));
+
+    // lange druecken: art waehlen, punkt geht raus
+    await t.longPress(find.byType(MapView));
+    await t.pump();
+    expect(find.text(tr.markAddTitle), findsOneWidget);
+    await t.tap(find.text('** feuer'));
+    await t.pump();
+    expect(store.points.length, 5);
+    expect(store.points.first.kind, MarkKinds.fire);
+    expect(store.points.first.mine, 1);
+    expect(find.text(tr.markSent('feuer')), findsOneWidget);
     done();
   });
 

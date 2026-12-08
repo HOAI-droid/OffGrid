@@ -8,6 +8,8 @@ import 'content.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'radio.dart';
+
 // These functions are ignored because they are not marked as `pub`: `bots_act`, `collect`, `id32`, `new`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Bot`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
@@ -21,6 +23,9 @@ abstract class DemoMesh implements RustOpaqueInterface {
   /// Ich habe die Nachricht gelesen -> Lesequittung ins Mesh.
   void markRead({required int msgId});
 
+  /// Gueltige Punkte der Lagekarte.
+  List<MapMark> marks();
+
   factory DemoMesh({required BigInt seed}) =>
       RustLib.instance.api.crateApiDemoDemoMeshNew(seed: seed);
 
@@ -31,6 +36,9 @@ abstract class DemoMesh implements RustOpaqueInterface {
 
   /// Beliebigen Inhalt senden (Umfrage, Position, Foto, Sprache ...).
   SendInfo send({required int peer, required Payload payload});
+
+  /// Punkt auf die Lagekarte setzen.
+  int sendMark({required int kind, required double lat, required double lon});
 
   /// "Ich bin in Sicherheit" an alle (ohne Position im Demo).
   int sendSafe({
@@ -60,6 +68,9 @@ abstract class DemoMesh implements RustOpaqueInterface {
 
   /// Simulation `ms` Millisekunden weiterlaufen lassen; liefert neue Ereignisse fuer mich.
   List<MeshEvent> step({required BigInt ms});
+
+  /// Stimme zu einem Punkt.
+  void vote({required int mark, required bool yes});
 }
 
 /// Was im Mesh passiert ist (fuer die Chat-Ansicht).

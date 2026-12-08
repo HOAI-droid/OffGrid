@@ -108,16 +108,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_f_64(dynamic raw);
 
   @protected
+  FoundInfo dco_decode_found_info(dynamic raw);
+
+  @protected
   int dco_decode_i_16(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
+  int dco_decode_i_8(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
   List<Chunk> dco_decode_list_chunk(dynamic raw);
+
+  @protected
+  List<FoundInfo> dco_decode_list_found_info(dynamic raw);
+
+  @protected
+  List<MapMark> dco_decode_list_map_mark(dynamic raw);
 
   @protected
   List<MeshEvent> dco_decode_list_mesh_event(dynamic raw);
@@ -150,6 +162,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RadioEvent> dco_decode_list_radio_event(dynamic raw);
 
   @protected
+  MapMark dco_decode_map_mark(dynamic raw);
+
+  @protected
   MeshEvent dco_decode_mesh_event(dynamic raw);
 
   @protected
@@ -157,6 +172,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MeshStats dco_decode_mesh_stats(dynamic raw);
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw);
 
   @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
@@ -282,16 +300,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
+  FoundInfo sse_decode_found_info(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_16(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
+  int sse_decode_i_8(SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
   List<Chunk> sse_decode_list_chunk(SseDeserializer deserializer);
+
+  @protected
+  List<FoundInfo> sse_decode_list_found_info(SseDeserializer deserializer);
+
+  @protected
+  List<MapMark> sse_decode_list_map_mark(SseDeserializer deserializer);
 
   @protected
   List<MeshEvent> sse_decode_list_mesh_event(SseDeserializer deserializer);
@@ -324,6 +354,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RadioEvent> sse_decode_list_radio_event(SseDeserializer deserializer);
 
   @protected
+  MapMark sse_decode_map_mark(SseDeserializer deserializer);
+
+  @protected
   MeshEvent sse_decode_mesh_event(SseDeserializer deserializer);
 
   @protected
@@ -331,6 +364,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MeshStats sse_decode_mesh_stats(SseDeserializer deserializer);
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
@@ -467,16 +503,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_found_info(FoundInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_16(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_i_8(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_chunk(List<Chunk> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_found_info(
+    List<FoundInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_map_mark(List<MapMark> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_mesh_event(
@@ -530,6 +581,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_map_mark(MapMark self, SseSerializer serializer);
+
+  @protected
   void sse_encode_mesh_event(MeshEvent self, SseSerializer serializer);
 
   @protected
@@ -537,6 +591,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_mesh_stats(MeshStats self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);

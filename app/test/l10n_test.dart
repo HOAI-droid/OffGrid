@@ -28,7 +28,10 @@ void main() {
       expect(x.sosCodes.length, sosBuriedCode + 1, reason: 'letzter = verschuettet ($why)');
       expect(x.buriedTips.length, 4, reason: why);
       expect(x.attachMenu.length, 7, reason: why);
-      expect(x.notfallTabs.length, 3, reason: why);
+      expect(x.notfallTabs.length, 4, reason: why);
+      expect(x.protectModes.length, 3, reason: why);
+      expect(x.protectInfo.length, 3, reason: why);
+      expect(x.markKinds.length, MarkKinds.count, reason: why);
       expect(x.safeStatus.length, 5, reason: 'status 0..4 wie im protokoll ($why)');
       expect(x.phraseCats.length, PhraseCat.values.length, reason: why);
       expect(x.phrases.keys.toSet(), {for (final d in phraseCatalog) d.code}, reason: why);
@@ -63,7 +66,7 @@ void main() {
         ...x.tabs, ...x.receipts, ...x.sosCodes, ...x.attachMenu, ...x.stickerNames, ...x.logoNames,
         ...x.accentNames, ...x.phraseCats, ...x.phrases.values, x.phrasesTitle, x.phraseHint, x.phrasePicked(3, 33),
         ...x.profileNames.values, ...x.profileInfo.values, ...x.places.values,
-        ...x.notfallTabs, ...x.safeStatus, x.safeTag, x.seekTag, x.safeTitle, x.safeInfo, x.safePeople,
+        ...x.notfallTabs, ...x.protectModes, ...x.protectInfo, ...x.markKinds, x.searchTitle, x.searchInfo, x.protectTitle, x.protectWarn, x.wipeBtn, x.wipeInfo, x.markHint, x.markAddTitle, ...x.safeStatus, x.safeTag, x.seekTag, x.safeTitle, x.safeInfo, x.safePeople,
         x.safePeopleN(0), x.safePeopleN(1), x.safePeopleN(4), x.safeName, x.safeWithPos, x.safeSend,
         x.safeSent('12:40'), x.seekHint, x.seekSend, x.seekSent('anna'), x.seekTooShort, x.safeInNet(3),
         x.seekingYou('anna'), x.seekingYouAct,

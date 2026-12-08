@@ -107,7 +107,8 @@ void main() {
   });
 
   test('browser-gast kommt ueber websocket ins mesh: chat, gelesen, sicher', () async {
-    var now = DateTime(2026, 12, 7, 12);
+    // echte uhrzeit: der gast im browser verschluesselt mit dem tagesschluessel von heute
+    var now = DateTime.now();
     DateTime clock() => now;
     final wlan = WlanTransport(port: 0, loopback: true);
     final anna = await LiveBackend.open(

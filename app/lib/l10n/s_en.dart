@@ -503,7 +503,7 @@ class SEn implements S {
   @override
   String get seekTag => 'search';
   @override
-  List<String> get notfallTabs => const ['sos', 'safe', 'people'];
+  List<String> get notfallTabs => const ['sos', 'safe', 'people', 'locate'];
   @override
   String get safeTitle => 'i\'m safe';
   @override
@@ -628,4 +628,64 @@ class SEn implements S {
   String get logBuriedOff => 'trapped mode off';
   @override
   String logBuriedSeen(String n, int rssi) => '!! trapped person nearby: $n ($rssi dBm)';
+  @override
+  String get searchTitle => 'rescuer search';
+  @override
+  String get searchInfo => 'shows trapped phones nearby. walk slowly, hold the phone still: the stronger the signal, the closer. bluetooth now scans fast and uses more battery.';
+  @override
+  String searchCount(int n) => 'trapped nearby: $n';
+  @override
+  String get searchSoundOn => '[ sound: on ]';
+  @override
+  String get searchSoundOff => '[ sound: off ]';
+  @override
+  String get searchNone => 'no trapped phone in range yet (bluetooth reaches about 10–30 m, less through rubble).';
+  @override
+  String get searchWarmer => 'warmer ++';
+  @override
+  String get searchColder => 'colder --';
+  @override
+  String get searchSteady => 'steady';
+  @override
+  String searchDist(String d) => '~$d';
+  @override
+  String searchSeen(int s) => '${s}s ago';
+  @override
+  String get searchFoundBtn => '[ found ]';
+  @override
+  String searchFoundBy(String who, String at) => 'found by $who · $at';
+  @override
+  String logFound(String a, String b) => 'found: $a (by $b)';
+  @override
+  String get protectTitle => 'protection';
+  @override
+  List<String> get protectModes => const ['normal', 'quiet', 'hidden'];
+  @override
+  List<String> get protectInfo => const ['as usual: others see you nearby, you relay and confirm.', 'no bluetooth advertising, no read receipts, no answers to searches. still relays for others.', 'receive only: no advertising, no relaying, no confirmations, your name stays hidden.'];
+  @override
+  String get protectWarn => 'honestly: any radio can be located. even "hidden" transmits as soon as you write or connect.';
+  @override
+  String get wipeShake => 'shake hard 5× to erase everything';
+  @override
+  String get wipeBtn => '[ erase all: long press ]';
+  @override
+  String get wipeInfo => 'erases key, contacts, chats and settings at once. cannot be undone.';
+  @override
+  String logProtect(String m) => 'protection: $m';
+  @override
+  List<String> get markKinds => const ['water', 'food', 'shelter', 'doctor', 'power/charge', 'network', 'meeting point', 'danger', 'blocked', 'fire', 'flooded', 'collapse'];
+  @override
+  String get markHint => 'long press the map: add a point (water, danger, meeting point ...)';
+  @override
+  String get markAddTitle => 'add point here – visible to everyone:';
+  @override
+  String markSent(String k) => '"""$k""" sent';
+  @override
+  String markInfo(int yes, int no, String ago) => 'confirmed by $yes${no > 0 ? ' · $no: no longer true' : ''} · last $ago';
+  @override
+  String markLeft(String d) => 'valid for $d';
+  @override
+  String get markYes => '[ true ]';
+  @override
+  String get markNo => '[ no longer true ]';
 }

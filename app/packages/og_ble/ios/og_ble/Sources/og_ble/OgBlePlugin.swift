@@ -21,6 +21,7 @@ public class OgBlePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   private var central: CBCentralManager?
   private var periph: CBPeripheralManager?
   private var advName = "og"
+  private var hidden = false
   private var running = false
   private var txChar: CBMutableCharacteristic?
   private var serviceAdded = false
@@ -84,9 +85,10 @@ public class OgBlePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
       }
       result(nil)
     case "advertise":
-      // iOS kennt keine Stromstufen fuer die Werbung; nur der Name wechselt.
+      // iOS kennt keine Stromstufen fuer die Werbung; Name und "nicht werben" wirken.
       advName = args["name"] as? String ?? advName
-      startAdvertising()
+      hidden = args["hidden"] as? Bool ?? false
+      if hidden { periph?.stopAdvertising() } else { startAdvertising() }
       result(nil)
     case "stop":
       running = false
@@ -160,7 +162,7 @@ public class OgBlePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   }
 
   private func startAdvertising() {
-    guard running, serviceAdded, let p = periph, p.state == .poweredOn else { return }
+    guard running, !hidden, serviceAdded, let p = periph, p.state == .poweredOn else { return }
     if p.isAdvertising { p.stopAdvertising() }
     p.startAdvertising([
       CBAdvertisementDataServiceUUIDsKey: [OgBlePlugin.svcU],

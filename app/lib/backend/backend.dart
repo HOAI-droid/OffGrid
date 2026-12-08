@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -96,7 +97,113 @@ class Nearby {
 /// [EvKind.sos]: Notruf irgendwo im Netz ([MeshEv.attach] mit Position, [MeshEv.peer] = Kontakt oder 0).
 /// [EvKind.safe]: Sicherheitsmeldung ("ich bin in sicherheit", [AttachKind.safe]).
 /// [EvKind.seek]: jemand sucht nach einem Namen ([AttachKind.seek], Suchbegriff in [Attach.text]).
-enum EvKind { message, delivered, read, typing, changed, sos, safe, seek }
+enum EvKind { message, delivered, read, typing, changed, sos, safe, seek, found, map }
+
+/// Funksignal eines verschuetteten Handys in der Naehe (Suchmodus fuer Retter).
+///
+/// Die Signalstaerke schwankt stark (Koerper, Truemmer, Ausrichtung); deshalb
+/// geglaettet und mit Verlauf, wie bei einem Lawinensuchgeraet.
+class BuriedSignal {
+  BuriedSignal(this.adv);
+
+  /// Werbe-Name, z. B. `OG9B6E01`.
+  final String adv;
+
+  /// Schluessel (Hex) und Name, sobald verbunden (HELLO).
+  String? key, name;
+
+  /// Geglaettete Signalstaerke in dBm.
+  double? rssi;
+  DateTime? last;
+
+  /// Geglaettete Werte, aelteste zuerst (hoechstens [historyLen]).
+  final history = <double>[];
+  static const historyLen = 40;
+
+  void add(DateTime t, int dbm) {
+    final r = rssi;
+    rssi = r == null ? dbm.toDouble() : r * .7 + dbm * .3;
+    last = t;
+    history.add(rssi!);
+    if (history.length > historyLen) history.removeAt(0);
+  }
+
+  /// +1 waermer, -1 kaelter, 0 gleich (gegen den Wert ~6 Messungen vorher, 3 dB Schwelle).
+  int get trend {
+    if (history.length < 4) return 0;
+    final d = history.last - history[math.max(0, history.length - 7)];
+    return d > 3 ? 1 : d < -3 ? -1 : 0;
+  }
+
+  /// Grobe Entfernung aus der Signalstaerke (1 m = -59 dBm, Daempfung 2,5).
+  /// Unter Truemmern oft weit daneben; nur zum Vergleichen geeignet.
+  double get meters => math.pow(10, (-59 - (rssi ?? -100)) / 25).toDouble();
+
+  /// 0..10 fuer Balken und Tonfolge (-100 dBm .. -40 dBm).
+  int get level => (((rssi ?? -100) + 100) / 6).round().clamp(0, 10);
+}
+
+/// Gefunden-Meldung eines Retters.
+class FoundReport {
+  const FoundReport({required this.found, required this.finder, required this.timeS});
+  final String found, finder;
+  final int timeS;
+}
+
+/// Punkt der Lagekarte.
+class MapPoint {
+  const MapPoint({
+    required this.id,
+    required this.kind,
+    required this.lat,
+    required this.lon,
+    required this.timeS,
+    this.yes = 1,
+    this.no = 0,
+    this.mine = -1,
+    int? lastYesS,
+  }) : lastYesS = lastYesS ?? timeS;
+  final int id, kind, timeS, yes, no, lastYesS;
+  final double lat, lon;
+
+  /// meine Stimme: -1 keine, 0 stimmt nicht mehr, 1 stimmt
+  final int mine;
+}
+
+/// Arten der Lagekarte (Nummern wie im Protokoll, og-core `wire::mark_kind`).
+abstract final class MarkKinds {
+  static const water = 0, food = 1, shelter = 2, doctor = 3, power = 4, network = 5, meeting = 6;
+  static const danger = 7, blocked = 8, fire = 9, flood = 10, collapse = 11;
+  static const count = 12;
+
+  /// Zeichen auf der Karte.
+  static const symbols = ['~', '%', '^', '+', '=', '))', '()', '/!', 'xx', '**', '~~', '##'];
+
+  /// Gefahren werden als gerasterte Flaeche gezeichnet (Radius in Metern).
+  static double area(int k) => switch (k) {
+        fire => 250,
+        flood => 400,
+        collapse => 120,
+        danger => 200,
+        _ => 0,
+      };
+
+  static bool hazard(int k) => k >= danger;
+
+  /// Gueltigkeit in Stunden (wie im Kern).
+  static int lifeH(int k) => switch (k) {
+        fire => 6,
+        food || power || network => 12,
+        shelter || meeting || collapse => 72,
+        _ => 24,
+      };
+}
+
+/// Schutzmodus: normal, leise (wirbt nicht, sendet nichts von selbst),
+/// unsichtbar (nur empfangen).
+abstract final class Protect {
+  static const normal = 0, quiet = 1, hidden = 2;
+}
 
 class MeshEv {
   const MeshEv(this.kind, {this.peer = 0, this.msgId = 0, this.text = '', this.hops = 0, this.sticker, this.attach});
@@ -147,6 +254,32 @@ abstract class Backend {
   /// Verschuettet-Modus: Kennzeichen in der Bluetooth-Werbung, sparsam werben
   /// und suchen. Ohne Bluetooth (Browser, Demo) ohne Wirkung.
   void setBuried(bool on) {}
+
+  /// Suchmodus fuer Retter: Bluetooth sucht so schnell wie moeglich.
+  void setSearch(bool on) {}
+
+  /// Verschuettete Handys in der Naehe, staerkstes Signal zuerst.
+  List<BuriedSignal> get buriedNearby => const [];
+
+  /// Werbe-Name, unter dem der Schluessel (Hex) verschuettet wirbt.
+  String? buriedAdvName(String key) => null;
+
+  /// Person (Schluessel Hex) als gefunden melden.
+  void sendFound(String key) {}
+
+  List<FoundReport> get founds => const [];
+
+  /// Schutzmodus ([Protect]).
+  int get protect => Protect.normal;
+  void setProtect(int mode) {}
+
+  /// Lagekarte: Punkt setzen (Art [MarkKinds]); liefert die ID.
+  int sendMark(int kind, double lat, double lon) => throw UnsupportedError('lagekarte');
+
+  /// "stimmt" / "stimmt nicht mehr".
+  void voteMark(int id, bool yes) {}
+
+  List<MapPoint> get mapPoints => const [];
 
   /// Foto (RGBA) → ASCII-Inhalt zum Senden. [contrast] 1 = automatisch
   /// (0,25..4), [brightness] -1..1.
@@ -270,6 +403,78 @@ class FakeBackend extends Backend {
   @override
   void setBuried(bool on) => buried = on;
 
+  /// Suchmodus an? (fuer Tests)
+  bool searching = false;
+
+  @override
+  void setSearch(bool on) => searching = on;
+
+  /// Signale fuer Tests und Vorschau, von aussen gefuellt.
+  final signals = <BuriedSignal>[];
+
+  @override
+  List<BuriedSignal> get buriedNearby => [...signals]..sort((a, b) => (b.rssi ?? -999).compareTo(a.rssi ?? -999));
+
+  @override
+  String? buriedAdvName(String key) => key.length < 6 ? null : 'OG${key.substring(0, 6).toUpperCase()}';
+
+  final _founds = <FoundReport>[];
+
+  @override
+  void sendFound(String key) {
+    if (_founds.any((f) => f.found == key)) return;
+    _founds.insert(0, FoundReport(found: key, finder: 'me', timeS: _t0 + _now ~/ 1000));
+    _frames++;
+  }
+
+  @override
+  List<FoundReport> get founds => List.unmodifiable(_founds);
+
+  int _protect = Protect.normal;
+
+  @override
+  int get protect => _protect;
+
+  @override
+  void setProtect(int mode) => _protect = mode;
+
+  final _points = <MapPoint>[
+    const MapPoint(id: 0x51, kind: MarkKinds.water, lat: 50.1150, lon: 8.6950, timeS: _t0 - 5400, yes: 4, lastYesS: _t0 - 1200),
+    const MapPoint(id: 0x52, kind: MarkKinds.flood, lat: 50.1040, lon: 8.6720, timeS: _t0 - 3000, yes: 2),
+    const MapPoint(id: 0x53, kind: MarkKinds.meeting, lat: 50.1185, lon: 8.6790, timeS: _t0 - 7200, yes: 7, no: 1),
+    const MapPoint(id: 0x54, kind: MarkKinds.blocked, lat: 50.1090, lon: 8.6880, timeS: _t0 - 60000, yes: 1, no: 3),
+  ];
+
+  @override
+  List<MapPoint> get mapPoints => List.unmodifiable(_points);
+
+  @override
+  int sendMark(int kind, double lat, double lon) {
+    final id = 0x100 + _points.length;
+    _points.insert(0, MapPoint(id: id, kind: kind, lat: lat, lon: lon, timeS: _t0 + _now ~/ 1000, mine: 1));
+    _frames++;
+    return id;
+  }
+
+  @override
+  void voteMark(int id, bool yes) {
+    final i = _points.indexWhere((p) => p.id == id);
+    if (i < 0) return;
+    final p = _points[i];
+    var (y, n) = (p.yes, p.no);
+    if (p.mine == 1) y--;
+    if (p.mine == 0) n--;
+    if (yes) {
+      y++;
+    } else {
+      n++;
+    }
+    _points[i] = MapPoint(
+        id: p.id, kind: p.kind, lat: p.lat, lon: p.lon, timeS: p.timeS, yes: y, no: n, mine: yes ? 1 : 0,
+        lastYesS: yes ? _t0 + _now ~/ 1000 : p.lastYesS);
+    _frames++;
+  }
+
   // wie im Demo-Mesh: anna ist sicher (2 personen), camp nordtor ist eine unterkunft
   final _safes = <Attach>[
     const Attach(AttachKind.safe, text: 'camp nordtor', num: 2, choice: 14, timeS: _t0 - 900, key: 'c4a1d3e8'),
@@ -385,6 +590,7 @@ class ChatStore extends ChangeNotifier {
   ChatStore(this.backend, {this.autoTick = true, this.store, DateTime Function()? clock}) : clock = clock ?? DateTime.now {
     if (autoTick) _timer = Timer.periodic(const Duration(milliseconds: 100), (_) => tick(100));
     _refreshSafes();
+    _refreshMap();
   }
 
   final Backend backend;
@@ -527,6 +733,94 @@ class ChatStore extends ChangeNotifier {
       a.seen = old.seen && old.attach.num == a.attach.num;
     }
     sos.add(a);
+  }
+
+  // ---------------------------------------------------------- suchmodus (retter)
+
+  /// Gefunden-Meldungen im Netz (Quelle: Kern).
+  List<FoundReport> founds = const [];
+
+  /// Wer hat diese Person (Schluessel Hex) gefunden? null = noch niemand.
+  FoundReport? foundOf(String key) => founds.where((f) => f.found == key).firstOrNull;
+
+  /// Suchmodus offen? Bluetooth sucht dann schnell.
+  bool get searching => _searching;
+  bool _searching = false;
+
+  void setSearching(bool on) {
+    if (on == _searching) return;
+    _searching = on;
+    // ohne Benachrichtigung: wird beim Auf-/Abbau der Seite gerufen
+    backend.setSearch(on);
+  }
+
+  /// Notruf (falls bekannt), der zu einem Signal gehoert: ueber den Werbe-Namen.
+  SosAlert? sosFor(BuriedSignal s) {
+    final k = s.key;
+    for (final a in sos.reversed) {
+      if (a.mine) continue;
+      if (k != null && a.attach.key == k) return a;
+      if (a.attach.key.isNotEmpty && backend.buriedAdvName(a.attach.key) == s.adv) return a;
+    }
+    return null;
+  }
+
+  /// Schluessel zu einem Signal: aus der Verbindung oder dem Notruf.
+  String? keyOf(BuriedSignal s) => s.key ?? sosFor(s)?.attach.key;
+
+  /// Kurzname zu einem Schluessel (Hex): du, Kontakt oder unbekannt#xxxx.
+  String whoKey(String key) {
+    final c = backend.contacts;
+    if (key == 'me' || (c.isNotEmpty && c.first.key == key)) return tr.you;
+    final k = c.where((x) => x.key.isNotEmpty && x.key == key).firstOrNull;
+    if (k != null) return k.handle;
+    return '${tr.unknown}#${key.length >= 4 ? key.substring(0, 4) : '????'}';
+  }
+
+  /// Person als gefunden melden (an alle; andere Retter sehen es).
+  void markFound(String key) {
+    backend.sendFound(key);
+    founds = backend.founds;
+    _changed();
+  }
+
+  // ---------------------------------------------------------- lagekarte
+
+  /// Punkte der Lagekarte (Quelle: Kern), neueste zuerst.
+  List<MapPoint> points = const [];
+
+  void _refreshMap() {
+    try {
+      points = backend.mapPoints;
+      founds = backend.founds;
+    } catch (_) {}
+  }
+
+  /// Punkt setzen; null bei Erfolg, sonst der Fehler.
+  String? addPoint(int kind, double lat, double lon) {
+    try {
+      backend.sendMark(kind, lat, lon);
+    } catch (e) {
+      return '$e';
+    }
+    _refreshMap();
+    _changed();
+    return null;
+  }
+
+  void votePoint(MapPoint p, bool yes) {
+    backend.voteMark(p.id, yes);
+    _refreshMap();
+    _changed();
+  }
+
+  // ---------------------------------------------------------- schutzmodus
+
+  int get protect => backend.protect;
+
+  void setProtect(int mode) {
+    backend.setProtect(mode);
+    _changed();
   }
 
   // ---------------------------------------------------------- verschuettet
@@ -697,6 +991,8 @@ class ChatStore extends ChangeNotifier {
               if (m.out && m.msgId == e.msgId && m.receipt.index < r.index) m.receipt = r;
             }
           }
+        case EvKind.found || EvKind.map:
+          _refreshMap();
         case EvKind.changed:
           break;
       }

@@ -7,6 +7,9 @@ import 'package:path_provider/path_provider.dart';
 abstract class KeyValueStore {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
+
+  /// Alles loeschen (Schnell-Loeschen im Schutzmodus).
+  Future<void> clear();
 }
 
 /// Dateien im App-Verzeichnis (nicht in iCloud gesichert: Application Support).
@@ -28,6 +31,13 @@ class FileStore implements KeyValueStore {
   }
 
   @override
+  Future<void> clear() async {
+    final d = await _d();
+    if (await d.exists()) await d.delete(recursive: true);
+    _dir = null;
+  }
+
+  @override
   Future<void> write(String key, String value) async {
     final f = File('${(await _d()).path}/$key.json');
     final tmp = File('${f.path}.tmp');
@@ -45,12 +55,16 @@ class MemStore implements KeyValueStore {
 
   @override
   Future<void> write(String key, String value) async => data[key] = value;
+
+  @override
+  Future<void> clear() async => data.clear();
 }
 
 /// Der geheime Schluessel liegt im Schluesselbund (iOS Keychain / Android Keystore).
 abstract class SecretStore {
   Future<List<int>?> read();
   Future<void> write(List<int> secret);
+  Future<void> clear();
 }
 
 class KeychainSecret implements SecretStore {
@@ -67,6 +81,9 @@ class KeychainSecret implements SecretStore {
   @override
   Future<void> write(List<int> secret) =>
       _s.write(key: _k, value: secret.map((b) => b.toRadixString(16).padLeft(2, '0')).join());
+
+  @override
+  Future<void> clear() => _s.delete(key: _k);
 }
 
 class MemSecret implements SecretStore {
@@ -77,4 +94,7 @@ class MemSecret implements SecretStore {
 
   @override
   Future<void> write(List<int> secret) async => v = secret;
+
+  @override
+  Future<void> clear() async => v = null;
 }

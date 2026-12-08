@@ -82,6 +82,10 @@ class OgBlePlugin :
     private var advName = "og"
     /// Verschuettet-Modus: seltener werben/suchen, um tagelang durchzuhalten.
     private var lowPower = false
+    /// Schutzmodus: nicht werben, nur suchen.
+    private var hidden = false
+    /// Suchmodus fuer Retter: Funde nicht drosseln (Signalstaerke-Verlauf).
+    private var fast = false
     private var running = false
     private var advertising = false
     private var scanning = false
@@ -164,6 +168,8 @@ class OgBlePlugin :
             "advertise" -> {
                 advName = call.argument<String>("name") ?: advName
                 lowPower = call.argument<Boolean>("lowPower") ?: false
+                hidden = call.argument<Boolean>("hidden") ?: false
+                fast = call.argument<Boolean>("fast") ?: false
                 if (running && adapter?.isEnabled == true && hasPermissions()) {
                     try {
                         if (advertising) adapter?.bluetoothLeAdvertiser?.stopAdvertising(advCb)
@@ -323,7 +329,7 @@ class OgBlePlugin :
     }
 
     private fun startAdvertising() {
-        if (advertising) return
+        if (advertising || hidden) return
         val adv = adapter?.bluetoothLeAdvertiser ?: run { log("werben nicht moeglich"); return }
         val settings = AdvertiseSettings.Builder()
             .setAdvertiseMode(
@@ -440,7 +446,7 @@ class OgBlePlugin :
     private fun onFound(r: ScanResult) {
         val addr = r.device.address
         val now = System.currentTimeMillis()
-        if (now - (lastFound[addr] ?: 0) < 2000) return
+        if (now - (lastFound[addr] ?: 0) < (if (fast) 250 else 2000)) return
         lastFound[addr] = now
         found[addr] = r.device
         val rec = r.scanRecord

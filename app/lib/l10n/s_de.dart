@@ -503,7 +503,7 @@ class SDe implements S {
   @override
   String get seekTag => 'suche';
   @override
-  List<String> get notfallTabs => const ['notruf', 'sicher', 'personen'];
+  List<String> get notfallTabs => const ['notruf', 'sicher', 'personen', 'orten'];
   @override
   String get safeTitle => 'ich bin in sicherheit';
   @override
@@ -628,4 +628,64 @@ class SDe implements S {
   String get logBuriedOff => 'verschüttet-modus aus';
   @override
   String logBuriedSeen(String n, int rssi) => '!! verschüttete person in der nähe: $n ($rssi dBm)';
+  @override
+  String get searchTitle => 'suchmodus für retter';
+  @override
+  String get searchInfo => 'zeigt verschüttete handys in der nähe. langsam gehen, handy ruhig halten: je stärker das signal, desto näher. bluetooth sucht jetzt schnell und braucht mehr akku.';
+  @override
+  String searchCount(int n) => 'verschüttete in der nähe: $n';
+  @override
+  String get searchSoundOn => '[ ton: an ]';
+  @override
+  String get searchSoundOff => '[ ton: aus ]';
+  @override
+  String get searchNone => 'noch kein verschüttetes handy in reichweite (bluetooth reicht etwa 10–30 m, durch trümmer weniger).';
+  @override
+  String get searchWarmer => 'wärmer ++';
+  @override
+  String get searchColder => 'kälter --';
+  @override
+  String get searchSteady => 'gleich';
+  @override
+  String searchDist(String d) => '~$d';
+  @override
+  String searchSeen(int s) => 'vor $s s';
+  @override
+  String get searchFoundBtn => '[ gefunden ]';
+  @override
+  String searchFoundBy(String who, String at) => 'gefunden von $who · $at';
+  @override
+  String logFound(String a, String b) => 'gefunden: $a (von $b)';
+  @override
+  String get protectTitle => 'schutzmodus';
+  @override
+  List<String> get protectModes => const ['normal', 'leise', 'unsichtbar'];
+  @override
+  List<String> get protectInfo => const ['wie gewohnt: andere sehen dich in der nähe, du leitest weiter und bestätigst.', 'wirbt nicht über bluetooth, keine lesebestätigungen, antwortet nicht auf suchen. leitet für andere weiter.', 'nur empfangen: wirbt nicht, leitet nichts weiter, bestätigt nichts, dein name bleibt verborgen.'];
+  @override
+  String get protectWarn => 'ehrlich: jeder funk ist ortbar. auch "unsichtbar" sendet, sobald du schreibst oder dich verbindest.';
+  @override
+  String get wipeShake => '5× kräftig schütteln löscht alles';
+  @override
+  String get wipeBtn => '[ alles löschen: lange drücken ]';
+  @override
+  String get wipeInfo => 'löscht schlüssel, kontakte, chats und einstellungen sofort. nicht rückgängig zu machen.';
+  @override
+  String logProtect(String m) => 'schutzmodus: $m';
+  @override
+  List<String> get markKinds => const ['wasser', 'essen', 'unterkunft', 'arzt', 'strom/laden', 'netz', 'sammelpunkt', 'gefahr', 'gesperrt', 'feuer', 'überflutet', 'einsturz'];
+  @override
+  String get markHint => 'lange auf die karte drücken: punkt setzen (wasser, gefahr, sammelpunkt ...)';
+  @override
+  String get markAddTitle => 'punkt hier setzen – für alle sichtbar:';
+  @override
+  String markSent(String k) => '"""$k""" gesendet';
+  @override
+  String markInfo(int yes, int no, String ago) => 'von $yes bestätigt${no > 0 ? ' · $no: stimmt nicht mehr' : ''} · zuletzt $ago';
+  @override
+  String markLeft(String d) => 'gilt noch $d';
+  @override
+  String get markYes => '[ stimmt ]';
+  @override
+  String get markNo => '[ stimmt nicht mehr ]';
 }

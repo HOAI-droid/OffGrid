@@ -38,9 +38,40 @@ List<MapMarker> markersOf(ChatStore s) {
     if (al.mine || al.attach.accM >= sosNoFixAcc * .9) continue;
     out.add(MapMarker(lat: al.attach.lat, lon: al.attach.lon, kind: MarkerKind.sos, label: sosWho(al, s), id: 's$i'));
   }
+  final nowS = now.millisecondsSinceEpoch ~/ 1000;
+  for (final p in s.points) {
+    out.add(MapMarker(
+      lat: p.lat,
+      lon: p.lon,
+      kind: MarkerKind.point,
+      label: tr.markKinds[p.kind.clamp(0, MarkKinds.count - 1)],
+      id: 'p${p.id}',
+      sym: MarkKinds.symbols[p.kind.clamp(0, MarkKinds.count - 1)],
+      color: pointColor(p.kind),
+      fade: pointFade(p, nowS),
+      areaM: MarkKinds.area(p.kind),
+    ));
+  }
   final h = s.here;
   if (h != null) out.add(MapMarker(lat: h.lat, lon: h.lon, kind: MarkerKind.me, label: tr.you, id: 'me'));
   return out;
+}
+
+/// Gefahren rot, Sammelpunkte gelb, Versorgung gruen.
+Color pointColor(int kind) => MarkKinds.hazard(kind)
+    ? Og.red
+    : kind == MarkKinds.meeting
+        ? Og.amber
+        : safeGreen;
+
+/// Verblassen: mit dem Alter seit der letzten Bestaetigung und wenn mehr
+/// widersprechen als bestaetigen (0,3 .. 1).
+double pointFade(MapPoint p, int nowS) {
+  final life = MarkKinds.lifeH(p.kind) * 3600;
+  final age = (nowS - p.lastYesS).clamp(0, life) / life;
+  var f = 1 - .6 * age;
+  if (p.no >= p.yes) f *= .5;
+  return f.clamp(.3, 1.0);
 }
 
 final _none = Msg(out: false, text: '', at: DateTime(2000));
@@ -58,6 +89,9 @@ class _MapScreenState extends State<MapScreen> {
   final ctl = MapController();
   BaseMap? base;
   String? note;
+
+  /// Lange gedrueckt: hier einen Punkt setzen (Auswahl der Art offen).
+  ({double lat, double lon})? pick;
 
   ChatStore get s => widget.store;
 
@@ -82,14 +116,18 @@ class _MapScreenState extends State<MapScreen> {
     return Size(m.width, m.height - 230);
   }
 
-  void _start() {
+  /// Ort von aussen ("auf der Karte zeigen"): hinfahren und Marker waehlen.
+  bool _focus() {
     final f = s.mapFocus;
-    if (f != null) {
-      s.mapFocus = null;
-      ctl.moveTo(f.lat, f.lon, zoom: 13);
-      ctl.select(markersOf(s).where((m) => (m.lat - f.lat).abs() < 1e-6 && (m.lon - f.lon).abs() < 1e-6).firstOrNull);
-      return;
-    }
+    if (f == null) return false;
+    s.mapFocus = null;
+    ctl.moveTo(f.lat, f.lon, zoom: 13);
+    ctl.select(markersOf(s).where((m) => (m.lat - f.lat).abs() < 1e-6 && (m.lon - f.lon).abs() < 1e-6).firstOrNull);
+    return true;
+  }
+
+  void _start() {
+    if (_focus()) return;
     final mk = markersOf(s);
     if (mk.isNotEmpty) {
       ctl.fit([for (final m in mk) (m.lat, m.lon)], _mapSize);
@@ -113,6 +151,8 @@ class _MapScreenState extends State<MapScreen> {
   @override
   Widget build(BuildContext context) {
     final a = OgScope.of(context).accent;
+    // neuer Ort von aussen, waehrend die Karte schon offen ist
+    if (s.mapFocus != null) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focus() : null);
     final markers = markersOf(s);
     final sel = ctl.selected;
     return Column(
@@ -124,7 +164,17 @@ class _MapScreenState extends State<MapScreen> {
                 style: ogStyle(10, Og.dim))),
         Expanded(
           child: Stack(children: [
-            Positioned.fill(child: MapView(base: base, markers: markers, controller: ctl)),
+            Positioned.fill(
+              child: MapView(
+                base: base,
+                markers: markers,
+                controller: ctl,
+                onLongPress: (lat, lon) => setState(() {
+                  ctl.select(null);
+                  pick = (lat: lat, lon: lon);
+                }),
+              ),
+            ),
             if (base == null) Center(child: DecodeText(tr.loadingMap, style: ogStyle(12, a))),
             Positioned(
               right: 8,
@@ -148,7 +198,24 @@ class _MapScreenState extends State<MapScreen> {
             if (note != null) Positioned(left: 8, top: 8, child: Text(note!, style: ogStyle(11, Og.amber))),
           ]),
         ),
-        if (sel != null) _Info(m: sel, store: s, onClose: () => ctl.select(null)),
+        if (pick case final p?)
+          _AddPoint(
+            onPick: (k) {
+              final err = s.addPoint(k, p.lat, p.lon);
+              setState(() {
+                pick = null;
+                note = err ?? tr.markSent(tr.markKinds[k]);
+              });
+            },
+            onClose: () => setState(() => pick = null),
+          )
+        else if (sel != null)
+          _Info(m: sel, store: s, onClose: () => ctl.select(null))
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(tr.markHint, style: ogStyle(10, Og.dim)),
+          ),
       ],
     );
   }
@@ -163,6 +230,10 @@ class _Info extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = OgScope.of(context).accent;
+    if (m.kind == MarkerKind.point) {
+      final p = store.points.where((x) => 'p${x.id}' == m.id).firstOrNull;
+      if (p != null) return _PointInfo(p: p, store: store, onClose: onClose);
+    }
     final color = switch (m.kind) {
       MarkerKind.sos => Og.red,
       MarkerKind.meet => Og.amber,
@@ -173,6 +244,7 @@ class _Info extends StatelessWidget {
       MarkerKind.contact => m.label,
       MarkerKind.meet => '>> ${m.label}',
       MarkerKind.sos => '!! sos ${m.label}',
+      MarkerKind.point => '${m.symbol} ${m.label}',
     };
     final peer = switch (m.kind) {
       MarkerKind.contact => int.tryParse(m.id.substring(1)),
@@ -197,6 +269,85 @@ class _Info extends StatelessWidget {
         if (peer != null) OgButton(tr.chat, onTap: () => store.openChat(peer), minHeight: 36),
         const SizedBox(width: 6),
         OgButton('x', onTap: onClose, minHeight: 36, semantic: tr.close),
+      ]),
+    );
+  }
+}
+
+/// Punkt der Lagekarte: Art, Bestaetigungen, Alter, abstimmen.
+class _PointInfo extends StatelessWidget {
+  const _PointInfo({required this.p, required this.store, required this.onClose});
+  final MapPoint p;
+  final ChatStore store;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = pointColor(p.kind);
+    final k = p.kind.clamp(0, MarkKinds.count - 1);
+    final now = store.clock();
+    final at = DateTime.fromMillisecondsSinceEpoch(p.lastYesS * 1000);
+    final left = DateTime.fromMillisecondsSinceEpoch((p.timeS + MarkKinds.lifeH(k) * 3600) * 1000).difference(now);
+    final d = distanceFrom(store, p.lat, p.lon);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: color.o(.5)))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Text('${MarkKinds.symbols[k]} ${tr.markKinds[k]}', style: ogStyle(13, color, bold: true))),
+          OgButton('x', onTap: onClose, minHeight: 32, semantic: tr.close),
+        ]),
+        Text(tr.markInfo(p.yes, p.no, inMinutes(at, now)), style: ogStyle(11, Og.text)),
+        Text(
+            [
+              if (d.isNotEmpty) d,
+              tr.markLeft(tr.duration(left.inHours ~/ 24, left.inHours % 24)),
+            ].join(' · '),
+            style: ogStyle(10, Og.mid)),
+        const SizedBox(height: 6),
+        Row(children: [
+          Expanded(
+              child: OgButton(tr.markYes,
+                  color: safeGreen, filled: p.mine == 1, minHeight: 34, fontSize: 11, onTap: () => store.votePoint(p, true))),
+          const SizedBox(width: 6),
+          Expanded(
+              child: OgButton(tr.markNo,
+                  color: Og.red, filled: p.mine == 0, minHeight: 34, fontSize: 11, onTap: () => store.votePoint(p, false))),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// Auswahl der Art fuer einen neuen Punkt.
+class _AddPoint extends StatelessWidget {
+  const _AddPoint({required this.onPick, required this.onClose});
+  final ValueChanged<int> onPick;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    final w = (MediaQuery.sizeOf(context).width - 24 - 12) / 3;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: a.o(.5)))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Text(tr.markAddTitle, style: ogStyle(12, a, bold: true))),
+          OgButton('x', onTap: onClose, minHeight: 30, semantic: tr.close),
+        ]),
+        const SizedBox(height: 4),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (var k = 0; k < MarkKinds.count; k++)
+            SizedBox(
+              width: w,
+              child: OgButton('${MarkKinds.symbols[k]} ${tr.markKinds[k]}',
+                  color: pointColor(k), minHeight: 32, fontSize: 10, onTap: () => onPick(k)),
+            ),
+        ]),
       ]),
     );
   }

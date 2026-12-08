@@ -213,4 +213,69 @@ void main() {
     expect(anna.advertisedName, anna.advertisedName!.toLowerCase());
     expect(anna.lowPower, isFalse);
   }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+
+  test('suchmodus: signal wird waermer, gefunden erreicht alle; lagekarte; unsichtbar', () async {
+    final air = LoopbackAir();
+    final anna = await phone(air, 'anna'); // dev0, verschuettet
+    final ben = await phone(air, 'ben'); // dev1, retter
+    final carla = await phone(air, 'carla'); // dev2
+    final st = [for (final p in [anna, ben, carla]) ChatStore(p, autoTick: false, clock: clock)];
+    final sa = st[0], sb = st[1], sc = st[2];
+    var dbm = -90;
+    air.rssiOf = (from, to) => from == 'dev1' && to == 'dev0' ? dbm : -60;
+    Future<void> go(int ms) async {
+      for (var t = 0; t < ms; t += 50) {
+        now = now.add(const Duration(milliseconds: 50));
+        if (t % 500 == 0) air.announceAll();
+        for (final x in st) {
+          x.tick(50);
+        }
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    // carla ist unsichtbar: wirbt nicht, verbindet sich aber selbst
+    sc.setProtect(Protect.hidden);
+    expect((carla.ble as dynamic).hidden, isTrue);
+    sa.startBuried(lat: 50.11, lon: 8.68, accM: 30, battery: 60);
+    sb.setSearching(true);
+    expect((ben.ble as dynamic).fast, isTrue, reason: 'schnelle suche, solange die seite offen ist');
+    await go(2000);
+    printOnFailure('anna: ${anna.log.join("\n")}\nben: ${ben.log.join("\n")}\ncarla: ${carla.log.join("\n")}');
+    final sig = ben.buriedNearby.single;
+    expect(sig.adv, anna.advertisedName);
+    expect(sig.key, anna.contacts.first.key, reason: 'nach HELLO kennt der retter den schluessel');
+    expect(sig.name, startsWith('anna'));
+    // naeher kommen: waermer
+    for (dbm = -85; dbm <= -55; dbm += 5) {
+      await go(600);
+    }
+    expect(sig.trend, 1);
+    expect(sig.rssi!, greaterThan(-65));
+    expect(ben.nearby.map((n) => n.name), isNot(contains('carla')), reason: 'carla wirbt nicht');
+    expect(carla.nearby, isNotEmpty, reason: 'carla verbindet sich selbst');
+
+    // gefunden: carla (und anna) erfahren es
+    sb.markFound(sb.keyOf(sig)!);
+    await go(2000);
+    expect(sc.foundOf(anna.contacts.first.key)?.finder, ben.contacts.first.key);
+    expect(sa.foundOf(anna.contacts.first.key), isNotNull);
+    sb.setSearching(false);
+    expect((ben.ble as dynamic).fast, isFalse);
+
+    // lagekarte: ben setzt wasser, anna bestaetigt, carla sieht beides
+    expect(sb.addPoint(MarkKinds.water, 50.12, 8.69), isNull);
+    await go(2000);
+    final pa = sa.points.single;
+    expect(pa.kind, MarkKinds.water);
+    expect(pa.lat, closeTo(50.12, 1e-4));
+    sa.votePoint(pa, true);
+    await go(2000);
+    expect(sc.points.single.yes, 2);
+    expect(sb.points.single.mine, 1);
+    // carla stimmt "stimmt nicht mehr" ab: sie leitet nichts weiter, sendet aber eigenes
+    sc.votePoint(sc.points.single, false);
+    await go(2000);
+    expect(sb.points.single.no, 1);
+  }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
 }

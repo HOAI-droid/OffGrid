@@ -56,7 +56,7 @@ class _ShellState extends State<Shell> {
         final Widget body = switch (tab) {
           0 when s.open != null => ChatScreen(store: s, peer: s.open!, device: widget.session.device, onBack: () => s.openChat(null)),
           0 => ChatsScreen(store: s, onFindPeople: () => go(2)),
-          1 => MapScreen(key: ValueKey(s.mapFocus), store: s, device: widget.session.device),
+          1 => MapScreen(store: s, device: widget.session.device),
           2 => MeshScreen(session: widget.session),
           3 => MeScreen(store: s, session: widget.session),
           _ => SosScreen(store: s, device: widget.session.device, onCancel: () => go(0)),

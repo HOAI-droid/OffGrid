@@ -2,7 +2,7 @@
 
 use og_core::content::{Content, Phrase, Position};
 use og_core::mesh::{Event, RxInfo};
-use og_core::sim::{LinkParams, Sim};
+use og_core::sim::{Airtime, LinkParams, Sim};
 use og_core::wire::{self, Header, Kind, Prio};
 
 const H: u64 = 3_600_000;
@@ -23,7 +23,15 @@ fn chain_delivers_and_acks_come_back() {
 
     let got = s.messages(4);
     assert_eq!(got.len(), 1);
-    let Event::Message { content, hops, from, msg_id } = got[0] else { unreachable!() };
+    let Event::Message {
+        content,
+        hops,
+        from,
+        msg_id,
+    } = got[0]
+    else {
+        unreachable!()
+    };
     assert_eq!(content, &text("bin am treffpunkt am nordtor"));
     assert_eq!(*hops, 4);
     assert_eq!(*from, s.nodes[0].public());
@@ -113,7 +121,14 @@ fn relays_cannot_read_and_strangers_are_ignored() {
 
     // fremder rahmen (z. B. meshtastic) wird verworfen
     let now = s.now;
-    assert!(s.nodes[1].on_frame(0, &[0x2b, 0xff, 1, 2, 3, 4, 5, 6, 7, 8, 9], RxInfo::default(), now).is_err());
+    assert!(s.nodes[1]
+        .on_frame(
+            0,
+            &[0x2b, 0xff, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+            RxInfo::default(),
+            now
+        )
+        .is_err());
 }
 
 #[test]
@@ -131,7 +146,14 @@ fn trace_lists_every_hop() {
         })
         .expect("trace-antwort");
     let ids: Vec<_> = hops.iter().map(|h| h.node).collect();
-    assert_eq!(ids, vec![s.nodes[1].node_id(), s.nodes[2].node_id(), s.nodes[3].node_id()]);
+    assert_eq!(
+        ids,
+        vec![
+            s.nodes[1].node_id(),
+            s.nodes[2].node_id(),
+            s.nodes[3].node_id()
+        ]
+    );
     assert_eq!(hops[0].rssi_neg, 90);
 }
 
@@ -144,15 +166,31 @@ fn sos_reaches_everyone_and_forgery_fails() {
     s.run(15_000);
     for i in (0..16).filter(|&i| i != 5) {
         assert!(
-            s.events[i].iter().any(|e| matches!(e, Event::Sos { sos, .. } if sos.code == 2 && sos.position == pos)),
+            s.events[i].iter().any(
+                |e| matches!(e, Event::Sos { sos, .. } if sos.code == 2 && sos.position == pos)
+            ),
             "knoten {i}"
         );
     }
 
     // gefaelschter notruf: position nachtraeglich veraendert
-    let mut fake = og_core::wire::Sos::new(&og_core::identity::Identity::from_secret([9; 32]), [1, 2, 3, 4], pos, 2, 0);
+    let mut fake = og_core::wire::Sos::new(
+        &og_core::identity::Identity::from_secret([9; 32]),
+        [1, 2, 3, 4],
+        pos,
+        2,
+        0,
+    );
     fake.position.lat_e7 += 1;
-    let f = wire::frame(&Header::new(Kind::Sos, Prio::SOS, [1, 2, 3, 4], og_core::identity::NodeId::BROADCAST), &fake.encode());
+    let f = wire::frame(
+        &Header::new(
+            Kind::Sos,
+            Prio::SOS,
+            [1, 2, 3, 4],
+            og_core::identity::NodeId::BROADCAST,
+        ),
+        &fake.encode(),
+    );
     let now = s.now;
     assert!(s.nodes[0].on_frame(1, &f, RxInfo::default(), now).is_err());
 }
@@ -161,7 +199,10 @@ fn sos_reaches_everyone_and_forgery_fails() {
 fn lossy_links_still_deliver_with_retry() {
     let mut s = Sim::new(4, 9);
     s.all_contacts();
-    let bad = LinkParams { loss_permille: 300, ..lora() };
+    let bad = LinkParams {
+        loss_permille: 300,
+        ..lora()
+    };
     // zwei parallele wege 0-1-3 und 0-2-3
     s.connect(0, 1, bad);
     s.connect(1, 3, bad);
@@ -182,13 +223,41 @@ fn lossy_links_still_deliver_with_retry() {
 }
 
 #[test]
-fn hop_limit_is_seven() {
-    let mut s = Sim::chain(9, 11, lora());
+fn reach_grows_with_retries_like_rings_on_water() {
+    let mut s = Sim::chain(17, 11, lora());
     s.send(0, 7, &text("7 hops"));
     s.send(0, 8, &text("8 hops"));
-    s.run(30_000);
+    s.send(0, 16, &text("16 hops"));
+    // erster versuch: 7 spruenge
+    s.run(15_000);
     assert_eq!(s.messages(7).len(), 1);
     assert!(s.messages(8).is_empty());
+    // keine quittung: die wiederholung streut weiter (11, dann 15 spruenge)
+    s.run(120_000);
+    assert_eq!(s.messages(8).len(), 1);
+    assert!(s.messages(16).is_empty(), "mehr als 15 spruenge nie");
+}
+
+#[test]
+fn learned_route_carries_beyond_the_reach() {
+    // 0 - 1 - ... - 9: der erste kontakt braucht die wiederholung (9 spruenge),
+    // danach kennt jeder auf dem weg die richtung: die naechste nachricht laeuft
+    // gezielt und mit der normalen reichweite von 7 spruengen trotzdem bis ans ende
+    let mut s = Sim::chain(10, 12, lora());
+    s.send(0, 9, &text("erste"));
+    s.run(60_000);
+    assert_eq!(s.messages(9).len(), 1);
+    let before = s.tx_frames;
+    let id = s.send(0, 9, &text("zweite"));
+    s.run(10_000);
+    assert_eq!(s.messages(9).len(), 2, "ohne wiederholung angekommen");
+    assert!(s.events[0].contains(&Event::Delivered { msg_id: id }));
+    // gezielt: ein funkspruch je sprung (plus quittungen), keine flut
+    assert!(
+        s.tx_frames - before <= 2 * 9 + 2,
+        "{} rahmen",
+        s.tx_frames - before
+    );
 }
 
 #[test]
@@ -198,7 +267,11 @@ fn overhead_is_28_bytes() {
     s.send(0, 1, &Content::Status(vec![Phrase::new(1)]));
     // nur den ersten rahmen messen
     let frame_len = s.tx_bytes - before;
-    assert_eq!(frame_len as usize, 28 + 2, "kopf 10 + hinweis 2 + tag 16 + typ 1 + code 1");
+    assert_eq!(
+        frame_len as usize,
+        28 + 2,
+        "kopf 10 + hinweis 2 + tag 16 + typ 1 + code 1"
+    );
 }
 
 // ------------------------------------------------------------ grosse nachrichten
@@ -228,12 +301,23 @@ fn big_message_is_split_and_reassembled() {
     s.run(30_000);
     let got = s.messages(3);
     assert_eq!(got.len(), 1, "genau einmal zusammengesetzt");
-    let Event::Message { content, msg_id, hops, .. } = got[0] else { unreachable!() };
+    let Event::Message {
+        content,
+        msg_id,
+        hops,
+        ..
+    } = got[0]
+    else {
+        unreachable!()
+    };
     assert_eq!(content, &img);
     assert_eq!(*msg_id, id, "gleiche ID wie beim Senden");
     assert_eq!(*hops, 3);
     // zugestellt erst, wenn alle teile quittiert sind (genau ein ereignis)
-    let delivered: Vec<_> = s.events[0].iter().filter(|e| matches!(e, Event::Delivered { .. })).collect();
+    let delivered: Vec<_> = s.events[0]
+        .iter()
+        .filter(|e| matches!(e, Event::Delivered { .. }))
+        .collect();
     assert_eq!(delivered, vec![&Event::Delivered { msg_id: id }]);
     // weiterleiter haben nach den quittungen nichts mehr gespeichert
     assert!((1..3).all(|i| s.nodes[i].stored() == 0));
@@ -249,7 +333,10 @@ fn big_message_is_split_and_reassembled() {
 fn big_message_survives_lossy_links() {
     let mut s = Sim::new(3, 22);
     s.all_contacts();
-    let bad = LinkParams { loss_permille: 200, ..lora() };
+    let bad = LinkParams {
+        loss_permille: 200,
+        ..lora()
+    };
     s.connect(0, 1, bad);
     s.connect(1, 2, bad);
     s.run(1_000);
@@ -292,7 +379,10 @@ fn big_message_loss_statistics() {
     for seed in 100..140 {
         let mut s = Sim::new(3, seed);
         s.all_contacts();
-        let bad = LinkParams { loss_permille: 200, ..lora() };
+        let bad = LinkParams {
+            loss_permille: 200,
+            ..lora()
+        };
         s.connect(0, 1, bad);
         s.connect(1, 2, bad);
         s.run(1_000);
@@ -323,7 +413,10 @@ fn safe_reaches_everyone_and_is_signed() {
     for n in 1..16 {
         let got = safes_at(&s, n);
         assert_eq!(got.len(), 1, "knoten {n}");
-        assert_eq!((got[0].name.as_str(), got[0].status, got[0].people), ("maria lopez", 2, 3));
+        assert_eq!(
+            (got[0].name.as_str(), got[0].status, got[0].people),
+            ("maria lopez", 2, 3)
+        );
         assert!(got[0].verify().is_ok());
     }
     // jedes handy kennt sie jetzt, ein zweites mal kommt kein ereignis
@@ -345,8 +438,18 @@ fn forged_safe_is_dropped() {
     let mallory = Identity::from_secret([9; 32]);
     let mut fake = Safe::new(&mallory, 0, 0, None, 1000, "maria");
     fake.name = "ben".into(); // name nachtraeglich geaendert
-    let h = Header::new(Kind::Safe, Prio::MESSAGE, [1, 2, 3, 4], og_core::identity::NodeId::BROADCAST);
-    let r = s.nodes[1].on_frame(0, &wire::frame(&h, &fake.encode()), RxInfo::default(), s.now);
+    let h = Header::new(
+        Kind::Safe,
+        Prio::MESSAGE,
+        [1, 2, 3, 4],
+        og_core::identity::NodeId::BROADCAST,
+    );
+    let r = s.nodes[1].on_frame(
+        0,
+        &wire::frame(&h, &fake.encode()),
+        RxInfo::default(),
+        s.now,
+    );
     assert!(r.is_err());
     assert!(s.nodes[1].safes().is_empty());
 }
@@ -372,7 +475,10 @@ fn seek_finds_an_old_report_and_answers_stay_few() {
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].name, "ben weber");
     // drei handys kennen ben, aber nur wenige senden die meldung erneut
-    let seeks = s.events[0].iter().filter(|e| matches!(e, Event::Seek { .. })).count();
+    let seeks = s.events[0]
+        .iter()
+        .filter(|e| matches!(e, Event::Seek { .. }))
+        .count();
     assert_eq!(seeks, 1, "die suche kommt bei ben an");
     let used = s.tx_frames - before;
     // suche: 6 handys; antwort: hoechstens zwei laufen durch das netz
@@ -413,7 +519,259 @@ fn many_know_the_report_but_only_one_or_two_answer() {
             _ => None,
         })
         .collect();
-    let told = (0..25).filter(|&n| s.events[n].iter().any(|e| matches!(e, Event::Seek { .. }))).count();
-    assert!(told >= 20, "die suche erreicht fast alle (sprunggrenze 7): {told}");
+    let told = (0..25)
+        .filter(|&n| s.events[n].iter().any(|e| matches!(e, Event::Seek { .. })))
+        .count();
+    assert!(
+        told >= 20,
+        "die suche erreicht fast alle (sprunggrenze 7): {told}"
+    );
     assert!(echoes.len() <= 2, "{} antworten", echoes.len());
+}
+
+// ---------------------------------------------------------------- gefunden / lagekarte
+
+#[test]
+fn found_reaches_everyone_once() {
+    let mut s = Sim::grid(4, 4, 21, lora());
+    s.found(0, 15);
+    s.run(20_000);
+    let me = s.nodes[15].public();
+    for n in 1..16 {
+        let got: Vec<_> = s.events[n]
+            .iter()
+            .filter(|e| matches!(e, Event::Found { .. }))
+            .collect();
+        assert_eq!(got.len(), 1, "knoten {n}");
+        let Event::Found { found, .. } = got[0] else {
+            unreachable!()
+        };
+        assert_eq!(found.found, me);
+        assert!(found.verify().is_ok());
+    }
+    // ein zweiter retter meldet dieselbe person: niemand flutet erneut
+    let f0 = s.tx_frames;
+    s.found(5, 15);
+    s.run(20_000);
+    assert!(
+        s.tx_frames - f0 <= 6,
+        "nur die direkten nachbarn hoeren es: {}",
+        s.tx_frames - f0
+    );
+    assert_eq!(s.nodes[3].founds().len(), 1);
+    assert_eq!(s.nodes[3].founds()[0].finder, s.nodes[0].public());
+}
+
+#[test]
+fn marks_and_votes_are_counted_everywhere() {
+    use og_core::wire::mark_kind;
+    let mut s = Sim::grid(4, 4, 22, lora());
+    let w = s.mark(0, mark_kind::WATER, 50.11, 8.68);
+    s.run(20_000);
+    for n in 1..16 {
+        assert_eq!(
+            s.events[n]
+                .iter()
+                .filter(|e| matches!(e, Event::Mark { .. }))
+                .count(),
+            1,
+            "knoten {n}"
+        );
+    }
+    let m = &s.nodes[15].marks(s.now)[0];
+    assert_eq!(
+        (m.id, m.mark.kind, m.yes, m.no),
+        (w, mark_kind::WATER, 1, 0),
+        "wer setzt, bestaetigt"
+    );
+    assert!((m.mark.position.lat() - 50.11).abs() < 1e-6);
+    s.vote(5, w, false);
+    s.vote(9, w, true);
+    s.run(20_000);
+    let m = &s.nodes[15].marks(s.now)[0];
+    assert_eq!((m.yes, m.no, m.mine), (2, 1, None));
+    assert_eq!(s.nodes[5].marks(s.now)[0].mine, Some(false));
+    // meinung geaendert: die neuere stimme zaehlt
+    s.run(2_000);
+    s.vote(5, w, true);
+    s.run(20_000);
+    let m = &s.nodes[15].marks(s.now)[0];
+    assert_eq!((m.yes, m.no), (3, 0));
+    // unbekannte art wird abgelehnt
+    assert!(s.nodes[0]
+        .send_mark(99, Position::from_degrees(0.0, 0.0, 1.0, 0), s.now)
+        .is_err());
+}
+
+#[test]
+fn marks_outlive_the_24h_store_and_expire_by_kind() {
+    use og_core::wire::mark_kind;
+    let mut s = Sim::new(3, 23);
+    s.all_contacts();
+    s.connect(0, 1, lora());
+    s.run(500);
+    s.mark(0, mark_kind::SHELTER, 50.0, 8.0); // 72 h
+    s.mark(0, mark_kind::FIRE, 50.0, 8.1); // 6 h
+    s.run(10_000);
+    assert_eq!(s.nodes[1].marks(s.now).len(), 2);
+    // 30 h spaeter: knoten 2 taucht neben 1 auf (0 ist weg)
+    s.disconnect(0, 1);
+    for _ in 0..30 {
+        s.skip(H);
+    }
+    s.connect(1, 2, lora());
+    s.run(10_000);
+    let got = s.nodes[2].marks(s.now);
+    assert_eq!(got.len(), 1, "feuer ist abgelaufen, unterkunft gilt noch");
+    assert_eq!(got[0].mark.kind, mark_kind::SHELTER);
+    for _ in 0..43 {
+        s.skip(H);
+    }
+    assert!(s.nodes[2].marks(s.now).is_empty(), "nach 72 h weg");
+}
+
+// ---------------------------------------------------------------- schutzmodus
+
+#[test]
+fn protect_hidden_receives_but_never_relays_or_acks() {
+    use og_core::mesh::Protect;
+    let mut s = Sim::chain(3, 31, lora());
+    s.nodes[1].cfg.set_protect(Protect::Hidden);
+    // 1 empfaengt, quittiert aber nicht
+    let id = s.send(0, 1, &text("hallo"));
+    s.run(10_000);
+    assert_eq!(s.messages(1).len(), 1);
+    assert!(!s.events[0]
+        .iter()
+        .any(|e| matches!(e, Event::Delivered { msg_id } if *msg_id == id)));
+    // 0 -> 2 geht nicht ueber den unsichtbaren
+    s.send(0, 2, &text("ueber 1?"));
+    s.run(30_000);
+    assert!(s.messages(2).is_empty());
+    assert_eq!(s.nodes[1].stored(), 0, "bewahrt nichts fuer andere auf");
+}
+
+#[test]
+fn protect_quiet_relays_but_does_not_answer_seeks() {
+    use og_core::mesh::Protect;
+    // 1 kennt marias meldung schon laenger als der speicher haelt; 2 sucht
+    let answers = |p: Protect| {
+        let mut s = Sim::new(3, 32);
+        s.all_contacts();
+        s.connect(0, 1, lora());
+        s.run(500);
+        s.send_safe(0, 0, 0, "maria");
+        s.run(10_000);
+        s.disconnect(0, 1);
+        s.skip(25 * H);
+        s.nodes[1].cfg.set_protect(p);
+        s.connect(1, 2, lora());
+        s.run(2_000);
+        s.seek(2, "maria");
+        s.run(20_000);
+        s.nodes[2].safes().len()
+    };
+    assert_eq!(answers(Protect::Normal), 1);
+    assert_eq!(answers(Protect::Quiet), 0);
+
+    // nachrichten werden weiter weitergeleitet und quittiert
+    let mut s = Sim::chain(3, 33, lora());
+    s.nodes[1].cfg.set_protect(Protect::Quiet);
+    let id = s.send(0, 2, &text("durch den leisen"));
+    s.run(10_000);
+    assert_eq!(s.messages(2).len(), 1);
+    assert!(s.events[0]
+        .iter()
+        .any(|e| matches!(e, Event::Delivered { msg_id } if *msg_id == id)));
+}
+
+/// Wie lange braucht ein Notruf durch eine volle Leitung?
+fn sos_delay(mode: Airtime) -> u64 {
+    let mut s = Sim::chain(5, 21, lora());
+    s.airtime = mode;
+    // 40 nachrichten von 0 an 4 stauen sich (lora: ~0,3 s je spruch und sprung)
+    for k in 0..40 {
+        s.send(
+            0,
+            4,
+            &text(&format!("lagebericht nummer {k}, alles ruhig hier")),
+        );
+    }
+    let t0 = s.now;
+    s.sos(0, 1);
+    while !s.events[4].iter().any(|e| matches!(e, Event::Sos { .. })) {
+        s.run(100);
+        assert!(s.now - t0 < 120_000, "notruf kam nie an");
+    }
+    s.now - t0
+}
+
+#[test]
+fn sos_overtakes_queued_messages() {
+    let fifo = sos_delay(Airtime::Fifo);
+    let prio = sos_delay(Airtime::Prio);
+    assert!(fifo > 10_000, "stau zu klein fuer den vergleich: {fifo} ms");
+    // ein laufender spruch wird nicht unterbrochen: je sprung bleibt etwas wartezeit
+    assert!(
+        prio * 3 < fifo && prio < 4_000,
+        "vorrang: {prio} ms, reihenfolge: {fifo} ms"
+    );
+}
+
+#[test]
+fn brake_limits_one_flooding_phone_not_the_others() {
+    let run = |brake: bool| {
+        let mut s = Sim::grid(
+            4,
+            4,
+            22,
+            LinkParams {
+                ms_per_byte: 0.05,
+                latency_ms: 30,
+                ..lora()
+            },
+        );
+        if !brake {
+            for n in &mut s.nodes {
+                n.cfg.relay_per_s = 1_000_000;
+                n.cfg.relay_burst = 1_000_000;
+            }
+        }
+        let before = s.tx_frames;
+        // knoten 0 schickt 600 nachrichten auf einmal quer durchs netz
+        for k in 0..600 {
+            s.send(0, 15, &text(&format!("spam {k}")));
+        }
+        s.send(12, 3, &text("echte nachricht"));
+        s.run(5_000);
+        let braked: u64 = s.nodes.iter().map(|n| n.braked).sum();
+        (s.tx_frames - before, braked, s.messages(3).len())
+    };
+    let (open, b0, got0) = run(false);
+    let (held, b1, got1) = run(true);
+    assert_eq!(b0, 0);
+    assert!(b1 > 0);
+    assert!(held * 2 < open, "gebremst {held} rahmen, offen {open}");
+    assert_eq!((got0, got1), (1, 1), "die anderen kommen trotzdem durch");
+}
+
+#[test]
+fn repeated_sos_from_one_sender_is_shown_but_not_reflooded() {
+    let mut s = Sim::chain(4, 23, lora());
+    for _ in 0..5 {
+        s.sos(0, 1);
+        s.run(2_000);
+    }
+    let count = |s: &Sim, i: usize| {
+        s.events[i]
+            .iter()
+            .filter(|e| matches!(e, Event::Sos { .. }))
+            .count()
+    };
+    assert_eq!(count(&s, 1), 5, "der nachbar sieht jeden");
+    assert_eq!(count(&s, 3), 1, "weiter weg nur der erste in 20 s");
+    s.run(20_000);
+    s.sos(0, 1);
+    s.run(5_000);
+    assert_eq!(count(&s, 3), 2, "nach der pause wieder weitergeleitet");
 }

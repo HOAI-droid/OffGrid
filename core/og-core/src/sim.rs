@@ -22,12 +22,32 @@ pub struct LinkParams {
 
 impl Default for LinkParams {
     fn default() -> Self {
-        Self { rssi: -90, latency_ms: 20, ms_per_byte: 4.5, loss_permille: 0 }
+        Self {
+            rssi: -90,
+            latency_ms: 20,
+            ms_per_byte: 4.5,
+            loss_permille: 0,
+        }
     }
 }
 
 /// (ankunft, reihenfolge, von, nach, rahmen)
 type Flight = (u64, u64, usize, usize, Vec<u8>);
+
+/// Wartender Funkspruch: (prioritaet, reihenfolge, ziele, rahmen)
+type Waiting = (u8, u64, Vec<usize>, Vec<u8>);
+
+/// Funk-Modell: ohne Sendezeit (Standard) oder mit einem Sender je Handy,
+/// der einen Spruch nach dem anderen sendet.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Airtime {
+    /// Alles sofort (nur Laufzeit je Verbindung).
+    Off,
+    /// Ein Sender je Handy, Warteschlange in Reihenfolge.
+    Fifo,
+    /// Ein Sender je Handy, Notrufe vor Nachrichten vor Status vor Hintergrund.
+    Prio,
+}
 
 pub struct Sim {
     pub nodes: Vec<Node>,
@@ -41,6 +61,10 @@ pub struct Sim {
     /// gesendete Rahmen / Bytes (Funk-Last)
     pub tx_frames: u64,
     pub tx_bytes: u64,
+    pub airtime: Airtime,
+    /// je Handy: Warteschlange und "sendet bis"
+    waiting: Vec<BinaryHeap<Reverse<Waiting>>>,
+    busy: Vec<u64>,
 }
 
 impl Sim {
@@ -55,7 +79,11 @@ impl Sim {
                 let mut s = [0u8; 32];
                 s[..8].copy_from_slice(&(seed ^ ((i as u64 + 1) * 0x9E37_79B9)).to_le_bytes());
                 s[8] = i as u8;
-                Node::new(Identity::from_secret(s), Box::new(TestRng(seed + i as u64 * 7919)), cfg.clone())
+                Node::new(
+                    Identity::from_secret(s),
+                    Box::new(TestRng(seed + i as u64 * 7919)),
+                    cfg.clone(),
+                )
             })
             .collect();
         Self {
@@ -68,6 +96,9 @@ impl Sim {
             rng: TestRng(seed ^ 0xabcdef),
             tx_frames: 0,
             tx_bytes: 0,
+            airtime: Airtime::Off,
+            waiting: vec![BinaryHeap::new(); n],
+            busy: vec![0; n],
         }
     }
 
@@ -122,7 +153,8 @@ impl Sim {
         }
         let at = self.now + p.latency_ms + (frame.len() as f64 * p.ms_per_byte) as u64;
         self.seq += 1;
-        self.queue.push(Reverse((at, self.seq, from, to, frame.to_vec())));
+        self.queue
+            .push(Reverse((at, self.seq, from, to, frame.to_vec())));
     }
 
     /// Aktionen und Ereignisse eines Knotens abholen.
@@ -131,26 +163,71 @@ impl Sim {
             match a {
                 Action::Send { link, frame } => {
                     let to = link as usize;
-                    if let Some(p) = self.links.get(&(i.min(to), i.max(to))).copied() {
-                        self.tx_frames += 1;
-                        self.tx_bytes += frame.len() as u64;
-                        self.transmit(i, to, p, &frame);
+                    if self.links.contains_key(&(i.min(to), i.max(to))) {
+                        self.queue_tx(i, vec![to], frame);
                     }
                 }
                 Action::Broadcast { frame, except } => {
                     // ein funkspruch erreicht alle nachbarn auf einmal
-                    self.tx_frames += 1;
-                    self.tx_bytes += frame.len() as u64;
-                    for (to, p) in self.neighbors(i) {
-                        if Some(to as LinkId) != except {
-                            self.transmit(i, to, p, &frame);
-                        }
-                    }
+                    let to: Vec<usize> = self
+                        .neighbors(i)
+                        .into_iter()
+                        .map(|(t, _)| t)
+                        .filter(|&t| Some(t as LinkId) != except)
+                        .collect();
+                    self.queue_tx(i, to, frame);
                 }
             }
         }
         let ev = self.nodes[i].take_events();
         self.events[i].extend(ev);
+    }
+
+    fn queue_tx(&mut self, i: usize, to: Vec<usize>, frame: Vec<u8>) {
+        if self.airtime == Airtime::Off {
+            self.air(i, &to, &frame);
+            return;
+        }
+        let prio = if self.airtime == Airtime::Prio {
+            frame[1] >> 6
+        } else {
+            0
+        };
+        self.seq += 1;
+        self.waiting[i].push(Reverse((prio, self.seq, to, frame)));
+        self.drain(i);
+    }
+
+    /// Naechste wartende Sprueche senden, sobald der Sender frei ist.
+    fn drain(&mut self, i: usize) {
+        while self.busy[i] <= self.now {
+            let Some(Reverse((_, _, to, frame))) = self.waiting[i].pop() else {
+                break;
+            };
+            let ms = to
+                .iter()
+                .filter_map(|&t| self.links.get(&(i.min(t), i.max(t))))
+                .map(|p| (frame.len() as f64 * p.ms_per_byte) as u64)
+                .max()
+                .unwrap_or(0);
+            self.busy[i] = self.now + ms.max(1);
+            self.air(i, &to, &frame);
+        }
+    }
+
+    /// Wartende Sprueche aller Handys (Funk-Modell mit Sendezeit).
+    pub fn backlog(&self) -> usize {
+        self.waiting.iter().map(|w| w.len()).sum()
+    }
+
+    fn air(&mut self, i: usize, to: &[usize], frame: &[u8]) {
+        self.tx_frames += 1;
+        self.tx_bytes += frame.len() as u64;
+        for &t in to {
+            if let Some(p) = self.links.get(&(i.min(t), i.max(t))).copied() {
+                self.transmit(i, t, p, frame);
+            }
+        }
     }
 
     pub fn send(&mut self, from: usize, to: usize, c: &Content) -> [u8; 4] {
@@ -176,6 +253,39 @@ impl Sim {
         id
     }
 
+    /// Notruf von `from` (Position Frankfurt).
+    pub fn sos(&mut self, from: usize, code: u8) -> [u8; 4] {
+        let now = self.now;
+        let pos = crate::content::Position::from_degrees(50.11, 8.68, 10.0, 0);
+        let id = self.nodes[from].send_sos(pos, code, now);
+        self.pump(from);
+        id
+    }
+
+    /// Retter `from` meldet Knoten `who` als gefunden.
+    pub fn found(&mut self, from: usize, who: usize) -> [u8; 4] {
+        let (now, p) = (self.now, self.nodes[who].public());
+        let id = self.nodes[from].send_found(p, now);
+        self.pump(from);
+        id
+    }
+
+    /// Punkt auf die Lagekarte setzen.
+    pub fn mark(&mut self, from: usize, kind: u8, lat: f64, lon: f64) -> [u8; 4] {
+        let now = self.now;
+        let pos = crate::content::Position::from_degrees(lat, lon, 20.0, 0);
+        let id = self.nodes[from].send_mark(kind, pos, now).expect("punkt");
+        self.pump(from);
+        id
+    }
+
+    /// Stimme zu einem Punkt.
+    pub fn vote(&mut self, from: usize, mark: [u8; 4], yes: bool) {
+        let now = self.now;
+        self.nodes[from].vote(mark, yes, now).expect("stimme");
+        self.pump(from);
+    }
+
     pub fn mark_read(&mut self, node: usize, msg_id: [u8; 4]) {
         let now = self.now;
         self.nodes[node].mark_read(msg_id, now);
@@ -193,8 +303,14 @@ impl Sim {
                 }
                 let Reverse((_, _, from, to, frame)) = self.queue.pop().expect("da");
                 // verbindung inzwischen getrennt?
-                let Some(p) = self.links.get(&(from.min(to), from.max(to))).copied() else { continue };
-                let rx = RxInfo { rssi: p.rssi, snr_q: 20, transport: 2 };
+                let Some(p) = self.links.get(&(from.min(to), from.max(to))).copied() else {
+                    continue;
+                };
+                let rx = RxInfo {
+                    rssi: p.rssi,
+                    snr_q: 20,
+                    transport: 2,
+                };
                 let now = self.now;
                 let _ = self.nodes[to].on_frame(from as LinkId, &frame, rx, now);
                 self.pump(to);
@@ -203,6 +319,7 @@ impl Sim {
                 let now = self.now;
                 self.nodes[i].tick(now);
                 self.pump(i);
+                self.drain(i);
             }
         }
     }
@@ -248,6 +365,9 @@ impl Sim {
     }
 
     pub fn messages(&self, node: usize) -> Vec<&Event> {
-        self.events[node].iter().filter(|e| matches!(e, Event::Message { .. })).collect()
+        self.events[node]
+            .iter()
+            .filter(|e| matches!(e, Event::Message { .. }))
+            .collect()
     }
 }

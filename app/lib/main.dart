@@ -58,6 +58,20 @@ class _OffGridAppState extends State<OffGridApp> {
   void initState() {
     super.initState();
     OgClock.instance.start();
+    widget.session.addListener(_onSession);
+  }
+
+  @override
+  void dispose() {
+    widget.session.removeListener(_onSession);
+    super.dispose();
+  }
+
+  /// Nach dem Schnell-Loeschen: zurueck zur Einrichtung.
+  void _onSession() {
+    if (!widget.session.wiped) return;
+    widget.session.wiped = false;
+    setState(() => stage = Stage.setup);
   }
 
   @override

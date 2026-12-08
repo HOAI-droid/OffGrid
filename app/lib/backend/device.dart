@@ -56,6 +56,33 @@ abstract class Device {
   Future<void> stopPlaying();
 
   Future<SensorRead> sensors();
+
+  /// Beschleunigung ohne Schwerkraft (m/s², Betrag) fuer "schuetteln loescht alles".
+  Stream<double> shakes() => const Stream.empty();
+}
+
+/// Erkennt kraeftiges Schuetteln: [need] Spitzen ueber [threshold] m/s²
+/// innerhalb von [window], je Spitze mind. 150 ms Abstand.
+class ShakeCounter {
+  ShakeCounter({this.need = 5, this.threshold = 25, this.window = const Duration(seconds: 3)});
+  final int need;
+  final double threshold;
+  final Duration window;
+  final _peaks = <DateTime>[];
+
+  /// true, wenn genug geschuettelt wurde (zaehlt dann neu).
+  bool add(DateTime t, double g) {
+    if (g < threshold) return false;
+    if (_peaks.isNotEmpty && t.difference(_peaks.last) < const Duration(milliseconds: 150)) return false;
+    _peaks
+      ..add(t)
+      ..removeWhere((p) => t.difference(p) > window);
+    if (_peaks.length >= need) {
+      _peaks.clear();
+      return true;
+    }
+    return false;
+  }
 }
 
 /// Echte Geraete-Funktionen ueber Plugins.
@@ -127,6 +154,10 @@ class PluginDevice extends Device {
   Future<void> stopPlaying() => _player.stop();
 
   @override
+  Stream<double> shakes() => userAccelerometerEventStream(samplingPeriod: SensorInterval.gameInterval)
+      .map((e) => math.sqrt(e.x * e.x + e.y * e.y + e.z * e.z));
+
+  @override
   Future<SensorRead> sensors() async {
     int? bat;
     double? hpa;
@@ -156,6 +187,12 @@ class FakeDevice extends Device {
   Fix? fix;
   Rgba? photo;
   bool recording = false;
+
+  /// Schuetteln fuer Tests einspeisen.
+  final shake = StreamController<double>.broadcast();
+
+  @override
+  Stream<double> shakes() => shake.stream;
   final played = <int>[];
 
   @override

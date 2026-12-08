@@ -8,13 +8,33 @@ import 'package:material_ui/material_ui.dart';
 import '../ascii/theme.dart';
 import 'basemap.dart';
 
-enum MarkerKind { me, contact, meet, sos }
+enum MarkerKind { me, contact, meet, sos, point }
 
 class MapMarker {
-  const MapMarker({required this.lat, required this.lon, required this.kind, required this.label, this.id = ''});
+  const MapMarker({
+    required this.lat,
+    required this.lon,
+    required this.kind,
+    required this.label,
+    this.id = '',
+    this.sym,
+    this.color,
+    this.fade = 1,
+    this.areaM = 0,
+  });
   final double lat, lon;
   final MarkerKind kind;
   final String label;
+
+  /// Lagekarte: eigenes Zeichen und eigene Farbe.
+  final String? sym;
+  final Color? color;
+
+  /// 1 = frisch und bestaetigt, kleiner = verblasst (alt oder bestritten).
+  final double fade;
+
+  /// > 0: Gefahrenflaeche mit diesem Radius in Metern, gerastert gezeichnet.
+  final double areaM;
 
   /// frei waehlbar, z. B. Kontakt-Index oder Nachrichten-ID
   final String id;
@@ -27,6 +47,7 @@ class MapMarker {
         MarkerKind.contact => label.isEmpty ? '?' : label[0],
         MarkerKind.meet => '>>',
         MarkerKind.sos => '!!',
+        MarkerKind.point => sym ?? '*',
       };
 }
 
@@ -61,6 +82,7 @@ class MapPainter extends CustomPainter {
   final MapMarker? selected;
 
   static const _river = Color(0xFF5FD7FF);
+  static const _bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
   /// Bildschirmposition eines Mercator-Punkts.
   static Offset toScreen(double x, double y, double cx, double cy, double zoom, Size size) {
@@ -142,11 +164,32 @@ class MapPainter extends CustomPainter {
       _dots(canvas, pts, dotPitch * .62, color);
     }
 
+    // Gefahrenflaechen: geordnetes Raster (Bayer 4x4), innen dichter
+    for (final m in markers) {
+      if (m.areaM <= 0) continue;
+      final o = toScreen(m.x, m.y, cx, cy, zoom, size);
+      final r = m.areaM / metersPerDot(latOf(m.y), zoom) * dotPitch;
+      if (r < dotPitch * 2) continue;
+      final pts = <double>[];
+      final gx0 = ((o.dx - r) / dotPitch).floor().clamp(0, gw), gx1 = ((o.dx + r) / dotPitch).ceil().clamp(0, gw);
+      final gy0 = ((o.dy - r) / dotPitch).floor().clamp(0, gh), gy1 = ((o.dy + r) / dotPitch).ceil().clamp(0, gh);
+      for (var gy = gy0; gy < gy1; gy++) {
+        for (var gx = gx0; gx < gx1; gx++) {
+          final px = (gx + .5) * dotPitch, py = (gy + .5) * dotPitch;
+          final d = math.sqrt((px - o.dx) * (px - o.dx) + (py - o.dy) * (py - o.dy)) / r;
+          if (d >= 1) continue;
+          final density = .12 + .55 * (1 - d);
+          if ((_bayer[(gy & 3) * 4 + (gx & 3)] + .5) / 16 < density) pts..add(px)..add(py);
+        }
+      }
+      _dots(canvas, pts, dotPitch * .55, (m.color ?? Og.red).o(.6 * m.fade));
+    }
+
     // Marker zuerst einplanen, damit Ortsnamen ausweichen
     // nahe Marker zusammenfassen: wichtigster zuerst (sos, ich, treffpunkt, kontakt)
     final taken = <Rect>[];
     final placed = <(MapMarker, Offset, int)>[];
-    const prio = {MarkerKind.sos: 0, MarkerKind.me: 1, MarkerKind.meet: 2, MarkerKind.contact: 3};
+    const prio = {MarkerKind.sos: 0, MarkerKind.me: 1, MarkerKind.meet: 2, MarkerKind.contact: 3, MarkerKind.point: 4};
     final order = [...markers]..sort((a, b) => prio[a.kind]!.compareTo(prio[b.kind]!));
     for (final m in order) {
       final o = toScreen(m.x, m.y, cx, cy, zoom, size);
@@ -185,6 +228,7 @@ class MapPainter extends CustomPainter {
         MarkerKind.contact => accent,
         MarkerKind.meet => Og.amber,
         MarkerKind.sos => Og.red,
+        MarkerKind.point => (m.color ?? accent).o(m.fade),
       };
       final sel = identical(m, selected) || (selected != null && selected!.id == m.id && selected!.kind == m.kind);
       final sym = _text(m.kind == MarkerKind.contact ? '[${m.symbol}]' : m.symbol,
@@ -278,11 +322,15 @@ class MapView extends StatefulWidget {
     required this.markers,
     required this.controller,
     this.onTapMarker,
+    this.onLongPress,
   });
   final BaseMap? base;
   final List<MapMarker> markers;
   final MapController controller;
   final ValueChanged<MapMarker?>? onTapMarker;
+
+  /// Lange druecken: Ort (Breite, Laenge) unter dem Finger.
+  final void Function(double lat, double lon)? onLongPress;
 
   @override
   State<MapView> createState() => _MapViewState();
@@ -358,6 +406,14 @@ class _MapViewState extends State<MapView> {
           c.zoomBy(1);
         },
         onDoubleTap: () {},
+        onLongPressStart: widget.onLongPress == null
+            ? null
+            : (d) {
+                final w = worldDots(c.zoom) * dotPitch;
+                final x = c.cx + (d.localPosition.dx - size.width / 2) / w;
+                final y = c.cy + (d.localPosition.dy - size.height / 2) / w;
+                widget.onLongPress!(latOf(y), lonOf(x));
+              },
         onTapUp: (d) {
           MapMarker? best;
           var bd = 28.0;

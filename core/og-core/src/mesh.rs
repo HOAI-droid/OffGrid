@@ -23,7 +23,10 @@
 use crate::content::{Content, Position};
 use crate::crypto;
 use crate::identity::{Identity, NodeId, PublicId};
-use crate::wire::{self, AckState, Bloom, FragHead, Header, Kind, Prio, Reassembly, Safe, Seek, Sos, Trace, TraceHop};
+use crate::wire::{
+    self, AckState, Bloom, Found, FragHead, Header, Kind, Mark, Prio, Reassembly, Safe, Seek, Sos,
+    Trace, TraceHop, Vote,
+};
 use crate::{Error, Result};
 use rand_core::RngCore;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -42,7 +45,11 @@ pub struct RxInfo {
 
 impl Default for RxInfo {
     fn default() -> Self {
-        Self { rssi: -80, snr_q: 20, transport: 0 }
+        Self {
+            rssi: -80,
+            snr_q: 20,
+            transport: 0,
+        }
     }
 }
 
@@ -51,20 +58,95 @@ pub enum Action {
     /// An genau einen Nachbarn senden.
     Send { link: LinkId, frame: Vec<u8> },
     /// An alle Nachbarn senden (ausser dem, von dem der Rahmen kam).
-    Broadcast { frame: Vec<u8>, except: Option<LinkId> },
+    Broadcast {
+        frame: Vec<u8>,
+        except: Option<LinkId>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
-    Message { from: PublicId, msg_id: [u8; 4], content: Content, hops: u8 },
-    Delivered { msg_id: [u8; 4] },
-    Read { msg_id: [u8; 4] },
-    Trace { msg_id: [u8; 4], hops: Vec<TraceHop> },
-    Sos { msg_id: [u8; 4], sos: Sos, hops: u8 },
+    Message {
+        from: PublicId,
+        msg_id: [u8; 4],
+        content: Content,
+        hops: u8,
+    },
+    Delivered {
+        msg_id: [u8; 4],
+    },
+    Read {
+        msg_id: [u8; 4],
+    },
+    Trace {
+        msg_id: [u8; 4],
+        hops: Vec<TraceHop>,
+    },
+    Sos {
+        msg_id: [u8; 4],
+        sos: Sos,
+        hops: u8,
+    },
     /// Neue oder neuere Sicherheitsmeldung (je Absender nur die neueste).
-    Safe { msg_id: [u8; 4], safe: Safe, hops: u8 },
+    Safe {
+        msg_id: [u8; 4],
+        safe: Safe,
+        hops: u8,
+    },
     /// Jemand sucht nach einem Namen.
-    Seek { msg_id: [u8; 4], seek: Seek, hops: u8 },
+    Seek {
+        msg_id: [u8; 4],
+        seek: Seek,
+        hops: u8,
+    },
+    /// Ein Retter hat eine verschuettete Person gefunden (je Person nur einmal).
+    Found {
+        msg_id: [u8; 4],
+        found: Found,
+        hops: u8,
+    },
+    /// Neuer Punkt auf der Lagekarte.
+    Mark {
+        msg_id: [u8; 4],
+        mark: Mark,
+        hops: u8,
+    },
+    /// Neue oder geaenderte Stimme zu einem Punkt.
+    Vote {
+        msg_id: [u8; 4],
+        vote: Vote,
+        hops: u8,
+    },
+}
+
+/// Gefunden-Meldungen werden so lange gemerkt.
+pub const FOUND_KEEP_MS: u64 = 3 * 24 * 3_600_000;
+/// Hoechstens so viele Punkte auf der Lagekarte.
+pub const MARK_MAX: usize = 4000;
+
+/// Punkt der Lagekarte mit gezaehlten Stimmen.
+#[derive(Clone, Debug)]
+pub struct MarkInfo {
+    pub id: [u8; 4],
+    pub mark: Mark,
+    /// Bestaetigungen; wer den Punkt gesetzt hat, zaehlt als erste
+    pub yes: u32,
+    pub no: u32,
+    /// meine Stimme, falls abgegeben (eigene Punkte: true)
+    pub mine: Option<bool>,
+    /// zuletzt bestaetigt (Sekunden seit 1970), sonst Zeit des Punkts
+    pub last_yes_s: u32,
+}
+
+/// Inhalt, der laenger gilt als ein Rahmen im Speicher (24 h): wird bei Bedarf
+/// unter neuer ID wieder in den Speicher gelegt, damit neue Nachbarn ihn bekommen.
+struct Lasting {
+    kind: Kind,
+    prio: Prio,
+    body: Vec<u8>,
+    until: u64,
+    /// bis dahin liegt eine Kopie im Speicher (oder wurde verdraengt)
+    kept_until: u64,
 }
 
 /// Sicherheitsmeldungen werden so lange gemerkt (auch nach Ablauf im Speicher).
@@ -95,6 +177,47 @@ pub struct Config {
     pub route_ttl_ms: u64,
     /// Lesebestaetigungen senden?
     pub read_receipts: bool,
+    /// Fremde Nachrichten weiterleiten und fuer andere aufbewahren?
+    /// (Schutzmodus "unsichtbar": nein, nur empfangen.)
+    pub relay: bool,
+    /// Sendebremse: so viele fremde Rahmen je Sekunde leitet dieses Handy von
+    /// EINEM Nachbarn weiter (Notrufe ausgenommen), mit Vorrat fuer kurze Spitzen.
+    /// Ein Handy, das das Netz flutet, bremst so nur sich selbst aus.
+    pub relay_per_s: u32,
+    pub relay_burst: u32,
+    /// Notrufe desselben Absenders werden hoechstens so oft weitergeleitet
+    /// (der Verschuettet-Modus wiederholt alle 10 Minuten).
+    pub sos_gap_ms: u64,
+    /// Zustellquittungen fuer Nachrichten an mich senden?
+    pub send_acks: bool,
+    /// Auf Personensuchen mit bekannten Meldungen antworten?
+    pub answer_seeks: bool,
+}
+
+/// Schutzmodus (PROTOKOLL.md 3.6).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Protect {
+    /// alles wie gewohnt
+    Normal,
+    /// sendet nichts von selbst: keine Lesebestaetigungen, keine Antworten auf
+    /// Suchen; leitet aber weiter und quittiert Zustellungen
+    Quiet,
+    /// nur empfangen: weder weiterleiten noch quittieren
+    Hidden,
+}
+
+impl Config {
+    pub fn set_protect(&mut self, p: Protect) {
+        let (relay, acks, answers) = match p {
+            Protect::Normal => (true, true, true),
+            Protect::Quiet => (true, true, false),
+            Protect::Hidden => (false, false, false),
+        };
+        self.relay = relay;
+        self.send_acks = acks;
+        self.answer_seeks = answers;
+        self.read_receipts = p == Protect::Normal;
+    }
 }
 
 impl Default for Config {
@@ -109,9 +232,18 @@ impl Default for Config {
             retry_ms: 20_000,
             route_ttl_ms: 30 * 60_000,
             read_receipts: true,
+            relay: true,
+            send_acks: true,
+            answer_seeks: true,
+            relay_per_s: 20,
+            relay_burst: 200,
+            sos_gap_ms: 20_000,
         }
     }
 }
+
+/// Stimmen zu einem Punkt: Waehler -> (stimmt, zeit)
+type Ballots = BTreeMap<[u8; 4], (bool, u32)>;
 
 struct Meta {
     from: Option<LinkId>,
@@ -120,6 +252,8 @@ struct Meta {
     expires: u64,
     /// zuletzt weitergeleitet oder quittiert (fuer wiederholungen)
     last: u64,
+    /// groesste gesehene Reichweite (Wiederholung mit groesserer: weiterstreuen)
+    max: u8,
 }
 
 struct Stored {
@@ -199,12 +333,30 @@ pub struct Node {
     echo_due: BTreeMap<(PublicId, u32), u64>,
     /// zuletzt wiederholt: (absender, zeit) -> wann
     echoed: HashMap<(PublicId, u32), u64>,
+    /// Gefunden: Person -> Meldung
+    founds: HashMap<PublicId, Found>,
+    /// Lagekarte: Punkt-ID -> Punkt
+    marks: HashMap<[u8; 4], Mark>,
+    /// selbst gesetzte Punkte
+    my_marks: BTreeSet<[u8; 4]>,
+    /// Stimmen: Punkt-ID -> (Waehler -> (stimmt, zeit))
+    votes: HashMap<[u8; 4], Ballots>,
+    /// langlebige Inhalte (Punkte, Stimmen, Gefunden), Schluessel = Inhalt
+    lasting: HashMap<Vec<u8>, Lasting>,
+    /// Sendebremse: Nachbar -> (Vorrat, zuletzt aufgefuellt)
+    brake: HashMap<LinkId, (f64, u64)>,
+    /// Notrufe: Absender -> zuletzt weitergeleitet
+    sos_last: HashMap<PublicId, u64>,
     /// Statistik
     pub forwarded: u64,
+    /// von der Sendebremse verworfen
+    pub braked: u64,
 }
 
 fn ttl_units(remaining_ms: u64) -> u8 {
-    remaining_ms.div_ceil(wire::TTL_UNIT_MS).clamp(1, wire::TTL_MAX_UNITS as u64) as u8
+    remaining_ms
+        .div_ceil(wire::TTL_UNIT_MS)
+        .clamp(1, wire::TTL_MAX_UNITS as u64) as u8
 }
 
 impl Node {
@@ -237,7 +389,15 @@ impl Node {
             safes: HashMap::new(),
             echo_due: BTreeMap::new(),
             echoed: HashMap::new(),
+            founds: HashMap::new(),
+            marks: HashMap::new(),
+            votes: HashMap::new(),
+            my_marks: BTreeSet::new(),
+            lasting: HashMap::new(),
+            brake: HashMap::new(),
+            sos_last: HashMap::new(),
             forwarded: 0,
+            braked: 0,
         }
     }
 
@@ -279,16 +439,27 @@ impl Node {
         self.links.insert(link);
         // "das habe ich schon" – der andere schickt uns, was fehlt
         let mut bloom = Bloom::default();
-        let mut recent: Vec<(&[u8; 4], &Meta)> =
-            self.seen.iter().filter(|(_, m)| m.kind.store_and_forward()).collect();
+        let mut recent: Vec<(&[u8; 4], &Meta)> = self
+            .seen
+            .iter()
+            .filter(|(_, m)| m.kind.store_and_forward())
+            .collect();
         recent.sort_by_key(|(_, m)| std::cmp::Reverse(m.expires));
         for (id, _) in recent.into_iter().take(100) {
             bloom.insert(*id);
         }
-        let mut h = Header::new(Kind::SyncOffer, Prio::BACKGROUND, self.new_id(), NodeId::REVERSE);
+        let mut h = Header::new(
+            Kind::SyncOffer,
+            Prio::BACKGROUND,
+            self.new_id(),
+            NodeId::REVERSE,
+        );
         h.max_hops = 0;
         let _ = now;
-        self.actions.push(Action::Send { link, frame: wire::frame(&h, &bloom.0) });
+        self.actions.push(Action::Send {
+            link,
+            frame: wire::frame(&h, &bloom.0),
+        });
     }
 
     pub fn link_down(&mut self, link: LinkId) {
@@ -307,23 +478,47 @@ impl Node {
         if matches!(content, Content::Sticker(_) | Content::Reaction { .. }) {
             h.prio = Prio::STATUS;
         }
-        if matches!(content, Content::Image(_) | Content::Voice { .. } | Content::Sketch(_)) {
+        if matches!(
+            content,
+            Content::Image(_) | Content::Voice { .. } | Content::Sketch(_)
+        ) {
             h.prio = Prio::BACKGROUND;
         }
-        let body = crypto::seal(&self.me, to, crypto::epoch_day(now), id, &h.aad(), &content.encode())?;
+        let body = crypto::seal(
+            &self.me,
+            to,
+            crypto::epoch_day(now),
+            id,
+            &h.aad(),
+            &content.encode(),
+        )?;
         self.remember(id, None, &h, now);
         if wire::HEADER_LEN + body.len() > wire::MAX_FRAME {
             return self.send_fragments(id, &h, &body, now);
         }
         let frame = wire::frame(&h, &body);
-        self.outbox.insert(id, Outgoing { dst: h.dst, sent_at: now, retries: 0, group: None });
+        self.outbox.insert(
+            id,
+            Outgoing {
+                dst: h.dst,
+                sent_at: now,
+                retries: 0,
+                group: None,
+            },
+        );
         self.keep(id, &frame, now + h.ttl_ms(), h.prio);
         self.dispatch(h.dst, frame, None, None, now);
         Ok(id)
     }
 
     /// Verschluesselten Rumpf in Fragmente teilen und jedes als eigenen Rahmen senden.
-    fn send_fragments(&mut self, group: [u8; 4], h: &Header, body: &[u8], now: u64) -> Result<[u8; 4]> {
+    fn send_fragments(
+        &mut self,
+        group: [u8; 4],
+        h: &Header,
+        body: &[u8],
+        now: u64,
+    ) -> Result<[u8; 4]> {
         let parts = wire::fragment(group, body, wire::FRAG_ROOM)?;
         let mut open = BTreeSet::new();
         for part in parts {
@@ -331,12 +526,21 @@ impl Node {
             let fh = Header::new(Kind::Frag, h.prio, fid, h.dst);
             let frame = wire::frame(&fh, &part);
             self.remember(fid, None, &fh, now);
-            self.outbox.insert(fid, Outgoing { dst: h.dst, sent_at: now, retries: 0, group: Some(group) });
+            self.outbox.insert(
+                fid,
+                Outgoing {
+                    dst: h.dst,
+                    sent_at: now,
+                    retries: 0,
+                    group: Some(group),
+                },
+            );
             self.keep(fid, &frame, now + fh.ttl_ms(), fh.prio);
             self.dispatch(fh.dst, frame, None, None, now);
             open.insert(fid);
         }
-        self.groups_out.insert(group, GroupOut { open, sent_at: now });
+        self.groups_out
+            .insert(group, GroupOut { open, sent_at: now });
         Ok(group)
     }
 
@@ -344,17 +548,36 @@ impl Node {
     pub fn send_sos(&mut self, position: Position, code: u8, now: u64) -> [u8; 4] {
         let id = self.new_id();
         let sos = Sos::new(&self.me, id, position, code, (now / 1000) as u32);
-        let h = Header::new(Kind::Sos, Prio::SOS, id, NodeId::BROADCAST);
+        let mut h = Header::new(Kind::Sos, Prio::SOS, id, NodeId::BROADCAST);
+        // notrufe sollen weit kommen
+        h.max_hops = 11;
         let frame = wire::frame(&h, &sos.encode());
         self.remember(id, None, &h, now);
         self.keep(id, &frame, now + h.ttl_ms(), h.prio);
-        self.actions.push(Action::Broadcast { frame, except: None });
+        self.actions.push(Action::Broadcast {
+            frame,
+            except: None,
+        });
         id
     }
 
     /// "Ich bin in Sicherheit" an alle. `position` wird auf ~1 km vergroebert.
-    pub fn send_safe(&mut self, status: u8, people: u8, position: Option<Position>, name: &str, now: u64) -> [u8; 4] {
-        let safe = Safe::new(&self.me, status, people, position, (now / 1000) as u32, name);
+    pub fn send_safe(
+        &mut self,
+        status: u8,
+        people: u8,
+        position: Option<Position>,
+        name: &str,
+        now: u64,
+    ) -> [u8; 4] {
+        let safe = Safe::new(
+            &self.me,
+            status,
+            people,
+            position,
+            (now / 1000) as u32,
+            name,
+        );
         self.learn_safe(&safe, now);
         self.broadcast_safe(&safe, now)
     }
@@ -365,7 +588,10 @@ impl Node {
         let frame = wire::frame(&h, &safe.encode());
         self.remember(id, None, &h, now);
         self.keep(id, &frame, now + h.ttl_ms(), h.prio);
-        self.actions.push(Action::Broadcast { frame, except: None });
+        self.actions.push(Action::Broadcast {
+            frame,
+            except: None,
+        });
         self.echoed.insert((safe.sender, safe.time_s), now);
         id
     }
@@ -380,11 +606,177 @@ impl Node {
         let id = self.new_id();
         let mut h = Header::new(Kind::Seek, Prio::STATUS, id, NodeId::BROADCAST);
         h.ttl_units = ttl_units(SEEK_TTL_MS);
-        let frame = wire::frame(&h, &Seek { query: q.to_string(), time_s: (now / 1000) as u32 }.encode());
+        let frame = wire::frame(
+            &h,
+            &Seek {
+                query: q.to_string(),
+                time_s: (now / 1000) as u32,
+            }
+            .encode(),
+        );
         self.remember(id, None, &h, now);
         self.keep(id, &frame, now + h.ttl_ms(), h.prio);
-        self.actions.push(Action::Broadcast { frame, except: None });
+        self.actions.push(Action::Broadcast {
+            frame,
+            except: None,
+        });
         Ok(id)
+    }
+
+    // ------------------------------------------------------------ gefunden / lagekarte
+
+    /// Langlebigen Inhalt an alle senden und fuer spaetere Nachbarn bereithalten.
+    fn broadcast_lasting(
+        &mut self,
+        kind: Kind,
+        prio: Prio,
+        key: Vec<u8>,
+        body: Vec<u8>,
+        until: u64,
+        now: u64,
+    ) -> [u8; 4] {
+        let id = self.new_id();
+        let mut h = Header::new(kind, prio, id, NodeId::BROADCAST);
+        h.ttl_units = ttl_units(until.saturating_sub(now));
+        let frame = wire::frame(&h, &body);
+        self.remember(id, None, &h, now);
+        self.keep(id, &frame, now + h.ttl_ms(), h.prio);
+        self.lasting.insert(
+            key,
+            Lasting {
+                kind,
+                prio,
+                body,
+                until,
+                kept_until: now + h.ttl_ms(),
+            },
+        );
+        self.actions.push(Action::Broadcast {
+            frame,
+            except: None,
+        });
+        id
+    }
+
+    /// Empfangenen langlebigen Inhalt merken (ohne zu senden).
+    fn learn_lasting(&mut self, h: &Header, key: Vec<u8>, body: &[u8], until: u64, now: u64) {
+        let kept_until = now + h.ttl_ms();
+        self.lasting.insert(
+            key,
+            Lasting {
+                kind: h.kind,
+                prio: h.prio,
+                body: body.to_vec(),
+                until,
+                kept_until,
+            },
+        );
+    }
+
+    /// Retter: verschuettete Person als gefunden melden.
+    pub fn send_found(&mut self, found: PublicId, now: u64) -> [u8; 4] {
+        let f = Found::new(&self.me, found, (now / 1000) as u32);
+        self.founds.entry(found).or_insert_with(|| f.clone());
+        let body = f.encode();
+        self.broadcast_lasting(
+            Kind::Found,
+            Prio::STATUS,
+            found.0.to_vec(),
+            body,
+            now + FOUND_KEEP_MS,
+            now,
+        )
+    }
+
+    /// Alle Gefunden-Meldungen.
+    pub fn founds(&self) -> Vec<&Found> {
+        let mut v: Vec<&Found> = self.founds.values().collect();
+        v.sort_by_key(|f| std::cmp::Reverse(f.time_s));
+        v
+    }
+
+    /// Punkt auf die Lagekarte setzen. Liefert die Punkt-ID.
+    pub fn send_mark(&mut self, kind: u8, position: Position, now: u64) -> Result<[u8; 4]> {
+        if kind >= wire::mark_kind::COUNT {
+            return Err(Error::Invalid("art"));
+        }
+        let m = Mark {
+            kind,
+            position,
+            time_s: (now / 1000) as u32,
+        };
+        let id = m.id();
+        let body = m.encode();
+        let until = m.expires_ms();
+        self.marks.insert(id, m);
+        self.my_marks.insert(id);
+        self.broadcast_lasting(Kind::Mark, Prio::STATUS, id.to_vec(), body, until, now);
+        Ok(id)
+    }
+
+    /// "stimmt" bzw. "stimmt nicht mehr" zu einem bekannten Punkt.
+    pub fn vote(&mut self, mark: [u8; 4], yes: bool, now: u64) -> Result<()> {
+        let until = self
+            .marks
+            .get(&mark)
+            .ok_or(Error::Invalid("punkt"))?
+            .expires_ms();
+        let v = Vote {
+            mark,
+            yes,
+            voter: Vote::voter_tag(&self.public),
+            time_s: (now / 1000) as u32,
+        };
+        self.vote_in(mark, v.voter, yes, v.time_s);
+        let mut key = mark.to_vec();
+        key.extend_from_slice(&v.voter);
+        self.broadcast_lasting(Kind::Vote, Prio::BACKGROUND, key, v.encode(), until, now);
+        Ok(())
+    }
+
+    /// Stimme zaehlen; true, wenn sie neu ist oder etwas aendert.
+    fn vote_in(&mut self, mark: [u8; 4], voter: [u8; 4], yes: bool, time_s: u32) -> bool {
+        let m = self.votes.entry(mark).or_default();
+        match m.get(&voter) {
+            Some(&(_, t)) if t >= time_s => false,
+            _ => {
+                m.insert(voter, (yes, time_s));
+                true
+            }
+        }
+    }
+
+    /// Gueltige Punkte der Lagekarte mit Stimmen, neueste zuerst.
+    pub fn marks(&self, now: u64) -> Vec<MarkInfo> {
+        let me = Vote::voter_tag(&self.public);
+        let mut v: Vec<MarkInfo> = self
+            .marks
+            .iter()
+            .filter(|(_, m)| m.expires_ms() > now)
+            .map(|(id, m)| {
+                let votes = self.votes.get(id);
+                let count = |b: bool| {
+                    votes.map_or(0, |vs| vs.values().filter(|(y, _)| *y == b).count() as u32)
+                };
+                let last_yes_s = votes
+                    .and_then(|vs| vs.values().filter(|(y, _)| *y).map(|(_, t)| *t).max())
+                    .unwrap_or(m.time_s)
+                    .max(m.time_s);
+                MarkInfo {
+                    id: *id,
+                    mark: m.clone(),
+                    yes: 1 + count(true),
+                    no: count(false),
+                    mine: votes
+                        .and_then(|vs| vs.get(&me))
+                        .map(|(y, _)| *y)
+                        .or(self.my_marks.contains(id).then_some(true)),
+                    last_yes_s,
+                }
+            })
+            .collect();
+        v.sort_by_key(|m| std::cmp::Reverse(m.mark.time_s));
+        v
     }
 
     /// Alle bekannten Sicherheitsmeldungen, neueste zuerst.
@@ -403,7 +795,12 @@ impl Node {
         }
         self.safes.insert(s.sender, (s.clone(), now));
         if self.safes.len() > SAFE_MAX {
-            if let Some(k) = self.safes.iter().min_by_key(|(_, (s, _))| s.time_s).map(|(k, _)| *k) {
+            if let Some(k) = self
+                .safes
+                .iter()
+                .min_by_key(|(_, (s, _))| s.time_s)
+                .map(|(k, _)| *k)
+            {
                 self.safes.remove(&k);
             }
         }
@@ -415,7 +812,11 @@ impl Node {
         let id = self.new_id();
         let mut h = Header::new(Kind::Trace, Prio::STATUS, id, to);
         h.ttl_units = 1;
-        let t = Trace { reply: false, reference: id, hops: vec![] };
+        let t = Trace {
+            reply: false,
+            reference: id,
+            hops: vec![],
+        };
         self.remember(id, None, &h, now);
         self.traces.insert(id);
         self.dispatch(to, wire::frame(&h, &t.encode()), None, None, now);
@@ -441,7 +842,12 @@ impl Node {
 
     pub fn on_frame(&mut self, link: LinkId, bytes: &[u8], rx: RxInfo, now: u64) -> Result<()> {
         let (mut h, body) = Header::decode(bytes)?;
-        if h.kind != Kind::SyncOffer && h.hops >= h.max_hops {
+        // ueber die reichweite hinaus nur auf gelernten wegen (oder am ziel)
+        if h.kind != Kind::SyncOffer
+            && h.hops >= h.max_hops
+            && h.dst != self.node_id
+            && self.route(h.dst, Some(link), now).is_none()
+        {
             return Ok(());
         }
 
@@ -455,7 +861,30 @@ impl Node {
             }
             return Ok(());
         }
-        if let Some(m) = self.seen.get(&h.msg_id) {
+        if let Some(m) = self.seen.get_mut(&h.msg_id) {
+            // wiederholung mit groesserer reichweite (keine quittung beim absender):
+            // einmal weiter streuen als beim ersten mal
+            if matches!(h.kind, Kind::Data | Kind::Frag) && h.max_hops > m.max {
+                m.max = h.max_hops;
+                m.last = now;
+                if h.dst == self.node_id {
+                    if !self.store.contains_key(&h.msg_id) {
+                        let st = if self.read_in.contains(&h.msg_id) {
+                            AckState::Read
+                        } else {
+                            AckState::Delivered
+                        };
+                        self.queue_ack(link, wire::ack_ref(h.msg_id), st, now);
+                    }
+                } else if let Some(&st) = self.acked.get(&h.msg_id) {
+                    // quittung kam hier schon durch, ging aber dahinter verloren
+                    self.queue_ack(link, wire::ack_ref(h.msg_id), st, now);
+                } else {
+                    self.relay(&mut h, body, link, rx, now);
+                }
+                return Ok(());
+            }
+            let m = &*m;
             // wiederholung vom selben vorgaenger = die quittung ist nicht angekommen
             let again = matches!(h.kind, Kind::Data | Kind::Frag)
                 && m.from == Some(link)
@@ -464,17 +893,28 @@ impl Node {
                 self.seen.get_mut(&h.msg_id).expect("da").last = now;
                 let r = wire::ack_ref(h.msg_id);
                 if h.dst == self.node_id && !self.store.contains_key(&h.msg_id) {
-                    let st = if self.read_in.contains(&h.msg_id) { AckState::Read } else { AckState::Delivered };
+                    let st = if self.read_in.contains(&h.msg_id) {
+                        AckState::Read
+                    } else {
+                        AckState::Delivered
+                    };
                     self.queue_ack(link, r, st, now);
                 } else if let Some(&st) = self.acked.get(&h.msg_id) {
                     // quittung kam hier schon durch, ging aber dahinter verloren
                     self.queue_ack(link, r, st, now);
-                } else if let Some(stored) = self.store.get(&h.msg_id).filter(|st| ((st.frame[1] >> 3) & 7) < (st.frame[1] & 7)) {
+                } else if let Some(stored) = self
+                    .store
+                    .get(&h.msg_id)
+                    .filter(|st| Header::decode(&st.frame).is_ok_and(|(x, _)| x.hops < x.max_hops))
+                {
                     let frame = stored.frame.clone();
                     let dst = h.dst;
                     self.forwarded += 1;
                     self.routes.remove(&dst);
-                    self.actions.push(Action::Broadcast { frame, except: Some(link) });
+                    self.actions.push(Action::Broadcast {
+                        frame,
+                        except: Some(link),
+                    });
                 }
             }
             return Ok(());
@@ -513,7 +953,22 @@ impl Node {
             Kind::Sos => {
                 let sos = Sos::decode(body)?;
                 sos.verify(h.msg_id)?;
-                self.events.push(Event::Sos { msg_id: h.msg_id, sos, hops: h.hops + 1 });
+                let sender = sos.sender;
+                self.events.push(Event::Sos {
+                    msg_id: h.msg_id,
+                    sos,
+                    hops: h.hops + 1,
+                });
+                // derselbe absender in kurzer folge: anzeigen, aber nicht weiter fluten
+                if self
+                    .sos_last
+                    .get(&sender)
+                    .is_some_and(|&t| now < t + self.cfg.sos_gap_ms)
+                {
+                    self.braked += 1;
+                    return Ok(());
+                }
+                self.sos_last.insert(sender, now);
                 self.relay(&mut h, body, link, rx, now);
             }
             Kind::Safe => {
@@ -524,14 +979,23 @@ impl Node {
                 self.echo_due.remove(&key);
                 self.echoed.insert(key, now);
                 if self.learn_safe(&safe, now) {
-                    self.events.push(Event::Safe { msg_id: h.msg_id, safe, hops: h.hops + 1 });
+                    self.events.push(Event::Safe {
+                        msg_id: h.msg_id,
+                        safe,
+                        hops: h.hops + 1,
+                    });
                 }
                 self.relay(&mut h, body, link, rx, now);
             }
             Kind::Seek => {
                 let seek = Seek::decode(body)?;
                 // passende meldungen nach kurzer, zufaelliger wartezeit erneut aussenden
-                let mut hits: Vec<&Safe> = self.safes.values().map(|(s, _)| s).filter(|s| s.matches(&seek.query)).collect();
+                let mut hits: Vec<&Safe> = self
+                    .safes
+                    .values()
+                    .map(|(s, _)| s)
+                    .filter(|s| s.matches(&seek.query))
+                    .collect();
                 hits.sort_by_key(|s| std::cmp::Reverse(s.time_s));
                 let keys: Vec<(PublicId, u32)> = hits
                     .iter()
@@ -542,11 +1006,80 @@ impl Node {
                 // wer naeher am suchenden ist, antwortet zuerst; die anderen hoeren die
                 // antwort vorbeikommen und schweigen (1,5 s je sprung reicht auch fuer lora)
                 let hops = h.hops as u64 + 1;
-                for k in keys {
+                for k in keys.into_iter().filter(|_| self.cfg.answer_seeks) {
                     let due = now + 500 + hops * 1500 + (self.rng.next_u32() as u64 % 800);
                     self.echo_due.entry(k).or_insert(due);
                 }
-                self.events.push(Event::Seek { msg_id: h.msg_id, seek, hops: h.hops + 1 });
+                self.events.push(Event::Seek {
+                    msg_id: h.msg_id,
+                    seek,
+                    hops: h.hops + 1,
+                });
+                self.relay(&mut h, body, link, rx, now);
+            }
+            Kind::Found => {
+                let f = Found::decode(body)?;
+                f.verify()?;
+                if self.founds.contains_key(&f.found) {
+                    return Ok(()); // schon bekannt: nicht erneut fluten
+                }
+                self.founds.insert(f.found, f.clone());
+                self.learn_lasting(&h, f.found.0.to_vec(), body, now + FOUND_KEEP_MS, now);
+                self.events.push(Event::Found {
+                    msg_id: h.msg_id,
+                    found: f,
+                    hops: h.hops + 1,
+                });
+                self.relay(&mut h, body, link, rx, now);
+            }
+            Kind::Mark => {
+                let m = Mark::decode(body)?;
+                let id = m.id();
+                if self.marks.contains_key(&id)
+                    || m.expires_ms() <= now
+                    || m.kind >= wire::mark_kind::COUNT
+                {
+                    return Ok(());
+                }
+                if self.marks.len() >= MARK_MAX {
+                    // der am fruehesten ablaufende Punkt geht
+                    if let Some(k) = self
+                        .marks
+                        .iter()
+                        .min_by_key(|(_, m)| m.expires_ms())
+                        .map(|(k, _)| *k)
+                    {
+                        self.marks.remove(&k);
+                        self.votes.remove(&k);
+                    }
+                }
+                self.learn_lasting(&h, id.to_vec(), body, m.expires_ms(), now);
+                self.marks.insert(id, m.clone());
+                self.events.push(Event::Mark {
+                    msg_id: h.msg_id,
+                    mark: m,
+                    hops: h.hops + 1,
+                });
+                self.relay(&mut h, body, link, rx, now);
+            }
+            Kind::Vote => {
+                let v = Vote::decode(body)?;
+                if !self.vote_in(v.mark, v.voter, v.yes, v.time_s) {
+                    return Ok(());
+                }
+                // Stimme vor dem Punkt angekommen: trotzdem zaehlen, gilt hoechstens 3 Tage
+                let until = self
+                    .marks
+                    .get(&v.mark)
+                    .map_or(now + 72 * 3_600_000, |m| m.expires_ms());
+                let mut key = v.mark.to_vec();
+                key.extend_from_slice(&v.voter);
+                self.learn_lasting(&h, key, body, until, now);
+                self.events.push(Event::Vote {
+                    msg_id: h.msg_id,
+                    vote: v,
+                    hops: h.hops + 1,
+                });
                 self.relay(&mut h, body, link, rx, now);
             }
             Kind::Ack => self.on_acks(link, &wire::decode_acks(body)?, now),
@@ -554,9 +1087,15 @@ impl Node {
                 let mut t = Trace::decode(body)?;
                 if t.reply {
                     if self.traces.remove(&t.reference) {
-                        self.events.push(Event::Trace { msg_id: t.reference, hops: t.hops });
+                        self.events.push(Event::Trace {
+                            msg_id: t.reference,
+                            hops: t.hops,
+                        });
                     } else if let Some(back) = self.seen.get(&t.reference).and_then(|m| m.from) {
-                        self.actions.push(Action::Send { link: back, frame: bytes.to_vec() });
+                        self.actions.push(Action::Send {
+                            link: back,
+                            frame: bytes.to_vec(),
+                        });
                     }
                     return Ok(());
                 }
@@ -570,9 +1109,16 @@ impl Node {
                     let rid = self.new_id();
                     let mut rh = Header::new(Kind::Trace, Prio::STATUS, rid, NodeId::REVERSE);
                     rh.ttl_units = 1;
-                    let reply = Trace { reply: true, reference: t.reference, hops: t.hops };
+                    let reply = Trace {
+                        reply: true,
+                        reference: t.reference,
+                        hops: t.hops,
+                    };
                     self.remember(rid, None, &rh, now);
-                    self.actions.push(Action::Send { link, frame: wire::frame(&rh, &reply.encode()) });
+                    self.actions.push(Action::Send {
+                        link,
+                        frame: wire::frame(&rh, &reply.encode()),
+                    });
                 } else {
                     let body = t.encode();
                     self.relay(&mut h, &body, link, rx, now);
@@ -584,6 +1130,8 @@ impl Node {
                     .store
                     .iter()
                     .filter(|(id, s)| s.expires > now && !bloom.contains(**id))
+                    // ohne weiterleiten nur eigene nachrichten anbieten
+                    .filter(|(id, _)| self.cfg.relay || self.outbox.contains_key(*id))
                     .map(|(_, s)| {
                         let mut f = s.frame.clone();
                         f[9] = ttl_units(s.expires - now);
@@ -609,7 +1157,12 @@ impl Node {
         }
         if !self.groups_in.contains_key(&fh.group) && self.groups_in.len() >= MAX_GROUPS_IN {
             // aeltestes Unfertiges verwerfen
-            if let Some(k) = self.groups_in.iter().min_by_key(|(_, g)| g.expires).map(|(k, _)| *k) {
+            if let Some(k) = self
+                .groups_in
+                .iter()
+                .min_by_key(|(_, g)| g.expires)
+                .map(|(k, _)| *k)
+            {
                 self.groups_in.remove(&k);
             }
         }
@@ -622,28 +1175,58 @@ impl Node {
             self.groups_in.remove(&fh.group);
             return Err(Error::Invalid("zu gross"));
         }
-        let Some(sealed) = g.parts.add(body)? else { return Ok(()) };
+        let Some(sealed) = g.parts.add(body)? else {
+            return Ok(());
+        };
         let prio = g.prio;
         self.groups_in.remove(&fh.group);
         // gleicher Kopf wie beim Verschluesseln (siehe send)
         let vh = Header::new(Kind::Data, prio, fh.group, self.node_id);
         let day = crypto::epoch_day(now);
-        if let Some((i, plain)) = crypto::open(&self.me, &self.contacts, day, fh.group, &vh.aad(), &sealed) {
+        if let Some((i, plain)) =
+            crypto::open(&self.me, &self.contacts, day, fh.group, &vh.aad(), &sealed)
+        {
             let content = Content::decode(&plain)?;
             self.group_last.insert(fh.group, h.msg_id);
             self.remember(fh.group, Some(link), &vh, now);
-            self.events.push(Event::Message { from: self.contacts[i], msg_id: fh.group, content, hops: h.hops + 1 });
+            self.events.push(Event::Message {
+                from: self.contacts[i],
+                msg_id: fh.group,
+                content,
+                hops: h.hops + 1,
+            });
         }
         Ok(())
     }
 
     fn remember(&mut self, id: [u8; 4], from: Option<LinkId>, h: &Header, now: u64) {
-        let life = if h.kind.store_and_forward() { h.ttl_ms() } else { 10 * 60_000 };
-        self.seen.insert(id, Meta { from, dst: h.dst, kind: h.kind, expires: now + life.max(60_000), last: now });
+        let life = if h.kind.store_and_forward() {
+            h.ttl_ms()
+        } else {
+            10 * 60_000
+        };
+        self.seen.insert(
+            id,
+            Meta {
+                from,
+                dst: h.dst,
+                kind: h.kind,
+                expires: now + life.max(60_000),
+                last: now,
+                max: h.max_hops,
+            },
+        );
     }
 
     fn keep(&mut self, id: [u8; 4], frame: &[u8], expires: u64, prio: Prio) {
-        self.store.insert(id, Stored { frame: frame.to_vec(), expires, prio });
+        self.store.insert(
+            id,
+            Stored {
+                frame: frame.to_vec(),
+                expires,
+                prio,
+            },
+        );
         // speicher begrenzen: zuerst niedrige prioritaet, dann aelteste
         let mut total: usize = self.store.values().map(|s| s.frame.len()).sum();
         while total > self.cfg.store_bytes {
@@ -661,29 +1244,66 @@ impl Node {
 
     /// Fremden Rahmen weitergeben (und bei Daten/SOS speichern).
     fn relay(&mut self, h: &mut Header, body: &[u8], from: LinkId, rx: RxInfo, now: u64) {
-        h.hops = h.hops.saturating_add(1);
+        if !self.cfg.relay {
+            return;
+        }
+        // sendebremse je nachbar (notrufe ausgenommen)
+        if h.prio != Prio::SOS && !self.brake_ok(from, now) {
+            self.braked += 1;
+            return;
+        }
+        h.hops = h.hops.saturating_add(1).min(15);
         let expires = now + h.ttl_ms();
         let frame = wire::frame(h, body);
         if h.kind.store_and_forward() {
             self.keep(h.msg_id, &frame, expires, h.prio);
         }
-        if h.hops >= h.max_hops {
+        // am rand der reichweite: nur noch auf einem gelernten weg weiter
+        if h.hops >= h.max_hops && self.route(h.dst, Some(from), now).is_none() {
             return;
         }
         self.dispatch(h.dst, frame, Some(from), Some(rx), now);
     }
 
-    fn dispatch(&mut self, dst: NodeId, frame: Vec<u8>, from: Option<LinkId>, rx: Option<RxInfo>, now: u64) {
+    /// Vorrat des Nachbarn auffuellen und einen Rahmen abbuchen.
+    fn brake_ok(&mut self, link: LinkId, now: u64) -> bool {
+        let (rate, burst) = (self.cfg.relay_per_s as f64, self.cfg.relay_burst as f64);
+        let b = self.brake.entry(link).or_insert((burst, now));
+        b.0 = (b.0 + (now.saturating_sub(b.1)) as f64 * rate / 1000.0).min(burst);
+        b.1 = now;
+        if b.0 >= 1.0 {
+            b.0 -= 1.0;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Gelernter Weg zu `dst`, falls gueltig und nicht zurueck zum Vorgaenger.
+    fn route(&self, dst: NodeId, from: Option<LinkId>, now: u64) -> Option<LinkId> {
+        let &(link, until) = self.routes.get(&dst)?;
+        (until > now && Some(link) != from && self.links.contains(&link)).then_some(link)
+    }
+
+    fn dispatch(
+        &mut self,
+        dst: NodeId,
+        frame: Vec<u8>,
+        from: Option<LinkId>,
+        rx: Option<RxInfo>,
+        now: u64,
+    ) {
         let id: [u8; 4] = frame[2..6].try_into().expect("kopf");
-        if let Some(&(link, until)) = self.routes.get(&dst) {
-            if until > now && Some(link) != from && self.links.contains(&link) {
-                self.forwarded += from.is_some() as u64;
-                self.actions.push(Action::Send { link, frame });
-                return;
-            }
+        if let Some(link) = self.route(dst, from, now) {
+            self.forwarded += from.is_some() as u64;
+            self.actions.push(Action::Send { link, frame });
+            return;
         }
         match rx {
-            None => self.actions.push(Action::Broadcast { frame, except: None }),
+            None => self.actions.push(Action::Broadcast {
+                frame,
+                except: None,
+            }),
             Some(rx) => {
                 // starker empfang = nah am absender = laenger warten
                 let strength = (rx.rssi as i64 + 130).clamp(0, 100) as u64;
@@ -692,12 +1312,23 @@ impl Node {
                     + (self.rng.next_u32() as u64 % self.cfg.flood_jitter_ms.max(1));
                 let prio_fast = frame[1] >> 6 == 0;
                 let due = now + if prio_fast { delay / 3 } else { delay };
-                self.pending.insert(id, Pending { due, frame, except: from, dups: 0 });
+                self.pending.insert(
+                    id,
+                    Pending {
+                        due,
+                        frame,
+                        except: from,
+                        dups: 0,
+                    },
+                );
             }
         }
     }
 
     fn queue_ack(&mut self, link: LinkId, r: u16, s: AckState, now: u64) {
+        if !self.cfg.send_acks {
+            return;
+        }
         let e = self.acks.entry(link).or_insert((now, vec![]));
         if !e.1.contains(&(r, s)) {
             e.1.push((r, s));
@@ -708,8 +1339,12 @@ impl Node {
         let mut onward: BTreeMap<LinkId, Vec<(u16, AckState)>> = BTreeMap::new();
         for &(r, s) in acks {
             // eigene nachricht?
-            let mine: Vec<[u8; 4]> =
-                self.outbox.keys().filter(|id| wire::ack_ref(**id) == r).copied().collect();
+            let mine: Vec<[u8; 4]> = self
+                .outbox
+                .keys()
+                .filter(|id| wire::ack_ref(**id) == r)
+                .copied()
+                .collect();
             if !mine.is_empty() {
                 for id in mine {
                     let dst = self.outbox[&id].dst;
@@ -732,7 +1367,9 @@ impl Node {
                             self.events.push(Event::Read { msg_id: g });
                         }
                     } else {
-                        if matches!(s, AckState::Delivered | AckState::Read) && self.delivered.insert(id) {
+                        if matches!(s, AckState::Delivered | AckState::Read)
+                            && self.delivered.insert(id)
+                        {
                             self.events.push(Event::Delivered { msg_id: id });
                         }
                         if s == AckState::Read && self.read.insert(id) {
@@ -748,7 +1385,9 @@ impl Node {
             let hits: Vec<([u8; 4], Option<LinkId>, NodeId)> = self
                 .seen
                 .iter()
-                .filter(|(id, m)| wire::ack_ref(**id) == r && matches!(m.kind, Kind::Data | Kind::Frag))
+                .filter(|(id, m)| {
+                    wire::ack_ref(**id) == r && matches!(m.kind, Kind::Data | Kind::Frag)
+                })
                 .map(|(id, m)| (*id, m.from, m.dst))
                 .collect();
             for (id, back, dst) in hits {
@@ -776,17 +1415,28 @@ impl Node {
 
     pub fn tick(&mut self, now: u64) {
         // faellige weiterleitungen
-        let due: Vec<[u8; 4]> =
-            self.pending.iter().filter(|(_, p)| p.due <= now).map(|(k, _)| *k).collect();
+        let due: Vec<[u8; 4]> = self
+            .pending
+            .iter()
+            .filter(|(_, p)| p.due <= now)
+            .map(|(k, _)| *k)
+            .collect();
         for id in due {
             if let Some(p) = self.pending.remove(&id) {
                 self.forwarded += 1;
-                self.actions.push(Action::Broadcast { frame: p.frame, except: p.except });
+                self.actions.push(Action::Broadcast {
+                    frame: p.frame,
+                    except: p.except,
+                });
             }
         }
         // sicherheitsmeldungen auf eine suche hin erneut aussenden
-        let echoes: Vec<(PublicId, u32)> =
-            self.echo_due.iter().filter(|(_, &t)| t <= now).map(|(k, _)| *k).collect();
+        let echoes: Vec<(PublicId, u32)> = self
+            .echo_due
+            .iter()
+            .filter(|(_, &t)| t <= now)
+            .map(|(k, _)| *k)
+            .collect();
         for k in echoes {
             self.echo_due.remove(&k);
             if let Some((s, _)) = self.safes.get(&k.0).filter(|(s, _)| s.time_s == k.1) {
@@ -807,7 +1457,10 @@ impl Node {
                 let mut h = Header::new(Kind::Ack, Prio::STATUS, id, NodeId::REVERSE);
                 h.ttl_units = 1;
                 self.remember(id, None, &h, now);
-                self.actions.push(Action::Send { link, frame: wire::frame(&h, &wire::encode_acks(&list)) });
+                self.actions.push(Action::Send {
+                    link,
+                    frame: wire::frame(&h, &wire::encode_acks(&list)),
+                });
             }
         }
         // keine quittung? gelernten weg vergessen und mit derselben id an alle nachbarn
@@ -817,7 +1470,12 @@ impl Node {
             .outbox
             .iter()
             .filter(|(id, o)| {
-                o.retries < if o.group.is_some() { MAX_RETRIES_FRAG } else { MAX_RETRIES }
+                o.retries
+                    < if o.group.is_some() {
+                        MAX_RETRIES_FRAG
+                    } else {
+                        MAX_RETRIES
+                    }
                     && !self.delivered.contains(*id)
                     && now >= o.sent_at + self.cfg.retry_ms * (o.retries as u64 + 1)
             })
@@ -827,25 +1485,73 @@ impl Node {
             let o = self.outbox.get_mut(&id).expect("da");
             o.retries += 1;
             let dst = o.dst;
+            // ringe auf dem wasser: jede wiederholung streut weiter
+            let reach = if o.retries == 1 { 11 } else { 15 };
             self.routes.remove(&dst);
+            if let Some(m) = self.seen.get_mut(&id) {
+                m.max = m.max.max(reach);
+            }
             if let Some(st) = self.store.get(&id) {
                 let mut f = st.frame.clone();
                 f[9] = ttl_units(st.expires.saturating_sub(now));
-                self.actions.push(Action::Broadcast { frame: f, except: None });
+                wire::set_reach(&mut f, reach);
+                self.actions.push(Action::Broadcast {
+                    frame: f,
+                    except: None,
+                });
             }
         }
+        // langlebige Inhalte: ist die Kopie im Speicher abgelaufen, unter neuer ID
+        // wieder hineinlegen (nicht senden) – neue Nachbarn bekommen sie beim Abgleich
+        self.lasting.retain(|_, l| l.until > now);
+        let gone: Vec<Vec<u8>> = self
+            .lasting
+            .iter()
+            .filter(|(_, l)| now >= l.kept_until)
+            .map(|(k, _)| k.clone())
+            .collect();
+        for k in gone {
+            let id = self.new_id();
+            let l = self.lasting.get_mut(&k).expect("da");
+            let mut h = Header::new(l.kind, l.prio, id, NodeId::BROADCAST);
+            h.ttl_units = ttl_units(l.until - now);
+            l.kept_until = now + h.ttl_ms();
+            let frame = wire::frame(&h, &l.body);
+            self.remember(id, None, &h, now);
+            self.keep(id, &frame, now + h.ttl_ms(), h.prio);
+        }
         // aufraeumen
+        self.founds
+            .retain(|_, f| now < f.time_s as u64 * 1000 + FOUND_KEEP_MS);
+        self.marks.retain(|_, m| m.expires_ms() > now);
+        let marks = &self.marks;
+        self.my_marks.retain(|id| marks.contains_key(id));
+        let marks = &self.marks;
+        // Stimmen ohne Punkt hoechstens 3 Tage
+        self.votes.retain(|id, vs| {
+            marks.contains_key(id)
+                || vs
+                    .values()
+                    .any(|(_, t)| *t as u64 * 1000 + 72 * 3_600_000 > now)
+        });
         self.store.retain(|_, s| s.expires > now);
         self.safes.retain(|_, (_, t)| now < *t + SAFE_KEEP_MS);
         self.echoed.retain(|_, t| now < *t + ECHO_PAUSE_MS);
         self.seen.retain(|_, m| m.expires > now);
         self.routes.retain(|_, (_, t)| *t > now);
+        let gap = self.cfg.sos_gap_ms;
+        self.sos_last.retain(|_, t| now < *t + gap);
+        let links = &self.links;
+        self.brake.retain(|l, _| links.contains(l));
         self.outbox.retain(|_, o| now < o.sent_at + 25 * 3_600_000);
-        self.groups_out.retain(|_, g| now < g.sent_at + 25 * 3_600_000);
+        self.groups_out
+            .retain(|_, g| now < g.sent_at + 25 * 3_600_000);
         self.groups_in.retain(|_, g| g.expires > now);
         let (outbox, groups) = (&self.outbox, &self.groups_out);
-        self.delivered.retain(|id| outbox.contains_key(id) || groups.contains_key(id));
-        self.read.retain(|id| outbox.contains_key(id) || groups.contains_key(id));
+        self.delivered
+            .retain(|id| outbox.contains_key(id) || groups.contains_key(id));
+        self.read
+            .retain(|id| outbox.contains_key(id) || groups.contains_key(id));
         let seen = &self.seen;
         self.read_in.retain(|id| seen.contains_key(id));
         self.acked.retain(|id, _| seen.contains_key(id));

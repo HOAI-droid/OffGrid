@@ -5,6 +5,7 @@ import '../ascii/widgets.dart';
 import '../backend/backend.dart';
 import '../backend/device.dart';
 import 'attach_ui.dart';
+import 'search.dart';
 import '../l10n/strings.dart';
 
 /// Farbe fuer "in sicherheit".
@@ -78,7 +79,7 @@ class _SosScreenState extends State<SosScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const colors = [Og.red, safeGreen, Og.amber];
+    const colors = [Og.red, safeGreen, Og.amber, Og.amber];
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -87,7 +88,7 @@ class _SosScreenState extends State<SosScreen> {
           children: [
             Row(
               children: [
-                for (var i = 0; i < 3; i++) ...[
+                for (var i = 0; i < colors.length; i++) ...[
                   if (i > 0) const SizedBox(width: 6),
                   Expanded(
                     child: OgButton(
@@ -107,6 +108,7 @@ class _SosScreenState extends State<SosScreen> {
               child: switch (page) {
                 1 => SafePage(store: widget.store, device: widget.device),
                 2 => PeoplePage(store: widget.store),
+                3 => SearchPage(store: widget.store, device: widget.device),
                 _ => _alarm(context),
               },
             ),
@@ -234,6 +236,9 @@ class SosTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('!! ${sosWho(alert, store)} · $what', style: ogStyle(13, Og.red, bold: true)),
+          if (store.foundOf(x.key) case final f? when x.key.isNotEmpty)
+            Text(tr.searchFoundBy(store.whoKey(f.finder), hhmm(DateTime.fromMillisecondsSinceEpoch(f.timeS * 1000))),
+                style: ogStyle(11, safeGreen)),
           Text(sosWhere(alert, store), style: ogStyle(12, Og.text)),
           Text(
             '${hhmm(alert.at)} · ${inMinutes(alert.at, store.clock())}'

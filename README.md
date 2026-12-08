@@ -51,16 +51,24 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 |:---:|:---:|:---:|:---:|
 | <img src="app/test/goldens/sos.png" width="190"> | <img src="app/test/goldens/safe.png" width="190"> | <img src="app/test/goldens/people.png" width="190"> | <img src="app/test/goldens/phrases.png" width="190"> |
 
-| Karte | Karte (Stadt) | Ich |
+| Karte | Karte (Stadt) | Lagekarte | Ich |
+|:---:|:---:|:---:|:---:|
+| <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map.png" width="190"> | <img src="app/test/goldens/map_points.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> |
+
+| Verschüttet | Suchmodus für Retter | Schutzmodus |
 |:---:|:---:|:---:|
-| <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> |
+| <img src="app/test/goldens/buried.png" width="190"> | <img src="app/test/goldens/search.png" width="190"> | <img src="app/test/goldens/protect.png" width="190"> |
 
 ## Was schon drin ist
 
 **Kern (Rust, `core/og-core`)**
 - ✅ Identität: Schlüsselpaar, Handle `name#7f3a`, Fingerabdruck, Profil-Logo in 2 Byte
 - ✅ Verschlüsselung mit täglich wechselndem Schlüssel; der Absender bleibt für Weiterleiter verborgen
-- ✅ Mesh: gesteuertes Fluten, gelernte Wege, Wiederholung bei Verlust, Sprunggrenze
+- ✅ Mesh: gesteuertes Fluten, gelernte Wege, Wiederholung bei Verlust
+- ✅ Lastfest: Reichweite wächst mit jeder Wiederholung (7 → 11 → 15 Sprünge), auf gelernten Wegen auch darüber hinaus;
+  Notrufe haben Vorrang in der Warteschlange; Sendebremse je Nachbar gegen Handys, die das Netz fluten
+- ✅ Schutzmodus im Kern: weiterleiten, quittieren, auf Suchen antworten einzeln abschaltbar
+- ✅ Gefunden-Meldungen, Lagekarte mit Punkten und Abstimmung, die länger als 24 h im Netz bleiben
 - ✅ Quittungen: *zugestellt* und *gelesen*
 - ✅ Speichern und Weiterleiten bis 24 h, Abgleich beim Treffen (Bloom-Filter)
 - ✅ Große Inhalte (Fotos, Sprache) in Fragmente geteilt; nur fehlende Stücke werden wiederholt
@@ -91,6 +99,15 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
   sparsam mit einem Notfall-Kennzeichen, das jedes OffGrid-Handy in der Nähe sofort erkennt und anfunkt. Der Notruf
   wiederholt sich, erst alle 10, später alle 30 Minuten. Die App schätzt, wie lange der Akku reicht (zuerst geschätzt,
   dann gemessen), und gibt kurze Tipps wie „klopfen statt rufen“
+- ✅ **Suchmodus für Retter** (Notfall → *orten*): verschüttete Handys in der Nähe nach Signalstärke, geglättet,
+  mit Verlauf und „wärmer / kälter“ wie ein Lawinensuchgerät, auf Wunsch mit Ton. Mehrere Verschüttete getrennt,
+  mit Name und Notruf. „Gefunden“ sehen alle anderen Retter
+- ✅ **Lagekarte:** lange auf die Karte drücken und einen Punkt setzen: Wasser, Essen, Unterkunft, Arzt, Strom, Netz,
+  Sammelpunkt, Gefahr, gesperrt, Feuer, Überflutung, Einsturz (16 Byte). Andere bestätigen mit „stimmt“ oder
+  „stimmt nicht mehr“; die Karte zeigt „von 7 bestätigt · zuletzt vor 40 min“, alte und bestrittene Punkte
+  verblassen, Gefahren bekommen eine gepunktete Fläche
+- ✅ **Schutzmodus** (unter *ich*): normal, leise (wirbt nicht, leitet weiter) oder unsichtbar (nur empfangen).
+  Schnell-Löschen mit langem Druck oder 5× Schütteln
 - ✅ **Ich bin in Sicherheit / Personensuche:** Zustand (sicher, leicht verletzt, Unterkunft …),
   Anzahl Personen und auf Wunsch eine ungefähre Position (~1 km) offen an alle. Andere finden
   dich über deinen Namen, auch Tage später: Handys, die deine Meldung kennen, antworten auf
@@ -127,8 +144,12 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
    dazu ein offenes Notruf-WLAN: Wer es antippt, bekommt die Notfall-Seite automatisch (wie im Hotel-WLAN), ohne App und ohne Kamera
 9. ✅ **Verschüttet-Modus:** nach dem Notruf sendet das Handy tagelang sparsam ein Lebenszeichen
    (*Hintergrund-Dienst und Akku-Messungen auf echten Geräten folgen*)
-10. ⏳ **Suchmodus für Retter:** Signalstärke von Notruf-Handys in der Nähe, „wärmer – kälter“ wie ein Lawinensuchgerät
-11. ⏳ Schutzmodus (normal / leise / unsichtbar, Schnell-Löschen)
+10. ✅ **Suchmodus für Retter:** Signalstärke von Notruf-Handys in der Nähe, „wärmer – kälter“ wie ein Lawinensuchgerät
+    (*Entfernung auf echten Geräten kalibrieren*)
+11. ✅ **Schutzmodus** (normal / leise / unsichtbar, Schnell-Löschen) – *Tarnansicht folgt*
+12. ✅ **Lagekarte:** Punkte mit Abstimmung, verfallen je Art
+13. ✅ **Lastfestigkeit:** im Simulator kommen bei 100 Handys 99,8–100 % an (vorher ~60 %); Notrufe kommen im Stau
+    7× schneller durch
 
 Später: Funkgeräte (UV-K5) und Empfänger (ATS-20+) als Notfallweg, Gruppen, Offline-Karten zum Tauschen.
 

@@ -505,7 +505,7 @@ class STr implements S {
   @override
   String get seekTag => 'arama';
   @override
-  List<String> get notfallTabs => const ['acil', 'güvende', 'kişiler'];
+  List<String> get notfallTabs => const ['acil', 'güvende', 'kişiler', 'bul'];
   @override
   String get safeTitle => 'güvendeyim';
   @override
@@ -630,4 +630,64 @@ class STr implements S {
   String get logBuriedOff => 'enkaz modu kapalı';
   @override
   String logBuriedSeen(String n, int rssi) => '!! yakında enkaz altında biri: $n ($rssi dBm)';
+  @override
+  String get searchTitle => 'kurtarıcı araması';
+  @override
+  String get searchInfo => 'yakındaki enkaz altındaki telefonları gösterir. yavaş yürü, telefonu sabit tut: sinyal ne kadar güçlüyse o kadar yakın. bluetooth şimdi hızlı arar ve daha çok pil harcar.';
+  @override
+  String searchCount(int n) => 'yakında enkaz altında: $n';
+  @override
+  String get searchSoundOn => '[ ses: açık ]';
+  @override
+  String get searchSoundOff => '[ ses: kapalı ]';
+  @override
+  String get searchNone => 'henüz menzilde enkaz altında telefon yok (bluetooth yaklaşık 10–30 m ulaşır, enkazda daha az).';
+  @override
+  String get searchWarmer => 'yaklaşıyor ++';
+  @override
+  String get searchColder => 'uzaklaşıyor --';
+  @override
+  String get searchSteady => 'aynı';
+  @override
+  String searchDist(String d) => '~$d';
+  @override
+  String searchSeen(int s) => '$s sn önce';
+  @override
+  String get searchFoundBtn => '[ bulundu ]';
+  @override
+  String searchFoundBy(String who, String at) => '$who buldu · $at';
+  @override
+  String logFound(String a, String b) => 'bulundu: $a ($b)';
+  @override
+  String get protectTitle => 'koruma modu';
+  @override
+  List<String> get protectModes => const ['normal', 'sessiz', 'görünmez'];
+  @override
+  List<String> get protectInfo => const ['her zamanki gibi: başkaları seni yakında görür, iletir ve onaylarsın.', 'bluetooth ile duyuru yapmaz, okundu bilgisi yok, aramalara cevap vermez. başkaları için iletmeye devam eder.', 'sadece al: duyuru yok, iletme yok, onay yok, adın gizli kalır.'];
+  @override
+  String get protectWarn => 'dürüst olalım: her telsiz yayını bulunabilir. "görünmez" de sen yazınca ya da bağlanınca yayın yapar.';
+  @override
+  String get wipeShake => '5× sert sallamak her şeyi siler';
+  @override
+  String get wipeBtn => '[ hepsini sil: uzun bas ]';
+  @override
+  String get wipeInfo => 'anahtarı, kişileri, sohbetleri ve ayarları hemen siler. geri alınamaz.';
+  @override
+  String logProtect(String m) => 'koruma modu: $m';
+  @override
+  List<String> get markKinds => const ['su', 'yemek', 'barınak', 'doktor', 'elektrik/şarj', 'şebeke', 'toplanma yeri', 'tehlike', 'kapalı', 'yangın', 'sel', 'çökme'];
+  @override
+  String get markHint => 'haritaya uzun bas: nokta ekle (su, tehlike, toplanma ...)';
+  @override
+  String get markAddTitle => 'buraya nokta ekle – herkes görür:';
+  @override
+  String markSent(String k) => '"""$k""" gönderildi';
+  @override
+  String markInfo(int yes, int no, String ago) => '$yes kişi doğruladı${no > 0 ? ' · $no: artık doğru değil' : ''} · son $ago';
+  @override
+  String markLeft(String d) => '$d daha geçerli';
+  @override
+  String get markYes => '[ doğru ]';
+  @override
+  String get markNo => '[ artık değil ]';
 }

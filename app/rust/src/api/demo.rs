@@ -146,6 +146,15 @@ impl DemoMesh {
         // im demo-netz haben sich schon zwei gemeldet
         sim.send_safe(2, 0, 2, "anna");
         sim.send_safe(4, 2, 14, "camp nordtor");
+        // Lagekarte: ein paar Punkte rund um Frankfurt
+        {
+            use og_core::wire::mark_kind as k;
+            let w = sim.mark(2, k::WATER, 50.1150, 8.6950);
+            sim.mark(4, k::FLOOD, 50.1040, 8.6720);
+            sim.mark(3, k::MEETING, 50.1185, 8.6790);
+            sim.run(3000);
+            sim.vote(4, w, true);
+        }
         let bots = (1..NAMES.len())
             .map(|node| Bot {
                 node,
@@ -231,6 +240,31 @@ impl DemoMesh {
     #[frb(sync)]
     pub fn send_safe(&mut self, status: u8, people: u8, name: String) -> u32 {
         id32(self.sim.send_safe(0, status, people, &name))
+    }
+
+    /// Punkt auf die Lagekarte setzen.
+    #[frb(sync)]
+    pub fn send_mark(&mut self, kind: u8, lat: f64, lon: f64) -> anyhow::Result<u32> {
+        let now = self.sim.now;
+        let pos = og_core::content::Position::from_degrees(lat, lon, 30.0, 0);
+        let id = self.sim.nodes[0].send_mark(kind, pos, now).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        self.sim.run(10);
+        Ok(id32(id))
+    }
+
+    /// Stimme zu einem Punkt.
+    #[frb(sync)]
+    pub fn vote(&mut self, mark: u32, yes: bool) -> anyhow::Result<()> {
+        let now = self.sim.now;
+        self.sim.nodes[0].vote(mark.to_be_bytes(), yes, now).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        self.sim.run(10);
+        Ok(())
+    }
+
+    /// Gueltige Punkte der Lagekarte.
+    #[frb(sync)]
+    pub fn marks(&self) -> Vec<crate::api::radio::MapMark> {
+        self.sim.nodes[0].marks(self.sim.now).into_iter().map(crate::api::radio::map_mark).collect()
     }
 
     /// Personensuche.
