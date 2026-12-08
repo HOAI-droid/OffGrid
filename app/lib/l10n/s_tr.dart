@@ -257,7 +257,7 @@ class STr implements S {
   @override
   String sosInNet(int n) => 'ağdaki acil çağrılar ($n)';
   @override
-  List<String> get sosCodes => const ['yardım', 'yaralı', 'tıbbi', 'kayıp', 'yangın', 'su/yemek'];
+  List<String> get sosCodes => const ['yardım', 'yaralı', 'tıbbi', 'kayıp', 'yangın', 'su/yemek', 'enkazda'];
   @override
   String get unknown => 'bilinmiyor';
   @override
@@ -598,4 +598,36 @@ class STr implements S {
   String shareHotspotFailed(String a) => 'kendi wifi çalışmıyor ($a). ayarlardan hotspot\'u aç.';
   @override
   String get shareOwnWifi => 'ya da herkes aynı wifi / hotspot\'ta:';
+  @override
+  String get buriedBtn => '[ enkaz modu ]';
+  @override
+  String get buriedHint => 'mahsur mu kaldın? günlerce yaşam sinyali gönderir, pil tasarrufu yapar.';
+  @override
+  String get buriedTitle => 'ENKAZ ALTINDA';
+  @override
+  String get buriedBeacon => 'bluetooth ile yaşam sinyali: açık';
+  @override
+  String buriedSent(int n, String at) => 'sos gönderildi: $n× · son $at';
+  @override
+  String buriedNext(String at) => 'sonraki: $at';
+  @override
+  String buriedBattery(int pct, String left, bool measured) => 'pil %$pct · yaklaşık $left (${measured ? 'ölçülen' : 'tahmini'})';
+  @override
+  String get buriedNoBattery => 'pil: bilinmiyor';
+  @override
+  String duration(int d, int h) => d > 0 ? '$d g $h sa' : '$h sa';
+  @override
+  List<String> get buriedTips => const ['ekranı kapalı tut, telefonu vücudunda sıcak tut', 'bağırmak yerine vur: 3 vuruş, ara – daha uzağa ulaşır, güç kazandırır', 'ağız ve burnunu tozdan bir bezle koru', 'kurtarıcıları duyarsan: vur, sonra seslen'];
+  @override
+  String get buriedSendNow => '[ şimdi sos gönder ]';
+  @override
+  String get buriedStop => '[ bitir: uzun bas ]';
+  @override
+  String sosRepeats(int n) => '$n× çağırdı';
+  @override
+  String logBuriedOn(String adv) => 'enkaz modu açık ($adv)';
+  @override
+  String get logBuriedOff => 'enkaz modu kapalı';
+  @override
+  String logBuriedSeen(String n, int rssi) => '!! yakında enkaz altında biri: $n ($rssi dBm)';
 }

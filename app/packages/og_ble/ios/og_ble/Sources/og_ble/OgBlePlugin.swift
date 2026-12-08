@@ -83,6 +83,11 @@ public class OgBlePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         startAdvertising()
       }
       result(nil)
+    case "advertise":
+      // iOS kennt keine Stromstufen fuer die Werbung; nur der Name wechselt.
+      advName = args["name"] as? String ?? advName
+      startAdvertising()
+      result(nil)
     case "stop":
       running = false
       central?.stopScan()

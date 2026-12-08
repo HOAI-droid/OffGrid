@@ -336,4 +336,20 @@ abstract class S {
   String shareStats(int a, int b, int c);
   String shareHotspotFailed(String a);
   String get shareOwnWifi;
+  String get buriedBtn;
+  String get buriedHint;
+  String get buriedTitle;
+  String get buriedBeacon;
+  String buriedSent(int n, String at);
+  String buriedNext(String at);
+  String buriedBattery(int pct, String left, bool measured);
+  String get buriedNoBattery;
+  String duration(int d, int h);
+  List<String> get buriedTips;
+  String get buriedSendNow;
+  String get buriedStop;
+  String sosRepeats(int n);
+  String logBuriedOn(String adv);
+  String get logBuriedOff;
+  String logBuriedSeen(String n, int rssi);
 }

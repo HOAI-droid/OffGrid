@@ -103,6 +103,10 @@ abstract class BleTransport {
   Stream<BleEvent> get events;
   /// Werben (mit [name]) und suchen starten.
   Future<void> start(String name);
+
+  /// Werbe-Namen wechseln und Strom sparen (Verschuettet-Modus): seltener
+  /// werben und suchen, bestehende Verbindungen bleiben.
+  Future<void> advertise(String name, {bool lowPower = false});
   Future<void> stop();
   Future<void> connect(String device);
   Future<void> disconnect(int link);
@@ -123,6 +127,10 @@ class OgBle implements BleTransport {
 
   @override
   Future<void> start(String name) => _m.invokeMethod('start', {'name': name});
+
+  @override
+  Future<void> advertise(String name, {bool lowPower = false}) =>
+      _m.invokeMethod('advertise', {'name': name, 'lowPower': lowPower});
 
   @override
   Future<void> stop() => _m.invokeMethod('stop');

@@ -1,9 +1,9 @@
 // Sprachen: alle vollstaendig (das prueft schon der Compiler), keine leeren
 // Texte, Listen gleich lang, Platzhalter eingesetzt, nur lateinische Schrift.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:offgrid/backend/backend.dart';
 import 'package:offgrid/art/logos.dart';
 import 'package:offgrid/art/stickers.dart';
-import 'package:offgrid/backend/phrases.dart';
 import 'package:offgrid/l10n/strings.dart';
 
 void main() {
@@ -25,7 +25,8 @@ void main() {
       expect(x.tabs.length, 4, reason: why);
       expect(x.compass.length, 8, reason: why);
       expect(x.receipts.length, 4, reason: why);
-      expect(x.sosCodes.length, 6, reason: why);
+      expect(x.sosCodes.length, sosBuriedCode + 1, reason: 'letzter = verschuettet ($why)');
+      expect(x.buriedTips.length, 4, reason: why);
       expect(x.attachMenu.length, 7, reason: why);
       expect(x.notfallTabs.length, 3, reason: why);
       expect(x.safeStatus.length, 5, reason: 'status 0..4 wie im protokoll ($why)');

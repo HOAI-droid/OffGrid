@@ -255,7 +255,7 @@ class SFr implements S {
   @override
   String sosInNet(int n) => 'urgences dans le réseau ($n)';
   @override
-  List<String> get sosCodes => const ['aide', 'blessé', 'médical', 'perdu', 'feu', 'eau/nourriture'];
+  List<String> get sosCodes => const ['aide', 'blessé', 'médical', 'perdu', 'feu', 'eau/nourriture', 'coincé'];
   @override
   String get unknown => 'inconnu';
   @override
@@ -596,4 +596,36 @@ class SFr implements S {
   String shareHotspotFailed(String a) => 'le wifi propre ne marche pas ($a). active le point d\'accès dans les réglages.';
   @override
   String get shareOwnWifi => 'ou tout le monde sur le même wifi / point d\'accès :';
+  @override
+  String get buriedBtn => '[ mode coincé ]';
+  @override
+  String get buriedHint => 'coincé ? envoie un signe de vie pendant des jours, économise la batterie.';
+  @override
+  String get buriedTitle => 'COINCÉ';
+  @override
+  String get buriedBeacon => 'signe de vie par bluetooth : actif';
+  @override
+  String buriedSent(int n, String at) => 'sos envoyé : $n× · dernier $at';
+  @override
+  String buriedNext(String at) => 'prochain : $at';
+  @override
+  String buriedBattery(int pct, String left, bool measured) => 'batterie $pct% · tient ~$left (${measured ? 'mesuré' : 'estimé'})';
+  @override
+  String get buriedNoBattery => 'batterie : inconnue';
+  @override
+  String duration(int d, int h) => d > 0 ? '$d j $h h' : '$h h';
+  @override
+  List<String> get buriedTips => const ['laisse l’écran éteint, garde le téléphone au chaud contre toi', 'frappe au lieu de crier : 3 coups, pause – porte plus loin, économise tes forces', 'protège bouche et nez de la poussière avec un tissu', 'si tu entends des secours : frappe, puis appelle'];
+  @override
+  String get buriedSendNow => '[ envoyer sos maintenant ]';
+  @override
+  String get buriedStop => '[ arrêter : appui long ]';
+  @override
+  String sosRepeats(int n) => 'appelé $n×';
+  @override
+  String logBuriedOn(String adv) => 'mode coincé actif ($adv)';
+  @override
+  String get logBuriedOff => 'mode coincé arrêté';
+  @override
+  String logBuriedSeen(String n, int rssi) => '!! personne coincée à proximité : $n ($rssi dBm)';
 }

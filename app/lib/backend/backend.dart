@@ -144,6 +144,10 @@ abstract class Backend {
   /// Alle bekannten Sicherheitsmeldungen (je Absender die neueste), neueste zuerst.
   List<Attach> get safes => const [];
 
+  /// Verschuettet-Modus: Kennzeichen in der Bluetooth-Werbung, sparsam werben
+  /// und suchen. Ohne Bluetooth (Browser, Demo) ohne Wirkung.
+  void setBuried(bool on) {}
+
   /// Foto (RGBA) → ASCII-Inhalt zum Senden. [contrast] 1 = automatisch
   /// (0,25..4), [brightness] -1..1.
   /// [dots]: Punktbild (2x2 Pixel je Zeichen, 4 Stufen), sonst ASCII.
@@ -259,6 +263,12 @@ class FakeBackend extends Backend {
 
   @override
   int sendSos(double lat, double lon, double accM, int code) => ++_id;
+
+  /// Zuletzt gesetzter Verschuettet-Modus (fuer Tests).
+  bool buried = false;
+
+  @override
+  void setBuried(bool on) => buried = on;
 
   // wie im Demo-Mesh: anna ist sicher (2 personen), camp nordtor ist eine unterkunft
   final _safes = <Attach>[
@@ -493,10 +503,11 @@ class ChatStore extends ChangeNotifier {
     _changed();
   }
 
-  /// Notruf an alle senden.
+  /// Notruf an alle senden. Ein erneuter Notruf ersetzt den eigenen alten
+  /// in der Liste (mit Zaehler), statt sie zu verlaengern.
   int sendSos(double lat, double lon, double accM, int code) {
     final id = backend.sendSos(lat, lon, accM, code);
-    sos.add(SosAlert(
+    _addSos(SosAlert(
         mine: true,
         peer: 0,
         hops: 0,
@@ -504,6 +515,62 @@ class ChatStore extends ChangeNotifier {
         attach: Attach(AttachKind.sos, lat: lat, lon: lon, accM: accM, num: code, timeS: clock().millisecondsSinceEpoch ~/ 1000)));
     _changed();
     return id;
+  }
+
+  /// Gleicher Absender → altes Element ersetzen und mitzaehlen ("3x gesendet").
+  void _addSos(SosAlert a) {
+    final i = sos.indexWhere((o) => a.mine ? o.mine : !o.mine && o.attach.key.isNotEmpty && o.attach.key == a.attach.key);
+    if (i >= 0) {
+      final old = sos.removeAt(i);
+      a.count = old.count + 1;
+      // Wiederholung desselben Notrufs: nicht erneut als Banner melden
+      a.seen = old.seen && old.attach.num == a.attach.num;
+    }
+    sos.add(a);
+  }
+
+  // ---------------------------------------------------------- verschuettet
+
+  /// Laufender Verschuettet-Modus, sonst null.
+  BuriedMode? buried;
+
+  /// Verschuettet-Modus starten: sofort Notruf (Code [sosBuriedCode]), dann
+  /// in wachsenden Abstaenden ([buriedInterval]) wiederholen; Bluetooth wirbt
+  /// mit Kennzeichen und spart Strom. Die Position ist die letzte bekannte –
+  /// unter Truemmern findet GPS meist nichts, und Suchen kostet Akku.
+  void startBuried({double lat = 0, double lon = 0, double accM = sosNoFixAcc, int? battery}) {
+    if (buried != null) return;
+    buried = BuriedMode(since: clock(), lat: lat, lon: lon, accM: accM);
+    if (battery != null) buried!.battery(clock(), battery);
+    backend.setBuried(true);
+    _buriedSend();
+  }
+
+  void stopBuried() {
+    if (buried == null) return;
+    buried = null;
+    backend.setBuried(false);
+    _changed();
+  }
+
+  /// Akkustand melden (die Oberflaeche fragt ihn alle paar Minuten ab).
+  void buriedBattery(int level) {
+    buried?.battery(clock(), level);
+    _changed();
+  }
+
+  /// Sofort einen Notruf senden (Knopf "jetzt senden"); der Takt beginnt neu.
+  void buriedSendNow() {
+    if (buried != null) _buriedSend();
+  }
+
+  void _buriedSend() {
+    final b = buried!;
+    sendSos(b.lat, b.lon, b.accM, sosBuriedCode);
+    b.sent++;
+    b.last = clock();
+    b.next = b.last!.add(buriedInterval(b.last!.difference(b.since)));
+    _changed();
   }
 
   /// "Ich bin in Sicherheit" senden; beantwortet auch eine laufende Suche nach mir.
@@ -580,6 +647,8 @@ class ChatStore extends ChangeNotifier {
   }
 
   void tick(int ms) {
+    final b = buried;
+    if (b != null && !clock().isBefore(b.next)) _buriedSend();
     final ev = backend.step(ms);
     if (ev.isEmpty) return;
     for (final e in ev) {
@@ -598,7 +667,7 @@ class ChatStore extends ChangeNotifier {
           of(e.peer).add(Msg(out: false, text: '', attach: e.attach, at: clock(), msgId: e.msgId, hops: e.hops));
           if (open == e.peer) _readAll(e.peer);
         case EvKind.sos:
-          sos.add(SosAlert(mine: false, peer: e.peer, hops: e.hops, at: clock(), attach: e.attach!));
+          _addSos(SosAlert(mine: false, peer: e.peer, hops: e.hops, at: clock(), attach: e.attach!));
         case EvKind.safe:
           if (e.peer > 0 && e.attach != null) safePeer[e.attach!.key] = e.peer;
           _refreshSafes();
@@ -653,4 +722,67 @@ class SosAlert {
   final DateTime at;
   final Attach attach;
   bool seen = false;
+
+  /// Wie oft dieser Absender schon gerufen hat (Wiederholungen werden zusammengefasst).
+  int count = 1;
+}
+
+/// SOS-Code "verschuettet" (letzter Eintrag in `tr.sosCodes`, nicht im Auswahlfeld).
+const sosBuriedCode = 6;
+
+/// So viele Codes stehen im Notruf zur Wahl.
+const sosPickable = 6;
+
+/// Genauigkeit "ohne Position" (Empfaenger zeigen "position unbekannt").
+const sosNoFixAcc = 10000.0;
+
+/// Abstand der Notruf-Wiederholung im Verschuettet-Modus: anfangs oft
+/// (Helfer sind am ehesten in den ersten Stunden in der Naehe), spaeter
+/// seltener. Das Lebenszeichen in der Bluetooth-Werbung laeuft ohnehin ständig.
+Duration buriedInterval(Duration since) => since < const Duration(hours: 1)
+    ? const Duration(minutes: 10)
+    : since < const Duration(hours: 6)
+        ? const Duration(minutes: 20)
+        : const Duration(minutes: 30);
+
+/// Zustand des Verschuettet-Modus.
+class BuriedMode {
+  BuriedMode({required this.since, required this.lat, required this.lon, required this.accM}) : next = since;
+  final DateTime since;
+  final double lat, lon, accM;
+  int sent = 0;
+  DateTime? last;
+  DateTime next;
+
+  /// Akkustaende (Zeit, Prozent) seit Beginn.
+  final samples = <(DateTime, int)>[];
+
+  /// Angenommener Verbrauch in %/h bei dunklem Bildschirm und sparsamem
+  /// Bluetooth, bis genug gemessen ist. Grobe Annahme; echte Werte haengen
+  /// stark vom Handy ab.
+  static const assumedDrain = 0.8;
+
+  void battery(DateTime t, int level) {
+    if (samples.isEmpty || samples.last.$2 != level) samples.add((t, level));
+  }
+
+  int? get level => samples.isEmpty ? null : samples.last.$2;
+
+  /// Gemessener Verbrauch in %/h, sobald mind. 30 min und 2 % Abnahme vorliegen.
+  double? get measuredDrain {
+    if (samples.length < 2) return null;
+    final (t0, l0) = samples.first;
+    final (t1, l1) = samples.last;
+    final h = t1.difference(t0).inMinutes / 60;
+    if (h < .5 || l0 - l1 < 2) return null;
+    return (l0 - l1) / h;
+  }
+
+  /// Geschaetzte Restlaufzeit, null ohne Akkustand.
+  Duration? get left {
+    final l = level;
+    if (l == null) return null;
+    final rate = measuredDrain ?? assumedDrain;
+    return Duration(minutes: (l / rate * 60).round());
+  }
 }

@@ -7,9 +7,6 @@ import '../backend/device.dart';
 import 'attach_ui.dart';
 import '../l10n/strings.dart';
 
-/// Ohne GPS wird mit dieser Genauigkeit gesendet; Empfaenger zeigen "position unbekannt".
-const sosNoFixAcc = 10000.0;
-
 /// Farbe fuer "in sicherheit".
 const safeGreen = Color(0xFF39FF88);
 
@@ -58,6 +55,25 @@ class _SosScreenState extends State<SosScreen> {
       busy = false;
       note = f == null ? tr.sentNoPos : tr.sentPos(formatDistance(f.accM));
     });
+  }
+
+  /// Verschuettet-Modus: einmal Position und Akku holen, dann uebernimmt der Store.
+  Future<void> _buried() async {
+    setState(() {
+      busy = true;
+      note = tr.searchingGps;
+    });
+    final s = widget.store;
+    final f = await widget.device.locate();
+    if (f != null) s.here = (lat: f.lat, lon: f.lon, acc: f.accM);
+    final h = s.here;
+    final bat = (await widget.device.sensors()).battery;
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      note = null;
+    });
+    s.startBuried(lat: h?.lat ?? 0, lon: h?.lon ?? 0, accM: h?.acc ?? sosNoFixAcc, battery: bat);
   }
 
   @override
@@ -117,7 +133,7 @@ class _SosScreenState extends State<SosScreen> {
           spacing: 6,
           runSpacing: 6,
           children: [
-            for (var i = 0; i < tr.sosCodes.length; i++)
+            for (var i = 0; i < sosPickable; i++)
               SizedBox(
                 width: (MediaQuery.sizeOf(context).width - 32 - 12) / 3,
                 child: OgButton(
@@ -170,6 +186,9 @@ class _SosScreenState extends State<SosScreen> {
           Text(note!, textAlign: TextAlign.center, style: ogStyle(11, Og.amber)),
         ],
         const SizedBox(height: 10),
+        OgButton(tr.buriedBtn, color: Og.red, minHeight: 34, fontSize: 12, onTap: busy ? null : _buried),
+        Text(tr.buriedHint, textAlign: TextAlign.center, style: ogStyle(10, Og.dim)),
+        const SizedBox(height: 10),
         Text(tr.sosInNet(alerts.length), style: ogStyle(11, Og.dim)),
         Expanded(
           child: ListView(
@@ -218,7 +237,8 @@ class SosTile extends StatelessWidget {
           Text(sosWhere(alert, store), style: ogStyle(12, Og.text)),
           Text(
             '${hhmm(alert.at)} · ${inMinutes(alert.at, store.clock())}'
-            '${alert.mine ? '' : ' · ${tr.hops(alert.hops)}'} · ±${formatDistance(x.accM)}',
+            '${alert.mine ? '' : ' · ${tr.hops(alert.hops)}'} · ±${formatDistance(x.accM)}'
+            '${alert.count > 1 ? ' · ${tr.sosRepeats(alert.count)}' : ''}',
             style: ogStyle(10, Og.dim),
           ),
         ],

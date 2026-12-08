@@ -80,6 +80,8 @@ class OgBlePlugin :
     private var server: BluetoothGattServer? = null
     private var txChar: BluetoothGattCharacteristic? = null
     private var advName = "og"
+    /// Verschuettet-Modus: seltener werben/suchen, um tagelang durchzuhalten.
+    private var lowPower = false
     private var running = false
     private var advertising = false
     private var scanning = false
@@ -157,6 +159,21 @@ class OgBlePlugin :
                 advName = call.argument<String>("name") ?: "og"
                 running = true
                 if (hasPermissions()) startAll() else requestPermissions()
+                result.success(null)
+            }
+            "advertise" -> {
+                advName = call.argument<String>("name") ?: advName
+                lowPower = call.argument<Boolean>("lowPower") ?: false
+                if (running && adapter?.isEnabled == true && hasPermissions()) {
+                    try {
+                        if (advertising) adapter?.bluetoothLeAdvertiser?.stopAdvertising(advCb)
+                        if (scanning) adapter?.bluetoothLeScanner?.stopScan(scanCb)
+                    } catch (_: Exception) {}
+                    advertising = false
+                    scanning = false
+                    startAdvertising()
+                    startScan()
+                }
                 result.success(null)
             }
             "stop" -> {
@@ -309,7 +326,11 @@ class OgBlePlugin :
         if (advertising) return
         val adv = adapter?.bluetoothLeAdvertiser ?: run { log("werben nicht moeglich"); return }
         val settings = AdvertiseSettings.Builder()
-            .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+            .setAdvertiseMode(
+                if (lowPower) AdvertiseSettings.ADVERTISE_MODE_LOW_POWER
+                else AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY
+            )
+            // auch im Sparmodus volle Sendeleistung: Reichweite durch Truemmer zaehlt
             .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH)
             .setConnectable(true)
             .build()
@@ -394,7 +415,9 @@ class OgBlePlugin :
         if (scanning) return
         val sc = adapter?.bluetoothLeScanner ?: return
         val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(SVC)).build()
-        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        val settings = ScanSettings.Builder().setScanMode(
+            if (lowPower) ScanSettings.SCAN_MODE_LOW_POWER else ScanSettings.SCAN_MODE_LOW_LATENCY
+        ).build()
         sc.startScan(listOf(filter), settings, scanCb)
         scanning = true
     }

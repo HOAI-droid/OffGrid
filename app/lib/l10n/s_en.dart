@@ -255,7 +255,7 @@ class SEn implements S {
   @override
   String sosInNet(int n) => 'emergency calls in the network ($n)';
   @override
-  List<String> get sosCodes => const ['help', 'injured', 'medical', 'lost', 'fire', 'water/food'];
+  List<String> get sosCodes => const ['help', 'injured', 'medical', 'lost', 'fire', 'water/food', 'trapped'];
   @override
   String get unknown => 'unknown';
   @override
@@ -596,4 +596,36 @@ class SEn implements S {
   String shareHotspotFailed(String a) => 'own wifi does not work ($a). turn on the hotspot in settings.';
   @override
   String get shareOwnWifi => 'or everyone on the same wifi / hotspot:';
+  @override
+  String get buriedBtn => '[ trapped mode ]';
+  @override
+  String get buriedHint => 'trapped? sends a sign of life for days, saves battery.';
+  @override
+  String get buriedTitle => 'TRAPPED';
+  @override
+  String get buriedBeacon => 'sign of life via bluetooth: on';
+  @override
+  String buriedSent(int n, String at) => 'sos sent: $n× · last $at';
+  @override
+  String buriedNext(String at) => 'next: $at';
+  @override
+  String buriedBattery(int pct, String left, bool measured) => 'battery $pct% · lasts ~$left (${measured ? 'measured' : 'estimate'})';
+  @override
+  String get buriedNoBattery => 'battery: unknown';
+  @override
+  String duration(int d, int h) => d > 0 ? '$d d $h h' : '$h h';
+  @override
+  List<String> get buriedTips => const ['keep the screen off, keep the phone warm on your body', 'knock instead of shouting: 3 knocks, pause – carries further, saves strength', 'cover mouth and nose with cloth against dust', 'when you hear rescuers: knock, then call'];
+  @override
+  String get buriedSendNow => '[ send sos now ]';
+  @override
+  String get buriedStop => '[ end: long press ]';
+  @override
+  String sosRepeats(int n) => 'called $n×';
+  @override
+  String logBuriedOn(String adv) => 'trapped mode on ($adv)';
+  @override
+  String get logBuriedOff => 'trapped mode off';
+  @override
+  String logBuriedSeen(String n, int rssi) => '!! trapped person nearby: $n ($rssi dBm)';
 }

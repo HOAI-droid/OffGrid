@@ -12,6 +12,9 @@ import 'payload_map.dart';
 import 'storage.dart';
 import '../l10n/strings.dart';
 
+/// Werbe-Name eines Handys im Verschuettet-Modus (`OG` + 6 Hex-Zeichen)?
+bool isBuriedAdv(String name) => RegExp(r'^OG[0-9A-F]{6}$').hasMatch(name);
+
 /// Echter Knoten: Rust-Kern (`Radio`) + Bluetooth ([BleTransport]).
 ///
 /// * Findet OffGrid-Geraete, verbindet sich (nur einer von zwei Geraeten tut das,
@@ -194,6 +197,17 @@ class LiveBackend extends Backend with RustMedia {
   @override
   List<Attach> get safes => [for (final p in radio.safes()) fromPayload(p)!];
 
+  /// Werbe-Name und Sparmodus des Bluetooth-Ersatzes (nur [LoopbackAir], fuer Tests).
+  String? get advertisedName => switch (ble) { final _LoopBle l => l.name, _ => null };
+  bool get lowPower => switch (ble) { final _LoopBle l => l.lowPower, _ => false };
+
+  @override
+  void setBuried(bool on) {
+    radio.setBuried(buried: on);
+    ble.advertise(radio.advName(), lowPower: on);
+    _say(on ? tr.logBuriedOn(radio.advName()) : tr.logBuriedOff);
+  }
+
   @override
   void markRead(int msgId) {
     radio.markRead(msgId: msgId, nowMs: _now);
@@ -363,14 +377,15 @@ class LiveBackend extends Backend with RustMedia {
         _state = state;
         _say('bluetooth: ${state.name}');
         _pending.add(const MeshEv(EvKind.changed));
-      case BleFound(:final device, :final name):
+      case BleFound(:final device, :final name, :final rssi):
         if (name == null || _linkDevice.containsValue(device)) return;
         if (!radio.shouldConnect(peerAdvName: name)) return;
         final last = _attempt[device];
         final now = _clock();
         if (last != null && now.difference(last).inSeconds < 8) return;
         _attempt[device] = now;
-        _say(tr.logConnecting(name));
+        // Verschuettete werben in Grossbuchstaben (og-core link::adv_name_buried)
+        _say(isBuriedAdv(name) ? tr.logBuriedSeen(name, rssi) : tr.logConnecting(name));
         ble.connect(device);
       case BleLinkUp(:final link, :final chunk, :final device, :final central):
         if (device != null) _linkDevice[link] = device;
@@ -461,7 +476,7 @@ class _LoopBle implements BleTransport {
   final ctl = StreamController<BleEvent>.broadcast();
   final peers = <int, (_LoopBle, int)>{};
   String? name;
-  bool running = false;
+  bool running = false, lowPower = false;
 
   @override
   Stream<BleEvent> get events => ctl.stream;
@@ -471,6 +486,12 @@ class _LoopBle implements BleTransport {
     this.name = name;
     running = true;
     ctl.add(const BleStateChanged(BleState.on));
+  }
+
+  @override
+  Future<void> advertise(String name, {bool lowPower = false}) async {
+    this.name = name;
+    this.lowPower = lowPower;
   }
 
   @override

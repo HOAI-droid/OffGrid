@@ -255,7 +255,7 @@ class SEs implements S {
   @override
   String sosInNet(int n) => 'emergencias en la red ($n)';
   @override
-  List<String> get sosCodes => const ['ayuda', 'herido', 'médico', 'perdido', 'fuego', 'agua/comida'];
+  List<String> get sosCodes => const ['ayuda', 'herido', 'médico', 'perdido', 'fuego', 'agua/comida', 'atrapado'];
   @override
   String get unknown => 'desconocido';
   @override
@@ -596,4 +596,36 @@ class SEs implements S {
   String shareHotspotFailed(String a) => 'el wifi propio no funciona ($a). activa el punto de acceso en ajustes.';
   @override
   String get shareOwnWifi => 'o todos en el mismo wifi / punto de acceso:';
+  @override
+  String get buriedBtn => '[ modo atrapado ]';
+  @override
+  String get buriedHint => '¿atrapado? envía señal de vida durante días, ahorra batería.';
+  @override
+  String get buriedTitle => 'ATRAPADO';
+  @override
+  String get buriedBeacon => 'señal de vida por bluetooth: activa';
+  @override
+  String buriedSent(int n, String at) => 'sos enviado: $n× · último $at';
+  @override
+  String buriedNext(String at) => 'próximo: $at';
+  @override
+  String buriedBattery(int pct, String left, bool measured) => 'batería $pct% · dura ~$left (${measured ? 'medido' : 'estimado'})';
+  @override
+  String get buriedNoBattery => 'batería: desconocida';
+  @override
+  String duration(int d, int h) => d > 0 ? '$d d $h h' : '$h h';
+  @override
+  List<String> get buriedTips => const ['deja la pantalla apagada, mantén el móvil caliente junto al cuerpo', 'golpea en vez de gritar: 3 golpes, pausa – llega más lejos, ahorra fuerzas', 'protege boca y nariz del polvo con tela', 'si oyes a rescatistas: golpea, luego llama'];
+  @override
+  String get buriedSendNow => '[ enviar sos ahora ]';
+  @override
+  String get buriedStop => '[ terminar: mantener pulsado ]';
+  @override
+  String sosRepeats(int n) => '$n× llamado';
+  @override
+  String logBuriedOn(String adv) => 'modo atrapado activo ($adv)';
+  @override
+  String get logBuriedOff => 'modo atrapado inactivo';
+  @override
+  String logBuriedSeen(String n, int rssi) => '!! persona atrapada cerca: $n ($rssi dBm)';
 }

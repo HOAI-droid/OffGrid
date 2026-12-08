@@ -164,6 +164,66 @@ void main() {
     done();
   });
 
+  testWidgets('verschuettet-modus: dunkler bildschirm, notruf, akku, beenden', (t) async {
+    final fake = FakeBackend();
+    final store = await pumpApp(t, Stage.app, backend: fake);
+    await t.tap(find.text('!sos'));
+    await frames(t, 10);
+    await t.tap(find.text('[ verschüttet-modus ]'));
+    await frames(t, 3);
+    expect(store.buried, isNotNull);
+    expect(fake.buried, isTrue, reason: 'bluetooth wirbt mit kennzeichen');
+    expect(store.sos.single.attach.num, sosBuriedCode);
+    expect(store.sos.single.attach.lat, closeTo(50.1109, 1e-6), reason: 'position vom start');
+    expect(find.text('VERSCHÜTTET'), findsOneWidget);
+    expect(find.text('nav'), findsNothing);
+    expect(find.text('notruf gesendet: 1× · zuletzt 12:40'), findsOneWidget);
+    expect(find.text('nächster: 12:50'), findsOneWidget);
+    // 81 % bei angenommenen 0,8 %/h
+    expect(find.text('akku 81% · reicht ca. 4 tg 5 h (geschätzt)'), findsOneWidget);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/buried.png'));
+
+    await t.tap(find.text('[ jetzt notruf senden ]'));
+    await t.pump();
+    expect(store.buried!.sent, 2);
+    expect(store.sos.length, 1, reason: 'eigene wiederholungen zusammengefasst');
+    expect(store.sos.single.count, 2);
+
+    // kurzes tippen beendet nicht, nur langes druecken
+    await t.tap(find.text('[ beenden: lange drücken ]'));
+    await t.pump();
+    expect(store.buried, isNotNull);
+    await t.longPress(find.text('[ beenden: lange drücken ]'));
+    await frames(t, 3);
+    expect(store.buried, isNull);
+    expect(fake.buried, isFalse);
+    expect(find.textContaining('2× gerufen'), findsOneWidget);
+    done();
+  });
+
+  test('verschuettet: takt wird seltener, akku wird gemessen', () {
+    var now = DateTime(2026, 12, 7, 12);
+    final s = ChatStore(FakeBackend(), autoTick: false, clock: () => now);
+    s.startBuried(battery: 80);
+    expect(s.sos.single.attach.accM, sosNoFixAcc, reason: 'ohne position');
+    final sent = <int>[0];
+    for (var m = 1; m <= 8 * 60; m++) {
+      now = now.add(const Duration(minutes: 1));
+      final before = s.buried!.sent;
+      s.tick(0);
+      if (s.buried!.sent > before) sent.add(m);
+    }
+    final gaps = [for (var i = 1; i < sent.length; i++) sent[i] - sent[i - 1]];
+    expect(gaps.take(6), everyElement(10), reason: 'erste stunde alle 10 min');
+    expect(gaps[8], 20);
+    expect(gaps.last, 30, reason: 'nach 6 h alle 30 min');
+    expect(s.buried!.sent, sent.length);
+    expect(s.buried!.measuredDrain, isNull);
+    s.buriedBattery(72); // 8 % in 8 h
+    expect(s.buried!.measuredDrain, closeTo(1, 1e-9));
+    expect(s.buried!.left, const Duration(hours: 72));
+  });
+
   testWidgets('anhaenge: umfrage, position, treffpunkt, sensoren, foto, sos', (t) async {
     final store = await pumpApp(t, Stage.app, backend: haveRust ? RustMediaFake() : FakeBackend());
     final fake = store.backend as FakeBackend;

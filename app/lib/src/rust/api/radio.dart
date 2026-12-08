@@ -20,7 +20,8 @@ Uint8List newSecret() => RustLib.instance.api.crateApiRadioNewSecret();
 abstract class Radio implements RustOpaqueInterface {
   void addContact({required String key});
 
-  /// Name fuer die BLE-Werbung, z. B. `og9b6e01`.
+  /// Name fuer die BLE-Werbung, z. B. `og9b6e01`; im Verschuettet-Modus
+  /// in Grossbuchstaben (`OG9B6E01`).
   String advName();
 
   String fingerprint();
@@ -102,6 +103,9 @@ abstract class Radio implements RustOpaqueInterface {
     required BigInt nowMs,
   });
 
+  /// Verschuettet-Modus an/aus (aendert [Self::adv_name] und wer verbindet).
+  void setBuried({required bool buried});
+
   void setChunk({required int link, required int chunk});
 
   /// Profil aendern (Name/Logo). Neue Verbindungen sehen es sofort.
@@ -114,7 +118,8 @@ abstract class Radio implements RustOpaqueInterface {
   void setRssi({required int link, required int rssi});
 
   /// Soll ich mich mit dem Geraet mit diesem Werbe-Namen verbinden?
-  /// (Nur einer von beiden baut die Verbindung auf.)
+  /// (Nur einer von beiden baut die Verbindung auf; zu Verschuetteten
+  /// verbindet sich jeder, sie selbst verbinden nie.)
   bool shouldConnect({required String peerAdvName});
 
   /// Bytes, die gerade fuer fremde Nachrichten gespeichert sind.

@@ -93,6 +93,7 @@ pub struct Radio {
     links: BTreeMap<LinkId, LinkState>,
     out: Vec<Chunk>,
     events: Vec<RadioEvent>,
+    buried: bool,
 }
 
 fn hex(b: &[u8]) -> String {
@@ -137,6 +138,7 @@ impl Radio {
             links: BTreeMap::new(),
             out: vec![],
             events: vec![],
+            buried: false,
         })
     }
 
@@ -155,20 +157,26 @@ impl Radio {
         self.hello.key.fingerprint()
     }
 
-    /// Name fuer die BLE-Werbung, z. B. `og9b6e01`.
+    /// Name fuer die BLE-Werbung, z. B. `og9b6e01`; im Verschuettet-Modus
+    /// in Grossbuchstaben (`OG9B6E01`).
     #[frb(sync)]
     pub fn adv_name(&self) -> String {
-        link::adv_name(self.node.node_id().0)
+        let id = self.node.node_id().0;
+        if self.buried { link::adv_name_buried(id) } else { link::adv_name(id) }
+    }
+
+    /// Verschuettet-Modus an/aus (aendert [Self::adv_name] und wer verbindet).
+    #[frb(sync)]
+    pub fn set_buried(&mut self, buried: bool) {
+        self.buried = buried;
     }
 
     /// Soll ich mich mit dem Geraet mit diesem Werbe-Namen verbinden?
-    /// (Nur einer von beiden baut die Verbindung auf.)
+    /// (Nur einer von beiden baut die Verbindung auf; zu Verschuetteten
+    /// verbindet sich jeder, sie selbst verbinden nie.)
     #[frb(sync)]
     pub fn should_connect(&self, peer_adv_name: String) -> bool {
-        match link::parse_adv_name(&peer_adv_name) {
-            Some(p) => link::should_connect(self.node.node_id().0, p),
-            None => false,
-        }
+        link::should_connect_to(self.node.node_id().0, self.buried, &peer_adv_name)
     }
 
     /// Profil aendern (Name/Logo). Neue Verbindungen sehen es sofort.
@@ -643,5 +651,11 @@ mod tests {
         let a = radio(1, "a");
         let b = radio(2, "b");
         assert!(a.should_connect(b.adv_name()) ^ b.should_connect(a.adv_name()));
+        // verschuettet: name in grossbuchstaben, der andere verbindet immer
+        let mut a = a;
+        a.set_buried(true);
+        assert_eq!(a.adv_name(), a.adv_name().to_uppercase());
+        assert!(b.should_connect(a.adv_name()));
+        assert!(!a.should_connect(b.adv_name()));
     }
 }

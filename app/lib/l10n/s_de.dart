@@ -255,7 +255,7 @@ class SDe implements S {
   @override
   String sosInNet(int n) => 'notrufe im netz ($n)';
   @override
-  List<String> get sosCodes => const ['hilfe', 'verletzt', 'medizinisch', 'verirrt', 'feuer', 'wasser/essen'];
+  List<String> get sosCodes => const ['hilfe', 'verletzt', 'medizinisch', 'verirrt', 'feuer', 'wasser/essen', 'verschüttet'];
   @override
   String get unknown => 'unbekannt';
   @override
@@ -596,4 +596,36 @@ class SDe implements S {
   String shareHotspotFailed(String a) => 'eigenes wlan geht nicht ($a). hotspot in den einstellungen einschalten.';
   @override
   String get shareOwnWifi => 'oder alle im selben wlan / hotspot:';
+  @override
+  String get buriedBtn => '[ verschüttet-modus ]';
+  @override
+  String get buriedHint => 'eingeschlossen? sendet tagelang ein lebenszeichen, spart akku.';
+  @override
+  String get buriedTitle => 'VERSCHÜTTET';
+  @override
+  String get buriedBeacon => 'lebenszeichen über bluetooth: an';
+  @override
+  String buriedSent(int n, String at) => 'notruf gesendet: $n× · zuletzt $at';
+  @override
+  String buriedNext(String at) => 'nächster: $at';
+  @override
+  String buriedBattery(int pct, String left, bool measured) => 'akku $pct% · reicht ca. $left (${measured ? 'gemessen' : 'geschätzt'})';
+  @override
+  String get buriedNoBattery => 'akku: unbekannt';
+  @override
+  String duration(int d, int h) => d > 0 ? '$d tg $h h' : '$h h';
+  @override
+  List<String> get buriedTips => const ['bildschirm aus lassen, handy am körper warm halten', 'klopfen statt rufen: 3× klopfen, pause – trägt weiter, spart kraft', 'mund und nase mit stoff vor staub schützen', 'hörst du helfer: klopfen, dann rufen'];
+  @override
+  String get buriedSendNow => '[ jetzt notruf senden ]';
+  @override
+  String get buriedStop => '[ beenden: lange drücken ]';
+  @override
+  String sosRepeats(int n) => '$n× gerufen';
+  @override
+  String logBuriedOn(String adv) => 'verschüttet-modus an ($adv)';
+  @override
+  String get logBuriedOff => 'verschüttet-modus aus';
+  @override
+  String logBuriedSeen(String n, int rssi) => '!! verschüttete person in der nähe: $n ($rssi dBm)';
 }

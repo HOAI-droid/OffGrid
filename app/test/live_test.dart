@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:offgrid/backend/backend.dart';
 import 'package:offgrid/backend/live_backend.dart';
 import 'package:offgrid/backend/storage.dart';
+import 'package:offgrid/l10n/strings.dart';
 import 'package:offgrid/src/rust/frb_generated.dart';
 
 const _lib = 'rust/target/debug/libog_bridge.so';
@@ -163,5 +164,53 @@ void main() {
     expect(again.contacts.first.key, anna.contacts.first.key);
     expect(again.contacts.first.logoStyle, 6);
     expect(again.contacts.map((c) => c.name), ['anna', 'ben']);
+  }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+
+  test('verschuettet: kennzeichen in der werbung, retter verbindet, notruf wiederholt', () async {
+    final air = LoopbackAir();
+    final anna = await phone(air, 'anna');
+    final ben = await phone(air, 'ben');
+    final sa = ChatStore(anna, autoTick: false, clock: clock);
+    final sb = ChatStore(ben, autoTick: false, clock: clock);
+    Future<void> go(int ms) async {
+      for (var t = 0; t < ms; t += 50) {
+        now = now.add(const Duration(milliseconds: 50));
+        if (t % 1000 == 0) air.announceAll();
+        sa.tick(50);
+        sb.tick(50);
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    // anna ist verschuettet, bevor jemand in der naehe ist
+    sa.startBuried(lat: 50.11, lon: 8.68, accM: 30, battery: 60);
+    expect(anna.advertisedName, anna.advertisedName!.toUpperCase());
+    expect(anna.lowPower, isTrue);
+    expect(isBuriedAdv(anna.advertisedName!), isTrue);
+    await go(3000);
+    printOnFailure('anna: ${anna.log.join("\n")}\nben: ${ben.log.join("\n")}');
+    // ben (retter) verbindet sich, egal welche node-id kleiner ist
+    expect(ben.log.any((l) => l.endsWith(tr.logBuriedSeen(anna.advertisedName!, -60))), isTrue);
+    expect(anna.log.any((l) => l.contains(tr.logConnecting(''))), isFalse, reason: 'verschuettete bauen selbst nicht auf');
+    expect(ben.nearby.map((n) => n.name), ['anna']);
+
+    // der erste notruf lief, bevor ben da war: der kern reicht ihn nach
+    final al = sb.sos.single;
+    expect(al.attach.num, sosBuriedCode);
+    expect(al.attach.lat, closeTo(50.11, 1e-6));
+    expect(sa.buried!.sent, 1);
+    // nach 10 und 20 minuten wiederholt
+    for (var i = 0; i < 2; i++) {
+      now = now.add(const Duration(minutes: 10));
+      await go(2000);
+    }
+    expect(sa.buried!.sent, 3);
+    expect(sb.sos.length, 1, reason: 'wiederholungen werden zusammengefasst');
+    expect(sb.sos.single.count, 3);
+    expect(sa.sos.single.count, 3);
+
+    sa.stopBuried();
+    expect(anna.advertisedName, anna.advertisedName!.toLowerCase());
+    expect(anna.lowPower, isFalse);
   }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
 }

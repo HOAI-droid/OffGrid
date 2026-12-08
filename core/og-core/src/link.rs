@@ -171,14 +171,38 @@ pub fn adv_name(node_id: [u8; 3]) -> String {
     format!("og{:02x}{:02x}{:02x}", node_id[0], node_id[1], node_id[2])
 }
 
-/// Node-ID aus dem Werbe-Namen lesen.
+/// Werbe-Name im Verschuettet-Modus: derselbe Name in Grossbuchstaben
+/// (`OG9B6E01`). Gleich lang, passt also weiterhin in die Werbung; Retter
+/// erkennen den Notfall schon beim Suchen, ohne Verbindung.
+pub fn adv_name_buried(node_id: [u8; 3]) -> String {
+    adv_name(node_id).to_ascii_uppercase()
+}
+
+/// Node-ID aus dem Werbe-Namen lesen (beide Schreibweisen).
 pub fn parse_adv_name(name: &str) -> Option<[u8; 3]> {
-    let h = name.strip_prefix("og")?;
-    if h.len() != 6 {
+    let h = name.strip_prefix("og").or_else(|| name.strip_prefix("OG"))?;
+    if h.len() != 6 || !h.bytes().all(|c| c.is_ascii_hexdigit()) {
         return None;
     }
     let b = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
     Some([b(0)?, b(2)?, b(4)?])
+}
+
+/// Wirbt das Geraet im Verschuettet-Modus?
+pub fn adv_is_buried(name: &str) -> bool {
+    name.starts_with("OG") && parse_adv_name(name).is_some()
+}
+
+/// Wer baut die Verbindung auf, mit Blick auf den Verschuettet-Modus?
+/// Ein verschuettetes Handy baut nie selbst auf (spart Strom), zu ihm
+/// verbindet sich jedes andere sofort. Sonst gilt [should_connect].
+pub fn should_connect_to(my_node_id: [u8; 3], i_am_buried: bool, peer_adv_name: &str) -> bool {
+    let Some(p) = parse_adv_name(peer_adv_name) else { return false };
+    match (i_am_buried, adv_is_buried(peer_adv_name)) {
+        (true, _) => false,
+        (false, true) => true,
+        (false, false) => should_connect(my_node_id, p),
+    }
 }
 
 #[cfg(test)]
@@ -268,5 +292,24 @@ mod tests {
         assert!(should_connect(x, y) ^ should_connect(y, x));
         assert_eq!(parse_adv_name(&adv_name([0x9b, 0x6e, 0x01])), Some([0x9b, 0x6e, 0x01]));
         assert_eq!(parse_adv_name("anna"), None);
+    }
+
+    #[test]
+    fn buried_adv_name() {
+        let id = [0x9b, 0x6e, 0x01];
+        assert_eq!(adv_name_buried(id), "OG9B6E01");
+        assert_eq!(parse_adv_name("OG9B6E01"), Some(id));
+        assert_eq!(parse_adv_name(&adv_name(id)), Some(id));
+        assert!(adv_is_buried("OG9B6E01"));
+        assert!(!adv_is_buried("og9b6e01"));
+        assert!(!adv_is_buried("OGXYZ123"));
+        assert_eq!(parse_adv_name("og+12345"), None);
+        // retter verbindet sich immer zum verschuetteten, der nie selbst
+        let (lo, hi) = ([1, 2, 3], [9, 9, 9]);
+        assert!(!should_connect_to(hi, false, &adv_name(lo)));
+        assert!(should_connect_to(hi, false, &adv_name_buried(lo)));
+        assert!(!should_connect_to(lo, true, &adv_name(hi)));
+        assert!(should_connect_to(lo, false, &adv_name(hi)));
+        assert!(!should_connect_to(lo, false, "xyz"));
     }
 }

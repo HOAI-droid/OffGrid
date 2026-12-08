@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../ascii/theme.dart';
 import '../backend/backend.dart';
 import '../backend/session.dart';
+import 'buried.dart';
 import 'chat.dart';
 import 'chats.dart';
 import 'map.dart';
@@ -47,6 +48,8 @@ class _ShellState extends State<Shell> {
     return ListenableBuilder(
       listenable: s,
       builder: (context, _) {
+        // Verschuettet-Modus: nur der dunkle Bildschirm, keine Leiste
+        if (s.buried != null) return BuriedScreen(store: s, device: widget.session.device);
         // ein Chat wurde von woanders geoeffnet (z. B. aus "in der naehe")
         if (s.open != null && tab != 0) tab = 0;
         if (s.mapFocus != null && tab != 1) tab = 1;

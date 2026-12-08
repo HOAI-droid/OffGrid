@@ -87,6 +87,10 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
   antippen (unter `+` → `! notfall`). Jeder Satz kostet 1 Byte, und der Empfänger liest ihn in **seiner** Sprache
 - ✅ **Notruf:** lange drücken, Art wählen, geht signiert mit GPS-Position an alle; Empfänger
   sehen einen roten Balken mit Entfernung und Richtung
+- ✅ **Verschüttet-Modus:** Der Bildschirm wird schwarz und zeigt nur noch das Nötigste. Das Handy wirbt über Bluetooth
+  sparsam mit einem Notfall-Kennzeichen, das jedes OffGrid-Handy in der Nähe sofort erkennt und anfunkt. Der Notruf
+  wiederholt sich, erst alle 10, später alle 30 Minuten. Die App schätzt, wie lange der Akku reicht (zuerst geschätzt,
+  dann gemessen), und gibt kurze Tipps wie „klopfen statt rufen“
 - ✅ **Ich bin in Sicherheit / Personensuche:** Zustand (sicher, leicht verletzt, Unterkunft …),
   Anzahl Personen und auf Wunsch eine ungefähre Position (~1 km) offen an alle. Andere finden
   dich über deinen Namen, auch Tage später: Handys, die deine Meldung kennen, antworten auf
@@ -121,7 +125,8 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 7. ⏳ Erste Testversion (TestFlight / APK) → [Download](https://github.com/HOAI-droid/OffGrid/releases/latest)
 8. ⏳ Firmware für LoRa-Begleiter (Heltec V3, XIAO ESP32-S3 + SX1262), eigenes Funkprotokoll neben Meshtastic,
    dazu ein offenes Notruf-WLAN: Wer es antippt, bekommt die Notfall-Seite automatisch (wie im Hotel-WLAN), ohne App und ohne Kamera
-9. ⏳ **Verschüttet-Modus:** nach dem Notruf sendet das Handy tagelang sparsam ein Lebenszeichen
+9. ✅ **Verschüttet-Modus:** nach dem Notruf sendet das Handy tagelang sparsam ein Lebenszeichen
+   (*Hintergrund-Dienst und Akku-Messungen auf echten Geräten folgen*)
 10. ⏳ **Suchmodus für Retter:** Signalstärke von Notruf-Handys in der Nähe, „wärmer – kälter“ wie ein Lawinensuchgerät
 11. ⏳ Schutzmodus (normal / leise / unsichtbar, Schnell-Löschen)
 

@@ -255,7 +255,7 @@ class SPt implements S {
   @override
   String sosInNet(int n) => 'emergências na rede ($n)';
   @override
-  List<String> get sosCodes => const ['ajuda', 'ferido', 'médico', 'perdido', 'fogo', 'água/comida'];
+  List<String> get sosCodes => const ['ajuda', 'ferido', 'médico', 'perdido', 'fogo', 'água/comida', 'soterrado'];
   @override
   String get unknown => 'desconhecido';
   @override
@@ -596,4 +596,36 @@ class SPt implements S {
   String shareHotspotFailed(String a) => 'o wifi próprio não funciona ($a). liga o hotspot nas definições.';
   @override
   String get shareOwnWifi => 'ou todos no mesmo wifi / hotspot:';
+  @override
+  String get buriedBtn => '[ modo soterrado ]';
+  @override
+  String get buriedHint => 'preso? envia sinal de vida por dias, poupa bateria.';
+  @override
+  String get buriedTitle => 'SOTERRADO';
+  @override
+  String get buriedBeacon => 'sinal de vida por bluetooth: ligado';
+  @override
+  String buriedSent(int n, String at) => 'sos enviado: $n× · último $at';
+  @override
+  String buriedNext(String at) => 'próximo: $at';
+  @override
+  String buriedBattery(int pct, String left, bool measured) => 'bateria $pct% · dura ~$left (${measured ? 'medido' : 'estimado'})';
+  @override
+  String get buriedNoBattery => 'bateria: desconhecida';
+  @override
+  String duration(int d, int h) => d > 0 ? '$d d $h h' : '$h h';
+  @override
+  List<String> get buriedTips => const ['mantenha a tela apagada e o celular aquecido junto ao corpo', 'bata em vez de gritar: 3 batidas, pausa – vai mais longe, poupa forças', 'proteja boca e nariz do pó com um pano', 'se ouvir socorristas: bata, depois chame'];
+  @override
+  String get buriedSendNow => '[ enviar sos agora ]';
+  @override
+  String get buriedStop => '[ encerrar: pressione e segure ]';
+  @override
+  String sosRepeats(int n) => 'chamou $n×';
+  @override
+  String logBuriedOn(String adv) => 'modo soterrado ligado ($adv)';
+  @override
+  String get logBuriedOff => 'modo soterrado desligado';
+  @override
+  String logBuriedSeen(String n, int rssi) => '!! pessoa soterrada por perto: $n ($rssi dBm)';
 }

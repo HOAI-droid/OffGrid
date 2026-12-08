@@ -380,6 +380,13 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
   - iOS setzt ihn als lokalen Namen.
   - Android kann den Namen nicht frei setzen und schickt ihn in den Herstellerdaten der Scan-Antwort (Kennung `0xFFFF`).
 - **Nur eine Verbindung pro Paar:** Es verbindet sich das Gerät mit der kleineren Node-ID.
+- **Verschüttet-Modus:** Der Werbe-Name steht in Großbuchstaben (`OG9B6E01` statt `og9b6e01`).
+  - Er ist gleich lang und passt weiter in die Werbung. Retter erkennen den Notfall schon beim Suchen, ohne Verbindung.
+  - Ein verschüttetes Handy baut selbst keine Verbindung auf, das spart Strom. Jedes andere Handy verbindet sich sofort zu ihm, unabhängig von der Node-ID (`link::should_connect_to`).
+  - Android wirbt und sucht dann im Stromsparmodus (`ADVERTISE_MODE_LOW_POWER`, `SCAN_MODE_LOW_POWER`), bei voller Sendeleistung.
+  - Die App wiederholt den Notruf mit Code 6 („verschüttet“): in der ersten Stunde alle 10 Minuten, bis 6 Stunden alle 20 Minuten, danach alle 30 Minuten.
+  - Empfänger fassen Wiederholungen eines Absenders zu einem Eintrag mit Zähler zusammen.
+  - Als Position dient die letzte bekannte. Unter Trümmern findet GPS meist nichts, und die Suche kostet Akku.
 - **Stücke:** `[kopf 1 B][daten]`, Kopf = `ende (1 bit) | folge (7 bit)`.
   - Die Stückgröße ergibt sich aus der MTU (iOS meist 182 B, mindestens 20 B).
   - Fehlt ein Stück, wird nur dieses Paket verworfen. Die Mesh-Schicht wiederholt es.
@@ -628,8 +635,9 @@ Zum Vergleich: Bei 1 % Duty-Cycle stehen in EU868 **36 s Sendezeit pro Stunde** 
 2. **Firmware für Heltec V3 / XIAO ESP32-S3 + SX1262:** RadioLib, OGL-Rahmen, Begleiter-Protokoll über BLE, Relais-Modus mit Speichern.
    Dazu ein **offenes Notruf-WLAN** mit Anmeldeseite (eigener DNS, wie im Hotel-WLAN): Handys ohne App bekommen
    die Gast-Seite (8.5) automatisch angezeigt, ohne Passwort und ohne QR-Code.
-3. **Verschüttet-Modus:** nach dem Notruf sparsames Lebenszeichen über Tage (seltene BLE-Werbung mit Notruf-Kennung,
-   seltene Wiederholung im Mesh, Bildschirm aus).
+3. **Verschüttet-Modus:** umgesetzt (6.1.1). Offen ist ein Vordergrund-Dienst, damit Android die App nicht nach
+   Stunden im Hintergrund beendet. Dazu kommen Messungen des Akkuverbrauchs auf echten Geräten und ein automatischer
+   Start, wenn das Handy nach einem Notruf lange still liegt.
 4. **Suchmodus für Retter:** Signalstärke (RSSI) von Notruf-Handys in der Nähe, geglättet, mit Verlauf
    („wärmer – kälter“ wie ein Lawinensuchgerät), mehrere Verschüttete getrennt.
 5. **Testaufbau:** 2 Handys + Heltec + XIAO, Messung von Reichweite, Airtime und Meshtastic-Koexistenz.

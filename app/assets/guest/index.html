@@ -176,7 +176,7 @@ function viewChat() {
 function viewSos() {
   for (const s of sos) s.seen = true;
   let h = `<main><h2 style="color:var(--r)">${esc(t('sosTitle'))}</h2><p>${esc(t('noGps'))}</p><div class="grid3">`;
-  (S.sosCodes || []).forEach((c, i) => { h += `<button class="red ${sosCode === i ? 'on' : ''}" data-code="${i}">${esc(c)}</button>`; });
+  (S.sosCodes || []).slice(0, 6).forEach((c, i) => { h += `<button class="red ${sosCode === i ? 'on' : ''}" data-code="${i}">${esc(c)}</button>`; });
   h += `</div><div class="sos ${armed ? 'armed' : ''}" id="sosbtn">${esc(armed ? t('sosArmed') : t('sosIdle'))}</div>`;
   h += `<p>${esc(t('sosInNet', sos.length))}</p>`;
   for (const s of sos) {
