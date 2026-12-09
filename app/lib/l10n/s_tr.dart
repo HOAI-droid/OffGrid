@@ -360,6 +360,8 @@ class STr implements S {
   @override
   String get wifiNoNet => 'wifi: ağ yok';
   @override
+  String get wifiDirect => 'doğrudan wifi';
+  @override
   String radioUnavailable(String e) => 'telsiz kullanılamıyor: $e';
   @override
   String logStarted(String h, String adv) => '$h olarak başladı ($adv)';

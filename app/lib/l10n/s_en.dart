@@ -358,6 +358,8 @@ class SEn implements S {
   @override
   String get wifiNoNet => 'wifi: no network';
   @override
+  String get wifiDirect => 'wi-fi direct';
+  @override
   String radioUnavailable(String e) => 'radio not available: $e';
   @override
   String logStarted(String h, String adv) => 'started as $h ($adv)';

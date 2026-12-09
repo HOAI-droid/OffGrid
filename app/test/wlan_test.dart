@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:offgrid/backend/backend.dart';
 import 'package:offgrid/backend/live_backend.dart';
 import 'package:offgrid/backend/storage.dart';
+import 'package:offgrid/l10n/strings.dart';
 import 'package:offgrid/net/wlan.dart';
 import 'package:offgrid/src/rust/frb_generated.dart';
 import 'package:og_ble/og_ble.dart';
@@ -21,6 +22,67 @@ Future<void> _until(bool Function() ok, {int ms = 3000}) async {
   while (!ok()) {
     if (DateTime.now().isAfter(end)) throw TimeoutException('zu lange');
     await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+}
+
+/// Ersatz fuer WLAN ohne gemeinsames Netz: alle Mitglieder sehen sich; wer
+/// verbindet, bekommt direkt den WLAN-Port des anderen (auf dem Handy baut
+/// dort die Bruecke auf 127.0.0.1 auf).
+class _DirectHub {
+  final _all = <_FakeDirect>[];
+  int connects = 0;
+
+  _FakeDirect member() => _FakeDirect(this);
+
+  void announce() {
+    for (final a in _all) {
+      for (final b in _all) {
+        if (a != b && !b.hidden && a.port != 0 && b.port != 0) {
+          a.ctl.add(BleFound('fake:${b.id}', b.name, -50));
+        }
+      }
+    }
+  }
+}
+
+class _FakeDirect implements DirectWifi {
+  _FakeDirect(this.hub) : id = hub._all.length {
+    hub._all.add(this);
+  }
+
+  final _DirectHub hub;
+  final int id;
+  final ctl = StreamController<BleEvent>.broadcast();
+  String name = '';
+  int port = 0;
+  bool hidden = false;
+
+  @override
+  Stream<BleEvent> get events => ctl.stream;
+
+  @override
+  Future<String> start(String name, int port) async {
+    this.name = name;
+    this.port = port;
+    Timer.run(hub.announce);
+    return 'aware';
+  }
+
+  @override
+  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false}) async {
+    this.name = name;
+    this.hidden = hidden || lowPower;
+  }
+
+  @override
+  Future<void> stop() async => port = 0;
+
+  @override
+  Future<String> connect(String device) async {
+    hub.connects++;
+    final b = hub._all[int.parse(device.substring('fake:'.length))];
+    if (b.port == 0) throw StateError('weg');
+    return '127.0.0.1:${b.port}';
   }
 }
 
@@ -169,4 +231,56 @@ void main() {
     await ben.dispose();
     await cara.dispose();
   }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+  test('zwei handys ohne gemeinsames netz (wlan direkt): finden sich, schreiben', () async {
+    var now = DateTime(2026, 12, 9, 12);
+    DateTime clock() => now;
+    final air = LoopbackAir(); // kein Bluetooth-Fund, keine WLAN-Suche: nur der Direktweg
+    final hub = _DirectHub();
+    Future<LiveBackend> phone(String name) => LiveBackend.open(
+        ble: air.device(),
+        wlan: WlanTransport(port: 0, loopback: true, direct: hub.member()),
+        kv: MemStore(),
+        secret: MemSecret(),
+        defaultName: name,
+        clock: clock);
+    final anna = await phone('anna');
+    final ben = await phone('ben');
+    expect(anna.engine, 'og-core · ble+wlan+aware');
+    expect(anna.status, contains(tr.wifiDirect));
+    hub.announce();
+
+    final sa = ChatStore(anna, autoTick: false, clock: clock);
+    final sb = ChatStore(ben, autoTick: false, clock: clock);
+    Future<void> go(int ms, bool Function() done) async {
+      for (var t = 0; t < ms && !done(); t += 50) {
+        now = now.add(const Duration(milliseconds: 50));
+        sa.tick(50);
+        sb.tick(50);
+        await Future<void>.delayed(const Duration(milliseconds: 2));
+      }
+    }
+
+    await go(3000, () => anna.nearby.isNotEmpty && ben.nearby.isNotEmpty);
+    printOnFailure('anna: ${anna.log.join("\n")}\nben: ${ben.log.join("\n")}');
+    expect(anna.nearby.single.name, 'ben');
+    expect(ben.nearby.single.name, 'anna');
+    expect(WlanTransport.isLink(anna.nearby.single.link), isTrue);
+    expect(hub.connects, 1, reason: 'nur einer von beiden verbindet');
+
+    anna.addContact(anna.nearby.single.key);
+    ben.addContact(ben.nearby.single.key);
+    sa.send(1, 'hallo ohne router');
+    await go(3000, () => sb.of(1).isNotEmpty);
+    expect(sb.of(1).single.text, 'hallo ohne router');
+
+    // leise: wirbt nicht mehr, wird nach dem Trennen nicht neu gefunden
+    final before = hub.connects;
+    ben.setProtect(Protect.quiet);
+    await go(200, () => false);
+    expect(hub._all[1].hidden, isTrue);
+    await anna.dispose();
+    await ben.dispose();
+    expect(hub._all.every((d) => d.port == 0), isTrue, reason: 'direktweg aus beim beenden');
+    expect(hub.connects, before);
+  }, skip: have ? false : 'rust-bibliothek fehlt (cd rust && cargo build)');
 }

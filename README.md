@@ -16,6 +16,8 @@
   &nbsp;·&nbsp;
   <a href="https://hoai-droid.github.io/OffGrid/"><b>Im Browser ausprobieren</b></a>
   &nbsp;·&nbsp;
+  <a href="https://hoai-droid.github.io/OffGrid/flash/">LoRa-Modul flashen</a>
+  &nbsp;·&nbsp;
   <a href="docs/PROTOKOLL.md">Protokoll</a>
   &nbsp;·&nbsp;
   <a href="#fahrplan">Fahrplan</a>
@@ -138,6 +140,11 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 - ✅ **WLAN Handy zu Handy:** im selben WLAN oder Hotspot finden sich die Handys von selbst
   (Bonjour), sonst Adresse eingeben. Fotos und Sprache gehen dort in Sekundenbruchteilen;
   Bluetooth und WLAN laufen gleichzeitig
+- ✅ **WLAN ohne gemeinsames Netz:** ganz ohne Router oder Hotspot verbinden sich Handys direkt per WLAN:
+  Android mit Wi-Fi Aware (sonst Wi-Fi Direct), iPhones mit Multipeer. Unter *3 mesh* steht dann *wlan direkt*
+- ✅ **LoRa-Funkmodule** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): eigene Firmware, Aufspielen im Browser mit Länderwahl
+  ([Flash-Seite](https://hoai-droid.github.io/OffGrid/flash/)). Handys verbinden sich per Bluetooth, Nachrichten gehen kilometerweit per LoRa.
+  Allein arbeitet das Modul als Relais. Dazu ein offenes **Notfall-WLAN**: Wer sich verbindet, bekommt die Notfall-Seite, ohne App
 - ✅ **App weitergeben ohne Internet:** Das Handy startet ein eigenes WLAN und zeigt zwei QR-Codes
   (WLAN und Adresse). Android-Handys laden dort die ganze App. iPhones und alle anderen machen
   sofort im Browser mit: eine schlanke Notfall-Seite (~250 kB) mit Nachrichten, Notfallbausteinen,
@@ -156,13 +163,13 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 2. ✅ Flutter-App-Gerüst mit ASCII-Engine, Screens, Simulationsmodus
 3. ✅ Bluetooth Handy zu Handy (iOS und Android) – *Test auf echten Geräten steht aus*
 4. ⏳ Mesh über Bluetooth im Alltag: Hintergrundbetrieb ✅ (Android-Vordergrund-Dienst), Akku, viele Geräte
-5. ✅ WLAN Handy zu Handy (selbes Netz oder Hotspot) – *Kartenpakete und WLAN ohne gemeinsames Netz folgen*
+5. ✅ WLAN Handy zu Handy (selbes Netz oder Hotspot) – WLAN ohne gemeinsames Netz ✅ (Wi-Fi Aware/Direct, Multipeer) – *Kartenpakete folgen*
 6. ✅ Alle Inhaltstypen in der App: Foto → ASCII, Sprachnachrichten, Umfragen, Sensoren, SOS, Karte mit GPS
    (Straßenkarten für die Nahansicht folgen mit den Kartenpaketen in Schritt 5)
 7. ⏳ Erste Testversion: Android-APK ✅ → [Download](https://github.com/HOAI-droid/OffGrid/releases/latest),
    TestFlight für iPhone folgt
-8. ⏳ Firmware für LoRa-Begleiter (Heltec V3, XIAO ESP32-S3 + SX1262), eigenes Funkprotokoll neben Meshtastic,
-   dazu ein offenes Notruf-WLAN: Wer es antippt, bekommt die Notfall-Seite automatisch (wie im Hotel-WLAN), ohne App und ohne Kamera
+8. ✅ **LoRa-Begleiter** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): Firmware mit Länderwahl beim Aufspielen, Relais, offenes Notfall-WLAN mit
+   Notfall-Seite (wie im Hotel-WLAN) – *auf echter Hardware noch ungetestet; Speichern auf dem Modul und Funkprofile folgen*
 9. ✅ **Verschüttet-Modus:** nach dem Notruf sendet das Handy tagelang sparsam ein Lebenszeichen
    (*Akku-Messungen auf echten Geräten folgen*)
 10. ✅ **Suchmodus für Retter:** Signalstärke von Notruf-Handys in der Nähe, „wärmer – kälter“ wie ein Lawinensuchgerät
@@ -195,9 +202,10 @@ Satz ist nach dem Packen 15–40 Byte groß. Details stehen in [`docs/PROTOKOLL.
 |---|---|
 | `docs/PROTOKOLL.md` | Protokoll-Entwurf OGP v0.1 (Formate, Krypto, Funk, Karten) |
 | `core/` | Rust-Kern: Identität, Krypto, Mesh, Inhalte, Text-Codec, BLE-Verbindungsschicht, Simulator |
+| `firmware/` | LoRa-Begleiter (C++, PlatformIO): Bluetooth ↔ LoRa, Relais, Notfall-WLAN, Flash-Seite mit Länderwahl |
 | `app/` | Flutter-App (iOS zuerst, Android) |
 | `app/rust/` | Brücke App ↔ Kern (`flutter_rust_bridge`): Demo-Mesh und echter Funk-Knoten |
-| `app/packages/og_ble/` | Bluetooth für iOS (Swift, CoreBluetooth) und Android (Kotlin), Android-Vordergrund-Dienst |
+| `app/packages/og_ble/` | Bluetooth für iOS (Swift, CoreBluetooth) und Android (Kotlin), Android-Vordergrund-Dienst, WLAN direkt (Wi-Fi Aware/Direct, Multipeer) |
 | `app/lib/net/` | WLAN Handy zu Handy (TCP + Bonjour), Bündelung mit Bluetooth |
 | `.github/workflows/` | Android-APK als Release, Browser-Version auf GitHub Pages |
 

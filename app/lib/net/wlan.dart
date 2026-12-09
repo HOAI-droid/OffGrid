@@ -85,7 +85,7 @@ class _Conn {
 }
 
 class WlanTransport implements BleTransport {
-  WlanTransport({this.port = defaultPort, this.discovery, this.loopback = false});
+  WlanTransport({this.port = defaultPort, this.discovery, this.direct, this.loopback = false});
 
   /// Bevorzugter Port; ist er belegt, nimmt das System einen freien.
   static const defaultPort = 47474;
@@ -98,11 +98,21 @@ class WlanTransport implements BleTransport {
 
   static const prefix = 'wlan:';
 
+  /// Geraete, die ueber WLAN ohne gemeinsames Netz gefunden wurden ([DirectWifi]).
+  static const directPrefix = 'direct:';
+
   /// Geraetename von Browser-Gaesten (WebSocket), z. B. `guest:192.168.43.17`.
   static const guestPrefix = 'guest:';
 
   final int port;
   final WlanDiscovery? discovery;
+
+  /// WLAN ohne gemeinsames Netz (Wi-Fi Aware/Direct, Multipeer), sonst null.
+  final DirectWifi? direct;
+
+  /// Weg von [direct] nach [start]: `aware`, `p2p`, `multipeer` oder `none`.
+  String directMode = 'none';
+  StreamSubscription<BleEvent>? _directSub;
 
   /// Nur 127.0.0.1 (Tests).
   final bool loopback;
@@ -154,9 +164,17 @@ class WlanTransport implements BleTransport {
     }
   }
 
-  /// WLAN hat keine eigene Werbung; die Verbindungen bleiben, wie sie sind.
+  /// Im WLAN gibt es keine eigene Werbung (die Verbindungen bleiben); nur der
+  /// Direktweg wirbt und folgt der Betriebsart.
   @override
-  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false}) async {}
+  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false}) async {
+    if (direct == null || directMode == 'none') return;
+    try {
+      await direct!.advertise(name, lowPower: lowPower, hidden: hidden);
+    } catch (e) {
+      _log('direkt: $e');
+    }
+  }
 
   @override
   Future<void> start(String name) async {
@@ -176,11 +194,32 @@ class WlanTransport implements BleTransport {
     } catch (e) {
       _log('suche geht nicht ($e), nur von hand verbinden');
     }
+    final d = direct;
+    if (d != null) {
+      _directSub ??= d.events.listen((e) => _ctl.add(switch (e) {
+            BleFound(:final device, :final name, :final rssi) => BleFound('$directPrefix$device', name, rssi),
+            _ => e,
+          }));
+      try {
+        directMode = await d.start(name, _server!.port);
+      } catch (e) {
+        directMode = 'none';
+        _log('direkt geht nicht ($e)');
+      }
+    }
   }
 
   @override
   Future<void> stop() async {
     await discovery?.stop();
+    if (directMode != 'none') {
+      try {
+        await direct?.stop();
+      } catch (_) {}
+      directMode = 'none';
+    }
+    await _directSub?.cancel();
+    _directSub = null;
     await _server?.close();
     _server = null;
     for (final l in _links.keys.toList()) {
@@ -188,9 +227,30 @@ class WlanTransport implements BleTransport {
     }
   }
 
-  /// [device]: `wlan:host:port` oder `host:port` oder nur `host`.
+  /// [device]: `wlan:host:port` oder `host:port` oder nur `host`, oder
+  /// `direct:...` (erst den Direktweg aufbauen, dann TCP ueber ihn).
   @override
   Future<void> connect(String device) async {
+    if (device.startsWith(directPrefix)) {
+      final dw = direct;
+      if (dw == null) throw StateError('kein direktweg');
+      final String addr;
+      try {
+        addr = await dw.connect(device.substring(directPrefix.length));
+      } catch (e) {
+        _log('direkt: keine verbindung zu $device');
+        rethrow;
+      }
+      final (h, p) = parseAddress(addr);
+      try {
+        final s = await Socket.connect(h, p, timeout: const Duration(seconds: 15));
+        _attach(s, central: true, device: device);
+      } catch (e) {
+        _log('direkt: keine verbindung zu $device ($h:$p)');
+        throw StateError('keine verbindung zu $device');
+      }
+      return;
+    }
     final d = device.startsWith(prefix) ? device.substring(prefix.length) : device;
     final (h, p) = parseAddress(d);
     try {
@@ -313,7 +373,9 @@ class MultiTransport implements BleTransport {
 
   @override
   Future<void> connect(String device) =>
-      device.startsWith(WlanTransport.prefix) ? wlan.connect(device) : ble.connect(device);
+      device.startsWith(WlanTransport.prefix) || device.startsWith(WlanTransport.directPrefix)
+          ? wlan.connect(device)
+          : ble.connect(device);
 
   @override
   Future<void> disconnect(int link) => WlanTransport.isLink(link) ? wlan.disconnect(link) : ble.disconnect(link);

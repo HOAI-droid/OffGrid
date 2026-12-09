@@ -4,7 +4,7 @@ name: web
 on:
   push:
     branches: [main]
-    paths: ["app/**", "core/**", ".github/workflows/web.yml"]
+    paths: ["app/**", "core/**", "firmware/**", ".github/workflows/web.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,7 +14,72 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
+  # LoRa-Begleiter: Notfall-Seite (Kern als WebAssembly + Texte aller Sprachen) einmal bauen ...
+  fw-data:
+    runs-on: ubuntu-latest
+    steps:
+      # Das Repo nutzt SHA-256-Commit-IDs; actions/checkout kann die nicht holen.
+      - name: checkout
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git clone --depth 1 --branch "$GITHUB_REF_NAME" \
+            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git log -1 --format='%H %s'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/bin/wasm-bindgen
+          key: fw-data-${{ hashFiles('core/Cargo.lock') }}
+      - run: command -v wasm-bindgen || cargo install wasm-bindgen-cli --version 0.2.92 --locked
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: cd app && flutter pub get
+      - run: firmware/tools/prepare_data.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fw-data
+          path: firmware/data
+  # ... dann je Platine und Funkregion ein Abbild fuer die Flash-Seite (/flash/)
+  firmware:
+    needs: fw-data
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        env: [heltec_v3, xiao_s3_wio]
+        region: [EU868, US915, AU915, AS923, KR920, IN865, RU864]
+    steps:
+      # Das Repo nutzt SHA-256-Commit-IDs; actions/checkout kann die nicht holen.
+      - name: checkout
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git clone --depth 1 --branch "$GITHUB_REF_NAME" \
+            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git log -1 --format='%H %s'
+      - uses: actions/download-artifact@v4
+        with:
+          name: fw-data
+          path: firmware/data
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('firmware/platformio.ini') }}
+      - run: pip install platformio
+      - run: firmware/tools/package.sh ${{ matrix.env }} ${{ matrix.region }} flash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fw-${{ matrix.env }}-${{ matrix.region }}
+          path: flash
   build:
+    needs: firmware
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -52,6 +117,12 @@ jobs:
       - run: flutter pub get
       - run: dart run flutter_rust_bridge build-web --dart-root . --rust-root rust --output "$PWD/web" --release
       - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/" --pwa-strategy=none
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fw-*-*
+          path: app/build/web/flash
+          merge-multiple: true
+      - run: cp ../firmware/flash/index.html build/web/flash/ && ls build/web/flash
       - uses: actions/upload-pages-artifact@v3
         with:
           path: app/build/web

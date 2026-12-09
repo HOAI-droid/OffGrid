@@ -16,6 +16,8 @@
   &nbsp;·&nbsp;
   <a href="https://hoai-droid.github.io/OffGrid/"><b>Probar en el navegador</b></a>
   &nbsp;·&nbsp;
+  <a href="https://hoai-droid.github.io/OffGrid/flash/">Instalar en un módulo LoRa</a>
+  &nbsp;·&nbsp;
   <a href="docs/PROTOKOLL.md">Protocolo (alemán)</a>
   &nbsp;·&nbsp;
   <a href="#hoja-de-ruta">Hoja de ruta</a>
@@ -139,6 +141,11 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
   Tocar una burbuja de posición o de encuentro lleva directo al mapa
 - ✅ **Wifi de móvil a móvil:** en el mismo wifi o hotspot los móviles se encuentran solos (Bonjour);
   si no, se introduce la dirección. Fotos y voz tardan fracciones de segundo; Bluetooth y wifi funcionan a la vez
+- ✅ **Wifi sin red común:** sin router ni hotspot, los móviles se conectan directamente por wifi:
+  Android con Wi-Fi Aware (si no, Wi-Fi Direct), iPhones con Multipeer. En *3 malla* aparece *wifi directo*
+- ✅ **Módulos de radio LoRa** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): firmware propio, se instala desde el navegador eligiendo el país
+  ([página de instalación](https://hoai-droid.github.io/OffGrid/flash/)). Los móviles se conectan por Bluetooth y los mensajes viajan kilómetros por LoRa.
+  Solo, el módulo funciona como repetidor. Además, un **wifi de emergencia** abierto: quien se conecta recibe la página de emergencia, sin app
 - ✅ **Compartir la app sin internet:** el móvil crea su propio wifi y muestra dos códigos QR (wifi y
   dirección). Los Android descargan ahí la app completa. iPhones y todo lo demás participan al instante en
   el navegador: una página de emergencia ligera (~250 kB) con mensajes, frases de emergencia, SOS,
@@ -157,13 +164,13 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
 2. ✅ Esqueleto de la app Flutter con motor ASCII, pantallas, modo simulación
 3. ✅ Bluetooth de móvil a móvil (iOS y Android) – *falta probar en dispositivos reales*
 4. ⏳ Malla Bluetooth en el día a día: funcionamiento en segundo plano ✅ (servicio en primer plano de Android), batería, muchos dispositivos
-5. ✅ Wifi de móvil a móvil (misma red o hotspot) – *paquetes de mapas y wifi sin red común más adelante*
+5. ✅ Wifi de móvil a móvil (misma red o hotspot) – wifi sin red común ✅ (Wi-Fi Aware/Direct, Multipeer) – *paquetes de mapas más adelante*
 6. ✅ Todos los tipos de contenido en la app: foto → ASCII, mensajes de voz, encuestas, sensores, SOS, mapa con GPS
    (los mapas de calles para la vista cercana llegarán con los paquetes de mapas del paso 5)
 7. ⏳ Primera versión de prueba: APK de Android ✅ → [Descargar](https://github.com/HOAI-droid/OffGrid/releases/latest),
    TestFlight para iPhone más adelante
-8. ⏳ Firmware para acompañantes LoRa (Heltec V3, XIAO ESP32-S3 + SX1262), protocolo de radio propio junto a Meshtastic,
-   y un wifi de emergencia abierto: quien se conecta recibe la página de emergencia automáticamente (como en el wifi de un hotel), sin app ni cámara
+8. ✅ **Acompañante LoRa** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): firmware con elección de país al instalar, repetidor, wifi de emergencia abierto con
+   la página de emergencia (como el wifi de un hotel) – *aún sin probar en hardware real; almacenamiento en el módulo y perfiles de radio más adelante*
 9. ✅ **Modo atrapado:** tras un SOS el móvil envía señales de vida durante días con poco consumo
    (*mediciones de batería en dispositivos reales pendientes*)
 10. ✅ **Búsqueda de rescate:** intensidad de señal de móviles con SOS cercanos, "más cerca – más lejos" como un detector de avalanchas
@@ -196,9 +203,10 @@ una vez empaquetada. Los detalles están en [`docs/PROTOKOLL.md`](docs/PROTOKOLL
 |---|---|
 | `docs/PROTOKOLL.md` | Borrador del protocolo OGP v0.1 (formatos, cripto, radio, mapas), en alemán |
 | `core/` | Núcleo Rust: identidad, cripto, malla, contenidos, códec de texto, capa de enlace BLE, simulador |
+| `firmware/` | Acompañante LoRa (C++, PlatformIO): Bluetooth ↔ LoRa, repetidor, wifi de emergencia, página de instalación con elección de país |
 | `app/` | App Flutter (primero iOS, Android) |
 | `app/rust/` | Puente app ↔ núcleo (`flutter_rust_bridge`): malla demo y nodo de radio real |
-| `app/packages/og_ble/` | Bluetooth para iOS (Swift, CoreBluetooth) y Android (Kotlin), servicio en primer plano de Android |
+| `app/packages/og_ble/` | Bluetooth para iOS (Swift, CoreBluetooth) y Android (Kotlin), servicio en primer plano de Android, wifi directo (Wi-Fi Aware/Direct, Multipeer) |
 | `app/lib/net/` | Wifi de móvil a móvil (TCP + Bonjour), combinado con Bluetooth |
 | `.github/workflows/` | APK de Android como release, versión de navegador en GitHub Pages |
 

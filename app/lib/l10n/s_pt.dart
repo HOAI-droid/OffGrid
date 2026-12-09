@@ -358,6 +358,8 @@ class SPt implements S {
   @override
   String get wifiNoNet => 'wi-fi: sem rede';
   @override
+  String get wifiDirect => 'wi-fi direto';
+  @override
   String radioUnavailable(String e) => 'rádio indisponível: $e';
   @override
   String logStarted(String h, String adv) => 'iniciado como $h ($adv)';

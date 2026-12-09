@@ -93,6 +93,8 @@ function on(e) {
   const now = Date.now();
   switch (e.k) {
     case 'hello':
+      // LoRa-Modul (Notfall-WLAN ohne Handy): nur Funkweg, kein Gespraechspartner
+      if (/^lora-[0-9a-f]{4}$/.test(e.name)) { status('ok', t('connected', 'LoRa ' + e.name.slice(5))); break; }
       Object.assign(host, e); names[e.key] = e.name; chat(e.key); peer ??= e.key;
       status('ok', t('connected', e.handle)); break;
     case 'gone': status('bad', t('lost')); break;

@@ -358,6 +358,8 @@ class SFr implements S {
   @override
   String get wifiNoNet => 'wifi : pas de réseau';
   @override
+  String get wifiDirect => 'wifi direct';
+  @override
   String radioUnavailable(String e) => 'radio indisponible : $e';
   @override
   String logStarted(String h, String adv) => 'démarré comme $h ($adv)';

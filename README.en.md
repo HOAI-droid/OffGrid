@@ -16,6 +16,8 @@
   &nbsp;·&nbsp;
   <a href="https://hoai-droid.github.io/OffGrid/"><b>Try it in the browser</b></a>
   &nbsp;·&nbsp;
+  <a href="https://hoai-droid.github.io/OffGrid/flash/">Flash a LoRa module</a>
+  &nbsp;·&nbsp;
   <a href="docs/PROTOKOLL.md">Protocol (German)</a>
   &nbsp;·&nbsp;
   <a href="#roadmap">Roadmap</a>
@@ -138,6 +140,11 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
 - ✅ **Wi-Fi phone to phone:** on the same Wi-Fi or hotspot the phones find each other automatically
   (Bonjour), otherwise enter the address. Photos and voice take fractions of a second there;
   Bluetooth and Wi-Fi run at the same time
+- ✅ **Wi-Fi without a shared network:** no router or hotspot needed, phones connect directly over Wi-Fi:
+  Android with Wi-Fi Aware (otherwise Wi-Fi Direct), iPhones with Multipeer. *3 mesh* then shows *wi-fi direct*
+- ✅ **LoRa radio modules** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): own firmware, installed from the browser with a country choice
+  ([flash page](https://hoai-droid.github.io/OffGrid/flash/)). Phones connect via Bluetooth, messages travel kilometres over LoRa.
+  On its own the module works as a relay. Plus an open **emergency Wi-Fi**: whoever joins gets the emergency page, no app needed
 - ✅ **Share the app without internet:** the phone starts its own Wi-Fi and shows two QR codes
   (Wi-Fi and address). Android phones download the full app there. iPhones and everything else join
   right away in the browser: a lean emergency page (~250 kB) with messages, emergency phrases, SOS,
@@ -156,13 +163,13 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
 2. ✅ Flutter app skeleton with ASCII engine, screens, simulation mode
 3. ✅ Bluetooth phone to phone (iOS and Android) – *testing on real devices pending*
 4. ⏳ Bluetooth mesh in everyday use: background operation ✅ (Android foreground service), battery, many devices
-5. ✅ Wi-Fi phone to phone (same network or hotspot) – *map packages and Wi-Fi without a shared network to follow*
+5. ✅ Wi-Fi phone to phone (same network or hotspot) – Wi-Fi without a shared network ✅ (Wi-Fi Aware/Direct, Multipeer) – *map packages to follow*
 6. ✅ All content types in the app: photo → ASCII, voice messages, polls, sensors, SOS, map with GPS
    (street maps for the close-up view will come with the map packages in step 5)
 7. ⏳ First test version: Android APK ✅ → [Download](https://github.com/HOAI-droid/OffGrid/releases/latest),
    TestFlight for iPhone to follow
-8. ⏳ Firmware for LoRa companions (Heltec V3, XIAO ESP32-S3 + SX1262), own radio protocol next to Meshtastic,
-   plus an open emergency Wi-Fi: whoever joins it gets the emergency page automatically (like hotel Wi-Fi), without app or camera
+8. ✅ **LoRa companion** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): firmware with a country choice when flashing, relay, open emergency Wi-Fi with
+   the emergency page (like hotel Wi-Fi) – *not yet tested on real hardware; storing on the module and radio profiles to follow*
 9. ✅ **Trapped mode:** after an SOS the phone sends a sparing sign of life for days
    (*battery measurements on real devices to follow*)
 10. ✅ **Rescuer search:** signal strength of SOS phones nearby, "warmer – colder" like an avalanche transceiver
@@ -195,9 +202,10 @@ after packing. Details are in [`docs/PROTOKOLL.md`](docs/PROTOKOLL.md) (German).
 |---|---|
 | `docs/PROTOKOLL.md` | Protocol draft OGP v0.1 (formats, crypto, radio, maps), German |
 | `core/` | Rust core: identity, crypto, mesh, content, text codec, BLE link layer, simulator |
+| `firmware/` | LoRa companion (C++, PlatformIO): Bluetooth ↔ LoRa, relay, emergency Wi-Fi, flash page with country choice |
 | `app/` | Flutter app (iOS first, Android) |
 | `app/rust/` | Bridge app ↔ core (`flutter_rust_bridge`): demo mesh and real radio node |
-| `app/packages/og_ble/` | Bluetooth for iOS (Swift, CoreBluetooth) and Android (Kotlin), Android foreground service |
+| `app/packages/og_ble/` | Bluetooth for iOS (Swift, CoreBluetooth) and Android (Kotlin), Android foreground service, Wi-Fi direct (Wi-Fi Aware/Direct, Multipeer) |
 | `app/lib/net/` | Wi-Fi phone to phone (TCP + Bonjour), bundled with Bluetooth |
 | `.github/workflows/` | Android APK as a release, browser version on GitHub Pages |
 

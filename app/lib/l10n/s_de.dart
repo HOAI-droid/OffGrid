@@ -358,6 +358,8 @@ class SDe implements S {
   @override
   String get wifiNoNet => 'wlan: kein netz';
   @override
+  String get wifiDirect => 'wlan direkt';
+  @override
   String radioUnavailable(String e) => 'funk nicht verfügbar: $e';
   @override
   String logStarted(String h, String adv) => 'gestartet als $h ($adv)';

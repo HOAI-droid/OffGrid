@@ -79,6 +79,8 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_offgrid._tcp</string>
+		<string>_offgrid-mesh._tcp</string>
+		<string>_offgrid-mesh._udp</string>
 	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>OffGrid sendet Nachrichten ohne Mobilfunk direkt von Handy zu Handy ueber Bluetooth.</string>

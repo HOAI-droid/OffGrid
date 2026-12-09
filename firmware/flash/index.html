@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OffGrid · LoRa-Modul flashen</title>
+<!-- Flash-Seite fuer den LoRa-Begleiter (firmware/). Wird mit den Firmware-
+     Dateien nach GitHub Pages /flash/ gelegt (.github/workflows/web.yml).
+     Je Platine und Funkregion gibt es eine eigene Firmware; die Region folgt
+     aus dem gewaehlten Land. -->
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+  :root { color-scheme: dark; --a: #7CFFB2; --w: #ffcc66; }
+  body { margin: 0; background: #070b09; color: #d6f5e3; font: 15px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 18px 60px; }
+  h1 { color: var(--a); font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; color: var(--a); margin: 26px 0 8px; }
+  p, li { color: #b9d9c7; }
+  label { display: block; margin: 8px 0; cursor: pointer; }
+  select { width: 100%; padding: 10px; background: #0e1612; color: #d6f5e3; border: 1px solid #2a4537; font: inherit; }
+  .box { border: 1px solid #2a4537; padding: 12px 14px; margin: 10px 0; background: #0b120e; }
+  .warn { border-color: #5c4a1f; color: var(--w); }
+  .muted { color: #6f8f7d; font-size: 13px; }
+  b { color: #fff; }
+  esp-web-install-button button, .btn { background: var(--a); color: #04140b; border: 0; padding: 12px 18px; font: inherit; font-weight: bold; cursor: pointer; }
+  a { color: var(--a); }
+</style>
+</head>
+<body>
+<main>
+  <h1 data-t="title">OffGrid · LoRa-Modul flashen</h1>
+  <p class="muted" data-t="sub">Firmware direkt aus dem Browser aufspielen (Chrome oder Edge am Rechner, USB-Kabel).</p>
+
+  <h2 data-t="h1">1 · Platine</h2>
+  <label><input type="radio" name="board" value="heltec_v3" checked> Heltec WiFi LoRa 32 V3</label>
+  <label><input type="radio" name="board" value="xiao_s3_wio"> Seeed XIAO ESP32S3 + Wio-SX1262</label>
+
+  <h2 data-t="h2">2 · Land</h2>
+  <select id="country"></select>
+  <div id="region" class="box"></div>
+
+  <h2 data-t="h3">3 · Aufspielen</h2>
+  <div id="install"></div>
+  <p class="muted" data-t="hint">Modul per USB anstecken, Knopf drücken, Anschluss wählen. Beim ersten Mal alles löschen lassen. Danach: Antenne immer dran lassen, bevor das Modul Strom bekommt.</p>
+
+  <div class="box warn" data-t="law">Du bist dafür verantwortlich, dass Frequenz, Sendeleistung und Antenne in deinem Land erlaubt sind. Die Firmware hält die Regeln der gewählten Region ein (Kanal, Leistung, Sendezeit), so gut sie es weiß.</div>
+
+  <h2 data-t="h4">Was das Modul tut</h2>
+  <ul>
+    <li data-t="w1">Handys mit OffGrid verbinden sich per Bluetooth, Nachrichten gehen per LoRa kilometerweit.</li>
+    <li data-t="w2">Allein (z. B. auf dem Dach) leitet es weiter, was es hört.</li>
+    <li data-t="w3">Offenes Notfall-WLAN "OffGrid SOS ....": wer sich verbindet, bekommt die Notfall-Seite, ohne App.</li>
+    <li data-t="w4">Taste kurz: Anzeige an/aus. Taste 2 s: Notfall-WLAN an/aus.</li>
+  </ul>
+</main>
+<script>
+// Land -> Funkregion (siehe firmware/src/config.h)
+const REGIONS = {
+  EU868: { mhz: 868.4, rule: { de: '25 mW, 1 % Sendezeit', en: '25 mW, 1 % airtime' },
+    c: 'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE CH NO IS LI GB TR UA RS BA ME MK AL MD GE AM ZA EG MA TN AE KE NG' },
+  US915: { mhz: 913.5, rule: { de: 'bis 158 mW, 500 kHz', en: 'up to 158 mW, 500 kHz' }, c: 'US CA MX' },
+  AU915: { mhz: 921.5, rule: { de: 'bis 158 mW, 500 kHz', en: 'up to 158 mW, 500 kHz' }, c: 'AU NZ BR AR CL UY' },
+  AS923: { mhz: 923.4, rule: { de: '40 mW, 1 % Sendezeit', en: '40 mW, 1 % airtime' }, c: 'JP SG TH MY TW HK BN KH' },
+  KR920: { mhz: 922.3, rule: { de: '25 mW, 1 % Sendezeit', en: '25 mW, 1 % airtime' }, c: 'KR' },
+  IN865: { mhz: 866.0, rule: { de: 'bis 158 mW', en: 'up to 158 mW' }, c: 'IN' },
+  RU864: { mhz: 868.9, rule: { de: '25 mW, 1 % Sendezeit', en: '25 mW, 1 % airtime' }, c: 'RU BY KZ' },
+};
+const L = (navigator.language || 'en').slice(0, 2) === 'de' ? 'de' : 'en';
+const T = {
+  en: {
+    title: 'OffGrid · flash a LoRa module', sub: 'Install the firmware straight from the browser (Chrome or Edge on a computer, USB cable).',
+    h1: '1 · Board', h2: '2 · Country', h3: '3 · Install', h4: 'What the module does',
+    hint: 'Plug the module in via USB, press the button, pick the port. Let it erase everything the first time. Always attach the antenna before the module gets power.',
+    law: 'You are responsible for frequency, power and antenna being legal in your country. The firmware follows the rules of the chosen region (channel, power, airtime) as far as it knows them.',
+    w1: 'Phones with OffGrid connect via Bluetooth, messages travel kilometres over LoRa.',
+    w2: 'On its own (e.g. on a roof) it relays what it hears.',
+    w3: 'Open emergency Wi-Fi "OffGrid SOS ....": whoever joins gets the emergency page, no app needed.',
+    w4: 'Button short: display on/off. Button 2 s: emergency Wi-Fi on/off.',
+    other: 'other country (not listed)', otherInfo: 'Not sure yet which rules apply. Please check your local rules; this page only offers regions it knows.',
+    region: 'Region', channel: 'channel', install: 'Install',
+  },
+  de: { other: 'anderes Land (nicht dabei)', otherInfo: 'Für dieses Land kennt die Seite die Regeln noch nicht. Bitte die Regeln vor Ort prüfen.',
+    region: 'Region', channel: 'Kanal', install: 'Aufspielen' },
+};
+if (L === 'en') for (const e of document.querySelectorAll('[data-t]')) e.textContent = T.en[e.dataset.t] ?? e.textContent;
+document.documentElement.lang = L;
+const t = (k) => T[L][k] ?? T.en[k];
+
+const names = new Intl.DisplayNames([L], { type: 'region' });
+const byCountry = {};
+for (const [r, v] of Object.entries(REGIONS)) for (const c of v.c.split(' ')) byCountry[c] = r;
+const sel = document.getElementById('country');
+const list = Object.keys(byCountry).map((c) => [c, names.of(c)]).sort((a, b) => a[1].localeCompare(b[1], L));
+const guess = (navigator.language.split('-')[1] || (L === 'de' ? 'DE' : 'US')).toUpperCase();
+for (const [c, n] of list) sel.add(new Option(n, c, false, c === guess));
+sel.add(new Option(t('other'), ''));
+
+function update() {
+  const board = document.querySelector('input[name=board]:checked').value;
+  const region = byCountry[sel.value];
+  const box = document.getElementById('region');
+  const inst = document.getElementById('install');
+  inst.innerHTML = '';
+  if (!region) { box.textContent = t('otherInfo'); return; }
+  const r = REGIONS[region];
+  box.innerHTML = `${t('region')} <b>${region}</b> · ${t('channel')} ${r.mhz.toLocaleString(L, { minimumFractionDigits: 1 })} MHz · ${r.rule[L]}`;
+  const b = document.createElement('esp-web-install-button');
+  b.setAttribute('manifest', `manifest-${board}-${region}.json`);
+  const btn = document.createElement('button');
+  btn.slot = 'activate';
+  btn.textContent = `[ ${t('install')} ]`;
+  b.appendChild(btn);
+  inst.appendChild(b);
+}
+sel.onchange = update;
+for (const r of document.querySelectorAll('input[name=board]')) r.onchange = update;
+update();
+</script>
+</body>
+</html>

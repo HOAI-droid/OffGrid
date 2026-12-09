@@ -236,6 +236,8 @@ abstract class S {
   List<String> get bleStates;
   String status(String ble, String wifi, int near);
   String get wifiNoNet;
+  /// WLAN ohne gemeinsames Netz ist an (Wi-Fi Aware/Direct, Multipeer).
+  String get wifiDirect;
   String radioUnavailable(String e);
   String logStarted(String h, String adv);
   String logContact(String h);

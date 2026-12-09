@@ -130,7 +130,11 @@ class LiveBackend extends Backend with RustMedia {
   bool get live => true;
 
   @override
-  String get engine => wlan == null ? 'og-core · ble' : 'og-core · ble+wlan';
+  String get engine => wlan == null
+      ? 'og-core · ble'
+      : wlan!.directMode == 'none'
+          ? 'og-core · ble+wlan'
+          : 'og-core · ble+wlan+${wlan!.directMode}';
 
   @override
   List<Contact> get contacts => _contacts;
@@ -158,7 +162,8 @@ class LiveBackend extends Backend with RustMedia {
         : _wlanAddr.isEmpty
             ? ' · ${tr.wifiNoNet}'
             : ' · ${tr.wifi} ${_wlanAddr.first}';
-    return tr.status(st, w, nearby.length);
+    final d = wlan == null || wlan!.directMode == 'none' ? '' : ' · ${tr.wifiDirect}';
+    return tr.status(st, '$w$d', nearby.length);
   }
 
   @override
@@ -519,7 +524,7 @@ class LiveBackend extends Backend with RustMedia {
         _attempt[device] = now;
         // Verschuettete werben in Grossbuchstaben (og-core link::adv_name_buried)
         _say(isBuriedAdv(name) ? tr.logBuriedSeen(name, rssi) : tr.logConnecting(name));
-        ble.connect(device);
+        ble.connect(device).catchError((Object _) {});
       case BleLinkUp(:final link, :final chunk, :final device, :final central):
         if (device != null) _linkDevice[link] = device;
         // Wer angenommen hat (Peripheral), wartet kurz: die Gegenseite meldet die

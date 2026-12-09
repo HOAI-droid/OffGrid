@@ -16,6 +16,8 @@
   &nbsp;·&nbsp;
   <a href="https://hoai-droid.github.io/OffGrid/"><b>Tarayıcıda dene</b></a>
   &nbsp;·&nbsp;
+  <a href="https://hoai-droid.github.io/OffGrid/flash/">LoRa modülüne yükle</a>
+  &nbsp;·&nbsp;
   <a href="docs/PROTOKOLL.md">Protokol (Almanca)</a>
   &nbsp;·&nbsp;
   <a href="#yol-haritası">Yol haritası</a>
@@ -134,6 +136,11 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
 - ✅ **Telefondan telefona wifi:** aynı wifi ya da erişim noktasında telefonlar birbirini kendiliğinden bulur
   (Bonjour), yoksa adres girilir. Fotoğraf ve ses saniyenin bir kesrinde geçer; Bluetooth ve wifi aynı
   anda çalışır
+- ✅ **Ortak ağ olmadan wifi:** yönlendirici ya da erişim noktası olmadan telefonlar doğrudan wifi ile bağlanır:
+  Android'de Wi-Fi Aware (yoksa Wi-Fi Direct), iPhone'larda Multipeer. *3 ağ* altında *doğrudan wifi* görünür
+- ✅ **LoRa telsiz modülleri** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): kendi yazılımı, tarayıcıdan ülke seçerek yüklenir
+  ([yükleme sayfası](https://hoai-droid.github.io/OffGrid/flash/)). Telefonlar Bluetooth ile bağlanır, mesajlar LoRa ile kilometrelerce gider.
+  Tek başına modül bir aktarıcı olarak çalışır. Ayrıca açık bir **acil durum wifi'si**: bağlanan herkes acil durum sayfasını alır, uygulama olmadan
 - ✅ **Uygulamayı internetsiz paylaşma:** telefon kendi wifi'sini açar ve iki QR kod gösterir (wifi ve adres).
   Android'ler oradan tam uygulamayı indirir. iPhone'lar ve diğer herkes hemen tarayıcıdan katılır: mesajlar,
   acil durum cümleleri, SOS, "güvendeyim" ve kişi aramayla hafif bir acil durum sayfası (~250 KB). Tarayıcı,
@@ -152,13 +159,13 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
 2. ✅ ASCII motoru, ekranlar ve simülasyon moduyla Flutter uygulama iskeleti
 3. ✅ Telefondan telefona Bluetooth (iOS ve Android) – *gerçek cihazlarda test bekliyor*
 4. ⏳ Günlük kullanımda Bluetooth ağı: arka plan çalışması ✅ (Android ön plan hizmeti), pil, çok sayıda cihaz
-5. ✅ Telefondan telefona wifi (aynı ağ ya da erişim noktası) – *harita paketleri ve ortak ağ olmadan wifi daha sonra*
+5. ✅ Telefondan telefona wifi (aynı ağ ya da erişim noktası) – ortak ağ olmadan wifi ✅ (Wi-Fi Aware/Direct, Multipeer) – *harita paketleri daha sonra*
 6. ✅ Uygulamada tüm içerik türleri: fotoğraf → ASCII, sesli mesajlar, anketler, sensörler, SOS, GPS'li harita
    (yakın görünüm için sokak haritaları 5. adımdaki harita paketleriyle gelecek)
 7. ⏳ İlk test sürümü: Android APK ✅ → [İndir](https://github.com/HOAI-droid/OffGrid/releases/latest),
    iPhone için TestFlight daha sonra
-8. ⏳ LoRa yoldaşları için yazılım (Heltec V3, XIAO ESP32-S3 + SX1262), Meshtastic'in yanında kendi telsiz protokolü,
-   ayrıca açık bir acil durum wifi'si: bağlanan herkes acil durum sayfasını otomatik alır (otel wifi'si gibi), uygulama ve kamera olmadan
+8. ✅ **LoRa yoldaşı** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): yüklerken ülke seçimli yazılım, aktarıcı, acil durum sayfalı açık
+   acil durum wifi'si (otel wifi'si gibi) – *henüz gerçek donanımda denenmedi; modülde saklama ve telsiz profilleri daha sonra*
 9. ✅ **Enkaz modu:** SOS'tan sonra telefon günlerce, tutumlu şekilde yaşam belirtisi gönderir
    (*gerçek cihazlarda pil ölçümleri bekliyor*)
 10. ✅ **Kurtarma araması:** yakındaki SOS telefonlarının sinyal gücü, çığ arama cihazı gibi "sıcak – soğuk"
@@ -191,9 +198,10 @@ Bir mesaj havada içeriğe ek olarak **28 bayt yönetim** tutar. Tipik bir cüml
 |---|---|
 | `docs/PROTOKOLL.md` | OGP v0.1 protokol taslağı (biçimler, kripto, telsiz, haritalar), Almanca |
 | `core/` | Rust çekirdeği: kimlik, kripto, ağ, içerikler, metin kodeği, BLE bağlantı katmanı, simülatör |
+| `firmware/` | LoRa yoldaşı (C++, PlatformIO): Bluetooth ↔ LoRa, aktarıcı, acil durum wifi'si, ülke seçimli yükleme sayfası |
 | `app/` | Flutter uygulaması (önce iOS, Android) |
 | `app/rust/` | Uygulama ↔ çekirdek köprüsü (`flutter_rust_bridge`): demo ağ ve gerçek telsiz düğümü |
-| `app/packages/og_ble/` | iOS (Swift, CoreBluetooth) ve Android (Kotlin) için Bluetooth, Android ön plan hizmeti |
+| `app/packages/og_ble/` | iOS (Swift, CoreBluetooth) ve Android (Kotlin) için Bluetooth, Android ön plan hizmeti, doğrudan wifi (Wi-Fi Aware/Direct, Multipeer) |
 | `app/lib/net/` | Telefondan telefona wifi (TCP + Bonjour), Bluetooth ile birlikte |
 | `.github/workflows/` | Sürüm olarak Android APK, GitHub Pages'ta tarayıcı sürümü |
 

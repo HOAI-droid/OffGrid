@@ -32,7 +32,7 @@ Future<void> main() async {
       kv: kIsWeb ? WebStore() : FileStore(),
       secret: KeychainSecret(),
       ble: kIsWeb ? null : OgBle(),
-      wlan: kIsWeb ? null : WlanTransport(discovery: BonjourDiscovery()),
+      wlan: kIsWeb ? null : WlanTransport(discovery: BonjourDiscovery(), direct: OgDirectWifi()),
       device: PluginDevice(),
       rust: rust,
       background: PluginBackground());

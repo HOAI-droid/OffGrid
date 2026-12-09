@@ -41,12 +41,16 @@ public class OgBlePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   /// Stuecke, die noch nicht rausgingen (BLE-Puffer voll).
   private var queue: [Int: [Data]] = [:]
 
+  /// WLAN ohne gemeinsames Netz (eigene Kanaele, siehe OgDirect).
+  private var direct: OgDirect?
+
   public static func register(with registrar: FlutterPluginRegistrar) {
     let inst = OgBlePlugin()
     let m = FlutterMethodChannel(name: "offgrid/ble", binaryMessenger: registrar.messenger())
     registrar.addMethodCallDelegate(inst, channel: m)
     let e = FlutterEventChannel(name: "offgrid/ble/events", binaryMessenger: registrar.messenger())
     e.setStreamHandler(inst)
+    inst.direct = OgDirect.register(with: registrar)
   }
 
   // MARK: Flutter

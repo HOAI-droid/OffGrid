@@ -1,0 +1,31 @@
+# LoRa-Begleiter: Logik auf dem Rechner testen und fuer beide Platinen bauen.
+# Die fertigen Abbilder fuer alle Regionen baut web.yml (Flash-Seite).
+name: firmware
+on:
+  push:
+    paths: ["firmware/**", ".github/workflows/firmware.yml"]
+  pull_request:
+    paths: ["firmware/**"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      # Das Repo nutzt SHA-256-Commit-IDs; actions/checkout kann die nicht holen.
+      - name: checkout
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git clone --depth 1 --branch "$GITHUB_REF_NAME" \
+            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git log -1 --format='%H %s'
+      - run: g++ -std=c++17 -Wall -Wextra -Werror -I src test/host_test.cpp -o host_test && ./host_test
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('firmware/platformio.ini') }}
+      - run: pip install platformio
+      - run: OG_REGION=EU868 pio run -e heltec_v3 -e xiao_s3_wio

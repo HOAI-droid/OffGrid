@@ -157,3 +157,54 @@ class OgBackground {
       _m.invokeMethod('background', {'on': on, 'title': title, 'text': text});
 }
 
+
+/// WLAN von Handy zu Handy ohne gemeinsames Netz (Android: Wi-Fi Aware, sonst
+/// Wi-Fi Direct; iOS: Multipeer Connectivity). Sucht und baut nur auf: wer
+/// verbindet, bekommt eine Adresse `host:port`, ueber die danach normales TCP
+/// laeuft (wie im WLAN). Die Gegenseite verbindet sich von selbst mit dem
+/// eigenen WLAN-Port, der bei [start] angegeben wird.
+abstract class DirectWifi {
+  /// [BleFound] (Geraete-Kennung z. B. `aware:12`, `p2p:..`, `mp:..`) und [BleLog].
+  Stream<BleEvent> get events;
+
+  /// Startet Suche und Werbung. Gibt den Weg zurueck: `aware`, `p2p`,
+  /// `multipeer` oder `none` (geht auf diesem Geraet nicht).
+  Future<String> start(String name, int port);
+
+  /// Werbe-Name und Betriebsart wie bei [BleTransport.advertise].
+  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false});
+  Future<void> stop();
+
+  /// Verbindung zu [device] aufbauen; gibt `host:port` fuer TCP zurueck.
+  Future<String> connect(String device);
+}
+
+/// Echte Umsetzung ueber die Kanaele `offgrid/direct`.
+class OgDirectWifi implements DirectWifi {
+  static const _m = MethodChannel('offgrid/direct');
+  static const _e = EventChannel('offgrid/direct/events');
+
+  Stream<BleEvent>? _events;
+
+  @override
+  Stream<BleEvent> get events =>
+      _events ??= _e.receiveBroadcastStream().map(parseEvent).where((e) => e != null).cast<BleEvent>();
+
+  @override
+  Future<String> start(String name, int port) async =>
+      await _m.invokeMethod<String>('start', {'name': name, 'port': port}) ?? 'none';
+
+  @override
+  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false}) =>
+      _m.invokeMethod('advertise', {'name': name, 'lowPower': lowPower, 'hidden': hidden});
+
+  @override
+  Future<void> stop() => _m.invokeMethod('stop');
+
+  @override
+  Future<String> connect(String device) async {
+    final a = await _m.invokeMethod<String>('connect', {'device': device});
+    if (a == null) throw StateError('keine verbindung');
+    return a;
+  }
+}

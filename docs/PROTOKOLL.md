@@ -490,9 +490,9 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
 
 | Paar | Verfahren |
 |---|---|
-| Android ↔ Android | Wi-Fi Aware (NAN) oder Wi-Fi Direct |
-| iOS ↔ iOS | Multipeer Connectivity |
-| **iOS ↔ Android** | Kein gemeinsamer P2P-Standard. Android öffnet einen lokalen Hotspot; das iPhone tritt per QR-Code (SSID + Passwort + Schlüssel) bei; danach TCP mit TLS-PSK aus den Identitäten. |
+| Android ↔ Android | Wi-Fi Aware (NAN) oder Wi-Fi Direct (6.2.2) |
+| iOS ↔ iOS | Multipeer Connectivity (6.2.2) |
+| **iOS ↔ Android** | Kein gemeinsamer P2P-Standard. Ein Handy öffnet einen Hotspot, das andere tritt bei (QR-Code, siehe 8.5); danach TCP wie in 6.2.1. |
 
 Durchsatz grob 10–30 MB/s. Gedacht für Fotos, Sprache, Synchronisation und **Kartenpakete** (siehe 8).
 
@@ -522,6 +522,47 @@ Das Ziel ist, das Meshtastic-Netz nicht zu stören, auch wenn beide auf denselbe
 | OGL-SOS | 12 | 125 kHz | ~0,29 kbit/s | Notruf, maximale Reichweite |
 
 **Rahmen:** max. 200 B Nutzlast, darin der Mesh-Kopf. Der Begleiter zählt die Sendezeit (Token-Bucket pro Region) und meldet `airtime` ans Handy. Die App zeigt das als Balken an.
+
+#### 6.3.1 Erste Stufe: LoRa-Begleiter (umgesetzt in `firmware/`)
+
+Platinen: Heltec WiFi LoRa 32 V3, Seeed XIAO ESP32S3 + Wio-SX1262. Die Region
+steht fest in der Firmware; die Flash-Seite (`/flash/`) fragt nach dem Land
+und spielt die passende auf.
+
+| Region | Kanal | BW | SF | Leistung | Sendezeit |
+|---|---|---|---|---|---|
+| EU868 | 868,4 MHz | 125 kHz | 9 | 14 dBm | 1 % |
+| US915 | 913,5 MHz | 500 kHz | 9 | 22 dBm | 10 % (freiwillig) |
+| AU915 | 921,5 MHz | 500 kHz | 9 | 22 dBm | 10 % (freiwillig) |
+| AS923 | 923,4 MHz | 125 kHz | 9 | 16 dBm | 1 % |
+| KR920 | 922,3 MHz | 125 kHz | 9 | 14 dBm | 1 % |
+| IN865 | 866,0 MHz | 125 kHz | 9 | 22 dBm | 10 % (freiwillig) |
+| RU864 | 868,9 MHz | 125 kHz | 9 | 14 dBm | 1 % |
+
+Gemeinsam: Sync-Wort `0x4F`, Präambel 16, CR 4/5, CRC an. Ein LoRa-Paket ist
+genau ein Mesh-Rahmen (≤ 200 B), ohne weiteren Kopf; das obere Halbbyte des
+ersten Bytes (Version 1) dient als Magic.
+
+- **Zum Handy** ist das Modul ein gewöhnlicher BLE-Nachbar (Dienst `OG`, 6.1):
+  Werbename `ogff` + 2 Bytes, damit immer das Handy verbindet; HELLO mit eigenem
+  Ed25519-Schlüssel und Namen `lora-xxxx`. Es nimmt bis zu 4 Handys an.
+- **Drehscheibe:** Ein Rahmen von einem Handy oder Browser-Gast geht an alle
+  anderen vor Ort und per LoRa hinaus. Ein Rahmen aus dem Funk geht an alle vor
+  Ort. Doppelte (Art + Nachrichten-ID, 30 min) werden verworfen; mit größerer
+  Reichweite (zweiter Versuch) gilt ein Rahmen wieder als neu.
+- **Relais:** Funk → Funk mit Sprung + 1, solange `sprünge < reichweite`, nach
+  einer Zufallspause (SOS 0,1–0,5 s, sonst 0,3–1,5 s × (1 + prio)). Wer
+  inzwischen zwei Kopien gehört hat, schweigt (außer SOS).
+- **Nicht über Funk:** `SyncOffer`/`SyncReq` (Abgleich nur zwischen direkten Nachbarn).
+- **Sendezeit-Buch:** Eimer = Region-Anteil × 1 h. SOS darf ihn leeren,
+  Prio 1 bis 20 % Rest, Prio 2–3 bis 50 % Rest. Schlange: 24 Rahmen, wichtigste
+  zuerst; SOS verfällt nach 10 min, anderes nach 2 min. Vor dem Senden CAD.
+- **Notfall-WLAN:** offenes WLAN `OffGrid SOS xxxx`, DNS beantwortet alles mit
+  192.168.4.1 (Anmeldeseite). Die Notfall-Seite (8.5) liegt im Modul
+  (LittleFS), dazu die Texte aller Sprachen; der Browser wählt seine. WebSocket
+  `/mesh` wie beim Handy, jeder Gast ist eine Verbindung vor Ort.
+- Noch nicht: Speichern und später Weitergeben auf dem Modul, Funkprofile
+  (FAST/FAR/SOS), `airtime`-Anzeige in der App.
 
 ### 6.4 Funkgerät (UV-K5(8)) und Empfänger (ATS-20+)
 
@@ -637,7 +678,30 @@ ganz ohne Internet.
   Nummern ab `0x10000`. Ist ein Nachbar über beide verbunden, zeigt die App ihn
   einmal (WLAN bevorzugt); das Mesh verwirft Doppelte ohnehin.
 
-Wi-Fi Aware / Multipeer (ohne gemeinsames Netz) folgen als zweite Stufe.
+#### 6.2.2 Zweite Stufe: ohne gemeinsames Netz (umgesetzt in `og_ble`: `OgDirect.kt`, `OgDirect.swift`)
+
+Kein Router, kein Hotspot: die Handys verbinden sich direkt per WLAN.
+
+| Paar | Weg |
+|---|---|
+| Android ↔ Android (Android 10+, Gerät kann Wi-Fi Aware) | **Wi-Fi Aware**: Dienst `offgrid`, Dienstinfo = Werbename. Wer verbindet, schickt eine Nachricht `c`; beide fordern eine Datenverbindung an (PSK `offgrid-mesh-ogp1`, schützt nur die Funkstrecke), die Gegenseite nennt ihren Port. |
+| Android ↔ Android (ohne Aware, Android 10+) | **Wi-Fi Direct**: jedes Handy öffnet eine eigene Gruppe `DIRECT-og-…` und kündigt sie per DNS-SD an (`_offgrid._tcp`, TXT `n` Werbename, `g` Gruppe, `p` Passwort, `o` Port). Wer verbindet, gibt die eigene Gruppe auf (nur wenn niemand drin ist) und tritt der anderen bei, ohne Rückfrage; danach TCP zum Gruppenleiter. Es entsteht ein Stern um das Handy, dem die anderen beitreten. |
+| iOS ↔ iOS | **Multipeer Connectivity**: Dienst `offgrid-mesh`, Peer-Name und Info `n` = Werbename (der Gerätename bleibt geheim). Je Verbindung eine eigene, verschlüsselte Sitzung. |
+| iOS ↔ Android | kein gemeinsamer Weg ohne Netz: Bluetooth, oder Hotspot + 6.2.1. |
+
+- Die nativen Teile **suchen nur und bauen auf**; die Bytes laufen danach als TCP
+  in denselben `WlanTransport` (Stücke `[u16 länge][daten]`, 512 B) wie in 6.2.1.
+  Weil Sockets bei Wi-Fi Aware an dessen Netz gebunden sein müssen und Multipeer
+  gar kein IP spricht, reicht eine **Brücke auf 127.0.0.1** die Bytes durch:
+  wer verbindet, bekommt einen Port auf 127.0.0.1, die Gegenseite verbindet sich
+  selbst mit dem eigenen WLAN-Port.
+- Funde erscheinen als `direct:aware:…`, `direct:p2p:…` bzw. `direct:mp:…`; wer
+  verbindet, entscheidet wieder `should_connect`. Bekannte Funde werden alle 10 s
+  erneut gemeldet (nach 2 min vergessen), damit ein gescheiterter Versuch wiederholt wird.
+- Betriebsarten: *leise* und *unsichtbar* werben nicht (suchen aber), im
+  Verschüttet-Modus ist der Direktweg ganz aus (Bluetooth reicht, spart Strom).
+- Rechte: Android 13+ `NEARBY_WIFI_DEVICES` (ohne Standort), Android 10–12 Standort.
+  Werden sie abgelehnt, laufen Bluetooth und WLAN im selben Netz weiter.
 
 ### 8.4 Karten per WLAN von Handy zu Handy
 

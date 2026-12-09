@@ -358,6 +358,8 @@ class SEs implements S {
   @override
   String get wifiNoNet => 'wifi: sin red';
   @override
+  String get wifiDirect => 'wifi directo';
+  @override
   String radioUnavailable(String e) => 'radio no disponible: $e';
   @override
   String logStarted(String h, String adv) => 'iniciado como $h ($adv)';

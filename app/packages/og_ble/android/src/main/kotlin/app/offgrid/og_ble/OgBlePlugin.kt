@@ -74,6 +74,8 @@ class OgBlePlugin :
     private var sink: EventChannel.EventSink? = null
     private var activity: Activity? = null
     private var binding: ActivityPluginBinding? = null
+    /// WLAN ohne gemeinsames Netz (eigene Kanaele, siehe OgDirect).
+    private var direct: OgDirect? = null
 
     private var manager: BluetoothManager? = null
     private val adapter: BluetoothAdapter? get() = manager?.adapter
@@ -119,10 +121,13 @@ class OgBlePlugin :
         eventsCh = EventChannel(b.binaryMessenger, "offgrid/ble/events")
         eventsCh.setStreamHandler(this)
         ctx.registerReceiver(stateReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
+        direct = OgDirect(ctx, b.binaryMessenger)
     }
 
     override fun onDetachedFromEngine(b: FlutterPlugin.FlutterPluginBinding) {
         stopAll()
+        direct?.dispose()
+        direct = null
         methods.setMethodCallHandler(null)
         eventsCh.setStreamHandler(null)
         try { ctx.unregisterReceiver(stateReceiver) } catch (_: Exception) {}
@@ -162,7 +167,13 @@ class OgBlePlugin :
             "start" -> {
                 advName = call.argument<String>("name") ?: "og"
                 running = true
-                if (hasPermissions()) startAll() else requestPermissions()
+                if (hasPermissions()) {
+                    startAll()
+                    // aeltere Installation: WLAN-direkt-Rechte noch nie gefragt
+                    if (extra().any { ctx.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
+                        activity?.requestPermissions(extra(), REQ + 1)
+                    }
+                } else requestPermissions()
                 result.success(null)
             }
             "advertise" -> {
@@ -240,13 +251,27 @@ class OgBlePlugin :
             return
         }
         pendingStart = true
-        // Benachrichtigung fuer den Hintergrund-Dienst (Android 13+), nicht zwingend
-        val extra = if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else arrayOf()
-        a.requestPermissions(needed() + extra, REQ)
+        a.requestPermissions(needed() + extra(), REQ)
     }
 
+    /// Nicht zwingend: Benachrichtigung fuer den Hintergrund-Dienst (Android 13+)
+    /// und WLAN ohne gemeinsames Netz (13+: Geraete in der Naehe, davor Standort).
+    private fun extra(): Array<String> = when {
+            Build.VERSION.SDK_INT >= 33 -> arrayOf(
+                Manifest.permission.POST_NOTIFICATIONS,
+                Manifest.permission.NEARBY_WIFI_DEVICES,
+            )
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+            else -> arrayOf()
+        }
+
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray): Boolean {
+        if (code == REQ + 1) {
+            direct?.retry()
+            return true
+        }
         if (code != REQ) return false
+        direct?.retry()
         if (pendingStart && hasPermissions()) {
             pendingStart = false
             startAll()
