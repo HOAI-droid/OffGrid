@@ -330,6 +330,20 @@ class SEs implements S {
   @override
   String lastRate(String r) => 'último $r';
   @override
+  String get enduranceTitle => 'batería';
+  @override
+  String get enduranceToggle => 'modo resistencia';
+  @override
+  String get enduranceInfo => 'radio más ahorrativa (busca y anuncia con menos frecuencia), sin animaciones, la app despierta menos. los mensajes llegan algo más tarde. para muchas horas sin corriente.';
+  @override
+  String get enduranceOn => 'resistiendo';
+  @override
+  String get enduranceHint => 'batería baja – ¿activar el modo resistencia?';
+  @override
+  String get switchOn => 'activar';
+  @override
+  String wakesPerMin(int n) => 'despertares: $n/min';
+  @override
   String get noWifi => 'sin wifi. enciende un router o el punto de acceso\nde un móvil, ambos en la misma red.';
   @override
   String myAddress(String a) => 'mi dirección  $a\n'

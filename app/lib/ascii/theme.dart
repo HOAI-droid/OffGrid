@@ -105,21 +105,43 @@ class OgClock {
 
   final frame = ValueNotifier<int>(0);
   Timer? _timer;
-  bool running = true;
+  bool _started = false, _running = true, _paused = false;
 
   /// Frames pro Sekunde.
   static const fps = 10;
 
-  void start() {
-    _timer ??= Timer.periodic(const Duration(milliseconds: 1000 ~/ fps), (_) {
-      if (running) frame.value++;
-    });
+  /// Animationen an (Einstellung unter ich).
+  bool get running => _running;
+  set running(bool v) {
+    _running = v;
+    _update();
   }
 
+  /// Angehalten, solange die App nicht sichtbar ist oder der Durchhalte-Modus laeuft:
+  /// dann tickt kein Timer und nichts wird neu gezeichnet.
+  bool get paused => _paused;
+  set paused(bool v) {
+    _paused = v;
+    _update();
+  }
+
+  void start() {
+    _started = true;
+    _update();
+  }
 
   void stop() {
-    _timer?.cancel();
-    _timer = null;
+    _started = false;
+    _update();
+  }
+
+  void _update() {
+    if (_started && _running && !_paused) {
+      _timer ??= Timer.periodic(const Duration(milliseconds: 1000 ~/ fps), (_) => frame.value++);
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
   }
 }
 

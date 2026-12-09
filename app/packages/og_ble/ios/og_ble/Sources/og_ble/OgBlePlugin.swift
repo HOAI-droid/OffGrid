@@ -22,6 +22,9 @@ public class OgBlePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   private var periph: CBPeripheralManager?
   private var advName = "og"
   private var hidden = false
+  /// Sparmodus (Durchhalte- und Verschuettet-Modus): nur 10 s pro Minute suchen.
+  private var lowPower = false
+  private var scanTimer: Timer?
   private var running = false
   private var txChar: CBMutableCharacteristic?
   private var serviceAdded = false
@@ -102,10 +105,17 @@ public class OgBlePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
       // iOS kennt keine Stromstufen fuer die Werbung; Name und "nicht werben" wirken.
       advName = args["name"] as? String ?? advName
       hidden = args["hidden"] as? Bool ?? false
+      let lp = (args["lowPower"] as? Bool ?? false) && !(args["fast"] as? Bool ?? false)
+      if lp != lowPower {
+        lowPower = lp
+        startScan()
+      }
       if hidden { periph?.stopAdvertising() } else { startAdvertising() }
       result(nil)
     case "stop":
       running = false
+      scanTimer?.invalidate()
+      scanTimer = nil
       central?.stopScan()
       periph?.stopAdvertising()
       for p in outPeer.values { central?.cancelPeripheralConnection(p) }
@@ -170,9 +180,20 @@ public class OgBlePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
 
   private func startScan() {
     guard running, let c = central, c.state == .poweredOn else { return }
+    scanTimer?.invalidate()
+    scanTimer = nil
     // Duplikate erlauben: Name kommt oft erst mit der Scan-Antwort, RSSI aendert sich
     c.scanForPeripherals(
-      withServices: [OgBlePlugin.svcU], options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+      withServices: [OgBlePlugin.svcU], options: [CBCentralManagerScanOptionAllowDuplicatesKey: !lowPower])
+    guard lowPower else { return }
+    // sparsam: 10 s suchen, 50 s Pause (bestehende Verbindungen bleiben)
+    scanTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: false) { [weak self] _ in
+      guard let self = self, self.lowPower else { return }
+      self.central?.stopScan()
+      self.scanTimer = Timer.scheduledTimer(withTimeInterval: 50, repeats: false) { [weak self] _ in
+        self?.startScan()
+      }
+    }
   }
 
   private func startAdvertising() {

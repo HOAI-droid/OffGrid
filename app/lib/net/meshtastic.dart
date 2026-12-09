@@ -347,7 +347,7 @@ class MeshtasticTransport implements BleTransport {
   }
 
   @override
-  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false}) async {}
+  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false, bool balanced = false}) async {}
 
   @override
   Future<void> stop() async {

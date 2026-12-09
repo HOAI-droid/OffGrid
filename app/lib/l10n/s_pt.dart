@@ -330,6 +330,20 @@ class SPt implements S {
   @override
   String lastRate(String r) => 'último $r';
   @override
+  String get enduranceTitle => 'bateria';
+  @override
+  String get enduranceToggle => 'modo resistência';
+  @override
+  String get enduranceInfo => 'rádio mais económico (procura e anuncia com menos frequência), sem animações, a app acorda menos vezes. as mensagens chegam um pouco mais tarde. para muitas horas sem energia.';
+  @override
+  String get enduranceOn => 'a resistir';
+  @override
+  String get enduranceHint => 'bateria fraca – ligar o modo resistência?';
+  @override
+  String get switchOn => 'ligar';
+  @override
+  String wakesPerMin(int n) => 'despertares: $n/min';
+  @override
   String get noWifi => 'sem wi-fi. ligue um roteador ou o hotspot\nde um celular, os dois na mesma rede.';
   @override
   String myAddress(String a) => 'meu endereço  $a\n'

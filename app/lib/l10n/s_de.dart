@@ -330,6 +330,20 @@ class SDe implements S {
   @override
   String lastRate(String r) => 'zuletzt $r';
   @override
+  String get enduranceTitle => 'akku';
+  @override
+  String get enduranceToggle => 'durchhalte-modus';
+  @override
+  String get enduranceInfo => 'funk sparsamer (seltener suchen und senden), keine animationen, app wacht seltener auf. nachrichten kommen etwas später an. für lange stunden ohne strom.';
+  @override
+  String get enduranceOn => 'durchhalten';
+  @override
+  String get enduranceHint => 'akku knapp – durchhalte-modus einschalten?';
+  @override
+  String get switchOn => 'einschalten';
+  @override
+  String wakesPerMin(int n) => 'takt: $n/min';
+  @override
   String get noWifi => 'kein wlan. router oder hotspot eines handys an,\nbeide handys im selben netz.';
   @override
   String myAddress(String a) => 'meine adresse  $a\n'

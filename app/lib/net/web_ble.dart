@@ -172,7 +172,7 @@ class WebBleTransport implements PickTransport {
 
   // Werben und Suchen gibt es im Browser nicht.
   @override
-  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false}) async {}
+  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false, bool balanced = false}) async {}
 
   @override
   Future<void> connect(String device) async {}

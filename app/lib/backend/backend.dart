@@ -394,6 +394,19 @@ abstract class Backend {
   Uint8List voiceWav(Attach a) => throw UnsupportedError('sprache braucht den rust-kern');
 
   List<MeshEv> step(int ms);
+
+  /// Wann [step] das naechste Mal etwas zu tun hat; null = unbekannt (der
+  /// [ChatStore] weckt dann im Sicherheitstakt). Kommen vorher Daten, ruft das
+  /// Backend [onWake].
+  DateTime? nextDue() => null;
+
+  /// Daten kamen an: der Store soll gleich [step] rufen.
+  void Function()? onWake;
+
+  /// Akku-Lage: App sichtbar? Durchhalte-Modus? Bluetooth und Pruef-Takte richten
+  /// sich danach (PROTOKOLL 6.1).
+  void setPower({required bool foreground, required bool endurance}) {}
+
   int packedSize(String text);
   Stats get stats;
 
@@ -505,7 +518,11 @@ const _stickerRe = r'^\[sticker:(\d+)\]$';
 /// Mit [store] werden Chats gespeichert (Schluessel = oeffentlicher Schluessel des Kontakts).
 class ChatStore extends ChangeNotifier {
   ChatStore(this.backend, {this.autoTick = true, this.store, DateTime Function()? clock}) : clock = clock ?? DateTime.now {
-    if (autoTick) _timer = Timer.periodic(const Duration(milliseconds: 100), (_) => tick(100));
+    _lastTick = this.clock();
+    if (autoTick) {
+      backend.onWake = wake;
+      _schedule();
+    }
     _refreshSafes();
     _refreshMap();
   }
@@ -558,6 +575,7 @@ class ChatStore extends ChangeNotifier {
 
   /// Gespeicherte Chats laden (nur im Funk-Modus).
   Future<void> load() async {
+    await _loadPower();
     _syncSos();
     final raw = await store?.read('chats');
     if (raw == null) return;
@@ -571,6 +589,8 @@ class ChatStore extends ChangeNotifier {
 
   void _changed() {
     notifyListeners();
+    // eine Eingabe (senden, Modus ...) soll sofort raus, nicht erst beim naechsten Takt
+    if (autoTick && !_ticking) wake();
     if (store == null) return;
     _save?.cancel();
     _save = Timer(const Duration(milliseconds: 500), () {
@@ -997,7 +1017,152 @@ class ChatStore extends ChangeNotifier {
     }
   }
 
+  // ------------------------------------------------------------------ takt
+
+  /// Laengster Schlaf ohne Anlass: sichtbar, im Hintergrund, im Durchhalte-Modus.
+  static const sleepForeground = Duration(seconds: 2);
+  static const sleepBackground = Duration(seconds: 10);
+  static const sleepEndurance = Duration(seconds: 30);
+
+  /// Ab diesem Akkustand (Prozent) schlaegt die App den Durchhalte-Modus einmal vor.
+  static const enduranceHintAt = 20;
+  static const batteryEvery = Duration(minutes: 5);
+
+  late DateTime _lastTick;
+  bool _ticking = false, _wakeQueued = false;
+  DateTime? _batteryChecked;
+  final _wakes = <DateTime>[];
+
+  bool _foreground = true;
+  bool _endurance = false;
+
+  /// Durchhalte-Modus wurde schon vorgeschlagen (bis der Akku wieder ueber 50 % ist).
+  bool _hinted = false;
+
+  /// Hinweis "Akku knapp, Durchhalte-Modus?" anzeigen.
+  bool enduranceHint = false;
+
+  /// Animationen an/aus (setzt die Sitzung auf den gemeinsamen Animationstakt).
+  void Function(bool on)? onAnimate;
+
+  /// App sichtbar (die Sitzung setzt das aus dem Lebenszyklus).
+  bool get foreground => _foreground;
+  set foreground(bool v) {
+    if (v == _foreground) return;
+    _foreground = v;
+    _applyPower();
+    wake();
+  }
+
+  /// Durchhalte-Modus: Funk sparsam, keine Animationen, seltener aufwachen.
+  bool get endurance => _endurance;
+  Future<void> setEndurance(bool on) async {
+    _endurance = on;
+    if (on) enduranceHint = false;
+    _applyPower();
+    notifyListeners();
+    wake();
+    await store?.write('endurance', on ? '1' : '0');
+  }
+
+  /// Den Akku-Hinweis wegklicken (kommt erst nach einer Ladung wieder).
+  void dismissEnduranceHint() {
+    enduranceHint = false;
+    notifyListeners();
+  }
+
+  void _applyPower() {
+    backend.setPower(foreground: _foreground, endurance: _endurance);
+    onAnimate?.call(_foreground && !_endurance);
+  }
+
+  Future<void> _loadPower() async {
+    _endurance = await store?.read('endurance') == '1';
+    _hinted = await store?.read('enduranceHinted') == '1';
+    _applyPower();
+  }
+
+  /// Aufwachen pro Minute (gleitend), fuer die Anzeige im Mesh-Bildschirm.
+  int get wakesPerMin {
+    final from = clock().subtract(const Duration(minutes: 1));
+    _wakes.removeWhere((t) => t.isBefore(from));
+    return _wakes.length;
+  }
+
+  /// Wann der naechste Schritt faellig ist: frueheste Frist von Kern, Funk und App,
+  /// hoechstens [sleepForeground]/[sleepBackground]/[sleepEndurance] spaeter.
+  DateTime nextWake() {
+    final now = clock();
+    var due = now.add(_endurance ? sleepEndurance : (_foreground ? sleepForeground : sleepBackground));
+    void at(DateTime? t) {
+      if (t != null && t.isBefore(due)) due = t;
+    }
+
+    at(backend.nextDue());
+    at(buried?.next);
+    final last = _sosLast;
+    if (buried == null && last != null && sosActive) at(last.add(sosRepeat));
+    if (battery != null) at((_batteryChecked ?? now).add(batteryEvery));
+    return due;
+  }
+
+  /// Sofort einen Schritt machen (neue Daten, Eingabe). Mehrere Anrufe fallen zusammen.
+  void wake() {
+    if (!autoTick || _wakeQueued) return;
+    _wakeQueued = true;
+    _timer?.cancel();
+    _timer = Timer(Duration.zero, _wakeTick);
+  }
+
+  void _schedule() {
+    _timer?.cancel();
+    final wait = nextWake().difference(clock());
+    _timer = Timer(wait.isNegative ? Duration.zero : wait, _wakeTick);
+  }
+
+  void _wakeTick() {
+    _wakeQueued = false;
+    final now = clock();
+    _wakes.add(now);
+    if (_wakes.length > 600) _wakes.removeRange(0, _wakes.length - 600);
+    final ms = now.difference(_lastTick).inMilliseconds;
+    tick(ms < 0 ? 0 : ms);
+    _schedule();
+  }
+
+  /// Akku pruefen: bei <= [enduranceHintAt] % einmal den Durchhalte-Modus vorschlagen.
+  Future<void> checkBattery() async {
+    _batteryChecked = clock();
+    final b = await battery?.call();
+    if (b == null) return;
+    if (b > 50 && _hinted) {
+      _hinted = false;
+      await store?.write('enduranceHinted', '0');
+    }
+    if (b <= enduranceHintAt && !_endurance && !_hinted) {
+      _hinted = true;
+      enduranceHint = true;
+      notifyListeners();
+      await store?.write('enduranceHinted', '1');
+    }
+  }
+
   void tick(int ms) {
+    _lastTick = clock();
+    final bc = _batteryChecked;
+    if (battery != null && (bc == null || !clock().isBefore(bc.add(batteryEvery)))) {
+      _batteryChecked = clock();
+      unawaited(checkBattery());
+    }
+    _ticking = true;
+    try {
+      _tick(ms);
+    } finally {
+      _ticking = false;
+    }
+  }
+
+  void _tick(int ms) {
     final b = buried;
     if (b != null && !clock().isBefore(b.next)) _buriedSend();
     final last = _sosLast;
@@ -1068,6 +1233,7 @@ class ChatStore extends ChangeNotifier {
   void dispose() {
     _timer?.cancel();
     _save?.cancel();
+    if (backend.onWake == wake) backend.onWake = null;
     super.dispose();
   }
 }

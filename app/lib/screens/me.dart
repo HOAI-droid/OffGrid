@@ -174,6 +174,16 @@ class _MeScreenState extends State<MeScreen> {
                   ),
                 ),
               HatchPanel(
+                title: tr.enduranceTitle,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _Toggle(tr.enduranceToggle, widget.store.endurance, widget.store.setEndurance),
+                    Text(tr.enduranceInfo, style: ogStyle(10, Og.dim)),
+                  ],
+                ),
+              ),
+              HatchPanel(
                 title: tr.protectTitle,
                 child: ProtectPanel(store: widget.store, session: widget.session),
               ),

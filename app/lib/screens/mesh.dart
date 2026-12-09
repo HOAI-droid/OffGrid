@@ -49,10 +49,14 @@ class MeshScreen extends StatelessWidget {
               if (!kIsWeb) SharePanel(session: session),
               HatchPanel(
                 title: tr.radioTitle,
-                child: Text(
-                  tr.radioStats(st.txFrames, st.txBytes, st.stored),
-                  style: ogStyle(12, Og.text, height: 1.4),
-                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(
+                    tr.radioStats(st.txFrames, st.txBytes, st.stored),
+                    style: ogStyle(12, Og.text, height: 1.4),
+                  ),
+                  // wie oft die App pro Minute aufwacht: niedrig = sparsam
+                  Text(tr.wakesPerMin(store.wakesPerMin), style: ogStyle(11, Og.dim, height: 1.4)),
+                ]),
               ),
               HatchPanel(
                 title: tr.logTitle,

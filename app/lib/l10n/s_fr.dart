@@ -330,6 +330,20 @@ class SFr implements S {
   @override
   String lastRate(String r) => 'dernier $r';
   @override
+  String get enduranceTitle => 'batterie';
+  @override
+  String get enduranceToggle => 'mode endurance';
+  @override
+  String get enduranceInfo => 'radio plus économe (cherche et s\'annonce moins souvent), pas d\'animations, l\'app se réveille moins souvent. les messages arrivent un peu plus tard. pour de longues heures sans courant.';
+  @override
+  String get enduranceOn => 'endurance';
+  @override
+  String get enduranceHint => 'batterie faible – activer le mode endurance ?';
+  @override
+  String get switchOn => 'activer';
+  @override
+  String wakesPerMin(int n) => 'réveils : $n/min';
+  @override
   String get noWifi => 'pas de wifi. allume un routeur ou le partage\nde connexion d\'un téléphone, même réseau.';
   @override
   String myAddress(String a) => 'mon adresse  $a\n'

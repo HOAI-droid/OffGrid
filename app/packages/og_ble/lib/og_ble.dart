@@ -107,8 +107,9 @@ abstract class BleTransport {
   /// Werbe-Namen und Betriebsart wechseln, bestehende Verbindungen bleiben:
   /// * [lowPower]: seltener werben und suchen (Verschuettet-Modus),
   /// * [hidden]: gar nicht werben, nur suchen (Schutzmodus),
-  /// * [fast]: Funde ohne Drosselung melden (Suchmodus fuer Retter).
-  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false});
+  /// * [fast]: Funde ohne Drosselung melden (Suchmodus fuer Retter),
+  /// * [balanced]: mittlere Stufe (App im Hintergrund); sonst schnell.
+  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false, bool balanced = false});
   Future<void> stop();
   Future<void> connect(String device);
   Future<void> disconnect(int link);
@@ -139,8 +140,8 @@ class OgBle implements BleTransport {
   }
 
   @override
-  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false}) =>
-      _m.invokeMethod('advertise', {'name': name, 'lowPower': lowPower, 'hidden': hidden, 'fast': fast});
+  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false, bool balanced = false}) =>
+      _m.invokeMethod('advertise', {'name': name, 'lowPower': lowPower, 'hidden': hidden, 'fast': fast, 'balanced': balanced});
 
   @override
   Future<void> stop() => _m.invokeMethod('stop');

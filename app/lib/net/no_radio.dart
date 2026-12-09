@@ -15,7 +15,7 @@ class NoRadio implements BleTransport {
   Future<void> start(String name) async => _ctl.add(const BleStateChanged(BleState.unsupported));
 
   @override
-  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false}) async {}
+  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false, bool balanced = false}) async {}
 
   @override
   Future<void> stop() async {}

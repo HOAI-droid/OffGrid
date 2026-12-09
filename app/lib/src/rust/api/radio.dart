@@ -79,6 +79,10 @@ abstract class Radio implements RustOpaqueInterface {
     logoVariant: logoVariant,
   );
 
+  /// Wann [`Radio::tick`] das naechste Mal etwas zu tun hat (ms). Bis dahin
+  /// darf die App schlafen, solange keine Daten kommen.
+  BigInt nextDue({required BigInt nowMs});
+
   /// Bytes von der BLE-Schicht.
   void onChunk({
     required int link,

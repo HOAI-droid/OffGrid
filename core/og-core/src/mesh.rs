@@ -149,6 +149,8 @@ pub const SOS_MAX: usize = 500;
 pub const SOS_HEARD_FWD_MAX: u8 = 20;
 /// "Ich komme" gilt so lange.
 pub const COMING_KEEP_MS: u64 = 24 * 3_600_000;
+/// So oft raeumt [`Node::tick`] abgelaufene Eintraege weg.
+pub const GC_EVERY_MS: u64 = 10_000;
 
 /// Notruf mit allem, was dazu bekannt ist (eigener oder fremder).
 #[derive(Clone, Debug)]
@@ -423,6 +425,8 @@ pub struct Node {
     votes: HashMap<[u8; 4], Ballots>,
     /// langlebige Inhalte (Punkte, Stimmen, Gefunden), Schluessel = Inhalt
     lasting: HashMap<Vec<u8>, Lasting>,
+    /// naechstes Aufraeumen (abgelaufene Eintraege entfernen)
+    gc_at: u64,
     /// Sendebremse: Nachbar -> (Vorrat, zuletzt aufgefuellt)
     brake: HashMap<LinkId, (f64, u64)>,
     /// Notrufe: Absender -> zuletzt weitergeleitet
@@ -541,6 +545,7 @@ impl Node {
             votes: HashMap::new(),
             my_marks: BTreeSet::new(),
             lasting: HashMap::new(),
+            gc_at: 0,
             brake: HashMap::new(),
             sos_last: HashMap::new(),
             soses: HashMap::new(),
@@ -2039,6 +2044,48 @@ impl Node {
 
     // ------------------------------------------------------------ zeit
 
+    /// Wann [`Node::tick`] das naechste Mal etwas zu tun hat (ms, nie vor `now`):
+    /// faellige Weiterleitung, gesammelte Quittungen, Wiederholung ohne
+    /// Quittung, Sicherheitsmeldung auf Suche, erneuerte Lagekarte.
+    /// Dazwischen darf die App schlafen, solange keine Daten kommen. `u64::MAX`:
+    /// nichts zu tun. Aufraeumen ist keine Frist; es laeuft beim naechsten
+    /// Aufwachen mit (hoechstens alle [`GC_EVERY_MS`]).
+    pub fn next_due(&self, now: u64) -> u64 {
+        let mut due = u64::MAX;
+        if let Some(t) = self.pending.values().map(|p| p.due).min() {
+            due = due.min(t);
+        }
+        if let Some(&t) = self.echo_due.values().min() {
+            due = due.min(t);
+        }
+        for (t, l) in self.acks.values() {
+            due = due.min(if l.len() >= 20 {
+                now
+            } else {
+                t + self.cfg.ack_delay_ms
+            });
+        }
+        for (id, o) in &self.outbox {
+            let max = if o.group.is_some() {
+                MAX_RETRIES_FRAG
+            } else {
+                MAX_RETRIES
+            };
+            if o.retries < max && !self.delivered.contains(id) {
+                due = due.min(o.sent_at + self.cfg.retry_ms * (o.retries as u64 + 1));
+            }
+        }
+        if let Some(t) = self
+            .lasting
+            .values()
+            .map(|l| l.kept_until.min(l.until))
+            .min()
+        {
+            due = due.min(t);
+        }
+        due.max(now)
+    }
+
     pub fn tick(&mut self, now: u64) {
         // faellige weiterleitungen
         let due: Vec<[u8; 4]> = self
@@ -2146,7 +2193,11 @@ impl Node {
             self.remember(id, None, &h, now);
             self.keep(id, &frame, now + h.ttl_ms(), h.prio);
         }
-        // aufraeumen
+        // aufraeumen: nur alle GC_EVERY_MS, das spart Akku bei vollem Speicher
+        if now < self.gc_at {
+            return;
+        }
+        self.gc_at = now + GC_EVERY_MS;
         self.founds
             .retain(|_, f| now < f.time_s as u64 * 1000 + FOUND_KEEP_MS);
         self.marks.retain(|_, m| m.expires_ms() > now);

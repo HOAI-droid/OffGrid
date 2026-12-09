@@ -135,7 +135,10 @@ class LiveBackend extends Backend with RustMedia {
     final t = wlan == null && mt == null ? ble : MultiTransport(ble, wlan, mt: mt);
     final b = LiveBackend._(r, t, kv, contacts, wlan: wlan, mt: mt, clock: clock);
     b._sub = t.events.listen(b._onBle);
-    b._mtSub = mt?.changes.listen((_) => b._pending.add(const MeshEv(EvKind.changed)));
+    b._mtSub = mt?.changes.listen((_) {
+      b._pending.add(const MeshEv(EvKind.changed));
+      b.onWake?.call();
+    });
     await t.start(r.advName());
     // Meshtastic-Geraet vom letzten Mal
     final md = await kv.read('meshtastic');
@@ -319,7 +322,10 @@ class LiveBackend extends Backend with RustMedia {
   void _applyAdv() {
     final open = _blinkUntil != null;
     ble.advertise(open ? _blinkName : radio.advName(),
-        lowPower: _buried && !_search, hidden: !radio.advertises() && !open, fast: _search);
+        lowPower: (_buried || _endurance) && !_search,
+        hidden: !radio.advertises() && !open,
+        fast: _search,
+        balanced: !_foreground && !_search);
   }
 
   @override
@@ -448,12 +454,45 @@ class LiveBackend extends Backend with RustMedia {
 
   void _saveContacts() => kv.write('contacts', jsonEncode([for (final c in _contacts.skip(1)) c.toJson()]));
 
+  /// App sichtbar / Durchhalte-Modus (siehe [setPower]).
+  bool _foreground = true, _endurance = false;
+
+  /// So oft wird geprueft, ob das WLAN noch da ist.
+  Duration get wlanEvery => _endurance ? const Duration(minutes: 1) : const Duration(seconds: 10);
+
+  @override
+  void setPower({required bool foreground, required bool endurance}) {
+    if (foreground == _foreground && endurance == _endurance) return;
+    _foreground = foreground;
+    _endurance = endurance;
+    _applyAdv();
+  }
+
+  @override
+  DateTime? nextDue() {
+    var due = DateTime.fromMillisecondsSinceEpoch(radio.nextDue(nowMs: _now).toInt());
+    void at(DateTime t) {
+      if (t.isBefore(due)) due = t;
+    }
+
+    final bu = _blinkUntil;
+    if (bu != null) {
+      at(bu);
+    } else if (_blink && _protect == Protect.quiet && !_buried) {
+      at(_blinkNext);
+    }
+    _hold.values.forEach(at);
+    if (_dirty) at(_savedAt.add(saveEvery));
+    if (wlan != null) at(_wlanChecked.add(wlanEvery));
+    return due;
+  }
+
   @override
   List<MeshEv> step(int ms) {
     radio.tick(nowMs: _now);
     final t = _clock();
     _blinkStep(t);
-    if (wlan != null && t.difference(_wlanChecked).inSeconds >= 10) {
+    if (wlan != null && !t.isBefore(_wlanChecked.add(wlanEvery))) {
       _wlanChecked = t;
       refreshWlan();
     }
@@ -710,7 +749,13 @@ class LiveBackend extends Backend with RustMedia {
 
   // --------------------------------------------------------------- BLE -> App
 
+  /// Daten oder Zustand vom Funk: verarbeiten und den Store wecken (er schlaeft sonst bis [nextDue]).
   void _onBle(BleEvent e) {
+    _onBleEvent(e);
+    onWake?.call();
+  }
+
+  void _onBleEvent(BleEvent e) {
     switch (e) {
       case BleStateChanged(:final state):
         _state = state;
@@ -830,7 +875,7 @@ class _LoopBle implements BleTransport {
   final ctl = StreamController<BleEvent>.broadcast();
   final peers = <int, (_LoopBle, int)>{};
   String? name;
-  bool running = false, lowPower = false, hidden = false, fast = false;
+  bool running = false, lowPower = false, hidden = false, fast = false, balanced = false;
 
   @override
   Stream<BleEvent> get events => ctl.stream;
@@ -843,11 +888,12 @@ class _LoopBle implements BleTransport {
   }
 
   @override
-  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false}) async {
+  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false, bool balanced = false}) async {
     this.name = name;
     this.lowPower = lowPower;
     this.hidden = hidden;
     this.fast = fast;
+    this.balanced = balanced;
   }
 
   @override

@@ -596,6 +596,28 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
 - Reißt die Verbindung ab, versucht der Browser es einige Male neu, ohne neue Auswahl.
 - Safari (iPhone) und Firefox können kein Web Bluetooth. Dort bleibt das WLAN eines OffGrid-Handys (6.2).
 
+#### 6.1.2 Akku: Takt und Funkstufen (umgesetzt)
+
+- **Takt nach Bedarf:** Die App läuft nicht mehr im festen 100-ms-Takt. Der Kern sagt mit
+  `Node::next_due(now)`, wann er das nächste Mal etwas zu tun hat: verzögerte Weiterleitung, Echo,
+  gesammelte Quittungen, Wiederholung einer unbestätigten Nachricht, Ablauf einer Sicherheitsmeldung.
+  Die Brücke ergänzt das Ende eines Empfangsschubs (für „zuletzt x kB/s“), die App ihre eigenen Fristen: SOS-Wiederholung, Verschüttet-Signal, Blinken im Schutzmodus, Speichern, WLAN-Prüfung, Akku.
+- **Sofort wach:** Ankommende Daten (Bluetooth, WLAN, Meshtastic) und jede Eingabe wecken die App
+  sofort. Mehrere Anlässe fallen zu einem Schritt zusammen.
+- **Obergrenze:** Auch ohne Anlass wacht die App spätestens nach 2 s auf (sichtbar), nach 10 s
+  (Hintergrund) bzw. 30 s (Durchhalte-Modus). Aufräumen ist keine Frist: Der Kern räumt beim nächsten
+  Aufwachen mit auf, höchstens alle 10 s (`GC_EVERY_MS`). Ergebnis in der Simulation (`tests/power.rs`):
+  gleiche Zustellung und Wiederholungen mit 251 statt 50 200 Aufrufen.
+- **Funkstufen (Android):** sichtbar schnell (`LOW_LATENCY`), im Hintergrund ausgewogen (`BALANCED`) für
+  Werben und Suchen. Bestehende Verbindungen bleiben unberührt. Verschüttet- und Durchhalte-Modus:
+  `LOW_POWER`. Der Suchmodus für Retter bleibt immer schnell.
+- **iOS:** kennt keine Stufen; im Sparmodus sucht es 10 s pro Minute und ohne Duplikate.
+- **Durchhalte-Modus** (*ich* → akku): Funk sparsam, keine Animationen, Takt höchstens alle 30 s,
+  WLAN-Prüfung jede Minute. Oben steht „durchhalten“. Bei 20 % Akku schlägt die App ihn einmal vor
+  (wieder nach dem Laden über 50 %); sie schaltet ihn nie selbst ein. Nachrichten kommen etwas später an.
+- **Animationen** stehen still, solange die App nicht sichtbar ist.
+- **Messen:** Der Mesh-Bildschirm zeigt „takt: x/min“ (Aufwachen pro Minute).
+
 ### 6.2 WLAN
 
 | Paar | Verfahren |

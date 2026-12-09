@@ -18,7 +18,8 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 | 2 | Neustartfest: getragene Nachrichten, Warteschlange (auch SOS), Lagekarte, Stimmen, Gefunden, Sicherheitsmeldungen als verschlüsseltes Abbild | 3df3ed1 |
 | 3 | SOS mit Rückkanal: „von N geräten angezeigt“, „ich komme“ mit Zeit, antworten ohne Kontakt, Wiederholung alle 5 min mit Akku, „SOS beenden“ | 4102d1a |
 | 4 | Abgleich beim Treffen: Bereichsabgleich statt Bloom-Filter, ohne Lücken, Wichtigstes zuerst, alte Versionen weiter bedient | d67253a |
-| 5 | Bluetooth-Tempo: MTU 517, Turbo (Priorität + 2M) nur bei großen Übertragungen, Browser schreibt große Stücke, Anzeige „zuletzt x kB/s“ | (dieser Stand, auf Geräten zu messen) |
+| 5 | Bluetooth-Tempo: MTU 517, Turbo (Priorität + 2M) nur bei großen Übertragungen, Browser schreibt große Stücke, Anzeige „zuletzt x kB/s“ | 042ea58 |
+| 6 | Akku: Takt nach Bedarf statt alle 100 ms, Funk im Hintergrund ausgewogen, Durchhalte-Modus mit Hinweis bei 20 %, Anzeige „takt: x/min“ | (dieser Stand, auf Geräten zu messen) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -27,12 +28,6 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 Erledigt (Punkte 1–3).
 
 ### Stufe 2 – Leistung, Datenrate, Akku
-
-**6. Akku: Dauertakt** (`app/lib/backend/backend.dart`, ChatStore-Timer alle 100 ms)
-- Vorschlag:
-  - Der Kern meldet die nächste Fälligkeit, und die App schläft bis dahin oder bis Daten kommen.
-  - Dazu ein „Durchhalte-Modus“: Scannen und Werben in Intervallen, Animationen aus, Ziel mehrere Tage.
-- Aufwand: klein bis mittel.
 
 **7. LoRa-Sendezeit bewusst verteilen**
 - Befund: Bei 1 % Sendezeit, SF9 und 250 kHz passen etwa 70 volle Rahmen pro Stunde und Modul.
@@ -127,6 +122,16 @@ Erledigt (Punkte 1–3).
    vorher/nachher vergleichen.
 4. Akku: eine Stunde verbunden mit nur Textnachrichten, alte und neue Version vergleichen (soll gleich sein).
 
+**Punkt 6 (Akku)**
+1. Zwei gleiche Android-Handys voll laden, beide mit der neuen Version, beide Bluetooth an, ein Kontakt
+   zueinander. Abends den Akkustand notieren.
+2. Handy A normal, Handy B mit *ich* → akku → durchhalte-modus. Beide über Nacht (8 h) liegen lassen,
+   Bildschirm aus, App im Hintergrund. Alle 2 h eine Textnachricht von einem dritten Handy schicken.
+3. Morgens Akkustand notieren und den Verbrauch pro Stunde ausrechnen. Kommen alle Nachrichten an?
+   Wie spät (Zeit in der Blase)?
+4. Zum Vergleich einmal mit der alten Version (Branch `sicherung-2026-12-09`) wiederholen.
+5. Unter *mesh* „takt: x/min“ ablesen: sichtbar ohne Verkehr etwa 30, im Durchhalte-Modus etwa 2.
+
 ## Nächster Schritt
 
-Punkt 6 besprechen.
+Punkt 7 besprechen.

@@ -454,6 +454,21 @@ impl Radio {
         }
     }
 
+    /// Wann [`Radio::tick`] das naechste Mal etwas zu tun hat (ms). Bis dahin
+    /// darf die App schlafen, solange keine Daten kommen.
+    #[frb(sync)]
+    pub fn next_due(&self, now_ms: u64) -> u64 {
+        let mut due = self.node.next_due(now_ms);
+        // Empfangsrate melden, sobald der Schub vorbei ist
+        for l in self.links.values() {
+            if l.rx_bytes >= RATE_MIN_BYTES {
+                due = due.min(l.rx_last + RATE_GAP_MS + 1);
+            }
+        }
+        // hoechstens eine Stunde voraus (die App wacht ohnehin frueher auf)
+        due.clamp(now_ms, now_ms + 3_600_000)
+    }
+
     #[frb(sync)]
     pub fn tick(&mut self, now_ms: u64) {
         for (&link, l) in self.links.iter_mut() {

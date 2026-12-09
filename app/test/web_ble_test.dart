@@ -105,7 +105,7 @@ class _PeriphBle implements BleTransport {
   @override
   Future<void> send(int link, Uint8List data) async => _links[link]?.notify(data);
   @override
-  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false}) async {}
+  Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false, bool balanced = false}) async {}
   @override
   Future<void> stop() async {}
   @override

@@ -330,6 +330,20 @@ class SEn implements S {
   @override
   String lastRate(String r) => 'last $r';
   @override
+  String get enduranceTitle => 'battery';
+  @override
+  String get enduranceToggle => 'endurance mode';
+  @override
+  String get enduranceInfo => 'radio more frugal (scans and announces less often), no animations, app wakes up less often. messages arrive a little later. for long hours without power.';
+  @override
+  String get enduranceOn => 'enduring';
+  @override
+  String get enduranceHint => 'battery low – switch on endurance mode?';
+  @override
+  String get switchOn => 'switch on';
+  @override
+  String wakesPerMin(int n) => 'wake-ups: $n/min';
+  @override
   String get noWifi => 'no wifi. turn on a router or a phone hotspot,\nboth phones in the same network.';
   @override
   String myAddress(String a) => 'my address  $a\n'

@@ -332,6 +332,20 @@ class STr implements S {
   @override
   String lastRate(String r) => 'son $r';
   @override
+  String get enduranceTitle => 'pil';
+  @override
+  String get enduranceToggle => 'dayanıklılık modu';
+  @override
+  String get enduranceInfo => 'telsiz daha tasarruflu (daha seyrek arar ve duyurur), animasyon yok, uygulama daha seyrek uyanır. mesajlar biraz daha geç gelir. elektriksiz uzun saatler için.';
+  @override
+  String get enduranceOn => 'dayanıklılık';
+  @override
+  String get enduranceHint => 'pil azaldı – dayanıklılık modu açılsın mı?';
+  @override
+  String get switchOn => 'aç';
+  @override
+  String wakesPerMin(int n) => 'uyanma: $n/dk';
+  @override
   String get noWifi => 'wifi yok. bir modem ya da telefon hotspot\'u aç,\niki telefon aynı ağda olsun.';
   @override
   String myAddress(String a) => 'adresim  $a\n'

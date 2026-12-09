@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleSta
 import 'package:flutter/services.dart' show PlatformException, rootBundle;
 import 'package:og_ble/og_ble.dart';
 
+import '../ascii/theme.dart' show OgClock;
 import '../l10n/strings.dart';
 import '../net/share_native.dart';
 import '../net/share_server.dart';
@@ -124,6 +125,9 @@ class Session extends ChangeNotifier {
   AppLifecycleListener? _life;
 
   Future<void> onLifecycle(AppLifecycleState s) async {
+    // sichtbar: schneller Takt und Funk; sonst sparsam, Animationen aus
+    if (s == AppLifecycleState.resumed) _store?.foreground = true;
+    if (s == AppLifecycleState.hidden || s == AppLifecycleState.paused) _store?.foreground = false;
     if (s == AppLifecycleState.resumed || s == AppLifecycleState.inactive) return;
     await _store?.backend.persist();
   }
@@ -239,7 +243,8 @@ class Session extends ChangeNotifier {
         final f = await device.locate();
         return f == null ? null : (lat: f.lat, lon: f.lon, acc: f.accM);
       }
-      ..battery = () async => (await device.sensors()).battery;
+      ..battery = (() async => (await device.sensors()).battery)
+      ..onAnimate = (on) => OgClock.instance.paused = !on;
     await _store!.load();
   }
 

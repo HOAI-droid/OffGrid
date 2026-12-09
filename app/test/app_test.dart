@@ -618,6 +618,8 @@ void main() {
     await t.tap(find.text('4 ich'));
     await frames(t, 10);
     await t.dragUntilVisible(find.text(tr.calcBtn), find.byType(ListView).first, const Offset(0, -300));
+    await t.ensureVisible(find.text(tr.calcBtn));
+    await t.pump();
     await t.tap(find.text(tr.calcBtn));
     await t.pump();
     await t.dragUntilVisible(find.text(tr.calcStart), find.byType(ListView).first, const Offset(0, -200));

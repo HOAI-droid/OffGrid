@@ -74,6 +74,10 @@ class _ShellState extends State<Shell> {
                   s.notfallPage = 1;
                   go(4);
                 }),
+          if (s.enduranceHint && alert == null)
+            EnduranceHintBanner(onOn: () => s.setEndurance(true), onDismiss: s.dismissEnduranceHint)
+          else if (s.endurance)
+            const EnduranceBar(),
         ];
         return Column(
           children: [
@@ -240,6 +244,68 @@ class RadioBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Schmale Zeile: der Durchhalte-Modus laeuft.
+class EnduranceBar extends StatelessWidget {
+  const EnduranceBar({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: tr.enduranceOn,
+        child: Container(
+          width: double.infinity,
+          color: Og.amber.o(.15),
+          padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 2, 12, 2),
+          child: Text('~ ${tr.enduranceOn}', style: ogStyle(10, Og.amber)),
+        ),
+      );
+}
+
+/// Gelber Balken bei knappem Akku: Durchhalte-Modus einschalten? (kommt einmal je Ladung)
+class EnduranceHintBanner extends StatelessWidget {
+  const EnduranceHintBanner({super.key, required this.onOn, required this.onDismiss});
+  final VoidCallback onOn, onDismiss;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        liveRegion: true,
+        container: true,
+        child: Container(
+          width: double.infinity,
+          color: Og.amber,
+          padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 8, 4, 8),
+          child: Row(children: [
+            Expanded(child: Text(tr.enduranceHint, style: ogStyle(13, Og.bg, bold: true, height: 1.3))),
+            const SizedBox(width: 8),
+            Semantics(
+              button: true,
+              child: InkWell(
+                onTap: onOn,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44, minWidth: 64),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  color: Og.bg,
+                  child: Text(tr.switchOn, style: ogStyle(13, Og.amber, bold: true)),
+                ),
+              ),
+            ),
+            Semantics(
+              button: true,
+              label: tr.close,
+              child: InkWell(
+                onTap: onDismiss,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+                  alignment: Alignment.center,
+                  child: Text('x', style: ogStyle(14, Og.bg, bold: true)),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      );
 }
 
 /// Gelber Balken: jemand sucht nach meinem Namen. Antippen fuehrt zu "ich bin in sicherheit".

@@ -242,6 +242,13 @@ abstract class S {
 
   /// Zuletzt gemessene Empfangsrate einer Verbindung, z. B. "zuletzt 42 kB/s".
   String lastRate(String r);
+  String get enduranceTitle;
+  String get enduranceToggle;
+  String get enduranceInfo;
+  String get enduranceOn;
+  String get enduranceHint;
+  String get switchOn;
+  String wakesPerMin(int n);
   String get noWifi;
   String myAddress(String a);
   String get connect;

@@ -91,6 +91,8 @@ class OgBlePlugin :
     private var advName = "og"
     /// Verschuettet-Modus: seltener werben/suchen, um tagelang durchzuhalten.
     private var lowPower = false
+    /// App im Hintergrund: mittlere Stufe statt schnell (Akku, PROTOKOLL 6.1).
+    private var balanced = false
     /// Schutzmodus: nicht werben, nur suchen.
     private var hidden = false
     /// Suchmodus fuer Retter: Funde nicht drosseln (Signalstaerke-Verlauf).
@@ -220,6 +222,7 @@ class OgBlePlugin :
                 lowPower = call.argument<Boolean>("lowPower") ?: false
                 hidden = call.argument<Boolean>("hidden") ?: false
                 fast = call.argument<Boolean>("fast") ?: false
+                balanced = call.argument<Boolean>("balanced") ?: false
                 if (running && adapter?.isEnabled == true && hasPermissions()) {
                     try {
                         if (advertising) adapter?.bluetoothLeAdvertiser?.stopAdvertising(advCb)
@@ -477,7 +480,8 @@ class OgBlePlugin :
         val adv = adapter?.bluetoothLeAdvertiser ?: run { log("werben nicht moeglich"); return }
         val settings = AdvertiseSettings.Builder()
             .setAdvertiseMode(
-                if (lowPower) AdvertiseSettings.ADVERTISE_MODE_LOW_POWER
+                if (lowPower && !fast) AdvertiseSettings.ADVERTISE_MODE_LOW_POWER
+                else if (balanced && !fast) AdvertiseSettings.ADVERTISE_MODE_BALANCED
                 else AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY
             )
             // auch im Sparmodus volle Sendeleistung: Reichweite durch Truemmer zaehlt
@@ -566,7 +570,9 @@ class OgBlePlugin :
         val sc = adapter?.bluetoothLeScanner ?: return
         val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(SVC)).build()
         val settings = ScanSettings.Builder().setScanMode(
-            if (lowPower) ScanSettings.SCAN_MODE_LOW_POWER else ScanSettings.SCAN_MODE_LOW_LATENCY
+            if (lowPower && !fast) ScanSettings.SCAN_MODE_LOW_POWER
+            else if (balanced && !fast) ScanSettings.SCAN_MODE_BALANCED
+            else ScanSettings.SCAN_MODE_LOW_LATENCY
         ).build()
         sc.startScan(listOf(filter), settings, scanCb)
         scanning = true

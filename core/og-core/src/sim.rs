@@ -65,6 +65,12 @@ pub struct Sim {
     /// je Handy: Warteschlange und "sendet bis"
     waiting: Vec<BinaryHeap<Reverse<Waiting>>>,
     busy: Vec<u64>,
+    /// Wie die App seit Punkt 6: jeden Knoten nur wecken, wenn Daten kamen
+    /// oder [`Node::next_due`] erreicht ist (statt alle 10 ms).
+    pub lazy: bool,
+    /// Aufrufe von [`Node::tick`] (alle Knoten zusammen)
+    pub ticks: u64,
+    woke: Vec<bool>,
 }
 
 impl Sim {
@@ -99,6 +105,9 @@ impl Sim {
             airtime: Airtime::Off,
             waiting: vec![BinaryHeap::new(); n],
             busy: vec![0; n],
+            lazy: false,
+            ticks: 0,
+            woke: vec![false; n],
         }
     }
 
@@ -337,12 +346,17 @@ impl Sim {
                 };
                 let now = self.now;
                 let _ = self.nodes[to].on_frame(from as LinkId, &frame, rx, now);
+                self.woke[to] = true;
                 self.pump(to);
             }
             for i in 0..self.nodes.len() {
                 let now = self.now;
-                self.nodes[i].tick(now);
-                self.pump(i);
+                if !self.lazy || self.woke[i] || self.nodes[i].next_due(now) <= now {
+                    self.woke[i] = false;
+                    self.ticks += 1;
+                    self.nodes[i].tick(now);
+                    self.pump(i);
+                }
                 self.drain(i);
             }
         }
