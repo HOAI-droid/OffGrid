@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleState;
 import 'package:flutter/services.dart' show PlatformException, rootBundle;
 import 'package:og_ble/og_ble.dart';
 
@@ -116,6 +117,23 @@ class Session extends ChangeNotifier {
     }
   }
 
+  /// Getragene Nachrichten im Browser hoechstens so viele Bytes.
+  static const webStoreLimit = 512 * 1024;
+
+  /// Geht die App in den Hintergrund oder wird beendet: Zustand sichern.
+  AppLifecycleListener? _life;
+
+  Future<void> onLifecycle(AppLifecycleState s) async {
+    if (s == AppLifecycleState.resumed || s == AppLifecycleState.inactive) return;
+    await _store?.backend.persist();
+  }
+
+  @override
+  void dispose() {
+    _life?.dispose();
+    super.dispose();
+  }
+
   Future<bool> get setupDone async => await kv.read('setup') != null;
 
   Future<void> init() async {
@@ -129,6 +147,7 @@ class Session extends ChangeNotifier {
     calcCode = await kv.read('calcCode');
     calc = calcCode != null && await kv.read('calc') == '1';
     _watch();
+    _life ??= AppLifecycleListener(onStateChange: onLifecycle);
   }
 
   // ------------------------------------------------------------ hintergrund
@@ -206,7 +225,14 @@ class Session extends ChangeNotifier {
   /// Berechtigung), laeuft der Kern trotzdem: Nachrichten warten, bis eine
   /// Verbindung da ist, und [Backend.radioIssue] sagt, was fehlt.
   Future<void> _open() async {
-    final b = await LiveBackend.open(ble: ble ?? NoRadio(), wlan: wlan, mt: mt, kv: kv, secret: secret);
+    final b = await LiveBackend.open(
+        ble: ble ?? NoRadio(),
+        wlan: wlan,
+        mt: mt,
+        kv: kv,
+        secret: secret,
+        // Browser: localStorage fasst nur wenige MB
+        storeLimit: kIsWeb ? webStoreLimit : null);
     _store = ChatStore(b, store: kv);
     await _store!.load();
   }

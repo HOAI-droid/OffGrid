@@ -404,6 +404,17 @@ impl Node {
     pub fn public(&self) -> PublicId {
         self.public
     }
+    /// Derselbe Knoten frisch gestartet: gleicher Schluessel, gleiche
+    /// Einstellungen und Kontakte, sonst leer (fuer Neustart-Tests).
+    pub fn fresh(&self, rng: Box<dyn RngCore + Send + Sync>) -> Self {
+        let mut n = Node::new(
+            Identity::from_secret(self.me.secret_bytes()),
+            rng,
+            self.cfg.clone(),
+        );
+        n.contacts = self.contacts.clone();
+        n
+    }
     pub fn node_id(&self) -> NodeId {
         self.node_id
     }
@@ -417,6 +428,12 @@ impl Node {
     }
     pub fn take_events(&mut self) -> Vec<Event> {
         std::mem::take(&mut self.events)
+    }
+    /// Obergrenze fuer getragene Rahmen aendern (Browser: wenig Platz) und
+    /// sofort einhalten.
+    pub fn set_store_bytes(&mut self, bytes: usize) {
+        self.cfg.store_bytes = bytes;
+        self.trim_store();
     }
     /// Anzahl gespeicherter (noch nicht zugestellter) Nachrichten.
     pub fn stored(&self) -> usize {
@@ -1227,7 +1244,11 @@ impl Node {
                 prio,
             },
         );
-        // speicher begrenzen: zuerst niedrige prioritaet, dann aelteste
+        self.trim_store();
+    }
+
+    /// Speicher begrenzen: zuerst niedrige Prioritaet, dann aelteste.
+    fn trim_store(&mut self) {
         let mut total: usize = self.store.values().map(|s| s.frame.len()).sum();
         while total > self.cfg.store_bytes {
             let victim = self
@@ -1556,5 +1577,366 @@ impl Node {
         self.read_in.retain(|id| seen.contains_key(id));
         self.acked.retain(|id, _| seen.contains_key(id));
         self.group_last.retain(|id, _| seen.contains_key(id));
+    }
+}
+
+// ------------------------------------------------------------ abbild
+
+/// Version des gespeicherten Abbilds (innen, nach dem Entschluesseln).
+const STATE_VERSION: u8 = 1;
+
+fn put_u64(v: &mut Vec<u8>, x: u64) {
+    v.extend_from_slice(&x.to_be_bytes());
+}
+
+fn get_u64(r: &mut crate::util::Reader) -> Result<u64> {
+    Ok(u64::from_be_bytes(r.array::<8>()?))
+}
+
+fn put_len(v: &mut Vec<u8>, n: usize) {
+    crate::util::put_varint(v, n as u32);
+}
+
+fn put_blob(v: &mut Vec<u8>, b: &[u8]) {
+    put_len(v, b.len());
+    v.extend_from_slice(b);
+}
+
+fn get_blob<'a>(r: &mut crate::util::Reader<'a>) -> Result<&'a [u8]> {
+    let n = r.varint()? as usize;
+    r.bytes(n)
+}
+
+fn put_ids<'a>(v: &mut Vec<u8>, ids: impl ExactSizeIterator<Item = &'a [u8; 4]>) {
+    put_len(v, ids.len());
+    for id in ids {
+        v.extend_from_slice(id);
+    }
+}
+
+fn get_ids(r: &mut crate::util::Reader) -> Result<Vec<[u8; 4]>> {
+    let n = r.varint()?;
+    (0..n).map(|_| r.array::<4>()).collect()
+}
+
+impl Node {
+    /// Zustand, der einen Neustart der App ueberleben muss, verschluesselt mit
+    /// dem eigenen Schluessel: getragene Nachrichten, eigene Warteschlange,
+    /// gesehene IDs, Quittungen, langlebige Inhalte (Lagekarte, Stimmen,
+    /// Gefunden) und Sicherheitsmeldungen. Nicht dabei: Verbindungen und Wege
+    /// (gelten nach einem Neustart nicht mehr), halbe grosse Nachrichten.
+    pub fn save_state(&mut self, now: u64) -> Vec<u8> {
+        let mut v = vec![STATE_VERSION];
+        put_u64(&mut v, now);
+
+        let store: Vec<_> = self.store.iter().filter(|(_, s)| s.expires > now).collect();
+        put_len(&mut v, store.len());
+        for (id, s) in store {
+            v.extend_from_slice(id);
+            put_u64(&mut v, s.expires);
+            v.push(s.prio.0);
+            put_blob(&mut v, &s.frame);
+        }
+
+        let seen: Vec<_> = self.seen.iter().filter(|(_, m)| m.expires > now).collect();
+        put_len(&mut v, seen.len());
+        for (id, m) in seen {
+            v.extend_from_slice(id);
+            v.extend_from_slice(&m.dst.0);
+            v.push(m.kind as u8);
+            put_u64(&mut v, m.expires);
+            put_u64(&mut v, m.last);
+            v.push(m.max);
+        }
+
+        put_len(&mut v, self.outbox.len());
+        for (id, o) in &self.outbox {
+            v.extend_from_slice(id);
+            v.extend_from_slice(&o.dst.0);
+            put_u64(&mut v, o.sent_at);
+            v.push(o.retries);
+            match o.group {
+                Some(g) => {
+                    v.push(1);
+                    v.extend_from_slice(&g);
+                }
+                None => v.push(0),
+            }
+        }
+
+        put_len(&mut v, self.groups_out.len());
+        for (id, g) in &self.groups_out {
+            v.extend_from_slice(id);
+            put_u64(&mut v, g.sent_at);
+            put_ids(&mut v, g.open.iter());
+        }
+
+        put_ids(&mut v, self.delivered.iter());
+        put_ids(&mut v, self.read.iter());
+        put_ids(&mut v, self.read_in.iter());
+
+        put_len(&mut v, self.acked.len());
+        for (id, st) in &self.acked {
+            v.extend_from_slice(id);
+            v.push(*st as u8);
+        }
+
+        put_len(&mut v, self.group_last.len());
+        for (g, last) in &self.group_last {
+            v.extend_from_slice(g);
+            v.extend_from_slice(last);
+        }
+
+        let lasting: Vec<_> = self.lasting.iter().filter(|(_, l)| l.until > now).collect();
+        put_len(&mut v, lasting.len());
+        for (key, l) in lasting {
+            put_blob(&mut v, key);
+            v.push(l.kind as u8);
+            v.push(l.prio.0);
+            put_blob(&mut v, &l.body);
+            put_u64(&mut v, l.until);
+            put_u64(&mut v, l.kept_until);
+        }
+        put_ids(&mut v, self.my_marks.iter());
+
+        put_len(&mut v, self.safes.len());
+        for (s, t) in self.safes.values() {
+            put_u64(&mut v, *t);
+            put_blob(&mut v, &s.encode());
+        }
+
+        let mut nonce = [0u8; 12];
+        self.rng.fill_bytes(&mut nonce);
+        crypto::seal_state(&self.me, nonce, &v)
+    }
+
+    /// Gespeichertes Abbild laden (direkt nach dem Start, vor den ersten
+    /// Verbindungen). Abgelaufenes wird verworfen. Bei einer beschaedigten oder
+    /// fremden Datei bleibt der Knoten unveraendert und es kommt ein Fehler.
+    pub fn load_state(&mut self, data: &[u8], now: u64) -> Result<()> {
+        let plain = crypto::open_state(&self.me, data)?;
+        // erst vollstaendig lesen, dann uebernehmen: nie ein halber Zustand
+        let s = SavedState::read(&plain)?;
+        for (id, st) in s.store {
+            if st.expires > now {
+                self.store.insert(id, st);
+            }
+        }
+        for (id, m) in s.seen {
+            if m.expires > now {
+                self.seen.entry(id).or_insert(m);
+            }
+        }
+        for (id, o) in s.outbox {
+            self.outbox.entry(id).or_insert(o);
+        }
+        for (id, g) in s.groups_out {
+            self.groups_out.entry(id).or_insert(g);
+        }
+        self.delivered.extend(s.delivered);
+        self.read.extend(s.read);
+        self.read_in.extend(s.read_in);
+        for (id, st) in s.acked {
+            self.acked.entry(id).or_insert(st);
+        }
+        self.group_last.extend(s.group_last);
+        // langlebige Inhalte: Lagekarte, Stimmen und Gefunden daraus wieder aufbauen
+        for (key, l) in s.lasting {
+            if l.until <= now {
+                continue;
+            }
+            match l.kind {
+                Kind::Mark => {
+                    if let Ok(m) = Mark::decode(&l.body) {
+                        if m.expires_ms() > now {
+                            self.marks.insert(m.id(), m);
+                        }
+                    }
+                }
+                Kind::Vote => {
+                    if let Ok(vt) = Vote::decode(&l.body) {
+                        self.vote_in(vt.mark, vt.voter, vt.yes, vt.time_s);
+                    }
+                }
+                Kind::Found => {
+                    if let Ok(f) = Found::decode(&l.body) {
+                        self.founds.entry(f.found).or_insert(f);
+                    }
+                }
+                _ => {}
+            }
+            self.lasting.entry(key).or_insert(l);
+        }
+        let marks = &self.marks;
+        self.my_marks
+            .extend(s.my_marks.into_iter().filter(|id| marks.contains_key(id)));
+        for (sf, t) in s.safes {
+            if now < t + SAFE_KEEP_MS {
+                self.learn_safe(&sf, t);
+            }
+        }
+        // Speichergrenze wie im Betrieb (falls sie kleiner geworden ist)
+        self.trim_store();
+        Ok(())
+    }
+}
+
+/// Gelesenes Abbild, bevor es uebernommen wird.
+struct SavedState {
+    store: Vec<([u8; 4], Stored)>,
+    seen: Vec<([u8; 4], Meta)>,
+    outbox: Vec<([u8; 4], Outgoing)>,
+    groups_out: Vec<([u8; 4], GroupOut)>,
+    delivered: Vec<[u8; 4]>,
+    read: Vec<[u8; 4]>,
+    read_in: Vec<[u8; 4]>,
+    acked: Vec<([u8; 4], AckState)>,
+    group_last: Vec<([u8; 4], [u8; 4])>,
+    lasting: Vec<(Vec<u8>, Lasting)>,
+    my_marks: Vec<[u8; 4]>,
+    safes: Vec<(Safe, u64)>,
+}
+
+impl SavedState {
+    fn read(plain: &[u8]) -> Result<Self> {
+        let mut r = crate::util::Reader::new(plain);
+        let ver = r.u8()?;
+        if ver != STATE_VERSION {
+            return Err(Error::Unknown(ver));
+        }
+        let _saved_at = get_u64(&mut r)?;
+
+        let n = r.varint()?;
+        let mut store = Vec::new();
+        for _ in 0..n {
+            let id = r.array::<4>()?;
+            let expires = get_u64(&mut r)?;
+            let prio = Prio(r.u8()?);
+            let frame = get_blob(&mut r)?.to_vec();
+            store.push((
+                id,
+                Stored {
+                    frame,
+                    expires,
+                    prio,
+                },
+            ));
+        }
+
+        let n = r.varint()?;
+        let mut seen = Vec::new();
+        for _ in 0..n {
+            let id = r.array::<4>()?;
+            let dst = NodeId(r.array::<3>()?);
+            let kind = Kind::from_u8(r.u8()?)?;
+            let expires = get_u64(&mut r)?;
+            let last = get_u64(&mut r)?;
+            let max = r.u8()?;
+            // Verbindungen gelten nach dem Neustart nicht mehr
+            seen.push((
+                id,
+                Meta {
+                    from: None,
+                    dst,
+                    kind,
+                    expires,
+                    last,
+                    max,
+                },
+            ));
+        }
+
+        let n = r.varint()?;
+        let mut outbox = Vec::new();
+        for _ in 0..n {
+            let id = r.array::<4>()?;
+            let dst = NodeId(r.array::<3>()?);
+            let sent_at = get_u64(&mut r)?;
+            let retries = r.u8()?;
+            let group = match r.u8()? {
+                0 => None,
+                _ => Some(r.array::<4>()?),
+            };
+            outbox.push((
+                id,
+                Outgoing {
+                    dst,
+                    sent_at,
+                    retries,
+                    group,
+                },
+            ));
+        }
+
+        let n = r.varint()?;
+        let mut groups_out = Vec::new();
+        for _ in 0..n {
+            let id = r.array::<4>()?;
+            let sent_at = get_u64(&mut r)?;
+            let open = get_ids(&mut r)?.into_iter().collect();
+            groups_out.push((id, GroupOut { open, sent_at }));
+        }
+
+        let delivered = get_ids(&mut r)?;
+        let read = get_ids(&mut r)?;
+        let read_in = get_ids(&mut r)?;
+
+        let n = r.varint()?;
+        let mut acked = Vec::new();
+        for _ in 0..n {
+            let id = r.array::<4>()?;
+            acked.push((id, AckState::from_u8(r.u8()?)?));
+        }
+
+        let n = r.varint()?;
+        let mut group_last = Vec::new();
+        for _ in 0..n {
+            group_last.push((r.array::<4>()?, r.array::<4>()?));
+        }
+
+        let n = r.varint()?;
+        let mut lasting = Vec::new();
+        for _ in 0..n {
+            let key = get_blob(&mut r)?.to_vec();
+            let kind = Kind::from_u8(r.u8()?)?;
+            let prio = Prio(r.u8()?);
+            let body = get_blob(&mut r)?.to_vec();
+            let until = get_u64(&mut r)?;
+            let kept_until = get_u64(&mut r)?;
+            lasting.push((
+                key,
+                Lasting {
+                    kind,
+                    prio,
+                    body,
+                    until,
+                    kept_until,
+                },
+            ));
+        }
+        let my_marks = get_ids(&mut r)?;
+
+        let n = r.varint()?;
+        let mut safes = Vec::new();
+        for _ in 0..n {
+            let t = get_u64(&mut r)?;
+            let s = Safe::decode(get_blob(&mut r)?)?;
+            safes.push((s, t));
+        }
+        r.finish()?;
+        Ok(Self {
+            store,
+            seen,
+            outbox,
+            groups_out,
+            delivered,
+            read,
+            read_in,
+            acked,
+            group_last,
+            lasting,
+            my_marks,
+            safes,
+        })
     }
 }

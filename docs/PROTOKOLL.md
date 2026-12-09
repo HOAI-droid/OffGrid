@@ -130,6 +130,23 @@ Quittungen und Antworten laufen über den **Rückweg**: Jeder Knoten merkt sich 
 - **Speicherkontingent:** 2 MB pro Handy, 256 kB pro ESP32-Relais. Wird es voll, fallen zuerst große, alte Inhalte niedriger Priorität heraus.
 - Treffen sich zwei Knoten, tauschen sie per `SYNC-OFFER` einen Bloom-Filter ihrer gehaltenen IDs aus, etwa 64 B für ca. 50 Nachrichten. Dann holen sie nur das Fehlende.
 
+#### 3.4.1 Über einen Neustart hinweg (umgesetzt: `Node::save_state` / `load_state`)
+
+Beendet das System die App (Akku leer, Speicherdruck, Neustart), bleibt erhalten:
+
+- getragene fremde Nachrichten (mit Ablaufzeit),
+- die eigene Warteschlange unbestätigter Nachrichten, auch ein wartendes SOS,
+- gesehene IDs (nichts wird doppelt angezeigt oder weitergeleitet), Quittungen, Lesestatus,
+- Lagekarte, Stimmen, „gefunden“, „ich bin in Sicherheit“ (inkl. eigene Punkte).
+
+Nicht erhalten: Verbindungen und gelernte Wege (gelten nach dem Neustart nicht mehr) und halb empfangene große Nachrichten.
+
+- **Form:** ein Abbild (kein Protokoll-Log). Klartext: Version (1 B), Zeitpunkt, dann die Abschnitte oben.
+- **Verschlüsselt:** ChaCha20-Poly1305, Schlüssel = BLAKE2s(`og/1/state` ‖ eigener geheimer Schlüssel), AAD `og/1/state`, Datei = `[Nonce 12 B][Chiffrat + Tag 16 B]`. Der geheime Schlüssel liegt im Schlüsselbund, das Abbild in der App-Ablage (`state.json`, Base64), im Browser im localStorage (`og.state`).
+- **Laden:** erst vollständig lesen, dann übernehmen. Eine beschädigte oder fremde Datei ändert nichts (sauberer Start). Abgelaufenes fällt beim Laden weg; die Speichergrenze gilt sofort.
+- **Wann gespeichert wird:** höchstens alle 5 s, solange sich etwas tut; sofort bei SOS und wenn die App in den Hintergrund geht oder beendet wird. Schnell-Löschen entfernt das Abbild mit.
+- **Browser:** Speicher für fremde Nachrichten nur 512 kB (localStorage fasst wenige MB).
+
 ### 3.5 Quittungen (Lesebestätigung)
 
 ```

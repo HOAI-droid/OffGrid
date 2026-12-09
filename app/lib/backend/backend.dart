@@ -359,6 +359,9 @@ abstract class Backend {
   /// Meshtastic-Geraet trennen und vergessen.
   Future<void> meshtasticForget() async {}
 
+  /// Zustand des Funks jetzt sichern (App geht in den Hintergrund).
+  Future<void> persist() async {}
+
   Future<void> dispose() async {}
 }
 

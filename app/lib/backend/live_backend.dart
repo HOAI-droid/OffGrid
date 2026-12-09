@@ -68,6 +68,14 @@ class LiveBackend extends Backend with RustMedia {
   BleState _state = BleState.unknown;
   int _txFrames = 0, _txBytes = 0;
 
+  /// Zustand des Kerns geaendert, noch nicht gesichert.
+  bool _dirty = false;
+  DateTime _savedAt = DateTime(2000);
+  Future<void> _saving = Future.value();
+
+  /// Hoechstens so oft sichern, solange sich etwas tut.
+  static const saveEvery = Duration(seconds: 5);
+
   /// Laedt (oder erzeugt) Identitaet, Profil und Kontakte und startet Bluetooth.
   static Future<LiveBackend> open({
     required BleTransport ble,
@@ -77,6 +85,7 @@ class LiveBackend extends Backend with RustMedia {
     required SecretStore secret,
     DateTime Function()? clock,
     String defaultName = 'nomade',
+    int? storeLimit,
   }) async {
     var s = await secret.read();
     if (s == null) {
@@ -110,6 +119,15 @@ class LiveBackend extends Backend with RustMedia {
         contacts.add(c);
       } catch (_) {}
     }
+    if (storeLimit != null) r.setStoreLimit(bytes: storeLimit);
+    // getragene Nachrichten, Warteschlange, Lagekarte ... vom letzten Mal
+    final st = await kv.read('state');
+    var restored = false;
+    if (st != null && st.isNotEmpty) {
+      try {
+        restored = r.loadState(data: base64Decode(st), nowMs: BigInt.from((clock ?? DateTime.now)().millisecondsSinceEpoch));
+      } catch (_) {}
+    }
     final t = wlan == null && mt == null ? ble : MultiTransport(ble, wlan, mt: mt);
     final b = LiveBackend._(r, t, kv, contacts, wlan: wlan, mt: mt, clock: clock);
     b._sub = t.events.listen(b._onBle);
@@ -124,6 +142,7 @@ class LiveBackend extends Backend with RustMedia {
     if (await kv.read('quietBlink') == '1') b.setQuietBlink(true);
     await b.refreshWlan();
     b._say(tr.logStarted(r.handle(), r.advName()));
+    if (restored) b._say('state: ${r.stored()} stored');
     return b;
   }
 
@@ -256,6 +275,8 @@ class LiveBackend extends Backend with RustMedia {
   int sendSos(double lat, double lon, double accM, int code) {
     final id = radio.sendSos(lat: lat, lon: lon, accM: accM, code: code, nowMs: _now);
     _flush();
+    // ein Notruf muss einen Neustart (leerer Akku, App beendet) ueberleben
+    unawaited(persist());
     return id;
   }
 
@@ -432,10 +453,13 @@ class LiveBackend extends Backend with RustMedia {
       _wlanChecked = t;
       refreshWlan();
     }
-    for (final e in radio.takeEvents()) {
+    final evs = radio.takeEvents();
+    for (final e in evs) {
       _onRadio(e);
     }
-    _flush();
+    if (evs.isNotEmpty) _dirty = true;
+    _flush(touched: false);
+    if (_dirty && t.difference(_savedAt) >= saveEvery) unawaited(persist());
     final out = List.of(_pending);
     _pending.clear();
     return out;
@@ -461,8 +485,25 @@ class LiveBackend extends Backend with RustMedia {
     await mt?.disconnectDevice();
   }
 
+  /// Verschluesseltes Abbild des Kerns unter 'state' sichern. Schreibvorgaenge
+  /// laufen nacheinander; ein voller Speicher (Browser) ist kein Absturz.
+  @override
+  Future<void> persist() {
+    _dirty = false;
+    _savedAt = _clock();
+    final data = base64Encode(radio.saveState(nowMs: _now));
+    return _saving = _saving.then((_) async {
+      try {
+        await kv.write('state', data);
+      } catch (e) {
+        _say('state: $e');
+      }
+    });
+  }
+
   @override
   Future<void> dispose() async {
+    await _saving;
     await _mtSub?.cancel();
     await _sub?.cancel();
     await ble.stop();
@@ -560,7 +601,11 @@ class LiveBackend extends Backend with RustMedia {
     }
   }
 
-  void _flush() {
+  /// Gesammelte Rahmen an die Verbindungen geben. `touched`: der Aufruf kam
+  /// von einer Aktion (senden, lesen, abstimmen ...), der Zustand hat sich
+  /// also geaendert.
+  void _flush({bool touched = true}) {
+    if (touched) _dirty = true;
     final now = _clock();
     _hold.removeWhere((_, t) => !now.isBefore(t));
     final all = [..._held, ...radio.takeChunks()];
@@ -620,6 +665,7 @@ class LiveBackend extends Backend with RustMedia {
         _pending.add(const MeshEv(EvKind.changed));
       case BleData(:final link, :final data):
         radio.onChunk(link: link, data: data, nowMs: _now);
+        _dirty = true;
       case BleRssi(:final link, :final rssi):
         radio.setRssi(link: link, rssi: rssi);
         _signals[_devAdv[_linkDevice[link]]]?.add(_clock(), rssi);

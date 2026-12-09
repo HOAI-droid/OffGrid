@@ -50,6 +50,10 @@ abstract class Radio implements RustOpaqueInterface {
   /// Neue Verbindung. `chunk` = nutzbare Bytes pro BLE-Schreibvorgang.
   void linkUp({required int link, required int chunk, required BigInt nowMs});
 
+  /// Gespeichertes Abbild laden, direkt nach dem Start. `false` bei einer
+  /// beschaedigten oder fremden Datei; der Zustand bleibt dann leer.
+  bool loadState({required List<int> data, required BigInt nowMs});
+
   void markRead({required int msgId, required BigInt nowMs});
 
   /// Gueltige Punkte der Lagekarte, neueste zuerst.
@@ -76,6 +80,10 @@ abstract class Radio implements RustOpaqueInterface {
 
   /// Alle bekannten Sicherheitsmeldungen, neueste zuerst.
   List<Payload> safes();
+
+  /// Verschluesseltes Abbild des Zustands zum Speichern (ueberlebt einen
+  /// Neustart der App: getragene Nachrichten, Warteschlange, Lagekarte ...).
+  Uint8List saveState({required BigInt nowMs});
 
   /// Beliebiger Inhalt (Umfrage, Position, Foto, Sprache ...). Grosse Inhalte
   /// werden im Kern automatisch in Fragmente geteilt.
@@ -149,6 +157,9 @@ abstract class Radio implements RustOpaqueInterface {
   void setProtect({required int mode});
 
   void setRssi({required int link, required int rssi});
+
+  /// Hoechstens so viele Bytes getragene Nachrichten (Browser: wenig Platz).
+  void setStoreLimit({required int bytes});
 
   /// Soll ich mich mit dem Geraet mit diesem Werbe-Namen verbinden?
   /// (Nur einer von beiden baut die Verbindung auf; zu Verschuetteten

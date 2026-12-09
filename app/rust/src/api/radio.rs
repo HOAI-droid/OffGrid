@@ -513,6 +513,26 @@ impl Radio {
         std::mem::take(&mut self.events)
     }
 
+    /// Verschluesseltes Abbild des Zustands zum Speichern (ueberlebt einen
+    /// Neustart der App: getragene Nachrichten, Warteschlange, Lagekarte ...).
+    #[frb(sync)]
+    pub fn save_state(&mut self, now_ms: u64) -> Vec<u8> {
+        self.node.save_state(now_ms)
+    }
+
+    /// Gespeichertes Abbild laden, direkt nach dem Start. `false` bei einer
+    /// beschaedigten oder fremden Datei; der Zustand bleibt dann leer.
+    #[frb(sync)]
+    pub fn load_state(&mut self, data: Vec<u8>, now_ms: u64) -> bool {
+        self.node.load_state(&data, now_ms).is_ok()
+    }
+
+    /// Hoechstens so viele Bytes getragene Nachrichten (Browser: wenig Platz).
+    #[frb(sync)]
+    pub fn set_store_limit(&mut self, bytes: u32) {
+        self.node.set_store_bytes(bytes as usize);
+    }
+
     /// Bytes, die gerade fuer fremde Nachrichten gespeichert sind.
     #[frb(sync)]
     pub fn stored(&self) -> u32 {

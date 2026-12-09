@@ -3,6 +3,7 @@
 // Nachricht, Quittungen, Sticker, Speichern.
 //
 // Braucht die Rust-Bibliothek fuer den Rechner:  cd rust && cargo build
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -310,5 +311,81 @@ void main() {
     // ausschalten
     anna.setQuietBlink(false);
     expect(anna.quietBlink, isFalse);
+  }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+  test('neustart: getragene nachricht kommt trotzdem an', () async {
+    final air = LoopbackAir();
+    final anna = await phone(air, 'anna');
+    final benKv = MemStore(), benSecret = MemSecret();
+    final ben = await phone(air, 'ben', kv: benKv, secret: benSecret);
+    final cara = await phone(air, 'cara');
+    await run(air, [anna, ben, cara], 1500);
+    anna.addContact(anna.nearby.firstWhere((n) => n.name == 'cara').key);
+    cara.addContact(cara.nearby.firstWhere((n) => n.name == 'anna').key);
+    air.separate(anna, cara);
+    air.separate(ben, cara);
+    await run(air, [anna, ben, cara], 500);
+
+    // ben traegt die nachricht, dann wird seine app beendet
+    anna.sendText(1, 'wasser am rathaus');
+    await run(air, [anna, ben, cara], 2000);
+    expect(ben.stats.stored, 1);
+    await ben.persist();
+    air.separate(anna, ben);
+    await ben.dispose();
+
+    // neu gestartet trifft ben auf cara
+    final ben2 = await LiveBackend.open(ble: air.device(), kv: benKv, secret: benSecret, clock: clock);
+    expect(ben2.stats.stored, 1);
+    air.separate(anna, ben2);
+    final ev = await run(air, [anna, ben2, cara], 3000);
+    printOnFailure('ben2: ${ben2.log.join("\n")}');
+    expect(ev[2].where((e) => e.kind == EvKind.message).single.text, 'wasser am rathaus');
+  }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+
+  test('neustart: eigene warteschlange und notruf gehen nicht verloren', () async {
+    final air = LoopbackAir();
+    final kv = MemStore(), secret = MemSecret();
+    final anna = await phone(air, 'anna', kv: kv, secret: secret);
+    final ben = await phone(air, 'ben');
+    await run(air, [anna, ben], 1500);
+    anna.addContact(anna.nearby.single.key);
+    ben.addContact(ben.nearby.single.key);
+    air.separate(anna, ben);
+    await run(air, [anna, ben], 500);
+
+    // allein: nachricht und notruf warten; der notruf sichert sofort
+    final s = anna.sendText(1, 'bin im keller');
+    anna.sendSos(50.11, 8.68, 20, 1);
+    await anna.dispose();
+
+    final again = await LiveBackend.open(ble: air.device(), kv: kv, secret: secret, clock: clock);
+    final ev = await run(air, [again, ben], 3000);
+    expect(ev[1].where((e) => e.kind == EvKind.message).single.text, 'bin im keller');
+    expect(ev[1].any((e) => e.kind == EvKind.sos), isTrue);
+    expect(ev[0].any((e) => e.kind == EvKind.delivered && e.msgId == s.msgId), isTrue);
+  }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+
+  test('zustand wird nach aenderungen von selbst gesichert; kaputter zustand = sauberer start', () async {
+    final air = LoopbackAir();
+    final kv = MemStore(), secret = MemSecret();
+    final anna = await phone(air, 'anna', kv: kv, secret: secret);
+    final ben = await phone(air, 'ben');
+    await run(air, [anna, ben], 1500 + LiveBackend.saveEvery.inMilliseconds);
+    final before = kv.data['state'];
+    anna.sendMark(MarkKinds.water, 50.1, 8.6);
+    await run(air, [anna, ben], LiveBackend.saveEvery.inMilliseconds + 200);
+    final saved = kv.data['state']!;
+    expect(saved, isNot(before));
+    // ohne neue aenderung wird nicht erneut geschrieben
+    await run(air, [anna, ben], 2 * LiveBackend.saveEvery.inMilliseconds);
+    expect(kv.data['state'], saved);
+    await anna.dispose();
+
+    kv.data['state'] = 'kaputt';
+    final a2 = await LiveBackend.open(ble: LoopbackAir().device(), kv: kv, secret: secret, clock: clock);
+    expect(a2.stats.stored, 0);
+    kv.data['state'] = base64Encode(List.filled(80, 7));
+    final a3 = await LiveBackend.open(ble: LoopbackAir().device(), kv: kv, secret: secret, clock: clock);
+    expect(a3.contacts.first.key, anna.contacts.first.key);
   }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
 }

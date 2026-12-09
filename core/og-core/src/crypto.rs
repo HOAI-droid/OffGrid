@@ -114,7 +114,9 @@ where
             if sender_hint(peer, day) != hint {
                 continue;
             }
-            let Ok(shared) = shared_secret(me, peer) else { continue };
+            let Ok(shared) = shared_secret(me, peer) else {
+                continue;
+            };
             let n = nonce(msg_id, day, direction(peer, &mine));
             if let Ok(p) = cipher(&day_key(&shared, day))
                 .decrypt(Nonce::from_slice(&n), Payload { msg: ct, aad })
@@ -148,7 +150,10 @@ impl Channel {
     pub fn seal(&self, day: u16, msg_id: [u8; 4], aad: &[u8], plain: &[u8]) -> Result<Vec<u8>> {
         let key = day_key(&self.key, day);
         let ct = cipher(&key)
-            .encrypt(Nonce::from_slice(&nonce(msg_id, day, 2)), Payload { msg: plain, aad })
+            .encrypt(
+                Nonce::from_slice(&nonce(msg_id, day, 2)),
+                Payload { msg: plain, aad },
+            )
             .map_err(|_| Error::Crypto)?;
         let h = blake(&[b"og/1/chint", &self.key, &day.to_be_bytes()]);
         let mut out = vec![h[0], h[1]];
@@ -163,13 +168,54 @@ impl Channel {
         for day in [today, today.wrapping_sub(1)] {
             if let Ok(p) = cipher(&day_key(&self.key, day)).decrypt(
                 Nonce::from_slice(&nonce(msg_id, day, 2)),
-                Payload { msg: &data[HINT_LEN..], aad },
+                Payload {
+                    msg: &data[HINT_LEN..],
+                    aad,
+                },
             ) {
                 return Some(p);
             }
         }
         None
     }
+}
+
+/// Schluessel fuer das gespeicherte Abbild des eigenen Knotens. Haengt nur am
+/// eigenen geheimen Schluessel (im Schluesselbund), nicht an Kontakten.
+fn state_key(me: &Identity) -> [u8; 32] {
+    blake(&[b"og/1/state", &me.secret_bytes()])
+}
+
+/// Abbild verschluesseln: `[nonce 12][chiffrat + tag 16]`.
+pub fn seal_state(me: &Identity, nonce: [u8; 12], plain: &[u8]) -> Vec<u8> {
+    let ct = cipher(&state_key(me))
+        .encrypt(
+            Nonce::from_slice(&nonce),
+            Payload {
+                msg: plain,
+                aad: b"og/1/state",
+            },
+        )
+        .expect("chacha20poly1305 verschluesselt immer");
+    let mut out = nonce.to_vec();
+    out.extend_from_slice(&ct);
+    out
+}
+
+/// Abbild entschluesseln; Fehler bei fremdem Schluessel oder beschaedigter Datei.
+pub fn open_state(me: &Identity, data: &[u8]) -> Result<Vec<u8>> {
+    if data.len() < 12 + 16 {
+        return Err(Error::Truncated);
+    }
+    cipher(&state_key(me))
+        .decrypt(
+            Nonce::from_slice(&data[..12]),
+            Payload {
+                msg: &data[12..],
+                aad: b"og/1/state",
+            },
+        )
+        .map_err(|_| Error::Crypto)
 }
 
 #[cfg(test)]
@@ -221,6 +267,10 @@ mod tests {
         let ch = Channel { key: [42; 32] };
         let s = ch.seal(5, [1; 4], b"k", b"camp nord").unwrap();
         assert_eq!(ch.open(5, [1; 4], b"k", &s).unwrap(), b"camp nord");
-        assert!(Channel { key: [43; 32] }.open(5, [1; 4], b"k", &s).is_none());
+        assert!(Channel { key: [43; 32] }
+            .open(5, [1; 4], b"k", &s)
+            .is_none());
     }
 }
+
+// ------------------------------------------------------------ abbild auf der platte

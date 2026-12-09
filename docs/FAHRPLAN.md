@@ -15,21 +15,11 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 |---|---|---|
 | 1 | Demo-Modus entfernt, rote Funk-Leiste mit Abhilfe-Knopf, SOS zeigt ehrlich „wartet auf verbindung“ | ad262fa |
 | 1b | Browser: Web Bluetooth zu OffGrid-Handys und LoRa-Modulen (Chrome/Edge), gelbe Leiste „verbinden“ | 43f4a2d |
+| 2 | Neustartfest: getragene Nachrichten, Warteschlange (auch SOS), Lagekarte, Stimmen, Gefunden, Sicherheitsmeldungen als verschlüsseltes Abbild | (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
 ### Stufe 1 – lebenswichtig
-
-**2. Weitergetragene Nachrichten überleben keinen Neustart** (`app/rust/src/api/radio.rs`)
-- Befund: Diese Daten liegen nur im Arbeitsspeicher und gehen verloren, wenn das System die App beendet:
-  - der Speicher für fremde Nachrichten (bis 2 MB),
-  - die eigene Warteschlange unbestätigter Nachrichten (auch ein wartendes SOS),
-  - die gelernten Wege.
-- Vorschlag:
-  - Im Rust-Kern ein Anhänge-Protokoll auf der Platte, gelegentlich verdichtet und beim Start geladen.
-  - Ebenso die Ausgangs-Warteschlange.
-  - Im Browser die gleiche Ablage im IndexedDB/localStorage.
-- Aufwand: mittel.
 
 **3. SOS mit Rückkanal**
 - Befund:
@@ -154,4 +144,4 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 
 ## Nächster Schritt
 
-Punkt 2 besprechen.
+Punkt 3 (SOS mit Rückkanal) besprechen.

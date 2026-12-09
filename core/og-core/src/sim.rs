@@ -364,6 +364,32 @@ impl Sim {
         s
     }
 
+    /// App von Knoten `i` neu starten: Zustand speichern, Knoten neu anlegen,
+    /// Zustand laden, bestehende Verbindungen wieder melden.
+    pub fn restart(&mut self, i: usize) {
+        let now = self.now;
+        let blob = self.nodes[i].save_state(now);
+        self.restart_with(i, Some(&blob));
+    }
+
+    /// Neustart mit einem beliebigen (oder keinem) gespeicherten Abbild.
+    /// Gibt zurueck, ob das Laden geklappt hat.
+    pub fn restart_with(&mut self, i: usize, blob: Option<&[u8]>) -> bool {
+        let now = self.now;
+        self.seq += 1;
+        let mut n = self.nodes[i].fresh(Box::new(TestRng(self.seq ^ 0x5eed ^ i as u64)));
+        let ok = blob.map(|b| n.load_state(b, now).is_ok()).unwrap_or(false);
+        self.nodes[i] = n;
+        for (j, _) in self.neighbors(i) {
+            self.nodes[i].link_up(j as LinkId, now);
+            self.nodes[j].link_down(i as LinkId);
+            self.nodes[j].link_up(i as LinkId, now);
+            self.pump(j);
+        }
+        self.pump(i);
+        ok
+    }
+
     pub fn messages(&self, node: usize) -> Vec<&Event> {
         self.events[node]
             .iter()
