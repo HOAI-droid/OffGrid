@@ -918,6 +918,214 @@ impl Bloom {
     }
 }
 
+// ---------------------------------------------------------------- SYNC-REQ
+
+/// Version des Bereichsabgleichs (`SYNC-REQ`, PROTOKOLL 3.4.2).
+pub const SYNC_VERSION: u8 = 1;
+
+/// Ein Stueck einer Abgleich-Nachricht. Bereiche schliessen lueckenlos an:
+/// der erste beginnt bei `lo` der Nachricht, jeder weitere bei `hi + 1`
+/// des vorigen. `Want` beansprucht keinen Bereich.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum SyncPart {
+    /// Bereich bis `hi` ist gleich, nichts zu tun.
+    Skip { hi: u32 },
+    /// Bereich bis `hi` in gleich breite Teile (`sync_children`), je Teil
+    /// Anzahl und Pruefsumme meiner IDs.
+    Split { hi: u32, kids: Vec<(u16, u32)> },
+    /// Alle meine IDs bis `hi`.
+    Ids { hi: u32, ids: Vec<u32> },
+    /// "Diese fehlen mir, schick sie."
+    Want { ids: Vec<u32> },
+}
+
+/// Abgleich-Nachricht: `[version 1][flags 1][lo 4][token 4, wenn eroeffnend][stuecke …]`.
+/// flags bit 0: eroeffnende Nachricht. Eroeffnen beide Seiten gleichzeitig,
+/// antwortet nur, wer das groessere Token hat (ein Abgleich statt zwei).
+/// Stuecke: `[0][hi 4]` · `[1][hi 4][n 1][(anzahl 2, pruefsumme 4) · n]` ·
+/// `[2][hi 4][n 1][ids 4·n]` · `[3][n 1][ids 4·n]`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct SyncMsg {
+    pub lo: u32,
+    /// nur in eroeffnenden Nachrichten
+    pub open: Option<u32>,
+    pub parts: Vec<SyncPart>,
+}
+
+impl SyncPart {
+    fn len(&self) -> usize {
+        match self {
+            SyncPart::Skip { .. } => 5,
+            SyncPart::Split { kids, .. } => 6 + 6 * kids.len(),
+            SyncPart::Ids { ids, .. } => 6 + 4 * ids.len(),
+            SyncPart::Want { ids } => 2 + 4 * ids.len(),
+        }
+    }
+    /// Ende des Bereichs (`None` bei `Want`).
+    pub fn hi(&self) -> Option<u32> {
+        match self {
+            SyncPart::Skip { hi } | SyncPart::Split { hi, .. } | SyncPart::Ids { hi, .. } => {
+                Some(*hi)
+            }
+            SyncPart::Want { .. } => None,
+        }
+    }
+}
+
+impl SyncMsg {
+    pub fn encode(&self) -> Vec<u8> {
+        let mut v = vec![SYNC_VERSION, self.open.is_some() as u8];
+        v.extend_from_slice(&self.lo.to_be_bytes());
+        if let Some(t) = self.open {
+            v.extend_from_slice(&t.to_be_bytes());
+        }
+        for p in &self.parts {
+            match p {
+                SyncPart::Skip { hi } => {
+                    v.push(0);
+                    v.extend_from_slice(&hi.to_be_bytes());
+                }
+                SyncPart::Split { hi, kids } => {
+                    v.push(1);
+                    v.extend_from_slice(&hi.to_be_bytes());
+                    v.push(kids.len() as u8);
+                    for (count, fp) in kids {
+                        v.extend_from_slice(&count.to_be_bytes());
+                        v.extend_from_slice(&fp.to_be_bytes());
+                    }
+                }
+                SyncPart::Ids { hi, ids } => {
+                    v.push(2);
+                    v.extend_from_slice(&hi.to_be_bytes());
+                    v.push(ids.len() as u8);
+                    for id in ids {
+                        v.extend_from_slice(&id.to_be_bytes());
+                    }
+                }
+                SyncPart::Want { ids } => {
+                    v.push(3);
+                    v.push(ids.len() as u8);
+                    for id in ids {
+                        v.extend_from_slice(&id.to_be_bytes());
+                    }
+                }
+            }
+        }
+        v
+    }
+
+    pub fn decode(b: &[u8]) -> Result<Self> {
+        let mut r = Reader::new(b);
+        if r.u8()? != SYNC_VERSION {
+            return Err(Error::Invalid("abgleich-version"));
+        }
+        let flags = r.u8()?;
+        let lo = r.u32()?;
+        let open = if flags & 1 != 0 { Some(r.u32()?) } else { None };
+        let mut parts = Vec::new();
+        while r.remaining() > 0 {
+            let p = match r.u8()? {
+                0 => SyncPart::Skip { hi: r.u32()? },
+                1 => {
+                    let hi = r.u32()?;
+                    let n = r.u8()? as usize;
+                    let kids = (0..n)
+                        .map(|_| Ok((r.u16()?, r.u32()?)))
+                        .collect::<Result<_>>()?;
+                    SyncPart::Split { hi, kids }
+                }
+                2 => {
+                    let hi = r.u32()?;
+                    let n = r.u8()? as usize;
+                    let ids = (0..n).map(|_| r.u32()).collect::<Result<_>>()?;
+                    SyncPart::Ids { hi, ids }
+                }
+                3 => {
+                    let n = r.u8()? as usize;
+                    let ids = (0..n).map(|_| r.u32()).collect::<Result<_>>()?;
+                    SyncPart::Want { ids }
+                }
+                _ => return Err(Error::Invalid("abgleich-stueck")),
+            };
+            parts.push(p);
+        }
+        Ok(SyncMsg { lo, open, parts })
+    }
+
+    /// Stuecke ab `lo` auf Nachrichten mit hoechstens `room` Byte verteilen.
+    /// Lange `Want`-Listen werden geteilt.
+    pub fn pack(lo: u32, open: Option<u32>, parts: Vec<SyncPart>, room: usize) -> Vec<SyncMsg> {
+        const WANT_MAX: usize = 40;
+        let mut out = Vec::new();
+        let head = 6 + if open.is_some() { 4 } else { 0 };
+        let mut cur = SyncMsg {
+            lo,
+            open,
+            parts: vec![],
+        };
+        let mut size = head;
+        let mut next_lo = lo;
+        let mut flat = Vec::new();
+        for p in parts {
+            match p {
+                SyncPart::Want { ids } if ids.len() > WANT_MAX => {
+                    for c in ids.chunks(WANT_MAX) {
+                        flat.push(SyncPart::Want { ids: c.to_vec() });
+                    }
+                }
+                p => flat.push(p),
+            }
+        }
+        for p in flat {
+            if size + p.len() > room && !cur.parts.is_empty() {
+                out.push(std::mem::replace(
+                    &mut cur,
+                    SyncMsg {
+                        lo: next_lo,
+                        open,
+                        parts: vec![],
+                    },
+                ));
+                size = head;
+            }
+            if let Some(hi) = p.hi() {
+                next_lo = hi.wrapping_add(1);
+            }
+            size += p.len();
+            cur.parts.push(p);
+        }
+        if !cur.parts.is_empty() {
+            out.push(cur);
+        }
+        out
+    }
+}
+
+/// Teile eines Bereichs `lo..=hi` fuer `SyncPart::Split`: bis zu 16 gleich
+/// breite Bereiche (`(lo, hi)`), auf beiden Seiten gleich berechnet.
+pub fn sync_children(lo: u32, hi: u32) -> Vec<(u32, u32)> {
+    let span = hi as u64 - lo as u64 + 1;
+    let step = span.div_ceil(16);
+    let mut out = Vec::with_capacity(16);
+    let mut a = lo as u64;
+    while a <= hi as u64 {
+        let b = (a + step - 1).min(hi as u64);
+        out.push((a as u32, b as u32));
+        a = b + 1;
+    }
+    out
+}
+
+/// Pruefsumme einer ID-Menge: Summe gemischter IDs (reihenfolgefrei).
+pub fn sync_fp(ids: &[u32]) -> u32 {
+    ids.iter().fold(0u32, |a, &id| {
+        let mut z = (id as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        a.wrapping_add((z ^ (z >> 31)) as u32)
+    })
+}
+
 // ---------------------------------------------------------------- FRAG
 
 /// Groesster Mesh-Rahmen (passt in ein LoRa-Paket mit Reserve). Groessere

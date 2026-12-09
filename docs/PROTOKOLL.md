@@ -85,8 +85,8 @@ byte  bits  feld
 | 4 | ROUTE-REP | Wegantwort |
 | 5 | TRACE | Ping/Traceroute: jeder Hop hängt 6 B an |
 | 6 | SOS | **unverschlüsselt, signiert**, Priorität 0, jeder leitet weiter |
-| 7 | SYNC-OFFER | „ich habe diese Nachrichten/Pakete“ (Bloom-Filter) |
-| 8 | SYNC-REQ | „schick mir diese“ |
+| 7 | SYNC-OFFER | alter Abgleich (Bloom-Filter, 64 B), nur noch für ältere Versionen (3.4.2) |
+| 8 | SYNC-REQ | Bereichsabgleich: Prüfsummen über ID-Bereiche, ID-Listen, „schick mir diese“ (3.4.2) |
 | 9 | FRAG | Fragment einer großen Nachricht |
 | 10 | SAFE | „ich bin in sicherheit“: **unverschlüsselt, signiert**, an alle (4.5) |
 | 11 | SEEK | Personensuche nach einem Namen, an alle (4.5) |
@@ -128,7 +128,7 @@ Quittungen und Antworten laufen über den **Rückweg**: Jeder Knoten merkt sich 
 
 - Jeder Knoten mit Speicher (Handy, Relais) hält nicht zugestellte Nachrichten bis zum Ablauf der Restlaufzeit, **maximal 24 h**.
 - **Speicherkontingent:** 2 MB pro Handy, 256 kB pro ESP32-Relais. Wird es voll, fallen zuerst große, alte Inhalte niedriger Priorität heraus.
-- Treffen sich zwei Knoten, tauschen sie per `SYNC-OFFER` einen Bloom-Filter ihrer gehaltenen IDs aus, etwa 64 B für ca. 50 Nachrichten. Dann holen sie nur das Fehlende.
+- Treffen sich zwei Knoten, gleichen sie per `SYNC-REQ` ab, was jeder kennt, und schicken sich nur das Fehlende (3.4.2).
 
 #### 3.4.1 Über einen Neustart hinweg (umgesetzt: `Node::save_state` / `load_state`)
 
@@ -147,6 +147,41 @@ Nicht erhalten: Verbindungen und gelernte Wege (gelten nach dem Neustart nicht m
 - **Laden:** erst vollständig lesen, dann übernehmen. Eine beschädigte oder fremde Datei ändert nichts (sauberer Start). Abgelaufenes fällt beim Laden weg; die Speichergrenze gilt sofort.
 - **Wann gespeichert wird:** höchstens alle 5 s, solange sich etwas tut; sofort bei SOS und wenn die App in den Hintergrund geht oder beendet wird. Schnell-Löschen entfernt das Abbild mit.
 - **Browser:** Speicher für fremde Nachrichten nur 512 kB (localStorage fasst wenige MB).
+
+#### 3.4.2 Abgleich beim Treffen (umgesetzt: Bereichsabgleich)
+
+Idee wie „Negentropy“: Beide Seiten vergleichen Prüfsummen über Bereiche des ID-Raums (IDs sind zufällige
+4 B, also gleichmäßig verteilt) und gehen nur dort tiefer, wo sie sich unterscheiden. Danach weiß jede Seite
+genau, was der anderen fehlt, ohne Lücken.
+
+- **Was zählt:** alle gesehenen, noch gültigen IDs speicherbarer Arten (auch schon aus dem Speicher
+  verdrängte: was man kennt, will man nicht noch einmal). Die Gruppen-ID großer Nachrichten zählt nicht,
+  nur ihre Fragmente.
+- **Nachricht** (`SYNC-REQ`, Priorität Status, max. 0 Sprünge, nur zum direkten Nachbarn, nie über Funk):
+  `[version 1 = 1][flags 1][lo 4][token 4, wenn eröffnend][stücke …]`. Die Stücke beschreiben lückenlos
+  aufeinanderfolgende Bereiche ab `lo`, jeder endet bei `hi` (einschließlich):
+  - `[0][hi 4]` gleich, nichts zu tun,
+  - `[1][hi 4][n 1][(anzahl 2, prüfsumme 4) · n]` geteilt: der Bereich in bis zu 16 gleich breite Teile, je
+    Teil Anzahl und Prüfsumme der eigenen IDs,
+  - `[2][hi 4][n 1][ids 4 B · n]` alle eigenen IDs im Bereich (bei höchstens 24),
+  - `[3][n 1][ids 4 B · n]` „diese fehlen mir, schick sie“ (belegt keinen Bereich).
+
+  Prüfsumme = Summe (mod 2³²) gemischter IDs (splitmix64, obere Hälfte verworfen). Eine Nachricht passt in
+  einen Rahmen (≤ 200 B); mehr geht auf mehrere Rahmen, jeder mit eigenem `lo`.
+- **Ablauf:** Bei einer neuen Verbindung eröffnet jede Seite mit dem ganzen ID-Raum (wenige IDs: als Liste,
+  sonst geteilt) und einem Zufalls-Token. Eröffnen beide, antwortet nur die Seite mit dem größeren Token.
+  Antwort je Stück: gleiche Teile abhaken, abweichende wieder teilen oder (bei ≤ 24 eigenen) als Liste
+  schicken. Auf eine Liste antwortet man mit dem, was der anderen fehlt (sofort senden), und „schick mir“
+  für das, was einem selbst fehlt. Nachrichten nur aus „gleich“ werden nicht gesendet.
+- **Reihenfolge beim Senden:** SOS → „ich komme“/„in Sicherheit“/„gefunden“/Suche → Text → Lagekarte und
+  Stimmen → Fotos, Sprache und Hintergrund, jeweils das Neueste zuerst. Was auf einer Verbindung schon
+  geschickt wurde, geht dort nicht noch einmal.
+- **Kosten (Simulation):** Kennen beide dasselbe (1500 Nachrichten), kostet ein Treffen 244 B. Mit 30 neuen
+  Nachrichten auf jeder Seite ~9,5 kB, davon ~3,4 kB die Nachrichten selbst. Der alte Bloom-Abgleich
+  hätte hier rund 1400 alte Nachrichten (~80 kB) erneut geschickt und dabei etwa 9 % übersehen.
+- **Ältere Versionen** schicken beim Verbinden einen Bloom-Filter (`SYNC-OFFER`, 64 B, die 100 neuesten
+  IDs) und ignorieren `SYNC-REQ`. Kommt ein solcher Filter, antwortet das Handy auf die alte Art (alles
+  nicht im Filter, in obiger Reihenfolge) und schickt einmal je Verbindung den eigenen Filter zurück.
 
 ### 3.5 Quittungen (Lesebestätigung)
 
@@ -174,7 +209,7 @@ weiterleiten, quittieren, auf Suchen antworten, Lesebestätigungen.
   sich deshalb nicht gegenseitig, außer mit der Option **„alle 60 s kurz sichtbar“**: Das Handy wirbt dann
   alle 50–70 s für 3 s unter einem zufälligen Namen (`og` + 6 Zufalls-Hex), nicht unter seiner Node-ID.
   Das andere leise Handy sucht ständig, sieht das Fenster und verbindet sich.
-- **Unsichtbar** gibt beim Abgleich (SYNC-OFFER) nur eigene Nachrichten heraus, keine fremden.
+- **Unsichtbar** gibt beim Abgleich nur eigene Nachrichten heraus, keine fremden.
 - Ehrlich: Jeder Funk ist ortbar. Auch „unsichtbar“ sendet, sobald man schreibt oder sich verbindet.
 - **Taschenrechner-Modus:** In der laufenden App wählbar (Code aus 4–8 Ziffern). Die App zeigt dann einen
   gewöhnlichen, funktionierenden Rechner und funkt darunter weiter; die eigentliche App bleibt unsichtbar im

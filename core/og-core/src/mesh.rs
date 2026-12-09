@@ -10,7 +10,7 @@
 //!
 //! Umgesetzt: gesteuertes Fluten mit Unterdrueckung, gelernte Wege, verborgener
 //! Absender mit Rueckweg, Quittungen (zugestellt / gelesen), Speichern und
-//! Weiterleiten bis 24 h mit Bloom-Abgleich, Traceroute, signierter SOS.
+//! Weiterleiten bis 24 h mit Bereichsabgleich beim Treffen, Traceroute, signierter SOS.
 //!
 //! Grosse Nachrichten (> [`wire::MAX_FRAME`]) werden einmal als Ganzes
 //! verschluesselt und dann in `Frag`-Rahmen geteilt. Jedes Fragment ist ein
@@ -25,11 +25,11 @@ use crate::crypto;
 use crate::identity::{Identity, NodeId, PublicId};
 use crate::wire::{
     self, AckState, Bloom, Coming, Found, FragHead, Header, Kind, Mark, Prio, Reassembly, Safe,
-    Seek, Sos, SosHelp, Trace, TraceHop, Vote,
+    Seek, Sos, SosHelp, SyncMsg, SyncPart, Trace, TraceHop, Vote,
 };
 use crate::{Error, Result};
 use rand_core::RngCore;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Kennung eines Nachbarn, vergeben vom Transport (BLE-Verbindung, LoRa = 0, ...).
 pub type LinkId = u32;
@@ -397,6 +397,12 @@ pub struct Node {
     groups_in: HashMap<[u8; 4], GroupIn>,
     /// fertige grosse Nachricht -> ID des letzten Fragments (fuer die Lesequittung)
     group_last: HashMap<[u8; 4], [u8; 4]>,
+    /// je Nachbar: beim Abgleich schon geschickt (nichts doppelt)
+    sync_sent: HashMap<LinkId, HashSet<[u8; 4]>>,
+    /// Nachbarn (alte Version), denen wir unseren Bloom-Filter geschickt haben
+    bloom_sent: HashSet<LinkId>,
+    /// unser Token beim Eroeffnen des Abgleichs je Nachbar
+    sync_open: HashMap<LinkId, u32>,
     pending: BTreeMap<[u8; 4], Pending>,
     acks: BTreeMap<LinkId, (u64, Vec<(u16, AckState)>)>,
     actions: Vec<Action>,
@@ -438,6 +444,59 @@ pub struct Node {
     pub braked: u64,
 }
 
+/// Rahmen fuer den Abgleich: (Rang, neueste zuerst, ID, Rahmen).
+type SyncOut = (u8, std::cmp::Reverse<u64>, [u8; 4], Vec<u8>);
+
+/// Groesste Zahl eigener IDs in einem Bereich, die als Liste statt als
+/// Teilung mit Pruefsummen geht.
+const SYNC_IDS_MAX: usize = 24;
+
+/// Eigene IDs im Bereich `lo..=hi` (aus der sortierten Liste).
+fn sync_range(have: &[u32], lo: u32, hi: u32) -> &[u32] {
+    let a = have.partition_point(|&x| x < lo);
+    let b = have.partition_point(|&x| x <= hi);
+    &have[a..b.max(a)]
+}
+
+fn sync_count(ids: &[u32]) -> u16 {
+    ids.len().min(u16::MAX as usize) as u16
+}
+
+/// Bereich `lo..=hi` beschreiben: wenige IDs als Liste, sonst geteilt in 16
+/// mit Anzahl und Pruefsumme je Teil.
+fn sync_split(have: &[u32], lo: u32, hi: u32) -> Vec<SyncPart> {
+    let all = sync_range(have, lo, hi);
+    if all.len() <= SYNC_IDS_MAX || (hi - lo) < 16 {
+        return vec![SyncPart::Ids {
+            hi,
+            ids: all.to_vec(),
+        }];
+    }
+    let kids = wire::sync_children(lo, hi)
+        .into_iter()
+        .map(|(a, b)| {
+            let part = sync_range(have, a, b);
+            (sync_count(part), wire::sync_fp(part))
+        })
+        .collect();
+    vec![SyncPart::Split { hi, kids }]
+}
+
+/// Reihenfolge beim Abgleich: 0 SOS, 1 Hilfe/Sicherheit/Gefunden/Suche,
+/// 2 Text, 3 Lagekarte, 4 Medien und Hintergrund.
+fn sync_rank(frame: &[u8]) -> u8 {
+    let Ok((h, _)) = Header::decode(frame) else {
+        return 9;
+    };
+    match h.kind {
+        Kind::Sos => 0,
+        Kind::SosHelp | Kind::Safe | Kind::Found | Kind::Seek => 1,
+        Kind::Data if h.prio != Prio::BACKGROUND => 2,
+        Kind::Mark | Kind::Vote => 3,
+        _ => 4,
+    }
+}
+
 fn ttl_units(remaining_ms: u64) -> u8 {
     remaining_ms
         .div_ceil(wire::TTL_UNIT_MS)
@@ -467,6 +526,9 @@ impl Node {
             groups_out: HashMap::new(),
             groups_in: HashMap::new(),
             group_last: HashMap::new(),
+            sync_sent: HashMap::new(),
+            bloom_sent: HashSet::new(),
+            sync_open: HashMap::new(),
             pending: BTreeMap::new(),
             acks: BTreeMap::new(),
             actions: vec![],
@@ -525,6 +587,11 @@ impl Node {
         self.cfg.store_bytes = bytes;
         self.trim_store();
     }
+    /// IDs, die dieses Handy kennt und beim Abgleich als "habe ich" meldet.
+    pub fn known_ids(&self, now: u64) -> Vec<u32> {
+        self.sync_have(now)
+    }
+
     /// Anzahl gespeicherter (noch nicht zugestellter) Nachrichten.
     pub fn stored(&self) -> usize {
         self.store.len()
@@ -544,7 +611,19 @@ impl Node {
 
     pub fn link_up(&mut self, link: LinkId, now: u64) {
         self.links.insert(link);
-        // "das habe ich schon" – der andere schickt uns, was fehlt
+        self.sync_sent.remove(&link);
+        self.bloom_sent.remove(&link);
+        // Bereichsabgleich (PROTOKOLL 3.4.2): ueber den ganzen ID-Raum
+        let token = self.rng.next_u32();
+        self.sync_open.insert(link, token);
+        let have = self.sync_have(now);
+        let parts = sync_split(&have, 0, u32::MAX);
+        self.send_sync(link, 0, Some(token), parts);
+    }
+
+    /// Alter Abgleich: Bloom-Filter ueber die 100 neuesten IDs (nur fuer
+    /// Nachbarn mit aelterer Version, die uns ihren Filter geschickt haben).
+    fn send_bloom(&mut self, link: LinkId) {
         let mut bloom = Bloom::default();
         let mut recent: Vec<(&[u8; 4], &Meta)> = self
             .seen
@@ -562,15 +641,163 @@ impl Node {
             NodeId::REVERSE,
         );
         h.max_hops = 0;
-        let _ = now;
         self.actions.push(Action::Send {
             link,
             frame: wire::frame(&h, &bloom.0),
         });
     }
 
+    /// Was wir haben (gesehen, noch gueltig, speicherbar), sortiert. Grosse
+    /// Nachrichten zaehlen nur mit ihren Fragmenten, nicht mit der Gruppen-ID.
+    fn sync_have(&self, now: u64) -> Vec<u32> {
+        let mut v: Vec<u32> = self
+            .seen
+            .iter()
+            .filter(|(id, m)| {
+                m.expires > now
+                    && m.kind.store_and_forward()
+                    && !self.group_last.contains_key(*id)
+                    && !self.groups_out.contains_key(*id)
+            })
+            .map(|(id, _)| u32::from_be_bytes(*id))
+            .collect();
+        v.sort_unstable();
+        v
+    }
+
+    fn send_sync(&mut self, link: LinkId, lo: u32, open: Option<u32>, parts: Vec<SyncPart>) {
+        let room = wire::MAX_FRAME - wire::HEADER_LEN;
+        for msg in SyncMsg::pack(lo, open, parts, room) {
+            let mut h = Header::new(Kind::SyncReq, Prio::STATUS, self.new_id(), NodeId::REVERSE);
+            h.max_hops = 0;
+            self.actions.push(Action::Send {
+                link,
+                frame: wire::frame(&h, &msg.encode()),
+            });
+        }
+    }
+
+    /// Abgleich-Nachricht beantworten: gleiche Bereiche abhaken, abweichende
+    /// teilen oder als Liste schicken, Fehlendes senden bzw. anfordern.
+    fn on_sync(&mut self, link: LinkId, msg: SyncMsg, now: u64) {
+        // beide haben eroeffnet: nur einer antwortet
+        if let (Some(theirs), Some(&mine)) = (msg.open, self.sync_open.get(&link)) {
+            if mine < theirs {
+                return;
+            }
+        }
+        let have = self.sync_have(now);
+        let mut lo = msg.lo;
+        let mut reply: Vec<SyncPart> = Vec::new();
+        let mut give: Vec<u32> = Vec::new();
+        // ID-Raum zu Ende: danach zaehlen nur noch Anforderungen
+        let mut ended = false;
+        for part in msg.parts {
+            let end = part.hi();
+            if end.is_some() && (ended || end.is_some_and(|hi| hi < lo)) {
+                break; // kaputt: Bereiche muessen aufsteigen
+            }
+            match part {
+                SyncPart::Skip { hi } => reply.push(SyncPart::Skip { hi }),
+                SyncPart::Split { hi, kids } => {
+                    let parts = wire::sync_children(lo, hi);
+                    if parts.len() != kids.len() {
+                        break; // kaputt: andere Teilung
+                    }
+                    for ((a, b), (count, fp)) in parts.into_iter().zip(kids) {
+                        let mine = sync_range(&have, a, b);
+                        if sync_count(mine) == count && wire::sync_fp(mine) == fp {
+                            reply.push(SyncPart::Skip { hi: b });
+                        } else {
+                            reply.extend(sync_split(&have, a, b));
+                        }
+                    }
+                }
+                SyncPart::Ids { hi, ids } => {
+                    let theirs: HashSet<u32> = ids.iter().copied().collect();
+                    give.extend(
+                        sync_range(&have, lo, hi)
+                            .iter()
+                            .filter(|id| !theirs.contains(id)),
+                    );
+                    let want: Vec<u32> = ids
+                        .into_iter()
+                        .filter(|id| (lo..=hi).contains(id) && have.binary_search(id).is_err())
+                        .collect();
+                    reply.push(SyncPart::Skip { hi });
+                    if !want.is_empty() {
+                        reply.push(SyncPart::Want { ids: want });
+                    }
+                }
+                SyncPart::Want { ids } => give.extend(ids),
+            }
+            match end {
+                Some(u32::MAX) => ended = true,
+                Some(hi) => lo = hi + 1,
+                None => {}
+            }
+        }
+        let ids: Vec<[u8; 4]> = give.into_iter().map(u32::to_be_bytes).collect();
+        self.sync_give(link, ids, now);
+        // nur Abgehaktes: keine Antwort noetig
+        if reply.iter().all(|p| matches!(p, SyncPart::Skip { .. })) {
+            return;
+        }
+        // fuehrende "gleich"-Bereiche weglassen
+        let mut start = msg.lo;
+        while let Some(SyncPart::Skip { hi }) = reply.first() {
+            start = hi.wrapping_add(1);
+            reply.remove(0);
+        }
+        while matches!(reply.last(), Some(SyncPart::Skip { .. })) {
+            reply.pop();
+        }
+        // aufeinanderfolgende "gleich"-Bereiche zusammenfassen
+        let mut merged: Vec<SyncPart> = Vec::with_capacity(reply.len());
+        for p in reply {
+            if let (SyncPart::Skip { hi }, Some(SyncPart::Skip { hi: last })) =
+                (&p, merged.last_mut())
+            {
+                *last = *hi;
+                continue;
+            }
+            merged.push(p);
+        }
+        self.send_sync(link, start, None, merged);
+    }
+
+    /// Fehlende Nachrichten an einen Nachbarn: das Wichtigste zuerst
+    /// (SOS, Hilfe/Sicherheit, Text, Lagekarte, Medien), je das Neueste zuerst.
+    fn sync_give(&mut self, link: LinkId, ids: Vec<[u8; 4]>, now: u64) {
+        let sent = self.sync_sent.entry(link).or_default();
+        let mut out: Vec<SyncOut> = Vec::new();
+        for id in ids {
+            let Some(s) = self.store.get(&id) else {
+                continue;
+            };
+            if s.expires <= now || sent.contains(&id) {
+                continue;
+            }
+            // ohne weiterleiten nur eigene nachrichten anbieten
+            if !self.cfg.relay && !self.outbox.contains_key(&id) {
+                continue;
+            }
+            sent.insert(id);
+            let mut f = s.frame.clone();
+            f[9] = ttl_units(s.expires - now);
+            out.push((sync_rank(&f), std::cmp::Reverse(s.expires), id, f));
+        }
+        out.sort();
+        for (_, _, _, frame) in out {
+            self.actions.push(Action::Send { link, frame });
+        }
+    }
+
     pub fn link_down(&mut self, link: LinkId) {
         self.links.remove(&link);
+        self.sync_sent.remove(&link);
+        self.bloom_sent.remove(&link);
+        self.sync_open.remove(&link);
         self.routes.retain(|_, (l, _)| *l != link);
         self.acks.remove(&link);
     }
@@ -605,10 +832,10 @@ impl Node {
             b.extend_from_slice(&body);
             body = b;
         }
-        self.remember(id, None, &h, now);
         if wire::HEADER_LEN + body.len() > wire::MAX_FRAME {
             return self.send_fragments(id, &h, &body, now);
         }
+        self.remember(id, None, &h, now);
         let frame = wire::frame(&h, &body);
         self.outbox.insert(
             id,
@@ -1188,7 +1415,8 @@ impl Node {
     pub fn on_frame(&mut self, link: LinkId, bytes: &[u8], rx: RxInfo, now: u64) -> Result<()> {
         let (mut h, body) = Header::decode(bytes)?;
         // ueber die reichweite hinaus nur auf gelernten wegen (oder am ziel)
-        if h.kind != Kind::SyncOffer
+        let sync = matches!(h.kind, Kind::SyncOffer | Kind::SyncReq);
+        if !sync
             && h.hops >= h.max_hops
             && h.dst != self.node_id
             && self.route(h.dst, Some(link), now).is_none()
@@ -1264,7 +1492,7 @@ impl Node {
             }
             return Ok(());
         }
-        if h.kind != Kind::SyncOffer {
+        if !sync {
             self.remember(h.msg_id, Some(link), &h, now);
         }
 
@@ -1520,25 +1748,26 @@ impl Node {
                 }
             }
             Kind::SyncOffer => {
+                // Nachbar mit aelterer Version: alles, was nicht im Filter ist
                 let bloom = Bloom(body.try_into().map_err(|_| Error::Truncated)?);
-                let missing: Vec<Vec<u8>> = self
+                let missing: Vec<[u8; 4]> = self
                     .store
-                    .iter()
-                    .filter(|(id, s)| s.expires > now && !bloom.contains(**id))
-                    // ohne weiterleiten nur eigene nachrichten anbieten
-                    .filter(|(id, _)| self.cfg.relay || self.outbox.contains_key(*id))
-                    .map(|(_, s)| {
-                        let mut f = s.frame.clone();
-                        f[9] = ttl_units(s.expires - now);
-                        f
-                    })
+                    .keys()
+                    .filter(|id| !bloom.contains(**id))
+                    .copied()
                     .collect();
-                for frame in missing {
-                    self.actions.push(Action::Send { link, frame });
+                self.sync_give(link, missing, now);
+                // ... und unseren Filter, damit er uns auch schickt, was fehlt
+                if self.bloom_sent.insert(link) {
+                    self.send_bloom(link);
                 }
             }
+            Kind::SyncReq => {
+                let msg = SyncMsg::decode(body)?;
+                self.on_sync(link, msg, now);
+            }
             // reserviert / noch nicht umgesetzt
-            Kind::Announce | Kind::RouteReq | Kind::RouteRep | Kind::SyncReq => {}
+            Kind::Announce | Kind::RouteReq | Kind::RouteRep => {}
         }
         Ok(())
     }

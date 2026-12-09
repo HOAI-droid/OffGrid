@@ -17,6 +17,7 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 | 1b | Browser: Web Bluetooth zu OffGrid-Handys und LoRa-Modulen (Chrome/Edge), gelbe Leiste „verbinden“ | 43f4a2d |
 | 2 | Neustartfest: getragene Nachrichten, Warteschlange (auch SOS), Lagekarte, Stimmen, Gefunden, Sicherheitsmeldungen als verschlüsseltes Abbild | 3df3ed1 |
 | 3 | SOS mit Rückkanal: „von N geräten angezeigt“, „ich komme“ mit Zeit, antworten ohne Kontakt, Wiederholung alle 5 min mit Akku, „SOS beenden“ | 4102d1a |
+| 4 | Abgleich beim Treffen: Bereichsabgleich statt Bloom-Filter, ohne Lücken, Wichtigstes zuerst, alte Versionen weiter bedient | (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -25,15 +26,6 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 Erledigt (Punkte 1–3).
 
 ### Stufe 2 – Leistung, Datenrate, Akku
-
-**4. Abgleich beim Treffen** (`core/og-core/src/mesh.rs`, `link_up` / SyncOffer)
-- Befund:
-  - Der Bloom-Filter hat 512 Bit und nur die 100 neuesten IDs; bei vollem Speicher geht bei jedem Treffen fast alles Ältere erneut raus.
-  - Der Filter irrt in etwa 9 % der Fälle, sodass neue Nachrichten manchmal fehlen.
-- Vorschlag:
-  - Bereichsabgleich wie Negentropy (Prüfsummen über Zeitbereiche, nur Differenzen übertragen).
-  - Feste Reihenfolge beim Senden: SOS → in Sicherheit → Quittungen → Text → Medien, jeweils das Neueste zuerst.
-- Aufwand: mittel. Größter Hebel für die Datenmenge.
 
 **5. Bluetooth-Tempo (Android)** (`OgBlePlugin.kt`)
 - Befund: Schreiben ohne Antwort ist vorhanden. Es fehlen:
@@ -136,4 +128,4 @@ Erledigt (Punkte 1–3).
 
 ## Nächster Schritt
 
-Punkt 4 besprechen.
+Punkt 5 besprechen.
