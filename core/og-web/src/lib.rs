@@ -202,7 +202,7 @@ impl Guest {
 
     /// Notruf an alle (ohne Position: im Browser ueber http gibt es kein GPS).
     pub fn send_sos(&mut self, code: u8, now: f64) -> u32 {
-        let id = self.node.send_sos(Position::from_degrees(0.0, 0.0, NO_FIX_ACC, 0), code, now as u64);
+        let id = self.node.send_sos(Position::from_degrees(0.0, 0.0, NO_FIX_ACC, 0), code, None, now as u64);
         self.pump();
         u32::from_be_bytes(id)
     }

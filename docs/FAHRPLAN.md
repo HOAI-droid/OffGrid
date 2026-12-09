@@ -16,7 +16,7 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 | 1 | Demo-Modus entfernt, rote Funk-Leiste mit Abhilfe-Knopf, SOS zeigt ehrlich „wartet auf verbindung“ | ad262fa |
 | 1b | Browser: Web Bluetooth zu OffGrid-Handys und LoRa-Modulen (Chrome/Edge), gelbe Leiste „verbinden“ | 43f4a2d |
 | 2 | Neustartfest: getragene Nachrichten, Warteschlange (auch SOS), Lagekarte, Stimmen, Gefunden, Sicherheitsmeldungen als verschlüsseltes Abbild | 3df3ed1 |
-| 3 | SOS mit Rückkanal: „von N geräten angezeigt“, „ich komme“ mit Zeit, antworten ohne Kontakt, Wiederholung alle 5 min mit Akku, „SOS beenden“ | (dieser Stand) |
+| 3 | SOS mit Rückkanal: „von N geräten angezeigt“, „ich komme“ mit Zeit, antworten ohne Kontakt, Wiederholung alle 5 min mit Akku, „SOS beenden“ | 4102d1a |
 
 ## Offen, in vorgeschlagener Reihenfolge
 

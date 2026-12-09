@@ -939,7 +939,7 @@ mod tests {
         assert!(fi.wire_bytes > 200, "foto braucht mehrere rahmen");
         let pcm: Vec<i16> = (0..16_000).map(|i| ((i as f32 * 0.11).sin() * 9000.0) as i16).collect();
         air.r[0].send(k2.clone(), ct::voice_encode(pcm, 8000, ct::VOICE_1200).unwrap(), now).unwrap();
-        air.r[2].send_sos(50.11, 8.68, 15.0, 1, now).unwrap();
+        air.r[2].send_sos(50.11, 8.68, 15.0, 1, None, now).unwrap();
         let ev = air.run(15_000);
         let got: Vec<_> = ev[2].iter().filter(|e| e.kind == RadioEventKind::Message).collect();
         assert_eq!(got.len(), 3, "{got:?}");
