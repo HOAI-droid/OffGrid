@@ -239,6 +239,9 @@ abstract class S {
   String get cancel;
   String get matches;
   String get wifi;
+
+  /// Zuletzt gemessene Empfangsrate einer Verbindung, z. B. "zuletzt 42 kB/s".
+  String lastRate(String r);
   String get noWifi;
   String myAddress(String a);
   String get connect;

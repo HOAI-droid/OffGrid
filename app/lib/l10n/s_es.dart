@@ -328,6 +328,8 @@ class SEs implements S {
   @override
   String get wifi => 'wifi';
   @override
+  String lastRate(String r) => 'último $r';
+  @override
   String get noWifi => 'sin wifi. enciende un router o el punto de acceso\nde un móvil, ambos en la misma red.';
   @override
   String myAddress(String a) => 'mi dirección  $a\n'

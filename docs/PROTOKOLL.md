@@ -565,8 +565,23 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
   - Die Stückgröße ergibt sich aus der MTU (iOS meist 182 B, mindestens 20 B).
   - Fehlt ein Stück, wird nur dieses Paket verworfen. Die Mesh-Schicht wiederholt es.
 - **Pakete:** `0x01 HELLO` und `0x02 FRAME` (Mesh-Rahmen).
-  - HELLO (ca. 40 B): `version 1 B`, `öffentlicher Schlüssel 32 B`, `logo 2 B`, `profil-version 1 B`, `name`.
+  - HELLO (ca. 40 B): `version 1 B`, `öffentlicher Schlüssel 32 B`, `logo 2 B`, `profil-version 1 B`, `name`,
+    optional `max_write 2 B`: so groß darf die Gegenseite auf dieser Verbindung Stücke an mich schreiben
+    (ausgehandelte MTU − 3). Es fehlt, wenn der Transport die MTU nicht kennt. Ältere Versionen lesen darüber
+    hinweg.
   - Direkt nach dem Verbinden schickt jede Seite ihr HELLO. Daraus entsteht die Liste „in der Nähe“.
+    Wird später eine größere MTU ausgehandelt, kommt ein neues HELLO mit dem neuen Wert.
+  - Ist `max_write` größer als die eigene Stückgröße, schreibt man ab dann in dieser Größe (bis 512 B).
+    Das braucht vor allem der Browser (siehe unten).
+- **Tempo (Android):** Das verbindende Handy handelt MTU 517 aus (Stücke bis 512 B). Gehen auf einer
+  Verbindung mehr als 2 kB pro Sekunde hinaus (Fotos, Sprache, großer Abgleich), schaltet die App auf
+  „Turbo“: hohe Verbindungspriorität (nur die verbindende Seite kann das) und 2M-PHY, wenn das Gerät sie
+  kann. Nach 3 s ohne viel Verkehr geht es zurück auf ausgewogen und 1M-PHY. Bei Textnachrichten bleibt
+  alles sparsam. iOS regelt MTU, PHY und Takt selbst.
+- **Messen:** Nach jeder Übertragung ab 4 kB zeigt der Mesh-Bildschirm bei der Verbindung „zuletzt x kB/s“
+  (Empfangsrate des Schubs).
+- **Langstrecke (Coded PHY):** noch nicht. Sie braucht erweitertes Advertising, viele Handys und iOS
+  können sie nicht, und für Reichweite ist LoRa da.
 - **Kontakt:** Ein Kontakt wird nur von Hand hinzugefügt, nach dem Vergleich der Fingerabdrücke. Nachrichten von Nicht-Kontakten kann der Knoten nicht entschlüsseln; er leitet sie nur weiter.
 - **Offen:**
   - Das HELLO verrät den öffentlichen Schlüssel allen in Reichweite. Später könnte es nur noch Kontakten gegenüber vollständig sein.
@@ -577,7 +592,7 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
 - Chrome und Edge (Android, Windows, macOS, Linux) können über Web Bluetooth nur Zentrale sein. Der Browser wirbt nicht und sucht nicht selbst.
 - Der Nutzer wählt ein Gerät in der Auswahl des Browsers (Filter: OffGrid-Dienst `4f470001-…`). Das kann ein OffGrid-Handy oder ein OffGrid-LoRa-Modul sein. Browser untereinander gehen nicht.
 - Ablauf wie bei Handys: Benachrichtigungen auf `TX` einschalten (erst dann legt die Gegenstelle die Verbindung an), dann HELLO und Mesh-Abgleich über `RX`.
-- Web Bluetooth verrät die ausgehandelte MTU nicht. Der Browser schreibt deshalb Stücke von höchstens 20 B; die Gegenstelle sendet in ihrer eigenen Stückgröße.
+- Web Bluetooth verrät die ausgehandelte MTU nicht. Der Browser schreibt deshalb zuerst Stücke von 20 B. Nennt das Handy im HELLO `max_write` (die MTU, die es für genau diese Verbindung kennt), schreibt der Browser danach in dieser Größe. Auf dem Mac schneidet der Browser zu große Stücke stillschweigend ab, deshalb wird nicht einfach ausprobiert. Die Gegenstelle sendet ohnehin in ihrer eigenen Stückgröße. LoRa-Module nennen `max_write` noch nicht; zu ihnen bleibt es bei 20 B.
 - Reißt die Verbindung ab, versucht der Browser es einige Male neu, ohne neue Auswahl.
 - Safari (iPhone) und Firefox können kein Web Bluetooth. Dort bleibt das WLAN eines OffGrid-Handys (6.2).
 

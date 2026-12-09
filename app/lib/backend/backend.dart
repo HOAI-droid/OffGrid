@@ -134,12 +134,19 @@ class Nearby {
     required this.logoStyle,
     required this.logoVariant,
     this.rssi = -70,
+    this.rate = 0,
   });
   final int link;
   final String key, name, handle, fingerprint;
   final int logoStyle, logoVariant, rssi;
 
-  Nearby withRssi(int r) => Nearby(
+  /// Zuletzt gemessene Empfangsrate (Bytes/s) bei einer groesseren Uebertragung, 0 = noch keine.
+  final int rate;
+
+  Nearby withRssi(int r) => _copy(rssi: r);
+  Nearby withRate(int bytesPerS) => _copy(rate: bytesPerS);
+
+  Nearby _copy({int? rssi, int? rate}) => Nearby(
         link: link,
         key: key,
         name: name,
@@ -147,8 +154,13 @@ class Nearby {
         fingerprint: fingerprint,
         logoStyle: logoStyle,
         logoVariant: logoVariant,
-        rssi: r,
+        rssi: rssi ?? this.rssi,
+        rate: rate ?? this.rate,
       );
+
+  /// "42 kB/s" bzw. "850 B/s".
+  static String rateText(int bytesPerS) =>
+      bytesPerS >= 1000 ? '${(bytesPerS / 1000).round()} kB/s' : '$bytesPerS B/s';
 }
 
 /// [EvKind.changed]: Kontakte, Nachbarn oder Funkzustand haben sich geaendert.

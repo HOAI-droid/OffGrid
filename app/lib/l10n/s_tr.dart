@@ -330,6 +330,8 @@ class STr implements S {
   @override
   String get wifi => 'wifi';
   @override
+  String lastRate(String r) => 'son $r';
+  @override
   String get noWifi => 'wifi yok. bir modem ya da telefon hotspot\'u aç,\niki telefon aynı ağda olsun.';
   @override
   String myAddress(String a) => 'adresim  $a\n'

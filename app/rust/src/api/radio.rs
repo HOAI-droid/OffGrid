@@ -48,6 +48,9 @@ pub enum RadioEventKind {
     /// Ein Unbekannter hat auf meinen Notruf geantwortet: `key`, jetzt vorlaeufiger
     /// Kontakt. Die Nachricht folgt als `Message`.
     SosContact,
+    /// Empfangsrate einer Verbindung nach einer groesseren Uebertragung:
+    /// `link`, `msg_id` = Bytes pro Sekunde.
+    LinkRate,
 }
 
 /// "Ich komme" fuer die App.
@@ -173,6 +176,31 @@ struct LinkState {
     codec: LinkCodec,
     peer: Option<Hello>,
     rssi: i16,
+    /// laufender Empfangsschub: Beginn, letztes Stueck, Bytes
+    rx_start: u64,
+    rx_last: u64,
+    rx_bytes: u64,
+}
+
+/// Ab so vielen Bytes am Stueck wird die Rate gemeldet.
+const RATE_MIN_BYTES: u64 = 4096;
+/// So lange Pause beendet einen Empfangsschub.
+const RATE_GAP_MS: u64 = 1000;
+
+impl LinkState {
+    fn new(codec: LinkCodec) -> Self {
+        Self { codec, peer: None, rssi: -70, rx_start: 0, rx_last: 0, rx_bytes: 0 }
+    }
+}
+
+/// Was die Gegenseite an uns schreiben darf: nur, wenn der Transport die
+/// ausgehandelte Groesse kennt (mehr als das Minimum von 20 B).
+fn max_write(chunk: u32) -> u16 {
+    if chunk as usize > link::MIN_CHUNK {
+        chunk.min(512) as u16
+    } else {
+        0
+    }
 }
 
 #[frb(opaque)]
@@ -240,7 +268,7 @@ impl Radio {
         let id = Identity::from_secret(s);
         let logo = Logo::new(logo_style, logo_variant & 0x0fff).map_err(|e| anyhow::anyhow!("{e:?}"))?;
         let hello_name = name.clone();
-        let hello = Hello { key: id.public(), logo, profile_version: 1, name };
+        let hello = Hello { key: id.public(), logo, profile_version: 1, name, max_write: 0 };
         Ok(Radio {
             node: Node::new(id, Box::new(OsRng), Config::default()),
             hello,
@@ -343,10 +371,11 @@ impl Radio {
     #[frb(sync)]
     pub fn link_up(&mut self, link: u32, chunk: u32, now_ms: u64) {
         let mut codec = LinkCodec::new(chunk as usize);
-        for data in codec.split(&Packet::Hello(self.hello.clone())) {
+        let hello = Hello { max_write: max_write(chunk), ..self.hello.clone() };
+        for data in codec.split(&Packet::Hello(hello)) {
             self.out.push((0, Chunk { link, data }));
         }
-        self.links.insert(link, LinkState { codec, peer: None, rssi: -70 });
+        self.links.insert(link, LinkState::new(codec));
         self.node.link_up(link, now_ms);
         self.pump();
     }
@@ -354,7 +383,15 @@ impl Radio {
     #[frb(sync)]
     pub fn set_chunk(&mut self, link: u32, chunk: u32) {
         if let Some(l) = self.links.get_mut(&link) {
+            let grew = chunk as usize > l.codec.chunk();
             l.codec.set_chunk(chunk as usize);
+            // groessere Pakete ausgehandelt: der Gegenseite sagen (HELLO neu)
+            if grew && max_write(chunk) > 0 {
+                let hello = Hello { max_write: max_write(chunk), ..self.hello.clone() };
+                for data in l.codec.split(&Packet::Hello(hello)) {
+                    self.out.push((0, Chunk { link, data }));
+                }
+            }
         }
     }
 
@@ -384,8 +421,19 @@ impl Radio {
     pub fn on_chunk(&mut self, link: u32, data: Vec<u8>, now_ms: u64) {
         let Some(l) = self.links.get_mut(&link) else { return };
         let rssi = l.rssi;
+        if now_ms.saturating_sub(l.rx_last) > RATE_GAP_MS {
+            l.rx_start = now_ms;
+            l.rx_bytes = 0;
+        }
+        l.rx_last = now_ms;
+        l.rx_bytes += data.len() as u64;
         match l.codec.push(&data) {
             Some(Ok(Packet::Hello(h))) => {
+                // die Gegenseite kennt die ausgehandelte Groesse: groessere Stuecke
+                // schreiben (z. B. der Browser, der sie selbst nicht erfaehrt)
+                if h.max_write as usize > l.codec.chunk() {
+                    l.codec.set_chunk(h.max_write as usize);
+                }
                 let mut e = RadioEvent::new(RadioEventKind::Neighbor);
                 e.link = link;
                 e.key = hex(&h.key.0);
@@ -408,6 +456,16 @@ impl Radio {
 
     #[frb(sync)]
     pub fn tick(&mut self, now_ms: u64) {
+        for (&link, l) in self.links.iter_mut() {
+            if l.rx_bytes >= RATE_MIN_BYTES && now_ms.saturating_sub(l.rx_last) > RATE_GAP_MS {
+                let ms = l.rx_last.saturating_sub(l.rx_start).max(1);
+                let mut e = RadioEvent::new(RadioEventKind::LinkRate);
+                e.link = link;
+                e.msg_id = (l.rx_bytes * 1000 / ms).min(u32::MAX as u64) as u32;
+                self.events.push(e);
+                l.rx_bytes = 0;
+            }
+        }
         self.node.tick(now_ms);
         self.pump();
     }
@@ -840,6 +898,45 @@ mod tests {
             }
             ev
         }
+    }
+
+    #[test]
+    fn browser_learns_the_bigger_chunk_from_hello() {
+        let mut air = Air::new(&["browser", "handy"], 20);
+        air.wires.push(((0, 101), (1, 100)));
+        let now = air.now;
+        air.r[0].link_up(101, 20, now); // Browser: kennt die Paketgroesse nicht
+        air.r[1].link_up(100, 244, now); // Handy: ausgehandelt
+        air.run(300);
+        assert_eq!(air.r[0].links[&101].codec.chunk(), 244);
+        assert_eq!(air.r[1].links[&100].codec.chunk(), 244);
+        // spaeter noch groesser ausgehandelt: neues HELLO
+        air.r[1].set_chunk(100, 509);
+        air.run(300);
+        assert_eq!(air.r[0].links[&101].codec.chunk(), 509);
+    }
+
+    #[test]
+    fn rate_is_reported_after_a_bigger_transfer() {
+        let mut air = Air::new(&["ich", "anna"], 244);
+        air.connect(0, 1);
+        air.run(200);
+        let r = &mut air.r[0];
+        let t = 1_796_601_700_000u64;
+        for i in 0..40 {
+            r.on_chunk(101, vec![0x05; 244], t + i * 10); // 9760 B in 390 ms
+        }
+        r.tick(t + 500);
+        assert!(r.take_events().iter().all(|e| e.kind != RadioEventKind::LinkRate), "noch im Schub");
+        r.tick(t + 1_500);
+        let ev = r.take_events();
+        let e = ev.iter().find(|e| e.kind == RadioEventKind::LinkRate).expect("rate");
+        assert_eq!(e.link, 101);
+        assert_eq!(e.msg_id, 9760 * 1000 / 390);
+        // kleine Mengen melden nichts
+        r.on_chunk(101, vec![0x05; 100], t + 5_000);
+        r.tick(t + 7_000);
+        assert!(r.take_events().iter().all(|e| e.kind != RadioEventKind::LinkRate));
     }
 
     #[test]

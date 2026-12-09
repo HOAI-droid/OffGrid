@@ -328,6 +328,8 @@ class SPt implements S {
   @override
   String get wifi => 'wi-fi';
   @override
+  String lastRate(String r) => 'último $r';
+  @override
   String get noWifi => 'sem wi-fi. ligue um roteador ou o hotspot\nde um celular, os dois na mesma rede.';
   @override
   String myAddress(String a) => 'meu endereço  $a\n'

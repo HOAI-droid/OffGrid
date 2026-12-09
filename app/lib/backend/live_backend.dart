@@ -626,6 +626,7 @@ class LiveBackend extends Backend with RustMedia {
           logoStyle: e.logoStyle,
           logoVariant: e.logoVariant,
           rssi: _nearby[e.link]?.rssi ?? -70,
+          rate: _nearby[e.link]?.rate ?? 0,
         );
         // Profil eines Kontakts aktualisieren (Name/Logo einmalig per HELLO)
         final i = _peerIndex(e.key);
@@ -678,6 +679,12 @@ class LiveBackend extends Backend with RustMedia {
       case rs.RadioEventKind.sosContact:
         // Antwort auf meinen Notruf von einem Unbekannten: gehoert zu meinem Notruf
         if (_peerIndex(e.key) < 0) _addSosContact(e.key, _contacts.first.key);
+      case rs.RadioEventKind.linkRate:
+        final n = _nearby[e.link];
+        if (n != null) {
+          _nearby[e.link] = n.withRate(e.msgId);
+          _pending.add(const MeshEv(EvKind.changed));
+        }
     }
   }
 

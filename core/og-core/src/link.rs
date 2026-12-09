@@ -37,6 +37,10 @@ pub struct Hello {
     pub logo: Logo,
     pub profile_version: u8,
     pub name: String,
+    /// Groesste Stueckgroesse, die die Gegenseite auf dieser Verbindung an uns
+    /// schreiben darf (ausgehandelte BLE-Paketgroesse - 3). 0 = unbekannt, das
+    /// Feld fehlt dann. Aeltere Versionen lesen darueber hinweg.
+    pub max_write: u16,
 }
 
 impl Hello {
@@ -46,6 +50,9 @@ impl Hello {
         v.extend_from_slice(&self.logo.to_bytes());
         v.push(self.profile_version);
         put_short_str(&mut v, &self.name);
+        if self.max_write > 0 {
+            v.extend_from_slice(&self.max_write.to_be_bytes());
+        }
         v
     }
 
@@ -59,7 +66,8 @@ impl Hello {
         let logo = Logo::from_bytes(r.array()?);
         let profile_version = r.u8()?;
         let name = r.short_str()?;
-        Ok(Self { key, logo, profile_version, name })
+        let max_write = if r.remaining() >= 2 { r.u16()? } else { 0 };
+        Ok(Self { key, logo, profile_version, name, max_write })
     }
 }
 
@@ -216,6 +224,7 @@ mod tests {
             logo: Logo::new(6, 0xb6e).unwrap(),
             profile_version: 1,
             name: "anna".into(),
+            max_write: 0,
         }
     }
 
@@ -225,6 +234,16 @@ mod tests {
         let e = h.encode();
         assert!(e.len() <= 45, "{}", e.len());
         assert_eq!(Packet::decode(&e).unwrap(), Packet::Hello(h));
+    }
+
+    #[test]
+    fn hello_tells_how_big_we_may_write() {
+        let h = Hello { max_write: 244, ..hello() };
+        let e = h.encode();
+        assert_eq!(e.len(), hello().encode().len() + 2);
+        assert_eq!(Packet::decode(&e).unwrap(), Packet::Hello(h));
+        // alte Gegenseite ohne Feld: unbekannt
+        assert_eq!(Packet::decode(&hello().encode()).unwrap(), Packet::Hello(hello()));
     }
 
     #[test]

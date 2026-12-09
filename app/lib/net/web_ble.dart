@@ -40,7 +40,8 @@ abstract class GattLink {
   /// Verbinden, Dienst holen, Benachrichtigungen einschalten.
   Future<void> open(void Function(Uint8List data) onData);
 
-  /// Ein Stueck schreiben (hoechstens [WebBleTransport.writeChunk] Bytes).
+  /// Ein Stueck schreiben (anfangs [WebBleTransport.writeChunk] Bytes, nach dem HELLO
+  /// der Gegenseite bis zu deren Groesse).
   Future<void> write(Uint8List data);
 
   /// Wird gerufen, wenn die Verbindung abreisst.
@@ -59,6 +60,8 @@ class WebBleTransport implements PickTransport {
 
   /// Web Bluetooth verraet die ausgehandelte Paketgroesse nicht. 20 Bytes passen
   /// immer (kleinste BLE-Groesse); die Gegenseite sendet in ihrer eigenen Groesse.
+  /// Nennt sie im HELLO, wie gross wir schreiben duerfen, schreibt die Bruecke
+  /// danach in dieser Groesse (PROTOKOLL 6.1.1).
   static const writeChunk = 20;
 
   final _ctl = StreamController<BleEvent>.broadcast();

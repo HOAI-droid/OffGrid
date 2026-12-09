@@ -119,7 +119,10 @@ class _NearbyRow extends StatelessWidget {
               children: [
                 Text(n.handle, style: ogStyle(13, Og.bright, bold: true)),
                 Text(n.fingerprint, style: ogStyle(10, Og.dim)),
-                Text(n.link >= 0x10000 ? tr.wifi : '${bars(n.rssi)} ${n.rssi} dbm', style: ogStyle(10, Og.faint)),
+                Text(
+                    (n.link >= 0x10000 ? tr.wifi : '${bars(n.rssi)} ${n.rssi} dbm') +
+                        (n.rate > 0 ? ' · ${tr.lastRate(Nearby.rateText(n.rate))}' : ''),
+                    style: ogStyle(10, Og.faint)),
               ],
             ),
           ),

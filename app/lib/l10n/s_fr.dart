@@ -328,6 +328,8 @@ class SFr implements S {
   @override
   String get wifi => 'wifi';
   @override
+  String lastRate(String r) => 'dernier $r';
+  @override
   String get noWifi => 'pas de wifi. allume un routeur ou le partage\nde connexion d\'un téléphone, même réseau.';
   @override
   String myAddress(String a) => 'mon adresse  $a\n'

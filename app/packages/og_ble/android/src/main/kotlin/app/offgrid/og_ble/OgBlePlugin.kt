@@ -30,6 +30,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
+import android.os.SystemClock
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -65,6 +66,10 @@ class OgBlePlugin :
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         const val COMPANY_ID = 0xFFFF
         const val REQ = 0x4F47
+        /// Ab so vielen Bytes pro Sekunde auf einer Verbindung: Turbo an.
+        const val TURBO_BYTES = 2048
+        /// So lange ohne viel Verkehr: Turbo wieder aus.
+        const val TURBO_IDLE_MS = 3000L
     }
 
     private lateinit var ctx: Context
@@ -112,6 +117,13 @@ class OgBlePlugin :
     // Warteschlangen: pro Link hoechstens ein Stueck unterwegs
     private val queue = HashMap<Int, ArrayDeque<ByteArray>>()
     private val busy = HashSet<Int>()
+
+    // Turbo: waehrend grosser Uebertragungen hohe Verbindungsprioritaet und 2M-PHY,
+    // danach zurueck auf sparsam (PROTOKOLL 6.1.1)
+    private val turbo = HashSet<Int>()
+    private val winStart = HashMap<Int, Long>()
+    private val winBytes = HashMap<Int, Int>()
+    private val lastBulk = HashMap<Int, Long>()
 
     // ---------------------------------------------------------------- Flutter
 
@@ -250,6 +262,7 @@ class OgBlePlugin :
                 val data = call.argument<ByteArray>("data")
                 if (link != null && data != null) {
                     queue.getOrPut(link) { ArrayDeque() }.addLast(data)
+                    noteSend(link, data.size)
                     flush(link)
                 }
                 result.success(null)
@@ -361,6 +374,71 @@ class OgBlePlugin :
         (outLinks.values + inLinks.values).forEach { emit(mapOf("e" to "down", "link" to it)) }
         outLinks.clear(); outGatt.clear(); inLinks.clear(); inDevice.clear()
         queue.clear(); busy.clear(); connecting.clear()
+        turbo.clear(); winStart.clear(); winBytes.clear(); lastBulk.clear()
+    }
+
+    // ------------------------------------------------------------------ Turbo
+
+    private val le2m: Boolean
+        get() = Build.VERSION.SDK_INT >= 26 && adapter?.isLe2MPhySupported == true
+
+    private fun linkAlive(link: Int) = outGatt.containsKey(link) || inDevice.containsKey(link)
+
+    /// Viel zu senden (mehr als TURBO_BYTES in einer Sekunde): Turbo an.
+    private fun noteSend(link: Int, n: Int) {
+        val now = SystemClock.uptimeMillis()
+        if (now - (winStart[link] ?: 0L) > 1000L) {
+            winStart[link] = now
+            winBytes[link] = 0
+        }
+        val sum = (winBytes[link] ?: 0) + n
+        winBytes[link] = sum
+        if (sum < TURBO_BYTES) return
+        lastBulk[link] = now
+        if (turbo.add(link)) {
+            setSpeed(link, true)
+            main.postDelayed({ turboOff(link) }, TURBO_IDLE_MS)
+        }
+    }
+
+    private fun turboOff(link: Int) {
+        if (!turbo.contains(link)) return
+        if (!linkAlive(link)) {
+            turbo.remove(link); winStart.remove(link); winBytes.remove(link); lastBulk.remove(link)
+            return
+        }
+        val idle = SystemClock.uptimeMillis() - (lastBulk[link] ?: 0L)
+        if (idle < TURBO_IDLE_MS || (queue[link]?.size ?: 0) > 0) {
+            main.postDelayed({ turboOff(link) }, TURBO_IDLE_MS)
+            return
+        }
+        turbo.remove(link)
+        setSpeed(link, false)
+    }
+
+    /// Verbindungsprioritaet kann nur die Seite setzen, die verbunden hat (Central);
+    /// die PHY beide.
+    private fun setSpeed(link: Int, fast: Boolean) {
+        try {
+            val phy = if (fast) BluetoothDevice.PHY_LE_2M_MASK else BluetoothDevice.PHY_LE_1M_MASK
+            val g = outGatt[link]
+            if (g != null) {
+                g.requestConnectionPriority(
+                    if (fast) BluetoothGatt.CONNECTION_PRIORITY_HIGH else BluetoothGatt.CONNECTION_PRIORITY_BALANCED,
+                )
+                if (Build.VERSION.SDK_INT >= 26 && le2m) {
+                    g.setPreferredPhy(phy, phy, BluetoothDevice.PHY_OPTION_NO_PREFERRED)
+                }
+            } else {
+                val d = inDevice[link] ?: return
+                if (Build.VERSION.SDK_INT >= 26 && le2m) {
+                    server?.setPreferredPhy(d, phy, phy, BluetoothDevice.PHY_OPTION_NO_PREFERRED)
+                }
+            }
+            log(if (fast) "turbo an (link $link${if (le2m) ", 2M" else ""})" else "turbo aus (link $link)")
+        } catch (e: Exception) {
+            log("turbo: ${e.message}")
+        }
     }
 
     private fun newLink() = nextLink++
@@ -543,7 +621,7 @@ class OgBlePlugin :
             main.post {
                 if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                     // groessere Stuecke aushandeln, danach Dienste suchen
-                    if (!g.requestMtu(247)) g.discoverServices()
+                    if (!g.requestMtu(517)) g.discoverServices()
                 } else {
                     closeOut(g)
                 }

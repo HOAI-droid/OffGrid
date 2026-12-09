@@ -103,7 +103,7 @@ impl Guest {
         // Logo aus dem Schluessel, wie in der App ohne eigenes Profil
         let k = id.public().0;
         let logo = Logo::new(k[0] % 12, (u16::from(k[1]) << 4 | u16::from(k[2] >> 4)) & 0x0fff).map_err(|e| format!("{e:?}"))?;
-        let hello = Hello { key: id.public(), logo, profile_version: 1, name: name.chars().take(24).collect() };
+        let hello = Hello { key: id.public(), logo, profile_version: 1, name: name.chars().take(24).collect(), max_write: 0 };
         Ok(Guest { node: Node::new(id, Box::new(OsRng), Config::default()), hello, codec: None, out: vec![], events: vec![] })
     }
 

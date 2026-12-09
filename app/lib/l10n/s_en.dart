@@ -328,6 +328,8 @@ class SEn implements S {
   @override
   String get wifi => 'wifi';
   @override
+  String lastRate(String r) => 'last $r';
+  @override
   String get noWifi => 'no wifi. turn on a router or a phone hotspot,\nboth phones in the same network.';
   @override
   String myAddress(String a) => 'my address  $a\n'

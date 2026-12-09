@@ -328,6 +328,8 @@ class SDe implements S {
   @override
   String get wifi => 'wlan';
   @override
+  String lastRate(String r) => 'zuletzt $r';
+  @override
   String get noWifi => 'kein wlan. router oder hotspot eines handys an,\nbeide handys im selben netz.';
   @override
   String myAddress(String a) => 'meine adresse  $a\n'

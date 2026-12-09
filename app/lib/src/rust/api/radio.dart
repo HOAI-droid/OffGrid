@@ -8,7 +8,7 @@ import 'content.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `emit`, `hex`, `map_mark`, `new`, `peer_key`, `pump`, `unhex32`
+// These functions are ignored because they are not marked as `pub`: `emit`, `hex`, `map_mark`, `max_write`, `new`, `new`, `peer_key`, `pump`, `unhex32`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `LinkState`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
@@ -449,6 +449,10 @@ enum RadioEventKind {
   /// Ein Unbekannter hat auf meinen Notruf geantwortet: `key`, jetzt vorlaeufiger
   /// Kontakt. Die Nachricht folgt als `Message`.
   sosContact,
+
+  /// Empfangsrate einer Verbindung nach einer groesseren Uebertragung:
+  /// `link`, `msg_id` = Bytes pro Sekunde.
+  linkRate,
 }
 
 /// Groessen einer gesendeten Nachricht.

@@ -17,7 +17,8 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 | 1b | Browser: Web Bluetooth zu OffGrid-Handys und LoRa-Modulen (Chrome/Edge), gelbe Leiste „verbinden“ | 43f4a2d |
 | 2 | Neustartfest: getragene Nachrichten, Warteschlange (auch SOS), Lagekarte, Stimmen, Gefunden, Sicherheitsmeldungen als verschlüsseltes Abbild | 3df3ed1 |
 | 3 | SOS mit Rückkanal: „von N geräten angezeigt“, „ich komme“ mit Zeit, antworten ohne Kontakt, Wiederholung alle 5 min mit Akku, „SOS beenden“ | 4102d1a |
-| 4 | Abgleich beim Treffen: Bereichsabgleich statt Bloom-Filter, ohne Lücken, Wichtigstes zuerst, alte Versionen weiter bedient | (dieser Stand) |
+| 4 | Abgleich beim Treffen: Bereichsabgleich statt Bloom-Filter, ohne Lücken, Wichtigstes zuerst, alte Versionen weiter bedient | d67253a |
+| 5 | Bluetooth-Tempo: MTU 517, Turbo (Priorität + 2M) nur bei großen Übertragungen, Browser schreibt große Stücke, Anzeige „zuletzt x kB/s“ | (dieser Stand, auf Geräten zu messen) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -26,17 +27,6 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 Erledigt (Punkte 1–3).
 
 ### Stufe 2 – Leistung, Datenrate, Akku
-
-**5. Bluetooth-Tempo (Android)** (`OgBlePlugin.kt`)
-- Befund: Schreiben ohne Antwort ist vorhanden. Es fehlen:
-  - hohe Verbindungspriorität während Übertragungen,
-  - 2M-PHY,
-  - MTU 517 statt 247.
-- Vorschlag:
-  - Diese drei setzen, danach zurück auf sparsam.
-  - Optional Coded PHY (Long Range) für Reichweite.
-  - Den Browser mit größeren Stücken schreiben lassen als 20 B, z. B. Paketgröße über HELLO melden oder Prepared Writes in den Gegenstellen behandeln.
-- Aufwand: klein bis mittel. Messen nur auf echten Geräten.
 
 **6. Akku: Dauertakt** (`app/lib/backend/backend.dart`, ChatStore-Timer alle 100 ms)
 - Vorschlag:
@@ -126,6 +116,17 @@ Erledigt (Punkte 1–3).
 - MeshCore-Weg, analog zum Meshtastic-Weg.
 - Test auf echter Hardware: Handys, Heltec V3, XIAO S3 + Wio-SX1262, Meshtastic-Gerät.
 
+## Auf echten Geräten prüfen
+
+**Punkt 5 (Bluetooth-Tempo)**
+1. Zwei Android-Handys mit der alten Version: Kontakt hinzufügen, ein Foto (Punktbild, groß) schicken.
+   Beim Empfänger unter *mesh* bei der Verbindung „zuletzt x kB/s“ ablesen. Dreimal, Mittelwert notieren.
+2. Dasselbe mit der neuen Version. Im Protokoll (*mesh*, unten) muss „turbo an … 2M“ und nach ein paar
+   Sekunden „turbo aus“ stehen. Fehlt „2M“, kann eines der Handys kein 2M-PHY.
+3. Browser (Chrome) mit einem Handy verbinden und ein Foto vom Browser schicken: Rate beim Handy ablesen,
+   vorher/nachher vergleichen.
+4. Akku: eine Stunde verbunden mit nur Textnachrichten, alte und neue Version vergleichen (soll gleich sein).
+
 ## Nächster Schritt
 
-Punkt 5 besprechen.
+Punkt 6 besprechen.
