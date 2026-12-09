@@ -73,7 +73,6 @@ class OgMeshtastic(private val ctx: Context, messenger: BinaryMessenger) :
     init {
         methods.setMethodCallHandler(this)
         eventsCh.setStreamHandler(this)
-        ctx.registerReceiver(bondReceiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
     }
 
     fun dispose() {
@@ -201,6 +200,11 @@ class OgMeshtastic(private val ctx: Context, messenger: BinaryMessenger) :
                 main.postDelayed({ if (gatt === g && !up) enableNotify(g) }, 500)
             }
         }
+    }
+
+    // erst hier: bondReceiver muss schon angelegt sein
+    init {
+        ctx.registerReceiver(bondReceiver, IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED))
     }
 
     private val cb = object : BluetoothGattCallback() {

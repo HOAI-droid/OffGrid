@@ -297,10 +297,14 @@ void main() {
       final l = anna.ble as dynamic;
       if (l.hidden == false) names.add(l.name as String?);
     }
+    // ein gerade offenes Fenster (alle 50-70 s, 3 s lang) erst zugehen lassen
+    for (var i = 0; i < 10 && (anna.ble as dynamic).hidden == false; i++) {
+      await run(air, [anna, ben], 500);
+    }
     printOnFailure('anna: ${anna.log.join("\n")}\nben: ${ben.log.join("\n")}');
     expect(ben.nearby.map((n) => n.name), ['anna'], reason: 'ben hat anna im fenster gesehen und verbunden');
     expect(names, isNotEmpty);
-    expect(names.contains(anna.advertisedName), isFalse);
+    expect(names.contains(anna.radio.advName()), isFalse, reason: 'nie unter dem echten namen');
     expect(names.every((n) => n != null && RegExp(r'^og[0-9a-f]{6}$').hasMatch(n)), isTrue);
     expect((anna.ble as dynamic).hidden, isTrue, reason: 'nach dem fenster wieder unsichtbar');
     // ausschalten
