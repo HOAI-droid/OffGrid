@@ -418,4 +418,39 @@ abstract class S {
   String get calcCodeHint;
   String get calcStart;
   String get calcBadCode;
+
+  // ------------------------------------------------------------ rueckkanal zum notruf
+  /// Eigener Notruf: so viele Handys haben ihn angezeigt.
+  String sosHeard(int n);
+
+  /// So viele Helfer sind unterwegs.
+  String sosOnTheWay(int n);
+
+  /// Ankunft in [m] Minuten bzw. ohne Zeitangabe.
+  String sosEta(int m);
+  String get sosEtaNone;
+
+  /// Akkustand des Notrufenden.
+  String sosBattery(int b);
+
+  /// Hinweis: der Notruf wiederholt sich bis zur Entwarnung.
+  String get sosRepeatInfo;
+  String get sosEnd;
+  String get sosEndHint;
+
+  /// Entwarnung um [time].
+  String sosEnded(String time);
+  String get sosComeBtn;
+  String get sosComeChange;
+  String get sosReplyBtn;
+  String get sosMapBtn;
+  String get sosComeTitle;
+  String get sosComeWithPos;
+
+  /// Ich bin unterwegs ([eta] z. B. "ca. 10 min").
+  String sosYouComing(String eta);
+
+  /// Kontakt aus einem Notruf, noch nicht geprueft.
+  String get sosContactNote;
+  String get sosContactKeep;
 }

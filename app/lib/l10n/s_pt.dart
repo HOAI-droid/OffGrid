@@ -734,4 +734,58 @@ class SPt implements S {
 
   @override
   String get startFailed => 'o offgrid não conseguiu iniciar. feche e abra o app de novo; se não resolver, reinstale.';
+
+  @override
+  String sosHeard(int n) => n == 0 ? 'ainda não exibido em nenhum outro aparelho' : 'exibido em $n aparelho${n == 1 ? '' : 's'}';
+
+  @override
+  String sosOnTheWay(int n) => '$n a caminho';
+
+  @override
+  String sosEta(int m) => 'aprox. $m min';
+
+  @override
+  String get sosEtaNone => 'sem horário';
+
+  @override
+  String sosBattery(int b) => 'bateria $b %';
+
+  @override
+  String get sosRepeatInfo => 'repete a cada 5 min com posição e bateria até você encerrar';
+
+  @override
+  String get sosEnd => 'encerrar sos';
+
+  @override
+  String get sosEndHint => 'envia a todos o fim do alerta (“estou em segurança”)';
+
+  @override
+  String sosEnded(String time) => 'fim do alerta $time · em segurança';
+
+  @override
+  String get sosComeBtn => 'estou indo';
+
+  @override
+  String get sosComeChange => 'mudar horário';
+
+  @override
+  String get sosReplyBtn => 'responder';
+
+  @override
+  String get sosMapBtn => 'mapa';
+
+  @override
+  String get sosComeTitle => 'quando você chega? todos veem que você está indo.';
+
+  @override
+  String get sosComeWithPos => 'enviar também minha localização';
+
+  @override
+  String sosYouComing(String eta) => 'você está a caminho · $eta';
+
+  @override
+  String get sosContactNote => 'de um sos · não verificado · some 72 h após o fim do alerta';
+
+  @override
+  String get sosContactKeep => 'manter';
 }

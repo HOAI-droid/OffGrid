@@ -853,6 +853,78 @@ void main() {
     expect(fake.fixes, 2);
     done();
   });
+
+  test('eigener notruf wiederholt sich alle 5 min, nach der entwarnung nicht mehr', () async {
+    var now = DateTime(2026, 12, 7, 12);
+    final fake = FakeBackend();
+    final st = ChatStore(fake, autoTick: false, clock: () => now)
+      ..locate = (() async => (lat: 50.2, lon: 8.7, acc: 5.0))
+      ..battery = (() async => 33);
+    st.sendSos(50.1, 8.6, 10, 1, battery: 80);
+    expect(fake.sosSent.single.battery, 80);
+    now = now.add(const Duration(minutes: 4));
+    st.tick(100);
+    await Future<void>.delayed(Duration.zero);
+    expect(fake.sosSent.length, 1);
+    now = now.add(const Duration(minutes: 1));
+    st.tick(100);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    expect(fake.sosSent.length, 2);
+    expect(fake.sosSent.last, (lat: 50.2, lon: 8.7, battery: 33));
+    expect(st.sos.single.count, 2, reason: 'eine Kachel');
+
+    // Entwarnung: der Kern kennt sie, die Wiederholung hoert auf
+    final t0 = now.millisecondsSinceEpoch ~/ 1000;
+    fake.sosInfos.add(SosInfo(key: '', mine: true, lat: 50.2, lon: 8.7, accM: 5, code: 1, timeS: t0 - 1, endedS: t0, count: 2));
+    st.endSos();
+    expect(st.sosActive, isFalse);
+    now = now.add(const Duration(minutes: 11));
+    st.tick(100);
+    await Future<void>.delayed(Duration.zero);
+    expect(fake.sosSent.length, 2);
+  });
+
+  testWidgets('notruf mit rueckkanal: wer unterwegs ist, ich komme, akku', (t) async {
+    final fake = FakeBackend();
+    final store = await pumpApp(t, Stage.app, backend: fake);
+    final key = 'ab12' * 16, cara = 'cd34' * 16;
+    final t0 = DateTime(2026, 12, 7, 12, 40).millisecondsSinceEpoch ~/ 1000;
+    fake.sosInfos.add(SosInfo(
+        key: key,
+        mine: false,
+        lat: 50.1201,
+        lon: 8.6950,
+        accM: 12,
+        code: 1,
+        timeS: t0 - 300,
+        firstS: t0 - 900,
+        battery: 41,
+        count: 3,
+        hops: 3,
+        coming: [SosHelper(key: cara, name: 'cara', etaMin: 10, timeS: t0 - 120)]));
+    fake.inject(MeshEv(EvKind.sos,
+        hops: 3, attach: Attach(AttachKind.sos, lat: 50.1201, lon: 8.6950, accM: 12, num: 1, key: key, timeS: t0 - 300)));
+    store.tick(100);
+    await frames(t, 2);
+    await t.tap(find.text('!sos'));
+    await frames(t, 10);
+    expect(find.text(tr.sosOnTheWay(1)), findsOneWidget);
+    expect(find.textContaining('cara · ${tr.sosEta(10)}'), findsOneWidget);
+    expect(find.textContaining(tr.sosBattery(41)), findsOneWidget);
+    expect(find.textContaining(tr.sosRepeats(3)), findsOneWidget);
+    await t.ensureVisible(find.text(tr.sosComeBtn));
+    await frames(t, 2);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/sos_help.png'));
+
+    await t.tap(find.text(tr.sosComeBtn));
+    await frames(t, 3);
+    expect(find.text(tr.sosComeTitle), findsOneWidget);
+    await t.tap(find.text(tr.sosEta(15)));
+    await frames(t, 3);
+    expect(fake.comings, [(key, 15)]);
+    done();
+  });
 }
 
 /// Ersatz-Backend, das sich als Funk ausgibt (fuer den Hintergrund-Dienst).

@@ -42,6 +42,62 @@ pub enum RadioEventKind {
     Found,
     /// Lagekarte geaendert (neuer Punkt oder Stimme): [Radio::marks] neu lesen.
     Map,
+    /// Hilfe zu einem Notruf ("gehoert" oder "ich komme"): [Radio::sos_list] neu lesen.
+    /// Bei "ich komme": `key` = Notruf-Absender, `name` = Helfer.
+    SosHelp,
+    /// Ein Unbekannter hat auf meinen Notruf geantwortet: `key`, jetzt vorlaeufiger
+    /// Kontakt. Die Nachricht folgt als `Message`.
+    SosContact,
+}
+
+/// "Ich komme" fuer die App.
+#[derive(Clone, Debug)]
+pub struct ComingInfo {
+    /// Helfer (Hex)
+    pub helper: String,
+    pub name: String,
+    /// Minuten bis zur Ankunft, 0 = ohne Angabe
+    pub eta_min: u8,
+    pub time_s: u32,
+    /// Standort des Helfers, falls mitgeschickt
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+}
+
+/// Notruf mit Rueckkanal fuer die App (eigener oder fremder).
+#[derive(Clone, Debug)]
+pub struct SosEntry {
+    /// Absender (Hex)
+    pub key: String,
+    pub msg_id: u32,
+    pub mine: bool,
+    pub lat: f64,
+    pub lon: f64,
+    pub acc_m: f64,
+    pub code: u8,
+    pub battery: Option<u8>,
+    /// neueste Fassung / erste der Reihe (Sekunden seit 1970)
+    pub time_s: u32,
+    pub first_s: u32,
+    pub count: u32,
+    pub hops: u8,
+    /// eigener Notruf: so viele Handys haben ihn angezeigt
+    pub heard: u32,
+    /// Entwarnung (Sekunden seit 1970), falls gesendet
+    pub ended_s: Option<u32>,
+    pub coming: Vec<ComingInfo>,
+}
+
+/// Kurzname (`name#abcd`) zu einem Schluessel (Hex).
+#[frb(sync)]
+pub fn key_handle(key: String, name: String) -> String {
+    unhex32(&key).map_or_else(|| format!("{name}#????"), |k| PublicId(k).handle(&name))
+}
+
+/// Fingerprint zu einem Schluessel (Hex).
+#[frb(sync)]
+pub fn key_fingerprint(key: String) -> String {
+    unhex32(&key).map(|k| PublicId(k).fingerprint()).unwrap_or_default()
 }
 
 /// Punkt der Lagekarte fuer die App.
@@ -486,11 +542,88 @@ impl Radio {
     }
 
     #[frb(sync)]
-    pub fn send_sos(&mut self, lat: f64, lon: f64, acc_m: f64, code: u8, now_ms: u64) -> anyhow::Result<u32> {
+    pub fn send_sos(
+        &mut self,
+        lat: f64,
+        lon: f64,
+        acc_m: f64,
+        code: u8,
+        battery: Option<u8>,
+        now_ms: u64,
+    ) -> anyhow::Result<u32> {
         anyhow::ensure!((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon), "koordinate ungueltig");
-        let id = self.node.send_sos(Position::from_degrees(lat, lon, acc_m, 0), code, now_ms);
+        let id = self.node.send_sos(Position::from_degrees(lat, lon, acc_m, 0), code, battery, now_ms);
         self.pump();
         Ok(u32::from_be_bytes(id))
+    }
+
+    /// Eigener und fremde Notrufe mit "gehoert", "ich komme" und Entwarnung.
+    #[frb(sync)]
+    pub fn sos_list(&self, now_ms: u64) -> Vec<SosEntry> {
+        self.node
+            .sos_list(now_ms)
+            .into_iter()
+            .map(|i| SosEntry {
+                key: hex(&i.sos.sender.0),
+                msg_id: u32::from_be_bytes(i.msg_id),
+                mine: i.mine,
+                lat: i.sos.position.lat(),
+                lon: i.sos.position.lon(),
+                acc_m: i.sos.position.accuracy_m(),
+                code: i.sos.code,
+                battery: i.sos.battery,
+                time_s: i.sos.time_s,
+                first_s: i.first_s,
+                count: i.count,
+                hops: i.hops,
+                heard: i.heard,
+                ended_s: i.ended_s,
+                coming: i
+                    .coming
+                    .into_iter()
+                    .map(|c| ComingInfo {
+                        helper: hex(&c.helper.0),
+                        name: c.name,
+                        eta_min: c.eta_min,
+                        time_s: c.time_s,
+                        lat: c.position.map(|p| p.lat()),
+                        lon: c.position.map(|p| p.lon()),
+                    })
+                    .collect(),
+            })
+            .collect()
+    }
+
+    /// "Ich komme" zum Notruf von `sos_key` (an alle). `eta_min` 0 = ohne Zeit.
+    #[frb(sync)]
+    pub fn send_coming(
+        &mut self,
+        sos_key: String,
+        eta_min: u8,
+        lat: Option<f64>,
+        lon: Option<f64>,
+        now_ms: u64,
+    ) -> anyhow::Result<u32> {
+        let k = unhex32(&sos_key).ok_or_else(|| anyhow::anyhow!("schluessel ungueltig"))?;
+        let pos = match (lat, lon) {
+            (Some(a), Some(o)) if (-90.0..=90.0).contains(&a) && (-180.0..=180.0).contains(&o) => {
+                Some(Position::from_degrees(a, o, 50.0, 0))
+            }
+            _ => None,
+        };
+        let name = self.hello.name.clone();
+        let id = self.node.send_coming(PublicId(k), eta_min, pos, &name, now_ms);
+        self.pump();
+        Ok(u32::from_be_bytes(id))
+    }
+
+    /// Auf einen Notruf antworten, ohne Kontakt zu sein: der Absender wird Kontakt,
+    /// mein Schluessel geht mit, bis er antwortet.
+    #[frb(sync)]
+    pub fn sos_contact(&mut self, key: String) -> anyhow::Result<()> {
+        let k = unhex32(&key).ok_or_else(|| anyhow::anyhow!("schluessel ungueltig"))?;
+        self.node.sos_contact(PublicId(k));
+        Ok(())
     }
 
     #[frb(sync)]
@@ -623,6 +756,25 @@ impl Radio {
                 Event::Read { msg_id } => {
                     let mut e = RadioEvent::new(RadioEventKind::Read);
                     e.msg_id = u32::from_be_bytes(msg_id);
+                    e
+                }
+                Event::SosHeard { sos, .. } => {
+                    let mut e = RadioEvent::new(RadioEventKind::SosHelp);
+                    e.msg_id = u32::from_be_bytes(sos);
+                    e
+                }
+                Event::Coming { msg_id, coming, hops } => {
+                    let mut e = RadioEvent::new(RadioEventKind::SosHelp);
+                    e.key = hex(&coming.sos_sender.0);
+                    e.name = coming.name.clone();
+                    e.text = hex(&coming.helper.0);
+                    e.msg_id = u32::from_be_bytes(msg_id);
+                    e.hops = hops;
+                    e
+                }
+                Event::SosContact { key } => {
+                    let mut e = RadioEvent::new(RadioEventKind::SosContact);
+                    e.key = hex(&key.0);
                     e
                 }
                 _ => continue,

@@ -257,9 +257,33 @@ impl Sim {
     pub fn sos(&mut self, from: usize, code: u8) -> [u8; 4] {
         let now = self.now;
         let pos = crate::content::Position::from_degrees(50.11, 8.68, 10.0, 0);
-        let id = self.nodes[from].send_sos(pos, code, now);
+        let id = self.nodes[from].send_sos(pos, code, None, now);
         self.pump(from);
         id
+    }
+
+    /// Notruf mit Akkustand (eine weitere Fassung derselben Reihe).
+    pub fn sos_battery(&mut self, from: usize, code: u8, battery: u8, lat: f64) -> [u8; 4] {
+        let now = self.now;
+        let pos = crate::content::Position::from_degrees(lat, 8.68, 10.0, 0);
+        let id = self.nodes[from].send_sos(pos, code, Some(battery), now);
+        self.pump(from);
+        id
+    }
+
+    /// Helfer `from` ist zum Notruf von `to` unterwegs.
+    pub fn coming(&mut self, from: usize, to: usize, eta_min: u8) -> [u8; 4] {
+        let (now, p) = (self.now, self.nodes[to].public());
+        let id = self.nodes[from].send_coming(p, eta_min, None, "helfer", now);
+        self.pump(from);
+        id
+    }
+
+    /// Helfer `from` antwortet auf den Notruf von `to` (ohne Kontakt zu sein).
+    pub fn reply_sos(&mut self, from: usize, to: usize, c: &Content) -> [u8; 4] {
+        let p = self.nodes[to].public();
+        self.nodes[from].sos_contact(p);
+        self.send(from, to, c)
     }
 
     /// Retter `from` meldet Knoten `who` als gefunden.

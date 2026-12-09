@@ -734,4 +734,58 @@ class SDe implements S {
 
   @override
   String get startFailed => 'offgrid konnte nicht starten. bitte app schließen und neu öffnen; hilft das nicht, neu installieren.';
+
+  @override
+  String sosHeard(int n) => n == 0 ? 'noch auf keinem anderen gerät angezeigt' : 'angezeigt auf $n gerät${n == 1 ? '' : 'en'}';
+
+  @override
+  String sosOnTheWay(int n) => '$n unterwegs';
+
+  @override
+  String sosEta(int m) => 'ca. $m min';
+
+  @override
+  String get sosEtaNone => 'ohne zeit';
+
+  @override
+  String sosBattery(int b) => 'akku $b %';
+
+  @override
+  String get sosRepeatInfo => 'wiederholt sich alle 5 min mit position und akku, bis du es beendest';
+
+  @override
+  String get sosEnd => 'sos beenden';
+
+  @override
+  String get sosEndHint => 'sendet allen eine entwarnung („ich bin in sicherheit“)';
+
+  @override
+  String sosEnded(String time) => 'entwarnung $time · in sicherheit';
+
+  @override
+  String get sosComeBtn => 'ich komme';
+
+  @override
+  String get sosComeChange => 'zeit ändern';
+
+  @override
+  String get sosReplyBtn => 'antworten';
+
+  @override
+  String get sosMapBtn => 'karte';
+
+  @override
+  String get sosComeTitle => 'wann bist du da? alle sehen, dass du kommst.';
+
+  @override
+  String get sosComeWithPos => 'meinen standort mitsenden';
+
+  @override
+  String sosYouComing(String eta) => 'du bist unterwegs · $eta';
+
+  @override
+  String get sosContactNote => 'aus einem notruf · nicht geprüft · verschwindet 72 h nach der entwarnung';
+
+  @override
+  String get sosContactKeep => 'behalten';
 }

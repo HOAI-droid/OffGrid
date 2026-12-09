@@ -734,4 +734,58 @@ class SFr implements S {
 
   @override
   String get startFailed => "offgrid n'a pas pu démarrer. fermez et rouvrez l'app ; si cela ne suffit pas, réinstallez-la.";
+
+  @override
+  String sosHeard(int n) => n == 0 ? 'encore affiché sur aucun autre appareil' : 'affiché sur $n appareil${n == 1 ? '' : 's'}';
+
+  @override
+  String sosOnTheWay(int n) => '$n en route';
+
+  @override
+  String sosEta(int m) => 'env. $m min';
+
+  @override
+  String get sosEtaNone => 'sans heure';
+
+  @override
+  String sosBattery(int b) => 'batterie $b %';
+
+  @override
+  String get sosRepeatInfo => 'se répète toutes les 5 min avec position et batterie jusqu\'à ce que vous y mettiez fin';
+
+  @override
+  String get sosEnd => 'terminer le sos';
+
+  @override
+  String get sosEndHint => 'envoie à tous la fin d\'alerte (« je suis en sécurité »)';
+
+  @override
+  String sosEnded(String time) => 'fin d\'alerte $time · en sécurité';
+
+  @override
+  String get sosComeBtn => 'j\'arrive';
+
+  @override
+  String get sosComeChange => 'changer l\'heure';
+
+  @override
+  String get sosReplyBtn => 'répondre';
+
+  @override
+  String get sosMapBtn => 'carte';
+
+  @override
+  String get sosComeTitle => 'quand serez-vous là ? tout le monde voit que vous venez.';
+
+  @override
+  String get sosComeWithPos => 'envoyer aussi ma position';
+
+  @override
+  String sosYouComing(String eta) => 'vous êtes en route · $eta';
+
+  @override
+  String get sosContactNote => 'issu d\'un sos · non vérifié · disparaît 72 h après la fin d\'alerte';
+
+  @override
+  String get sosContactKeep => 'garder';
 }

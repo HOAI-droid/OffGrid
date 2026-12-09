@@ -388,4 +388,98 @@ void main() {
     final a3 = await LiveBackend.open(ble: LoopbackAir().device(), kv: kv, secret: secret, clock: clock);
     expect(a3.contacts.first.key, anna.contacts.first.key);
   }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+  test('notruf mit rueckkanal: gehoert, ich komme, antworten ohne kontakt, entwarnung', () async {
+    final air = LoopbackAir();
+    final kvA = MemStore(), secA = MemSecret();
+    final anna = await phone(air, 'anna', kv: kvA, secret: secA);
+    final ben = await phone(air, 'ben');
+    final sa = ChatStore(anna, autoTick: false, clock: clock);
+    final sb = ChatStore(ben, autoTick: false, clock: clock);
+    Future<void> go(int ms) async {
+      for (var t = 0; t < ms; t += 50) {
+        now = now.add(const Duration(milliseconds: 50));
+        if (t % 1000 == 0) air.announceAll();
+        sa.tick(50);
+        sb.tick(50);
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    await go(1500);
+    // keine Kontakte: anna ruft um Hilfe
+    sa.sendSos(50.11, 8.68, 20, 1, battery: 64);
+    await go(2000);
+    final al = sb.sos.single;
+    expect(al.peer, 0);
+    expect(al.attach.battery, 64);
+    expect(sa.mySos!.heard, 1, reason: 'ben hat ihn angezeigt');
+
+    // ben kommt (15 min) und schreibt, ohne Kontakt zu sein
+    sb.comeTo(al, 15);
+    final i = sb.replyTo(al);
+    expect(i, greaterThan(0));
+    expect(ben.contacts[i].fromSos, isTrue);
+    sb.send(i, 'bin unterwegs, bleib wo du bist');
+    await go(3000);
+    expect(sa.mySos!.coming.single.etaMin, 15);
+    expect(sa.mySos!.coming.single.name, 'ben');
+    final helper = anna.contacts.indexWhere((c) => c.key == ben.contacts.first.key);
+    expect(helper, greaterThan(0));
+    expect(anna.contacts[helper].fromSos, isTrue);
+    expect(sa.of(helper).single.text, 'bin unterwegs, bleib wo du bist');
+
+    // anna antwortet ganz normal
+    sa.send(helper, 'keller, hinterhof');
+    await go(3000);
+    expect(sb.of(i).where((m) => !m.out).single.text, 'keller, hinterhof');
+
+    // neustart: der vorlaeufige Kontakt bleibt, solange der Notruf laeuft
+    await anna.persist();
+    await anna.dispose();
+    final a2 = await LiveBackend.open(ble: LoopbackAir().device(), kv: kvA, secret: secA, clock: clock);
+    expect(a2.contacts.any((c) => c.key == ben.contacts.first.key && c.fromSos), isTrue);
+    final sa2 = ChatStore(a2, autoTick: false, clock: clock);
+    await sa2.load();
+    expect(sa2.mySos!.coming.single.etaMin, 15);
+    expect(sa2.sosActive, isTrue);
+  }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+
+  test('notruf wiederholt sich alle 5 min und endet mit der entwarnung', () async {
+    final air = LoopbackAir();
+    final anna = await phone(air, 'anna');
+    final ben = await phone(air, 'ben');
+    final sa = ChatStore(anna, autoTick: false, clock: clock)
+      ..locate = (() async => (lat: 50.2, lon: 8.7, acc: 15.0))
+      ..battery = (() async => 58);
+    final sb = ChatStore(ben, autoTick: false, clock: clock);
+    Future<void> go(int ms, {int step = 50}) async {
+      for (var t = 0; t < ms; t += step) {
+        now = now.add(Duration(milliseconds: step));
+        if (t % 1000 < step) air.announceAll();
+        sa.tick(step);
+        sb.tick(step);
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    await go(1500);
+    sa.sendSos(50.11, 8.68, 20, 1, battery: 60);
+    await go(2000);
+    expect(sb.sos.single.count, 1);
+    // 5 min spaeter: neue Fassung mit frischer Position und Akku
+    await go(ChatStore.sosRepeat.inMilliseconds + 2000, step: 500);
+    final al = sb.sos.single;
+    expect(al.count, 2);
+    expect(al.attach.battery, 58);
+    expect(al.attach.lat, closeTo(50.2, 1e-4));
+
+    // Entwarnung: bei beiden erledigt, keine Wiederholung mehr
+    now = now.add(const Duration(seconds: 2));
+    sa.endSos();
+    await go(3000);
+    expect(sa.sosActive, isFalse);
+    expect(sb.sos.single.ended, isTrue);
+    await go(ChatStore.sosRepeat.inMilliseconds + 2000, step: 500);
+    expect(sb.sos.single.count, 2);
+  }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
 }

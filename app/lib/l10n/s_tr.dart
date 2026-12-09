@@ -736,4 +736,58 @@ class STr implements S {
 
   @override
   String get startFailed => 'offgrid başlatılamadı. uygulamayı kapatıp yeniden aç; işe yaramazsa yeniden yükle.';
+
+  @override
+  String sosHeard(int n) => n == 0 ? 'henüz başka hiçbir cihazda gösterilmedi' : '$n cihazda gösterildi';
+
+  @override
+  String sosOnTheWay(int n) => '$n kişi yolda';
+
+  @override
+  String sosEta(int m) => 'yakl. $m dk';
+
+  @override
+  String get sosEtaNone => 'süresiz';
+
+  @override
+  String sosBattery(int b) => 'pil %$b';
+
+  @override
+  String get sosRepeatInfo => 'sen bitirene kadar her 5 dakikada konum ve pille tekrarlanır';
+
+  @override
+  String get sosEnd => 'sos\'u bitir';
+
+  @override
+  String get sosEndHint => 'herkese tehlike geçti mesajı gönderir („güvendeyim“)';
+
+  @override
+  String sosEnded(String time) => 'tehlike geçti $time · güvende';
+
+  @override
+  String get sosComeBtn => 'geliyorum';
+
+  @override
+  String get sosComeChange => 'süreyi değiştir';
+
+  @override
+  String get sosReplyBtn => 'yanıtla';
+
+  @override
+  String get sosMapBtn => 'harita';
+
+  @override
+  String get sosComeTitle => 'ne zaman orada olursun? herkes geldiğini görür.';
+
+  @override
+  String get sosComeWithPos => 'konumumu da gönder';
+
+  @override
+  String sosYouComing(String eta) => 'yoldasın · $eta';
+
+  @override
+  String get sosContactNote => 'bir sos\'tan · doğrulanmadı · tehlike geçtikten 72 saat sonra kaybolur';
+
+  @override
+  String get sosContactKeep => 'sakla';
 }

@@ -44,7 +44,7 @@ fn main() {
 
     let t2 = s.tx_frames;
     let now = s.now;
-    s.nodes[10].send_sos(Position::from_degrees(50.1109, 8.6821, 9.0, 0), 2, now);
+    s.nodes[10].send_sos(Position::from_degrees(50.1109, 8.6821, 9.0, 0), 2, None, now);
     s.run(20_000);
     let reached = s.events.iter().filter(|e| e.iter().any(|x| matches!(x, Event::Sos { .. }))).count();
     println!("sos von knoten 10: erreicht {reached}/48 knoten, funkrahmen {}", s.tx_frames - t2);

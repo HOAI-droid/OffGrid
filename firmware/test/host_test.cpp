@@ -324,10 +324,67 @@ static void mesh() {
   CHECK(b.tx == 6);
 }
 
+/// Notruf: "gehoert" geht nur den Rueckweg, gedeckelt; "ich komme" wird geflutet.
+static void sosHelp() {
+  Relay r(0.10f, 0x0002);
+  uint32_t t = 1000;
+  auto sos = toDst(frame(K_SOS, 0, 1, 2, 0x0a0b0c0d), 0xff, 0xff, 0xff);
+  CHECK(r.fromAir(sos.data(), sos.size(), t, 0, 0x0001, ANY));
+  r.sent(only(r, t), 100);
+  auto heard = [&](uint32_t id, uint32_t sosId) {
+    auto h = toDst(frame(K_SOS_HELP, 2, 0, 3, id, HEADER_LEN + 8), 0, 0, 0);
+    h[HEADER_LEN] = 0;
+    h[HEADER_LEN + 1] = sosId >> 24; h[HEADER_LEN + 2] = sosId >> 16;
+    h[HEADER_LEN + 3] = sosId >> 8; h[HEADER_LEN + 4] = sosId;
+    return h;
+  };
+  // Handy hier hat ihn angezeigt: gerichtet zurueck an Modul 1
+  auto h1 = heard(0x0001, 0x0a0b0c0d);
+  CHECK(r.fromLocal(h1.data(), h1.size(), t + 10));
+  TxItem *x = only(r, t + 10);
+  CHECK(x && x->via == 0x0001);
+  r.sent(x, 50);
+  // aus der Luft, an uns gerichtet: ebenso zurueck
+  auto h2 = heard(0x0002, 0x0a0b0c0d);
+  CHECK(r.fromAir(h2.data(), h2.size(), t + 20, 0, 0x0005, 0x0002));
+  x = only(r, t + 20);
+  CHECK(x && x->via == 0x0001);
+  r.sent(x, 50);
+  // unbekannter Notruf: nicht funken
+  auto h3 = heard(0x0003, 0x01020304);
+  CHECK(r.fromAir(h3.data(), h3.size(), t + 30, 0, 0x0005, 0x0002));
+  CHECK(r.queued() == 0);
+  // Deckel: insgesamt hoechstens HEARD_FWD_MAX
+  int out = 2;
+  for (uint32_t i = 0; i < 40; i++) {
+    auto h = heard(0x1000 + i, 0x0a0b0c0d);
+    r.fromAir(h.data(), h.size(), t + 100 + i, 0, 0x0005, 0x0002);
+    if (TxItem *y = r.next(t + 2000 + i, air)) {
+      r.sent(y, 10);
+      out++;
+    }
+  }
+  CHECK(out == HEARD_FWD_MAX);
+  // Notruf kam vom Handy hier: "gehoert" geht nur ans Handy, nicht in die Luft
+  auto mine = toDst(frame(K_SOS, 0, 0, 2, 0x0e0e0e0e), 0xff, 0xff, 0xff);
+  CHECK(r.fromLocal(mine.data(), mine.size(), t + 5000));
+  r.sent(only(r, t + 5000), 100);
+  auto h4 = heard(0x0004, 0x0e0e0e0e);
+  CHECK(r.fromAir(h4.data(), h4.size(), t + 5100, 0, 0x0005, ANY));
+  CHECK(r.queued() == 0);
+  // "ich komme" (Unterart 1): an alle
+  auto c = toDst(frame(K_SOS_HELP, 1, 1, 1, 0x0005, 170), 0xff, 0xff, 0xff);
+  c[HEADER_LEN] = 1;
+  CHECK(r.fromAir(c.data(), c.size(), t + 6000, 0, 0x0005, ANY));
+  x = only(r, t + 6000);
+  CHECK(x && x->via == ANY);
+}
+
 int main() {
   codec();
   hello();
   relay();
+  sosHelp();
   duty();
   queueFull();
   routes();

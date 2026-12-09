@@ -15,22 +15,14 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 |---|---|---|
 | 1 | Demo-Modus entfernt, rote Funk-Leiste mit Abhilfe-Knopf, SOS zeigt ehrlich „wartet auf verbindung“ | ad262fa |
 | 1b | Browser: Web Bluetooth zu OffGrid-Handys und LoRa-Modulen (Chrome/Edge), gelbe Leiste „verbinden“ | 43f4a2d |
-| 2 | Neustartfest: getragene Nachrichten, Warteschlange (auch SOS), Lagekarte, Stimmen, Gefunden, Sicherheitsmeldungen als verschlüsseltes Abbild | (dieser Stand) |
+| 2 | Neustartfest: getragene Nachrichten, Warteschlange (auch SOS), Lagekarte, Stimmen, Gefunden, Sicherheitsmeldungen als verschlüsseltes Abbild | 3df3ed1 |
+| 3 | SOS mit Rückkanal: „von N geräten angezeigt“, „ich komme“ mit Zeit, antworten ohne Kontakt, Wiederholung alle 5 min mit Akku, „SOS beenden“ | (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
 ### Stufe 1 – lebenswichtig
 
-**3. SOS mit Rückkanal**
-- Befund:
-  - Wer ein SOS empfängt, kann nicht antworten, obwohl der Schlüssel im SOS steckt.
-  - Wer sendet, erfährt nicht, ob es ankam.
-- Vorschlag:
-  - Absender sieht „empfangen von N Geräten“ und „jemand ist unterwegs (ca. X min)“.
-  - Empfänger bekommt die Knöpfe „antworten“ (Chat auch ohne Kontakt) und „ich komme“ (ein Tipp, optional mit Zeit).
-  - Ein laufendes SOS aktualisiert alle paar Minuten Position und Akku.
-  - „SOS beenden“ sendet eine Entwarnung.
-- Aufwand: mittel.
+Erledigt (Punkte 1–3).
 
 ### Stufe 2 – Leistung, Datenrate, Akku
 
@@ -144,4 +136,4 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 
 ## Nächster Schritt
 
-Punkt 3 (SOS mit Rückkanal) besprechen.
+Punkt 4 besprechen.

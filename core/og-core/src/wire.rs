@@ -57,6 +57,8 @@ pub enum Kind {
     Mark = 13,
     /// Lagekarte: "stimmt" / "stimmt nicht mehr" zu einem Punkt
     Vote = 14,
+    /// Hilfe zu einem Notruf: "gehoert" (Rueckweg) oder "ich komme" (signiert, an alle)
+    SosHelp = 15,
 }
 
 impl Kind {
@@ -77,6 +79,7 @@ impl Kind {
             12 => Kind::Found,
             13 => Kind::Mark,
             14 => Kind::Vote,
+            15 => Kind::SosHelp,
             x => return Err(Error::Unknown(x)),
         })
     }
@@ -93,6 +96,7 @@ impl Kind {
                 | Kind::Found
                 | Kind::Mark
                 | Kind::Vote
+                | Kind::SosHelp
         )
     }
 }
@@ -311,18 +315,24 @@ pub struct Sos {
     pub code: u8,
     /// Sekunden seit 1970.
     pub time_s: u32,
+    /// Akku in Prozent (0-100), falls bekannt. Steht hinter der Zeit; ohne Akku
+    /// ist der Notruf ein Byte kuerzer (aeltere Form, weiter gueltig).
+    pub battery: Option<u8>,
     pub sig: [u8; 64],
 }
 
 impl Sos {
     fn signed_part(&self, msg_id: [u8; 4]) -> Vec<u8> {
-        let mut v = Vec::with_capacity(52);
+        let mut v = Vec::with_capacity(53);
         v.extend_from_slice(b"og/1/sos");
         v.extend_from_slice(&msg_id);
         v.extend_from_slice(&self.sender.0);
         self.position.encode(&mut v);
         v.push(self.code);
         v.extend_from_slice(&self.time_s.to_be_bytes());
+        if let Some(b) = self.battery {
+            v.push(b);
+        }
         v
     }
 
@@ -332,12 +342,14 @@ impl Sos {
         position: crate::content::Position,
         code: u8,
         time_s: u32,
+        battery: Option<u8>,
     ) -> Self {
         let mut s = Sos {
             sender: me.public(),
             position,
             code,
             time_s,
+            battery: battery.map(|b| b.min(100)),
             sig: [0; 64],
         };
         s.sig = me.sign(&s.signed_part(msg_id));
@@ -349,26 +361,186 @@ impl Sos {
     }
 
     pub fn encode(&self) -> Vec<u8> {
-        let mut v = Vec::with_capacity(112);
+        let mut v = Vec::with_capacity(113);
         v.extend_from_slice(&self.sender.0);
         self.position.encode(&mut v);
         v.push(self.code);
         v.extend_from_slice(&self.time_s.to_be_bytes());
+        if let Some(b) = self.battery {
+            v.push(b);
+        }
         v.extend_from_slice(&self.sig);
         v
     }
 
     pub fn decode(body: &[u8]) -> Result<Self> {
         let mut r = Reader::new(body);
+        let sender = crate::identity::PublicId(r.array()?);
+        let position = crate::content::Position::decode(&mut r)?;
+        let code = r.u8()?;
+        let time_s = u32::from_be_bytes(r.array()?);
+        // noch 65 Bytes: Akku + Signatur; noch 64: nur Signatur
+        let battery = match r.remaining() {
+            65 => Some(r.u8()?.min(100)),
+            _ => None,
+        };
         let s = Sos {
-            sender: crate::identity::PublicId(r.array()?),
-            position: crate::content::Position::decode(&mut r)?,
-            code: r.u8()?,
-            time_s: u32::from_be_bytes(r.array()?),
+            sender,
+            position,
+            code,
+            time_s,
+            battery,
             sig: r.array()?,
         };
         r.finish()?;
         Ok(s)
+    }
+}
+
+// ---------------------------------------------------------------- HILFE ZUM NOTRUF
+
+/// Hilfe zu einem Notruf (Art 15, PROTOKOLL.md 4.8). Erstes Byte = Unterart.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum SosHelp {
+    /// `[0][notruf-id 4][node-id 3]`: dieses Handy hat den Notruf angezeigt.
+    /// Laeuft nur auf dem Rueckweg des Notrufs zum Absender (Ziel `000000`).
+    Heard { sos: [u8; 4], by: NodeId },
+    /// "Ich komme": signiert, an alle (auch andere Helfer sehen es).
+    Coming(Coming),
+}
+
+impl SosHelp {
+    pub fn encode(&self) -> Vec<u8> {
+        match self {
+            SosHelp::Heard { sos, by } => {
+                let mut v = vec![0u8];
+                v.extend_from_slice(sos);
+                v.extend_from_slice(&by.0);
+                v
+            }
+            SosHelp::Coming(c) => {
+                let mut v = vec![1u8];
+                v.extend_from_slice(&c.encode());
+                v
+            }
+        }
+    }
+
+    pub fn decode(body: &[u8]) -> Result<Self> {
+        match body.first() {
+            Some(0) => {
+                let mut r = Reader::new(&body[1..]);
+                let sos = r.array()?;
+                let by = NodeId(r.array()?);
+                r.finish()?;
+                Ok(SosHelp::Heard { sos, by })
+            }
+            Some(1) => Ok(SosHelp::Coming(Coming::decode(&body[1..])?)),
+            Some(&x) => Err(Error::Unknown(x)),
+            None => Err(Error::Truncated),
+        }
+    }
+}
+
+/// "Ich komme" zu einem Notruf.
+///
+/// `[notruf-absender 32][helfer 32][minuten 1][flags 1][position 11, wenn flags bit0][zeit 4][name][signatur 64]`
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Coming {
+    pub sos_sender: crate::identity::PublicId,
+    pub helper: crate::identity::PublicId,
+    /// geschaetzte Ankunft in Minuten, 0 = ohne Angabe
+    pub eta_min: u8,
+    /// Standort des Helfers, nur wenn er es will
+    pub position: Option<crate::content::Position>,
+    /// Sekunden seit 1970.
+    pub time_s: u32,
+    pub name: String,
+    pub sig: [u8; 64],
+}
+
+impl Coming {
+    fn put_fields(&self, v: &mut Vec<u8>) {
+        v.extend_from_slice(&self.sos_sender.0);
+        v.extend_from_slice(&self.helper.0);
+        v.push(self.eta_min);
+        v.push(self.position.is_some() as u8);
+        if let Some(p) = &self.position {
+            p.encode(v);
+        }
+        v.extend_from_slice(&self.time_s.to_be_bytes());
+        crate::util::put_short_str(v, &self.name);
+    }
+
+    fn signed_part(&self) -> Vec<u8> {
+        let mut v = b"og/1/coming".to_vec();
+        self.put_fields(&mut v);
+        v
+    }
+
+    pub fn new(
+        me: &crate::identity::Identity,
+        sos_sender: crate::identity::PublicId,
+        eta_min: u8,
+        position: Option<crate::content::Position>,
+        time_s: u32,
+        name: &str,
+    ) -> Self {
+        let mut end = name.len().min(SAFE_NAME_MAX);
+        while !name.is_char_boundary(end) {
+            end -= 1;
+        }
+        let mut c = Coming {
+            sos_sender,
+            helper: me.public(),
+            eta_min,
+            position,
+            time_s,
+            name: name[..end].to_string(),
+            sig: [0; 64],
+        };
+        c.sig = me.sign(&c.signed_part());
+        c
+    }
+
+    pub fn verify(&self) -> Result<()> {
+        self.helper.verify(&self.signed_part(), &self.sig)
+    }
+
+    pub fn encode(&self) -> Vec<u8> {
+        let mut v = Vec::with_capacity(170);
+        self.put_fields(&mut v);
+        v.extend_from_slice(&self.sig);
+        v
+    }
+
+    pub fn decode(body: &[u8]) -> Result<Self> {
+        let mut r = Reader::new(body);
+        let sos_sender = crate::identity::PublicId(r.array()?);
+        let helper = crate::identity::PublicId(r.array()?);
+        let eta_min = r.u8()?;
+        let flags = r.u8()?;
+        let position = if flags & 1 != 0 {
+            Some(crate::content::Position::decode(&mut r)?)
+        } else {
+            None
+        };
+        let time_s = u32::from_be_bytes(r.array()?);
+        let name = r.short_str()?;
+        if name.len() > SAFE_NAME_MAX {
+            return Err(Error::Invalid("name"));
+        }
+        let sig = r.array()?;
+        r.finish()?;
+        Ok(Coming {
+            sos_sender,
+            helper,
+            eta_min,
+            position,
+            time_s,
+            name,
+            sig,
+        })
     }
 }
 

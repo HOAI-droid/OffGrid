@@ -233,7 +233,13 @@ class Session extends ChangeNotifier {
         secret: secret,
         // Browser: localStorage fasst nur wenige MB
         storeLimit: kIsWeb ? webStoreLimit : null);
-    _store = ChatStore(b, store: kv);
+    _store = ChatStore(b, store: kv)
+      // laufender Notruf: alle 5 min frische Position und Akku
+      ..locate = () async {
+        final f = await device.locate();
+        return f == null ? null : (lat: f.lat, lon: f.lon, acc: f.accM);
+      }
+      ..battery = () async => (await device.sensors()).battery;
     await _store!.load();
   }
 

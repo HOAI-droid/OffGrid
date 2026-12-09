@@ -734,4 +734,58 @@ class SEs implements S {
 
   @override
   String get startFailed => 'offgrid no pudo iniciarse. cierra y vuelve a abrir la app; si no funciona, reinstálala.';
+
+  @override
+  String sosHeard(int n) => n == 0 ? 'aún no se muestra en ningún otro dispositivo' : 'mostrado en $n dispositivo${n == 1 ? '' : 's'}';
+
+  @override
+  String sosOnTheWay(int n) => '$n en camino';
+
+  @override
+  String sosEta(int m) => 'aprox. $m min';
+
+  @override
+  String get sosEtaNone => 'sin hora';
+
+  @override
+  String sosBattery(int b) => 'batería $b %';
+
+  @override
+  String get sosRepeatInfo => 'se repite cada 5 min con posición y batería hasta que lo termines';
+
+  @override
+  String get sosEnd => 'terminar sos';
+
+  @override
+  String get sosEndHint => 'envía a todos el fin de alarma («estoy a salvo»)';
+
+  @override
+  String sosEnded(String time) => 'fin de alarma $time · a salvo';
+
+  @override
+  String get sosComeBtn => 'voy';
+
+  @override
+  String get sosComeChange => 'cambiar hora';
+
+  @override
+  String get sosReplyBtn => 'responder';
+
+  @override
+  String get sosMapBtn => 'mapa';
+
+  @override
+  String get sosComeTitle => '¿cuándo llegas? todos ven que vas.';
+
+  @override
+  String get sosComeWithPos => 'enviar también mi ubicación';
+
+  @override
+  String sosYouComing(String eta) => 'vas en camino · $eta';
+
+  @override
+  String get sosContactNote => 'de un sos · no verificado · desaparece 72 h después del fin de alarma';
+
+  @override
+  String get sosContactKeep => 'conservar';
 }

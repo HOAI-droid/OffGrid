@@ -301,6 +301,7 @@ pub(crate) fn from_sos(s: &Sos) -> Payload {
         acc_m: s.position.accuracy_m(),
         num: s.code as u32,
         time_s: s.time_s as u64,
+        battery: s.battery,
         key: s.sender.0.iter().map(|x| format!("{x:02x}")).collect(),
         ..Payload::empty(PayloadKind::Sos)
     }

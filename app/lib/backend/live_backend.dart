@@ -110,15 +110,6 @@ class LiveBackend extends Backend with RustMedia {
       hops: 0,
       key: r.key(),
     );
-    final saved = jsonDecode(await kv.read('contacts') ?? '[]') as List<dynamic>;
-    final contacts = [me];
-    for (final j in saved) {
-      final c = Contact.fromJson(contacts.length, j as Map<String, dynamic>);
-      try {
-        r.addContact(key: c.key);
-        contacts.add(c);
-      } catch (_) {}
-    }
     if (storeLimit != null) r.setStoreLimit(bytes: storeLimit);
     // getragene Nachrichten, Warteschlange, Lagekarte ... vom letzten Mal
     final st = await kv.read('state');
@@ -126,6 +117,19 @@ class LiveBackend extends Backend with RustMedia {
     if (st != null && st.isNotEmpty) {
       try {
         restored = r.loadState(data: base64Decode(st), nowMs: BigInt.from((clock ?? DateTime.now)().millisecondsSinceEpoch));
+      } catch (_) {}
+    }
+    // vorlaeufige Kontakte aus Notrufen gelten, solange der Notruf bekannt ist
+    final nowMs = BigInt.from((clock ?? DateTime.now)().millisecondsSinceEpoch);
+    final sosKeys = {for (final i in r.sosList(nowMs: nowMs)) i.key};
+    final saved = jsonDecode(await kv.read('contacts') ?? '[]') as List<dynamic>;
+    final contacts = [me];
+    for (final j in saved) {
+      final c = Contact.fromJson(contacts.length, j as Map<String, dynamic>);
+      if (c.fromSos && !sosKeys.contains(c.sosKey)) continue;
+      try {
+        r.addContact(key: c.key);
+        contacts.add(c);
       } catch (_) {}
     }
     final t = wlan == null && mt == null ? ble : MultiTransport(ble, wlan, mt: mt);
@@ -272,8 +276,8 @@ class LiveBackend extends Backend with RustMedia {
   }
 
   @override
-  int sendSos(double lat, double lon, double accM, int code) {
-    final id = radio.sendSos(lat: lat, lon: lon, accM: accM, code: code, nowMs: _now);
+  int sendSos(double lat, double lon, double accM, int code, {int? battery}) {
+    final id = radio.sendSos(lat: lat, lon: lon, accM: accM, code: code, battery: battery?.clamp(0, 100), nowMs: _now);
     _flush();
     // ein Notruf muss einen Neustart (leerer Akku, App beendet) ueberleben
     unawaited(persist());
@@ -480,6 +484,77 @@ class LiveBackend extends Backend with RustMedia {
   }
 
   @override
+  List<SosInfo> get sosList => [
+        for (final i in radio.sosList(nowMs: _now))
+          SosInfo(
+            key: i.key,
+            msgId: i.msgId,
+            mine: i.mine,
+            lat: i.lat,
+            lon: i.lon,
+            accM: i.accM,
+            code: i.code,
+            battery: i.battery,
+            timeS: i.timeS,
+            firstS: i.firstS,
+            count: i.count,
+            hops: i.hops,
+            heard: i.heard,
+            endedS: i.endedS,
+            coming: [
+              for (final c in i.coming)
+                SosHelper(key: c.helper, name: c.name, etaMin: c.etaMin, timeS: c.timeS, lat: c.lat, lon: c.lon),
+            ],
+          ),
+      ];
+
+  @override
+  void sendComing(String sosKey, int etaMin, {({double lat, double lon})? at}) {
+    radio.sendComing(sosKey: sosKey, etaMin: etaMin.clamp(0, 255), lat: at?.lat, lon: at?.lon, nowMs: _now);
+    _flush();
+  }
+
+  @override
+  int sosContact(String sosKey) {
+    final i = _peerIndex(sosKey);
+    if (i > 0) return i;
+    try {
+      radio.sosContact(key: sosKey);
+    } catch (_) {
+      return -1;
+    }
+    return _addSosContact(sosKey, sosKey);
+  }
+
+  /// Vorlaeufigen Kontakt anlegen (Name unbekannt, Logo aus dem Schluessel).
+  int _addSosContact(String key, String sosKey) {
+    final i = _contacts.length;
+    _contacts.add(Contact(
+      index: i,
+      key: key,
+      name: '',
+      handle: rs.keyHandle(key: key, name: tr.unknown),
+      fingerprint: rs.keyFingerprint(key: key),
+      logoStyle: int.parse(key.substring(0, 2), radix: 16) % 12,
+      logoVariant: int.parse(key.substring(2, 5), radix: 16),
+      hops: 1,
+      sosKey: sosKey,
+    ));
+    _say(tr.logContact(_contacts[i].handle));
+    _saveContacts();
+    _pending.add(const MeshEv(EvKind.changed));
+    return i;
+  }
+
+  @override
+  void keepContact(int peer) {
+    if (peer <= 0 || peer >= _contacts.length || !_contacts[peer].fromSos) return;
+    _contacts[peer] = _contacts[peer].copyWith(sosKey: '');
+    _saveContacts();
+    _pending.add(const MeshEv(EvKind.changed));
+  }
+
+  @override
   Future<void> meshtasticForget() async {
     await kv.write('meshtastic', '');
     await mt?.disconnectDevice();
@@ -598,6 +673,11 @@ class LiveBackend extends Backend with RustMedia {
         _pending.add(MeshEv(EvKind.delivered, msgId: e.msgId));
       case rs.RadioEventKind.read:
         _pending.add(MeshEv(EvKind.read, msgId: e.msgId));
+      case rs.RadioEventKind.sosHelp:
+        _pending.add(MeshEv(EvKind.sosHelp, msgId: e.msgId, hops: e.hops));
+      case rs.RadioEventKind.sosContact:
+        // Antwort auf meinen Notruf von einem Unbekannten: gehoert zu meinem Notruf
+        if (_peerIndex(e.key) < 0) _addSosContact(e.key, _contacts.first.key);
     }
   }
 

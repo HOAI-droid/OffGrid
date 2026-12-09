@@ -10,7 +10,15 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `emit`, `hex`, `map_mark`, `new`, `peer_key`, `pump`, `unhex32`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `LinkState`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+
+/// Kurzname (`name#abcd`) zu einem Schluessel (Hex).
+String keyHandle({required String key, required String name}) =>
+    RustLib.instance.api.crateApiRadioKeyHandle(key: key, name: name);
+
+/// Fingerprint zu einem Schluessel (Hex).
+String keyFingerprint({required String key}) =>
+    RustLib.instance.api.crateApiRadioKeyFingerprint(key: key);
 
 /// Werbe-Name, mit dem das Handy mit diesem Schluessel im Verschuettet-Modus
 /// wirbt (`OG` + Node-ID). Damit ordnet der Suchmodus Notrufe und Signale zu.
@@ -93,6 +101,15 @@ abstract class Radio implements RustOpaqueInterface {
     required BigInt nowMs,
   });
 
+  /// "Ich komme" zum Notruf von `sos_key` (an alle). `eta_min` 0 = ohne Zeit.
+  int sendComing({
+    required String sosKey,
+    required int etaMin,
+    double? lat,
+    double? lon,
+    required BigInt nowMs,
+  });
+
   /// Retter: Person mit diesem Schluessel (Hex) als gefunden melden.
   int sendFound({required String key, required BigInt nowMs});
 
@@ -124,6 +141,7 @@ abstract class Radio implements RustOpaqueInterface {
     required double lon,
     required double accM,
     required int code,
+    int? battery,
     required BigInt nowMs,
   });
 
@@ -166,6 +184,13 @@ abstract class Radio implements RustOpaqueInterface {
   /// verbindet sich jeder, sie selbst verbinden nie.)
   bool shouldConnect({required String peerAdvName});
 
+  /// Auf einen Notruf antworten, ohne Kontakt zu sein: der Absender wird Kontakt,
+  /// mein Schluessel geht mit, bis er antwortet.
+  void sosContact({required String key});
+
+  /// Eigener und fremde Notrufe mit "gehoert", "ich komme" und Entwarnung.
+  List<SosEntry> sosList({required BigInt nowMs});
+
   /// Bytes, die gerade fuer fremde Nachrichten gespeichert sind.
   int stored();
 
@@ -196,6 +221,51 @@ class Chunk {
           runtimeType == other.runtimeType &&
           link == other.link &&
           data == other.data;
+}
+
+/// "Ich komme" fuer die App.
+class ComingInfo {
+  /// Helfer (Hex)
+  final String helper;
+  final String name;
+
+  /// Minuten bis zur Ankunft, 0 = ohne Angabe
+  final int etaMin;
+  final int timeS;
+
+  /// Standort des Helfers, falls mitgeschickt
+  final double? lat;
+  final double? lon;
+
+  const ComingInfo({
+    required this.helper,
+    required this.name,
+    required this.etaMin,
+    required this.timeS,
+    this.lat,
+    this.lon,
+  });
+
+  @override
+  int get hashCode =>
+      helper.hashCode ^
+      name.hashCode ^
+      etaMin.hashCode ^
+      timeS.hashCode ^
+      lat.hashCode ^
+      lon.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ComingInfo &&
+          runtimeType == other.runtimeType &&
+          helper == other.helper &&
+          name == other.name &&
+          etaMin == other.etaMin &&
+          timeS == other.timeS &&
+          lat == other.lat &&
+          lon == other.lon;
 }
 
 /// Gefunden-Meldung fuer die App (Schluessel als Hex).
@@ -371,6 +441,14 @@ enum RadioEventKind {
 
   /// Lagekarte geaendert (neuer Punkt oder Stimme): [Radio::marks] neu lesen.
   map,
+
+  /// Hilfe zu einem Notruf ("gehoert" oder "ich komme"): [Radio::sos_list] neu lesen.
+  /// Bei "ich komme": `key` = Notruf-Absender, `name` = Helfer.
+  sosHelp,
+
+  /// Ein Unbekannter hat auf meinen Notruf geantwortet: `key`, jetzt vorlaeufiger
+  /// Kontakt. Die Nachricht folgt als `Message`.
+  sosContact,
 }
 
 /// Groessen einer gesendeten Nachricht.
@@ -405,4 +483,87 @@ class SendInfo {
           textBytes == other.textBytes &&
           packedBytes == other.packedBytes &&
           wireBytes == other.wireBytes;
+}
+
+/// Notruf mit Rueckkanal fuer die App (eigener oder fremder).
+class SosEntry {
+  /// Absender (Hex)
+  final String key;
+  final int msgId;
+  final bool mine;
+  final double lat;
+  final double lon;
+  final double accM;
+  final int code;
+  final int? battery;
+
+  /// neueste Fassung / erste der Reihe (Sekunden seit 1970)
+  final int timeS;
+  final int firstS;
+  final int count;
+  final int hops;
+
+  /// eigener Notruf: so viele Handys haben ihn angezeigt
+  final int heard;
+
+  /// Entwarnung (Sekunden seit 1970), falls gesendet
+  final int? endedS;
+  final List<ComingInfo> coming;
+
+  const SosEntry({
+    required this.key,
+    required this.msgId,
+    required this.mine,
+    required this.lat,
+    required this.lon,
+    required this.accM,
+    required this.code,
+    this.battery,
+    required this.timeS,
+    required this.firstS,
+    required this.count,
+    required this.hops,
+    required this.heard,
+    this.endedS,
+    required this.coming,
+  });
+
+  @override
+  int get hashCode =>
+      key.hashCode ^
+      msgId.hashCode ^
+      mine.hashCode ^
+      lat.hashCode ^
+      lon.hashCode ^
+      accM.hashCode ^
+      code.hashCode ^
+      battery.hashCode ^
+      timeS.hashCode ^
+      firstS.hashCode ^
+      count.hashCode ^
+      hops.hashCode ^
+      heard.hashCode ^
+      endedS.hashCode ^
+      coming.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SosEntry &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          msgId == other.msgId &&
+          mine == other.mine &&
+          lat == other.lat &&
+          lon == other.lon &&
+          accM == other.accM &&
+          code == other.code &&
+          battery == other.battery &&
+          timeS == other.timeS &&
+          firstS == other.firstS &&
+          count == other.count &&
+          hops == other.hops &&
+          heard == other.heard &&
+          endedS == other.endedS &&
+          coming == other.coming;
 }

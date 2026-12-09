@@ -59,6 +59,8 @@ Für den XIAO heißt die Umgebung `xiao_s3_wio`.
 - **Relais allein:** Ohne Handy (z. B. auf einem Dach oder Baum) funkt es weiter,
   was es hört. Dabei zählt es einen Sprung dazu und wartet kurz zufällig. Haben
   schon zwei andere dieselbe Nachricht weitergefunkt, schweigt es. SOS geht immer.
+  „Gehört“-Meldungen zu einem SOS gehen nur den Weg zurück, auf dem das SOS kam
+  (je SOS höchstens 20), „ich komme“ geht an alle.
 - **Gelernte Wege (wie bei MeshCore):** Die erste Nachricht an jemanden wird
   geflutet. Ihre Quittung läuft genau den Weg zurück, den die Nachricht gekommen
   ist, und jedes Modul unterwegs merkt sich dabei, über welches Nachbarmodul das

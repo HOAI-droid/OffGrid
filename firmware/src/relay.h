@@ -53,8 +53,11 @@ static const uint16_t HERE = 0x0000;
 enum Kind : uint8_t {
   K_DATA = 0, K_ACK = 1, K_ANNOUNCE = 2, K_ROUTE_REQ = 3, K_ROUTE_REP = 4, K_TRACE = 5, K_SOS = 6,
   K_SYNC_OFFER = 7, K_SYNC_REQ = 8, K_FRAG = 9, K_SAFE = 10, K_SEEK = 11, K_FOUND = 12, K_MARK = 13,
-  K_VOTE = 14, K_LAST = 14
+  K_VOTE = 14, K_SOS_HELP = 15, K_LAST = 15
 };
+
+/// Max. "gehoert" je Notruf, die dieses Modul zurueckgibt (wie og-core SOS_HEARD_FWD_MAX).
+static const uint8_t HEARD_FWD_MAX = 20;
 
 inline bool validFrame(const uint8_t *f, size_t n) {
   return n >= HEADER_LEN && n <= MAX_FRAME && (f[0] >> 4) == WIRE_VERSION && (f[0] & 0x0f) <= K_LAST;
@@ -77,6 +80,12 @@ inline bool routable(const uint8_t *f) {
   return (k == K_DATA || k == K_FRAG) && unicastDst(f + 6);
 }
 
+/// "Gehoert" zu einem Notruf (Art 15, Unterart 0: [0][notruf-id 4][node-id 3]).
+/// Laeuft wie eine Quittung nur auf dem Rueckweg des Notrufs.
+inline bool isHeard(const uint8_t *f, size_t n) {
+  return (f[0] & 0x0f) == K_SOS_HELP && n >= HEADER_LEN + 8 && f[HEADER_LEN] == 0;
+}
+
 /// Quittungs-Bezug einer Nachricht (og-core wire::ack_ref: letzte 2 B der ID).
 inline uint16_t ackRef(const uint8_t *id) { return (uint16_t)(id[2] << 8 | id[3]); }
 
@@ -90,6 +99,7 @@ struct Seen {
   uint8_t id[4];
   uint8_t reach;
   uint8_t heard;  // wie oft danach noch ueber Funk gehoert
+  uint8_t helped;  // Notruf: so viele "gehoert" zurueckgegeben
   uint32_t t;
   uint8_t dst[3];
   uint16_t prev;  // von welchem Modul zuerst gehoert (HERE = von vor Ort)
@@ -151,6 +161,10 @@ class Relay {
     if (kind == K_ACK) {
       // das Ziel sitzt hier; die Quittung geht den Weg der Nachricht zurueck
       via = onAck(f, n, now, HERE);
+    } else if (isHeard(f, n)) {
+      // Handy hier hat einen Notruf angezeigt: nur zurueck, woher er kam
+      via = onHeard(f, now);
+      if (via == ANY) return true;
     } else if (routable(f)) {
       Route *w = route(f + 6, now);
       if (w && again) {
@@ -190,6 +204,7 @@ class Relay {
     uint8_t kind = frameKind(f);
     // Quittungen immer auswerten (Wege lernen), auch wenn wir sie nicht weitergeben
     uint16_t back = kind == K_ACK ? onAck(f, n, now, from) : ANY;
+    bool heardBack = isHeard(f, n);
     uint8_t hops = frameHops(f) + 1;
     if (hops > 15) hops = 15;
     if (!airworthy(kind) || hops >= REACH[frameReach(f)]) return true;
@@ -210,6 +225,13 @@ class Relay {
         return true;
       }
       onward = back;
+    } else if (heardBack) {
+      // "gehoert" nur dorthin, woher wir den Notruf hatten (Absender hier: nur ans Handy)
+      onward = onHeard(f, now);
+      if (onward == ANY) {
+        stats.skipped++;
+        return true;
+      }
     } else if (routable(f)) {
       Route *w = route(f + 6, now);
       if (w && again) {
@@ -365,6 +387,23 @@ class Relay {
     return back;
   }
 
+  /// "Gehoert" zu einem Notruf: an das Modul, von dem wir den Notruf zuerst
+  /// hatten. ANY = nicht funken (unbekannt, Absender sitzt hier, Deckel voll).
+  uint16_t onHeard(const uint8_t *f, uint32_t now) {
+    const uint8_t *id = f + HEADER_LEN + 1;
+    for (auto &s : seen_) {
+      if (!s.used || s.kind != K_SOS || memcmp(s.id, id, 4) != 0) continue;
+      if (now - s.t >= SEEN_MS || s.prev == HERE) return ANY;
+      if (s.helped >= HEARD_FWD_MAX) {
+        stats.braked++;
+        return ANY;
+      }
+      s.helped++;
+      return s.prev;
+    }
+    return ANY;
+  }
+
   /// Merken; false = schon bekannt (bei groesserer Reichweite: true, [again]).
   bool remember(const uint8_t *f, uint32_t now, uint16_t from, bool *again = nullptr) {
     Seen *s = find(f);
@@ -392,6 +431,7 @@ class Relay {
     memcpy(s->id, f + 2, 4);
     s->reach = frameReach(f);
     s->heard = 0;
+    s->helped = 0;
     s->t = now;
     memcpy(s->dst, f + 6, 3);
     s->prev = from;

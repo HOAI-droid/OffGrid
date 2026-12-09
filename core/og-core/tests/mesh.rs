@@ -162,7 +162,7 @@ fn sos_reaches_everyone_and_forgery_fails() {
     let mut s = Sim::grid(4, 4, 8, lora());
     let now = s.now;
     let pos = Position::from_degrees(50.1109, 8.6821, 9.0, 0);
-    s.nodes[5].send_sos(pos, 2, now);
+    s.nodes[5].send_sos(pos, 2, None, now);
     s.run(15_000);
     for i in (0..16).filter(|&i| i != 5) {
         assert!(
@@ -180,6 +180,7 @@ fn sos_reaches_everyone_and_forgery_fails() {
         pos,
         2,
         0,
+        None,
     );
     fake.position.lat_e7 += 1;
     let f = wire::frame(

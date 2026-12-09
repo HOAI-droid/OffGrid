@@ -24,15 +24,22 @@ class Contact {
     required this.logoVariant,
     required this.hops,
     this.key = '',
+    this.sosKey = '',
   });
   final int index;
   final String name, handle, fingerprint;
   final int logoStyle, logoVariant, hops;
 
-  /// Oeffentlicher Schluessel (Hex). Leer im Demo-Modus.
+  /// Oeffentlicher Schluessel (Hex).
   final String key;
 
-  Contact copyWith({int? index, String? name, String? handle, int? logoStyle, int? logoVariant, int? hops}) => Contact(
+  /// Vorlaeufiger Kontakt aus einem Notruf (nicht geprueft): Schluessel des
+  /// Notruf-Absenders (bei Helfern meines Notrufs: mein eigener). Gilt, solange
+  /// der Notruf bekannt ist (bis 72 h nach der Entwarnung), ausser man behaelt ihn.
+  final String sosKey;
+  bool get fromSos => sosKey.isNotEmpty;
+
+  Contact copyWith({int? index, String? name, String? handle, int? logoStyle, int? logoVariant, int? hops, String? sosKey}) => Contact(
         index: index ?? this.index,
         name: name ?? this.name,
         handle: handle ?? this.handle,
@@ -41,10 +48,12 @@ class Contact {
         logoVariant: logoVariant ?? this.logoVariant,
         hops: hops ?? this.hops,
         key: key,
+        sosKey: sosKey ?? this.sosKey,
       );
 
   Map<String, Object> toJson() => {
         'key': key,
+        if (sosKey.isNotEmpty) 'sos': sosKey,
         'name': name,
         'handle': handle,
         'fp': fingerprint,
@@ -62,7 +71,56 @@ class Contact {
         logoStyle: j['ls'] as int,
         logoVariant: j['lv'] as int,
         hops: j['hops'] as int? ?? 1,
+        sosKey: j['sos'] as String? ?? '',
       );
+}
+
+/// "Ich komme" zu einem Notruf.
+class SosHelper {
+  const SosHelper({required this.key, required this.name, required this.etaMin, required this.timeS, this.lat, this.lon});
+
+  /// Helfer (Schluessel Hex) und sein Name (leer, wenn er unsichtbar ist).
+  final String key, name;
+
+  /// Minuten bis zur Ankunft, 0 = ohne Angabe; ab [timeS] gerechnet.
+  final int etaMin, timeS;
+  final double? lat, lon;
+
+  /// Voraussichtliche Ankunft, null ohne Zeitangabe.
+  DateTime? get arrives => etaMin == 0 ? null : DateTime.fromMillisecondsSinceEpoch((timeS + etaMin * 60) * 1000);
+}
+
+/// Notruf mit Rueckkanal, wie der Kern ihn kennt (eigener oder fremder).
+class SosInfo {
+  const SosInfo({
+    required this.key,
+    required this.mine,
+    required this.lat,
+    required this.lon,
+    required this.accM,
+    required this.code,
+    required this.timeS,
+    this.msgId = 0,
+    this.battery,
+    int? firstS,
+    this.count = 1,
+    this.hops = 0,
+    this.heard = 0,
+    this.endedS,
+    this.coming = const [],
+  }) : firstS = firstS ?? timeS;
+  final String key;
+  final bool mine;
+  final double lat, lon, accM;
+  final int code, timeS, firstS, count, hops, msgId;
+  final int? battery;
+
+  /// Eigener Notruf: so viele Handys haben ihn angezeigt.
+  final int heard;
+
+  /// Entwarnung ("ich bin in sicherheit"), falls gesendet.
+  final int? endedS;
+  final List<SosHelper> coming;
 }
 
 /// Ein Geraet in Funkreichweite, das sich per HELLO vorgestellt hat.
@@ -97,7 +155,8 @@ class Nearby {
 /// [EvKind.sos]: Notruf irgendwo im Netz ([MeshEv.attach] mit Position, [MeshEv.peer] = Kontakt oder 0).
 /// [EvKind.safe]: Sicherheitsmeldung ("ich bin in sicherheit", [AttachKind.safe]).
 /// [EvKind.seek]: jemand sucht nach einem Namen ([AttachKind.seek], Suchbegriff in [Attach.text]).
-enum EvKind { message, delivered, read, typing, changed, sos, safe, seek, found, map }
+/// [EvKind.sosHelp]: "gehoert" oder "ich komme" zu einem Notruf ([Backend.sosList] neu lesen).
+enum EvKind { message, delivered, read, typing, changed, sos, safe, seek, found, map, sosHelp }
 
 /// Funksignal eines verschuetteten Handys in der Naehe (Suchmodus fuer Retter).
 ///
@@ -242,8 +301,22 @@ abstract class Backend {
   /// Position, Treffpunkt, Umfrage, Stimme, Sensoren, Foto, Sprache.
   Sent sendAttach(int peer, Attach a);
 
-  /// Signierter Notruf an alle; liefert die Nachrichten-ID.
-  int sendSos(double lat, double lon, double accM, int code);
+  /// Signierter Notruf an alle; liefert die Nachrichten-ID. Ein weiterer
+  /// Notruf vor der Entwarnung gehoert zur selben Reihe (neue Position, Akku).
+  int sendSos(double lat, double lon, double accM, int code, {int? battery});
+
+  /// Eigener und fremde Notrufe mit "gehoert", "ich komme" und Entwarnung.
+  List<SosInfo> get sosList => const [];
+
+  /// "Ich komme" zum Notruf von [sosKey], an alle. [etaMin] 0 = ohne Zeit.
+  void sendComing(String sosKey, int etaMin, {({double lat, double lon})? at}) {}
+
+  /// Auf einen Notruf antworten, ohne Kontakt zu sein: der Absender wird
+  /// vorlaeufiger Kontakt. Liefert den Kontakt-Index (-1, wenn es nicht geht).
+  int sosContact(String sosKey) => -1;
+
+  /// Vorlaeufigen Kontakt aus einem Notruf dauerhaft behalten.
+  void keepContact(int peer) {}
 
   /// "Ich bin in Sicherheit" offen an alle. [status] 0..4 ([Strings.safeStatus]),
   /// [people] 0 = nur ich. Position nur mit [at], der Kern rundet sie auf ~1 km.
@@ -473,6 +546,7 @@ class ChatStore extends ChangeNotifier {
 
   /// Gespeicherte Chats laden (nur im Funk-Modus).
   Future<void> load() async {
+    _syncSos();
     final raw = await store?.read('chats');
     if (raw == null) return;
     final j = jsonDecode(raw) as Map<String, dynamic>;
@@ -542,17 +616,149 @@ class ChatStore extends ChangeNotifier {
   }
 
   /// Notruf an alle senden. Ein erneuter Notruf ersetzt den eigenen alten
-  /// in der Liste (mit Zaehler), statt sie zu verlaengern.
-  int sendSos(double lat, double lon, double accM, int code) {
-    final id = backend.sendSos(lat, lon, accM, code);
+  /// in der Liste (mit Zaehler), statt sie zu verlaengern. Bis zur Entwarnung
+  /// wiederholt er sich alle [sosRepeat] mit frischer Position und Akkustand.
+  int sendSos(double lat, double lon, double accM, int code, {int? battery}) {
+    if (battery != null) _sosBattery = battery;
+    final id = backend.sendSos(lat, lon, accM, code, battery: battery ?? _sosBattery);
+    _sosLast = clock();
+    _sosCode = code;
     _addSos(SosAlert(
         mine: true,
         peer: 0,
         hops: 0,
         at: clock(),
-        attach: Attach(AttachKind.sos, lat: lat, lon: lon, accM: accM, num: code, timeS: clock().millisecondsSinceEpoch ~/ 1000)));
+        attach: Attach(AttachKind.sos,
+            lat: lat,
+            lon: lon,
+            accM: accM,
+            num: code,
+            battery: battery ?? _sosBattery,
+            key: backend.contacts.first.key,
+            timeS: clock().millisecondsSinceEpoch ~/ 1000)));
+    _syncSos();
     _changed();
     return id;
+  }
+
+  // ---------------------------------------------------------- rueckkanal zum notruf
+
+  /// So oft wiederholt sich ein laufender Notruf.
+  static const sosRepeat = Duration(minutes: 5);
+  DateTime? _sosLast;
+  int _sosCode = 0;
+  int? _sosBattery;
+  bool _refixing = false;
+
+  /// Frische Position bzw. Akkustand fuer Wiederholungen (setzt die Sitzung).
+  Future<({double lat, double lon, double acc})?> Function()? locate;
+  Future<int?> Function()? battery;
+
+  /// Mein Notruf (auch nach der Entwarnung, bis er verfaellt), sonst null.
+  SosAlert? get mySos => sos.where((a) => a.mine).lastOrNull;
+
+  /// Mein Notruf laeuft (keine Entwarnung).
+  bool get sosActive => mySos != null && !mySos!.ended;
+
+  /// Meine "ich komme"-Meldung zu einem Notruf, sonst null.
+  SosHelper? myComing(SosAlert a) {
+    final me = backend.contacts.first.key;
+    return a.coming.where((h) => h.key == me).firstOrNull;
+  }
+
+  /// Notruf wiederholen: Position und Akku frisch holen, sonst die letzten.
+  Future<void> _repeatSos() async {
+    _refixing = true;
+    _sosLast = clock();
+    try {
+      final f = await locate?.call();
+      if (f != null) here = f;
+      final b = await battery?.call();
+      if (b != null) _sosBattery = b;
+    } catch (_) {}
+    _refixing = false;
+    final m = mySos;
+    if (m == null || m.ended || buried != null) return;
+    final h = here;
+    sendSos(h?.lat ?? m.attach.lat, h?.lon ?? m.attach.lon, h?.acc ?? m.attach.accM, _sosCode);
+  }
+
+  /// "SOS beenden": Entwarnung an alle (als "ich bin in sicherheit").
+  void endSos() {
+    stopBuried();
+    final me = backend.contacts.first;
+    // unsichtbar: ohne Namen
+    sendSafe(0, 0, backend.protect >= Protect.hidden ? '' : me.name);
+    _syncSos();
+    _changed();
+  }
+
+  /// "Ich komme" (an alle). [etaMin] 0 = ohne Zeit; [at] = eigener Standort, nur auf Wunsch.
+  void comeTo(SosAlert a, int etaMin, {({double lat, double lon})? at}) {
+    if (a.mine || a.attach.key.isEmpty) return;
+    backend.sendComing(a.attach.key, etaMin, at: at);
+    _syncSos();
+    _changed();
+  }
+
+  /// Chat mit dem Absender eines Notrufs; ohne Kontakt wird er vorlaeufiger
+  /// Kontakt. Liefert den Kontakt-Index oder -1.
+  int replyTo(SosAlert a) {
+    if (a.mine) return -1;
+    if (a.peer > 0) return a.peer;
+    final c = backend.contacts;
+    final known = c.indexWhere((x) => x.key.isNotEmpty && x.key == a.attach.key);
+    if (known > 0) return known;
+    final i = backend.sosContact(a.attach.key);
+    if (i > 0) a.peer = i;
+    _changed();
+    return i;
+  }
+
+  /// Vorlaeufigen Kontakt (aus einem Notruf) dauerhaft behalten.
+  void keepContact(int peer) {
+    backend.keepContact(peer);
+    _changed();
+  }
+
+  /// Liste mit dem Kern abgleichen: "gehoert", "ich komme", Entwarnung,
+  /// neueste Position und Akku; nach einem Neustart auch die Notrufe selbst.
+  void _syncSos() {
+    final List<SosInfo> l;
+    try {
+      l = backend.sosList;
+    } catch (_) {
+      return;
+    }
+    if (l.isEmpty) return;
+    for (final i in l) {
+      var a = sos.where((o) => i.mine ? o.mine : !o.mine && o.attach.key == i.key).firstOrNull;
+      final att = Attach(AttachKind.sos,
+          lat: i.lat, lon: i.lon, accM: i.accM, num: i.code, timeS: i.timeS, battery: i.battery, key: i.key);
+      if (a == null) {
+        final p = backend.contacts.indexWhere((c) => c.key == i.key);
+        a = SosAlert(
+            mine: i.mine, peer: p > 0 ? p : 0, hops: i.hops, at: DateTime.fromMillisecondsSinceEpoch(i.timeS * 1000), attach: att)
+          ..seen = true;
+        sos.add(a);
+      } else {
+        a.attach = att;
+        if (!i.mine) a.hops = i.hops;
+      }
+      a
+        ..count = i.count
+        ..heard = i.heard
+        ..coming = i.coming
+        ..endedS = i.endedS;
+      if (i.mine && _sosLast == null) {
+        _sosLast = DateTime.fromMillisecondsSinceEpoch(i.timeS * 1000);
+        _sosCode = i.code;
+        _sosBattery ??= i.battery;
+      }
+    }
+    // was der Kern nicht mehr kennt (72 h nach der Entwarnung), faellt weg
+    sos.removeWhere((o) => o.mine ? !l.any((i) => i.mine) : o.attach.key.isNotEmpty && !l.any((i) => !i.mine && i.key == o.attach.key));
+    sos.sort((x, y) => x.attach.timeS.compareTo(y.attach.timeS));
   }
 
   /// Gleicher Absender → altes Element ersetzen und mitzaehlen ("3x gesendet").
@@ -699,7 +905,7 @@ class ChatStore extends ChangeNotifier {
 
   void _buriedSend() {
     final b = buried!;
-    sendSos(b.lat, b.lon, b.accM, sosBuriedCode);
+    sendSos(b.lat, b.lon, b.accM, sosBuriedCode, battery: b.level);
     b.sent++;
     b.last = clock();
     b.next = b.last!.add(buriedInterval(b.last!.difference(b.since)));
@@ -782,9 +988,15 @@ class ChatStore extends ChangeNotifier {
   void tick(int ms) {
     final b = buried;
     if (b != null && !clock().isBefore(b.next)) _buriedSend();
+    final last = _sosLast;
+    if (b == null && !_refixing && last != null && sosActive && clock().difference(last) >= sosRepeat) {
+      unawaited(_repeatSos());
+    }
     final ev = backend.step(ms);
     if (ev.isEmpty) return;
+    var sync = false;
     for (final e in ev) {
+      if (e.kind == EvKind.sos || e.kind == EvKind.safe || e.kind == EvKind.sosHelp) sync = true;
       switch (e.kind) {
         case EvKind.message when e.attach?.kind == AttachKind.vote:
           typing.remove(e.peer);
@@ -832,10 +1044,11 @@ class ChatStore extends ChangeNotifier {
           }
         case EvKind.found || EvKind.map:
           _refreshMap();
-        case EvKind.changed:
+        case EvKind.changed || EvKind.sosHelp:
           break;
       }
     }
+    if (sync) _syncSos();
     _changed();
   }
 
@@ -853,10 +1066,22 @@ class SosAlert {
   final bool mine;
 
   /// Kontakt-Index des Absenders, 0 = unbekannt bzw. ich.
-  final int peer, hops;
+  int peer, hops;
   final DateTime at;
-  final Attach attach;
+
+  /// Neueste Fassung (Position, Code, Akku, Absender-Schluessel).
+  Attach attach;
   bool seen = false;
+
+  /// Eigener Notruf: so viele Handys haben ihn angezeigt.
+  int heard = 0;
+
+  /// Wer unterwegs ist, neueste Meldung zuerst.
+  List<SosHelper> coming = const [];
+
+  /// Entwarnung (Sekunden seit 1970), falls gesendet.
+  int? endedS;
+  bool get ended => endedS != null;
 
   /// Wie oft dieser Absender schon gerufen hat (Wiederholungen werden zusammengefasst).
   int count = 1;

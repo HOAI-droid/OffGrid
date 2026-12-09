@@ -84,7 +84,25 @@ class FakeBackend extends Backend {
   }
 
   @override
-  int sendSos(double lat, double lon, double accM, int code) => ++_id;
+  int sendSos(double lat, double lon, double accM, int code, {int? battery}) {
+    sosSent.add((lat: lat, lon: lon, battery: battery));
+    return ++_id;
+  }
+
+  /// Gesendete Notrufe (fuer Tests).
+  final sosSent = <({double lat, double lon, int? battery})>[];
+
+  /// Notrufe aus "dem Kern" (fuer Tests und Vorschau, von aussen gefuellt).
+  final sosInfos = <SosInfo>[];
+
+  @override
+  List<SosInfo> get sosList => sosInfos;
+
+  /// Gesendete "ich komme" (Schluessel, Minuten).
+  final comings = <(String, int)>[];
+
+  @override
+  void sendComing(String sosKey, int etaMin, {({double lat, double lon})? at}) => comings.add((sosKey, etaMin));
 
   /// Zuletzt gesetzter Verschuettet-Modus (fuer Tests).
   bool buried = false;

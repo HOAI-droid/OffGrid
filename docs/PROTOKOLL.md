@@ -93,7 +93,7 @@ byte  bits  feld
 | 12 | FOUND | Retter: „diese verschüttete Person ist gefunden“, **signiert**, an alle (4.6) |
 | 13 | MARK | Lagekarte: Punkt (Wasser, Gefahr, Sammelpunkt …), an alle (4.7) |
 | 14 | VOTE | Lagekarte: „stimmt“ / „stimmt nicht mehr“ zu einem Punkt (4.7) |
-| 15 | — | reserviert |
+| 15 | SOS_HELP | Hilfe zum Notruf: „gehört“ (zurück zum Absender) oder „ich komme“ (**signiert**, an alle) (4.8) |
 
 **`prio`:** 0 = SOS, 1 = Nachricht, 2 = Quittung/Status, 3 = Hintergrund (Profil, Sync).
 
@@ -137,7 +137,8 @@ Beendet das System die App (Akku leer, Speicherdruck, Neustart), bleibt erhalten
 - getragene fremde Nachrichten (mit Ablaufzeit),
 - die eigene Warteschlange unbestätigter Nachrichten, auch ein wartendes SOS,
 - gesehene IDs (nichts wird doppelt angezeigt oder weitergeleitet), Quittungen, Lesestatus,
-- Lagekarte, Stimmen, „gefunden“, „ich bin in Sicherheit“ (inkl. eigene Punkte).
+- Lagekarte, Stimmen, „gefunden“, „ich bin in Sicherheit“ (inkl. eigene Punkte),
+- ab Version 2 des Abbilds: das eigene laufende SOS (mit „gehört von“), gesehene fremde Notrufe und die offenen Vorstellungen an Helfer (4.8). Abbilder der Version 1 lassen sich weiter laden.
 
 Nicht erhalten: Verbindungen und gelernte Wege (gelten nach dem Neustart nicht mehr) und halb empfangene große Nachrichten.
 
@@ -302,6 +303,39 @@ Bestätigung und noch stärker, wenn mehr „stimmt nicht mehr“ als „stimmt�
 Punkte, Stimmen und Gefunden-Meldungen leben länger als der 24-h-Speicher: Läuft die gespeicherte Kopie ab,
 legt jedes Handy sie unter neuer ID wieder in den Speicher (ohne zu senden). Neue Nachbarn bekommen sie beim
 Abgleich. Was ein Handy schon kennt, leitet es nicht erneut weiter.
+
+### 4.8 Hilfe zum Notruf (umgesetzt)
+
+Wer ein SOS sendet, erfährt, ob es ankam und wer kommt; wer es empfängt, kann antworten, ohne Kontakt zu sein.
+
+**SOS mit Akku.** Das SOS (Art 6) trägt hinter der Zeit optional 1 B Akku in %, mitsigniert.
+Länge 112 B ohne, 113 B mit Akku; ältere Geräte lesen beides.
+
+**Laufendes SOS.** Die App wiederholt ein aktives SOS alle 5 min mit neuer Position und Akku (neue ID,
+gleicher Absender). Empfänger zeigen eine Kachel je Absender: „3× gerufen“, letzte Position, Akku.
+
+**SOS_HELP** (Art 15), erstes Byte = Unterart:
+
+- **0 „gehört“** (8 B): `[0][sos-id 4 B][knoten-id 3 B]`. Jedes Handy, das ein fremdes SOS anzeigt,
+  schickt das einmal je SOS. Ziel ist der Rückweg (`dst` 000000, max. 15 Sprünge): jeder Knoten gibt es an
+  den Nachbarn weiter, von dem er das SOS bekam, je SOS höchstens 20 Stück. Der Absender zählt verschiedene
+  Knoten-IDs: „von 3 geräten angezeigt“. Abschaltbar (`Config::sos_heard`).
+- **1 „ich komme“** (an alle, signiert, Priorität SOS):
+  `[1][sos-absender 32 B][helfer 32 B][eta 1 B][flags 1 B][position 11 B, wenn flags&1][zeit 4 B][name ≤ 24 B][signatur 64 B]`,
+  Signatur über `og/1/coming` + alles davor. `eta` in Minuten, 0 = ohne Angabe. Alle sehen es, auch andere
+  Helfer („1 unterwegs · cara · ca. 10 min“). Die neueste Meldung je Helfer gilt; sie wird wie Lagekarte und
+  Gefunden 24 h lang erneuert und beim Abgleich weitergegeben.
+
+**Antworten ohne Kontakt.** Der Schlüssel des Absenders steht im SOS. Der Helfer schreibt ihm normal
+verschlüsselt (Art DATA), stellt aber seinen eigenen öffentlichen Schlüssel (32 B) vor den versiegelten Teil,
+bis eine Antwort von dort kommt. Der Empfänger probiert erst seine Kontakte, dann den vorangestellten
+Schlüssel; einen unbekannten nimmt er nur an, solange das eigene SOS läuft oder seit höchstens 72 h beendet
+ist. So entsteht auf beiden Seiten ein vorläufiger Kontakt „aus notruf · nicht geprüft“, der 72 h nach dem
+Ende des SOS verschwindet, wenn man ihn nicht behält. Kosten: +32 B nur für die ersten Nachrichten.
+
+**SOS beenden** sendet ein normales „ich bin in Sicherheit“ (4.5). Ist es neuer als das SOS, zeigen alle die
+Kachel als „beendet um 13:05“ (grün) und die App wiederholt nicht mehr. Notrufe bleiben bis 72 h nach dem
+letzten Lebenszeichen bzw. dem Ende sichtbar (höchstens 500).
 
 ---
 
@@ -625,8 +659,8 @@ FromNum, Protobuf) und sieht das Gerät als **eine** Verbindung wie Bluetooth.
 - **Paket:** jedes Stück der Verbindungsschicht (genau ein Rahmen, `[kopf][0x02][rahmen]`)
   ist ein Meshtastic-Paket an alle, Port `PRIVATE_APP` (256), im Kanal `OffGrid`.
   HELLO geht nicht hinaus; das Gerät ist kein Nachbar mit Profil.
-- **Nur Wichtiges:** SOS, Ack, „ich bin in Sicherheit“, Suche, Gefunden und
-  Nachrichten bis 160 B Rahmen. Keine Fragmente (Fotos, Sprache), kein
+- **Nur Wichtiges:** SOS, „ich komme“, Ack, „ich bin in Sicherheit“, Suche, Gefunden und
+  Nachrichten bis 160 B Rahmen. „Gehört“ geht nicht über Meshtastic. Keine Fragmente (Fotos, Sprache), kein
   Abgleich, keine Lagekarte.
 - **Rücksicht auf das Meshtastic-Netz:** Sendebremse 5 Pakete am Stück, dann
   eins pro 30 s (SOS ausgenommen); 3 Sprünge, SOS 5 mit hoher Priorität.

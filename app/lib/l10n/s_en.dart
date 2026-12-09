@@ -734,4 +734,58 @@ class SEn implements S {
 
   @override
   String get startFailed => 'offgrid could not start. please close and reopen the app; if that does not help, reinstall it.';
+
+  @override
+  String sosHeard(int n) => n == 0 ? 'not shown on any other device yet' : 'shown on $n device${n == 1 ? '' : 's'}';
+
+  @override
+  String sosOnTheWay(int n) => '$n on the way';
+
+  @override
+  String sosEta(int m) => 'approx. $m min';
+
+  @override
+  String get sosEtaNone => 'no time';
+
+  @override
+  String sosBattery(int b) => 'battery $b %';
+
+  @override
+  String get sosRepeatInfo => 'repeats every 5 min with position and battery until you end it';
+
+  @override
+  String get sosEnd => 'end sos';
+
+  @override
+  String get sosEndHint => 'sends an all-clear to everyone (“i am safe”)';
+
+  @override
+  String sosEnded(String time) => 'all-clear $time · safe';
+
+  @override
+  String get sosComeBtn => 'i am coming';
+
+  @override
+  String get sosComeChange => 'change time';
+
+  @override
+  String get sosReplyBtn => 'reply';
+
+  @override
+  String get sosMapBtn => 'map';
+
+  @override
+  String get sosComeTitle => 'when will you be there? everyone sees that you are coming.';
+
+  @override
+  String get sosComeWithPos => 'send my location too';
+
+  @override
+  String sosYouComing(String eta) => 'you are on the way · $eta';
+
+  @override
+  String get sosContactNote => 'from an sos · not verified · disappears 72 h after the all-clear';
+
+  @override
+  String get sosContactKeep => 'keep';
 }

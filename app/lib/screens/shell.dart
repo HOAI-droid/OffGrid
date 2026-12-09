@@ -61,7 +61,7 @@ class _ShellState extends State<Shell> {
           3 => MeScreen(store: s, session: widget.session),
           _ => SosScreen(store: s, device: widget.session.device, onCancel: () => go(0)),
         };
-        final alert = tab == 4 ? null : s.sos.where((a) => !a.mine && !a.seen).lastOrNull;
+        final alert = tab == 4 ? null : s.sos.where((a) => !a.mine && !a.seen && !a.ended).lastOrNull;
         if (alert != null) _locateFor(s);
         final seek = tab == 4 || alert != null ? null : s.seekingMe;
         final issue = s.backend.radioIssue;

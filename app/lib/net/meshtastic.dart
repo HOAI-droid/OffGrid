@@ -268,8 +268,8 @@ class MeshtasticTransport implements BleTransport {
   ]);
 
   // Rahmenarten (og-core wire.rs), die ueber Meshtastic duerfen.
-  static const kindData = 0, kindAck = 1, kindSos = 6, kindSafe = 10, kindSeek = 11, kindFound = 12;
-  static const allowed = {kindData, kindAck, kindSos, kindSafe, kindSeek, kindFound};
+  static const kindData = 0, kindAck = 1, kindSos = 6, kindSafe = 10, kindSeek = 11, kindFound = 12, kindSosHelp = 15;
+  static const allowed = {kindData, kindAck, kindSos, kindSafe, kindSeek, kindFound, kindSosHelp};
 
   /// Nachrichten nur, wenn kurz (Rahmen in Bytes).
   static const maxData = 160;
@@ -322,6 +322,9 @@ class MeshtasticTransport implements BleTransport {
   static bool worthy(Uint8List c) {
     final k = kindOf(c);
     if (k == null || !allowed.contains(k)) return false;
+    // Hilfe zum Notruf: nur "ich komme"; "gehoert" braucht den Rueckweg, den
+    // Meshtastic nicht kennt, und wuerde dort alle erreichen
+    if (k == kindSosHelp) return c.length > 12 && c[12] == 1;
     return k != kindData || c.length - 2 <= maxData;
   }
 

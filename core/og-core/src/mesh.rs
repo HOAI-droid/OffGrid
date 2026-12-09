@@ -24,8 +24,8 @@ use crate::content::{Content, Position};
 use crate::crypto;
 use crate::identity::{Identity, NodeId, PublicId};
 use crate::wire::{
-    self, AckState, Bloom, Found, FragHead, Header, Kind, Mark, Prio, Reassembly, Safe, Seek, Sos,
-    Trace, TraceHop, Vote,
+    self, AckState, Bloom, Coming, Found, FragHead, Header, Kind, Mark, Prio, Reassembly, Safe,
+    Seek, Sos, SosHelp, Trace, TraceHop, Vote,
 };
 use crate::{Error, Result};
 use rand_core::RngCore;
@@ -117,12 +117,83 @@ pub enum Event {
         vote: Vote,
         hops: u8,
     },
+    /// Mein Notruf wurde von einem weiteren Handy angezeigt.
+    SosHeard {
+        sos: [u8; 4],
+        /// verschiedene Handys bisher (ueber alle Wiederholungen)
+        count: u32,
+    },
+    /// Jemand ist zu einem Notruf unterwegs (oder hat die Zeit geaendert).
+    Coming {
+        msg_id: [u8; 4],
+        coming: Coming,
+        hops: u8,
+    },
+    /// Ein bisher Unbekannter hat auf meinen Notruf geantwortet; er ist jetzt
+    /// vorlaeufiger Kontakt (die Nachricht selbst folgt als `Message`).
+    SosContact {
+        key: PublicId,
+    },
 }
 
 /// Gefunden-Meldungen werden so lange gemerkt.
 pub const FOUND_KEEP_MS: u64 = 3 * 24 * 3_600_000;
 /// Hoechstens so viele Punkte auf der Lagekarte.
 pub const MARK_MAX: usize = 4000;
+/// Notrufe bleiben so lange nach dem letzten Lebenszeichen (bzw. der Entwarnung)
+/// sichtbar; so lange nimmt mein Notruf auch Antworten von Unbekannten an.
+pub const SOS_KEEP_MS: u64 = 72 * 3_600_000;
+/// Hoechstens so viele fremde Notrufe merken.
+pub const SOS_MAX: usize = 500;
+/// Jeder Knoten leitet hoechstens so viele "gehoert" je Notruf zurueck.
+pub const SOS_HEARD_FWD_MAX: u8 = 20;
+/// "Ich komme" gilt so lange.
+pub const COMING_KEEP_MS: u64 = 24 * 3_600_000;
+
+/// Notruf mit allem, was dazu bekannt ist (eigener oder fremder).
+#[derive(Clone, Debug)]
+pub struct SosInfo {
+    /// ID der neuesten Fassung
+    pub msg_id: [u8; 4],
+    /// neueste Fassung (Position, Akku, Zeit)
+    pub sos: Sos,
+    pub mine: bool,
+    /// Zeit des ersten Notrufs dieser Reihe (Sekunden seit 1970)
+    pub first_s: u32,
+    /// so viele Fassungen bisher
+    pub count: u32,
+    pub hops: u8,
+    /// eigener Notruf: so viele Handys haben ihn angezeigt
+    pub heard: u32,
+    /// Entwarnung ("ich bin in sicherheit") vom selben Absender, falls gesendet
+    pub ended_s: Option<u32>,
+    /// wer unterwegs ist, neueste zuerst
+    pub coming: Vec<Coming>,
+    /// zuletzt empfangen bzw. gesendet (ms)
+    pub at: u64,
+}
+
+/// Fremder Notruf: neueste Fassung je Absender.
+struct SosSeen {
+    sos: Sos,
+    msg_id: [u8; 4],
+    first_s: u32,
+    count: u32,
+    hops: u8,
+    at: u64,
+}
+
+/// Eigener Notruf (die laufende Reihe).
+struct MySos {
+    /// IDs der letzten Fassungen (fuer "gehoert")
+    ids: Vec<[u8; 4]>,
+    sos: Sos,
+    first_s: u32,
+    count: u32,
+    at: u64,
+    /// Node-IDs der Handys, die ihn angezeigt haben
+    heard: BTreeSet<[u8; 3]>,
+}
 
 /// Punkt der Lagekarte mit gezaehlten Stimmen.
 #[derive(Clone, Debug)]
@@ -188,6 +259,8 @@ pub struct Config {
     /// Notrufe desselben Absenders werden hoechstens so oft weitergeleitet
     /// (der Verschuettet-Modus wiederholt alle 10 Minuten).
     pub sos_gap_ms: u64,
+    /// Empfangene Notrufe mit "gehoert" quittieren (Handys mit Bildschirm).
+    pub sos_heard: bool,
     /// Zustellquittungen fuer Nachrichten an mich senden?
     pub send_acks: bool,
     /// Auf Personensuchen mit bekannten Meldungen antworten?
@@ -238,6 +311,7 @@ impl Default for Config {
             relay_per_s: 20,
             relay_burst: 200,
             sos_gap_ms: 20_000,
+            sos_heard: true,
         }
     }
 }
@@ -347,6 +421,17 @@ pub struct Node {
     brake: HashMap<LinkId, (f64, u64)>,
     /// Notrufe: Absender -> zuletzt weitergeleitet
     sos_last: HashMap<PublicId, u64>,
+    /// fremde Notrufe: Absender -> neueste Fassung
+    soses: HashMap<PublicId, SosSeen>,
+    /// eigener Notruf
+    my_sos: Option<MySos>,
+    /// "gehoert" je Notruf schon zurueckgeleitet
+    heard_fwd: HashMap<[u8; 4], u8>,
+    /// "ich komme": (notruf-absender, helfer) -> meldung
+    comings: HashMap<(PublicId, PublicId), Coming>,
+    /// an diese Kontakte geht der eigene Schluessel vor jeder Nachricht mit,
+    /// bis sie antworten (Antwort auf einen Notruf ohne Kontakt)
+    intro_to: BTreeSet<PublicId>,
     /// Statistik
     pub forwarded: u64,
     /// von der Sendebremse verworfen
@@ -396,6 +481,11 @@ impl Node {
             lasting: HashMap::new(),
             brake: HashMap::new(),
             sos_last: HashMap::new(),
+            soses: HashMap::new(),
+            my_sos: None,
+            heard_fwd: HashMap::new(),
+            comings: HashMap::new(),
+            intro_to: BTreeSet::new(),
             forwarded: 0,
             braked: 0,
         }
@@ -501,7 +591,7 @@ impl Node {
         ) {
             h.prio = Prio::BACKGROUND;
         }
-        let body = crypto::seal(
+        let mut body = crypto::seal(
             &self.me,
             to,
             crypto::epoch_day(now),
@@ -509,6 +599,12 @@ impl Node {
             &h.aad(),
             &content.encode(),
         )?;
+        if self.intro_to.contains(to) {
+            // der andere kennt mich noch nicht: Schluessel voran (PROTOKOLL 4.8)
+            let mut b = self.public.0.to_vec();
+            b.extend_from_slice(&body);
+            body = b;
+        }
         self.remember(id, None, &h, now);
         if wire::HEADER_LEN + body.len() > wire::MAX_FRAME {
             return self.send_fragments(id, &h, &body, now);
@@ -561,10 +657,40 @@ impl Node {
         Ok(group)
     }
 
-    /// Signierter Notruf an alle.
-    pub fn send_sos(&mut self, position: Position, code: u8, now: u64) -> [u8; 4] {
+    /// Signierter Notruf an alle. Ein weiterer Notruf vor der Entwarnung
+    /// gehoert zur selben Reihe (neue Position, neuer Akkustand).
+    pub fn send_sos(
+        &mut self,
+        position: Position,
+        code: u8,
+        battery: Option<u8>,
+        now: u64,
+    ) -> [u8; 4] {
         let id = self.new_id();
-        let sos = Sos::new(&self.me, id, position, code, (now / 1000) as u32);
+        let sos = Sos::new(&self.me, id, position, code, (now / 1000) as u32, battery);
+        let fresh = match &self.my_sos {
+            None => true,
+            Some(m) => self.ended_s(&self.public, m.sos.time_s).is_some(),
+        };
+        if fresh {
+            self.my_sos = Some(MySos {
+                ids: vec![],
+                sos: sos.clone(),
+                first_s: sos.time_s,
+                count: 0,
+                at: now,
+                heard: BTreeSet::new(),
+            });
+        }
+        if let Some(m) = self.my_sos.as_mut() {
+            m.ids.push(id);
+            if m.ids.len() > 64 {
+                m.ids.remove(0);
+            }
+            m.sos = sos.clone();
+            m.count += 1;
+            m.at = now;
+        }
         let mut h = Header::new(Kind::Sos, Prio::SOS, id, NodeId::BROADCAST);
         // notrufe sollen weit kommen
         h.max_hops = 11;
@@ -703,6 +829,208 @@ impl Node {
             now + FOUND_KEEP_MS,
             now,
         )
+    }
+
+    // ------------------------------------------------------------ hilfe zum notruf
+
+    /// "Ich komme" zu einem Notruf, an alle (auch andere Helfer sehen es).
+    /// `eta_min` 0 = ohne Zeitangabe. Erneut senden aendert die Zeit.
+    pub fn send_coming(
+        &mut self,
+        sos_sender: PublicId,
+        eta_min: u8,
+        position: Option<Position>,
+        name: &str,
+        now: u64,
+    ) -> [u8; 4] {
+        let c = Coming::new(
+            &self.me,
+            sos_sender,
+            eta_min,
+            position,
+            (now / 1000) as u32,
+            name,
+        );
+        self.comings.insert((sos_sender, self.public), c.clone());
+        let key = coming_key(&c);
+        self.broadcast_lasting(
+            Kind::SosHelp,
+            Prio::MESSAGE,
+            key,
+            SosHelp::Coming(c).encode(),
+            now + COMING_KEEP_MS,
+            now,
+        )
+    }
+
+    /// Auf einen Notruf antworten, ohne Kontakt zu sein: der Absender wird
+    /// Kontakt, und bis er antwortet geht mein Schluessel vor jeder Nachricht mit.
+    pub fn sos_contact(&mut self, sos_sender: PublicId) {
+        if sos_sender == self.public {
+            return;
+        }
+        self.add_contact(sos_sender);
+        self.intro_to.insert(sos_sender);
+    }
+
+    /// Entwarnung: neueste Sicherheitsmeldung des Absenders, wenn sie nicht
+    /// aelter ist als der Notruf.
+    fn ended_s(&self, sender: &PublicId, sos_time_s: u32) -> Option<u32> {
+        self.safes
+            .get(sender)
+            .map(|(s, _)| s.time_s)
+            .filter(|&t| t >= sos_time_s)
+    }
+
+    /// Nimmt mein Notruf gerade Antworten von Unbekannten an?
+    fn sos_accepts(&self, now: u64) -> bool {
+        self.my_sos.as_ref().is_some_and(|m| {
+            self.ended_s(&self.public, m.sos.time_s)
+                .is_none_or(|t| now < t as u64 * 1000 + SOS_KEEP_MS)
+        })
+    }
+
+    fn coming_for(&self, sender: &PublicId) -> Vec<Coming> {
+        let mut v: Vec<Coming> = self
+            .comings
+            .iter()
+            .filter(|((s, _), _)| s == sender)
+            .map(|(_, c)| c.clone())
+            .collect();
+        v.sort_by_key(|c| std::cmp::Reverse(c.time_s));
+        v
+    }
+
+    /// Eigener und fremde Notrufe mit "gehoert", "ich komme" und Entwarnung,
+    /// neueste zuerst. Notrufe verschwinden 72 h nach dem letzten Lebenszeichen
+    /// bzw. nach der Entwarnung.
+    pub fn sos_list(&self, now: u64) -> Vec<SosInfo> {
+        let mut v = vec![];
+        if let Some(m) = &self.my_sos {
+            let ended_s = self.ended_s(&self.public, m.sos.time_s);
+            if ended_s.is_none_or(|t| now < t as u64 * 1000 + SOS_KEEP_MS) {
+                v.push(SosInfo {
+                    msg_id: m.ids.last().copied().unwrap_or_default(),
+                    sos: m.sos.clone(),
+                    mine: true,
+                    first_s: m.first_s,
+                    count: m.count,
+                    hops: 0,
+                    heard: m.heard.len() as u32,
+                    ended_s,
+                    coming: self.coming_for(&self.public),
+                    at: m.at,
+                });
+            }
+        }
+        for e in self.soses.values() {
+            let ended_s = self.ended_s(&e.sos.sender, e.sos.time_s);
+            let last = ended_s.map_or(e.at, |t| e.at.max(t as u64 * 1000));
+            if now >= last + SOS_KEEP_MS {
+                continue;
+            }
+            v.push(SosInfo {
+                msg_id: e.msg_id,
+                sos: e.sos.clone(),
+                mine: false,
+                first_s: e.first_s,
+                count: e.count,
+                hops: e.hops,
+                heard: 0,
+                ended_s,
+                coming: self.coming_for(&e.sos.sender),
+                at: e.at,
+            });
+        }
+        v.sort_by_key(|i| std::cmp::Reverse(i.sos.time_s));
+        v
+    }
+
+    /// Fremden Notruf merken (neueste Fassung je Absender).
+    fn learn_sos(&mut self, sos: &Sos, msg_id: [u8; 4], hops: u8, now: u64) {
+        match self.soses.get_mut(&sos.sender) {
+            Some(e) if e.sos.time_s >= sos.time_s => {}
+            Some(e) => {
+                e.sos = sos.clone();
+                e.msg_id = msg_id;
+                e.count += 1;
+                e.hops = hops;
+                e.at = now;
+            }
+            None => {
+                if self.soses.len() >= SOS_MAX {
+                    if let Some(k) = self.soses.iter().min_by_key(|(_, e)| e.at).map(|(k, _)| *k) {
+                        self.soses.remove(&k);
+                    }
+                }
+                self.soses.insert(
+                    sos.sender,
+                    SosSeen {
+                        sos: sos.clone(),
+                        msg_id,
+                        first_s: sos.time_s,
+                        count: 1,
+                        hops,
+                        at: now,
+                    },
+                );
+            }
+        }
+    }
+
+    /// "Gehoert" an den Nachbarn, von dem der Notruf kam (Rueckweg).
+    fn send_heard(&mut self, sos: [u8; 4], link: LinkId, now: u64) {
+        let id = self.new_id();
+        let mut h = Header::new(Kind::SosHelp, Prio::STATUS, id, NodeId::REVERSE);
+        h.max_hops = 15;
+        h.ttl_units = 1;
+        self.remember(id, None, &h, now);
+        let body = SosHelp::Heard {
+            sos,
+            by: self.node_id,
+        }
+        .encode();
+        self.actions.push(Action::Send {
+            link,
+            frame: wire::frame(&h, &body),
+        });
+    }
+
+    /// Daten an mich oeffnen: mit den Kontakten oder als Einfuehrung
+    /// (`[schluessel 32]` vor dem Chiffrat), wenn der Schluessel bekannt ist
+    /// oder mein Notruf gerade Antworten von Unbekannten annimmt.
+    fn open_for_me(
+        &mut self,
+        msg_id: [u8; 4],
+        aad: &[u8],
+        body: &[u8],
+        now: u64,
+    ) -> Option<(PublicId, Vec<u8>)> {
+        let day = crypto::epoch_day(now);
+        if let Some((i, plain)) = crypto::open(&self.me, &self.contacts, day, msg_id, aad, body) {
+            return Some((self.contacts[i], plain));
+        }
+        if body.len() <= 32 {
+            return None;
+        }
+        let key = PublicId(body[..32].try_into().ok()?);
+        let known = self.contacts.contains(&key);
+        if key == self.public || (!known && !self.sos_accepts(now)) {
+            return None;
+        }
+        let (_, plain) = crypto::open(
+            &self.me,
+            std::iter::once(&key),
+            day,
+            msg_id,
+            aad,
+            &body[32..],
+        )?;
+        if !known {
+            self.add_contact(key);
+            self.events.push(Event::SosContact { key });
+        }
+        Some((key, plain))
     }
 
     /// Alle Gefunden-Meldungen.
@@ -943,13 +1271,12 @@ impl Node {
         match h.kind {
             Kind::Data => {
                 if h.dst == self.node_id {
-                    let day = crypto::epoch_day(now);
-                    if let Some((i, plain)) =
-                        crypto::open(&self.me, &self.contacts, day, h.msg_id, &h.aad(), body)
-                    {
+                    if let Some((from, plain)) = self.open_for_me(h.msg_id, &h.aad(), body, now) {
                         let content = Content::decode(&plain)?;
+                        // er kennt mich: Schluessel nicht mehr mitschicken
+                        self.intro_to.remove(&from);
                         self.events.push(Event::Message {
-                            from: self.contacts[i],
+                            from,
                             msg_id: h.msg_id,
                             content,
                             hops: h.hops + 1,
@@ -971,6 +1298,12 @@ impl Node {
                 let sos = Sos::decode(body)?;
                 sos.verify(h.msg_id)?;
                 let sender = sos.sender;
+                if sender != self.public {
+                    self.learn_sos(&sos, h.msg_id, h.hops + 1, now);
+                    if self.cfg.sos_heard {
+                        self.send_heard(h.msg_id, link, now);
+                    }
+                }
                 self.events.push(Event::Sos {
                     msg_id: h.msg_id,
                     sos,
@@ -1099,6 +1432,51 @@ impl Node {
                 });
                 self.relay(&mut h, body, link, rx, now);
             }
+            Kind::SosHelp => match SosHelp::decode(body)? {
+                SosHelp::Heard { sos, by } => {
+                    if let Some(m) = self.my_sos.as_mut().filter(|m| m.ids.contains(&sos)) {
+                        if m.heard.insert(by.0) {
+                            let count = m.heard.len() as u32;
+                            self.events.push(Event::SosHeard { sos, count });
+                        }
+                        return Ok(());
+                    }
+                    // nur auf dem Rueckweg des Notrufs, und gedeckelt
+                    let Some(back) = self.seen.get(&sos).and_then(|m| m.from) else {
+                        return Ok(());
+                    };
+                    if self.heard_fwd.len() > 4096 {
+                        self.heard_fwd.clear();
+                    }
+                    let n = self.heard_fwd.entry(sos).or_insert(0);
+                    if *n >= SOS_HEARD_FWD_MAX {
+                        self.braked += 1;
+                        return Ok(());
+                    }
+                    *n += 1;
+                    h.hops = h.hops.saturating_add(1).min(15);
+                    self.forwarded += 1;
+                    self.actions.push(Action::Send {
+                        link: back,
+                        frame: wire::frame(&h, body),
+                    });
+                }
+                SosHelp::Coming(c) => {
+                    c.verify()?;
+                    let k = (c.sos_sender, c.helper);
+                    if self.comings.get(&k).is_some_and(|o| o.time_s >= c.time_s) {
+                        return Ok(());
+                    }
+                    self.learn_lasting(&h, coming_key(&c), body, now + COMING_KEEP_MS, now);
+                    self.comings.insert(k, c.clone());
+                    self.events.push(Event::Coming {
+                        msg_id: h.msg_id,
+                        coming: c,
+                        hops: h.hops + 1,
+                    });
+                    self.relay(&mut h, body, link, rx, now);
+                }
+            },
             Kind::Ack => self.on_acks(link, &wire::decode_acks(body)?, now),
             Kind::Trace => {
                 let mut t = Trace::decode(body)?;
@@ -1199,15 +1577,13 @@ impl Node {
         self.groups_in.remove(&fh.group);
         // gleicher Kopf wie beim Verschluesseln (siehe send)
         let vh = Header::new(Kind::Data, prio, fh.group, self.node_id);
-        let day = crypto::epoch_day(now);
-        if let Some((i, plain)) =
-            crypto::open(&self.me, &self.contacts, day, fh.group, &vh.aad(), &sealed)
-        {
+        if let Some((from, plain)) = self.open_for_me(fh.group, &vh.aad(), &sealed, now) {
             let content = Content::decode(&plain)?;
+            self.intro_to.remove(&from);
             self.group_last.insert(fh.group, h.msg_id);
             self.remember(fh.group, Some(link), &vh, now);
             self.events.push(Event::Message {
-                from: self.contacts[i],
+                from,
                 msg_id: fh.group,
                 content,
                 hops: h.hops + 1,
@@ -1583,7 +1959,16 @@ impl Node {
 // ------------------------------------------------------------ abbild
 
 /// Version des gespeicherten Abbilds (innen, nach dem Entschluesseln).
-const STATE_VERSION: u8 = 1;
+/// Schluessel eines "ich komme" unter den langlebigen Inhalten.
+fn coming_key(c: &Coming) -> Vec<u8> {
+    let mut k = vec![b'c'];
+    k.extend_from_slice(&c.sos_sender.0);
+    k.extend_from_slice(&c.helper.0);
+    k
+}
+
+/// 1: bis Punkt 2; 2: dazu eigener und fremde Notrufe, Einfuehrungen.
+const STATE_VERSION: u8 = 2;
 
 fn put_u64(v: &mut Vec<u8>, x: u64) {
     v.extend_from_slice(&x.to_be_bytes());
@@ -1705,6 +2090,41 @@ impl Node {
             put_blob(&mut v, &s.encode());
         }
 
+        // ab Version 2: Notrufe und Einfuehrungen
+        match &self.my_sos {
+            Some(m) => {
+                v.push(1);
+                put_ids(&mut v, m.ids.iter());
+                put_blob(&mut v, &m.sos.encode());
+                v.extend_from_slice(&m.first_s.to_be_bytes());
+                v.extend_from_slice(&m.count.to_be_bytes());
+                put_u64(&mut v, m.at);
+                put_len(&mut v, m.heard.len());
+                for h in &m.heard {
+                    v.extend_from_slice(h);
+                }
+            }
+            None => v.push(0),
+        }
+        let soses: Vec<_> = self
+            .soses
+            .values()
+            .filter(|e| now < e.at + SOS_KEEP_MS)
+            .collect();
+        put_len(&mut v, soses.len());
+        for e in soses {
+            v.extend_from_slice(&e.msg_id);
+            put_blob(&mut v, &e.sos.encode());
+            v.extend_from_slice(&e.first_s.to_be_bytes());
+            v.extend_from_slice(&e.count.to_be_bytes());
+            v.push(e.hops);
+            put_u64(&mut v, e.at);
+        }
+        put_len(&mut v, self.intro_to.len());
+        for p in &self.intro_to {
+            v.extend_from_slice(&p.0);
+        }
+
         let mut nonce = [0u8; 12];
         self.rng.fill_bytes(&mut nonce);
         crypto::seal_state(&self.me, nonce, &v)
@@ -1763,6 +2183,11 @@ impl Node {
                         self.founds.entry(f.found).or_insert(f);
                     }
                 }
+                Kind::SosHelp => {
+                    if let Ok(SosHelp::Coming(c)) = SosHelp::decode(&l.body) {
+                        self.comings.entry((c.sos_sender, c.helper)).or_insert(c);
+                    }
+                }
                 _ => {}
             }
             self.lasting.entry(key).or_insert(l);
@@ -1775,6 +2200,15 @@ impl Node {
                 self.learn_safe(&sf, t);
             }
         }
+        if self.my_sos.is_none() {
+            self.my_sos = s.my_sos;
+        }
+        for e in s.soses {
+            if now < e.at + SOS_KEEP_MS {
+                self.soses.entry(e.sos.sender).or_insert(e);
+            }
+        }
+        self.intro_to.extend(s.intro_to);
         // Speichergrenze wie im Betrieb (falls sie kleiner geworden ist)
         self.trim_store();
         Ok(())
@@ -1795,13 +2229,16 @@ struct SavedState {
     lasting: Vec<(Vec<u8>, Lasting)>,
     my_marks: Vec<[u8; 4]>,
     safes: Vec<(Safe, u64)>,
+    my_sos: Option<MySos>,
+    soses: Vec<SosSeen>,
+    intro_to: Vec<PublicId>,
 }
 
 impl SavedState {
     fn read(plain: &[u8]) -> Result<Self> {
         let mut r = crate::util::Reader::new(plain);
         let ver = r.u8()?;
-        if ver != STATE_VERSION {
+        if ver == 0 || ver > STATE_VERSION {
             return Err(Error::Unknown(ver));
         }
         let _saved_at = get_u64(&mut r)?;
@@ -1923,6 +2360,53 @@ impl SavedState {
             let s = Safe::decode(get_blob(&mut r)?)?;
             safes.push((s, t));
         }
+
+        let mut my_sos = None;
+        let mut soses = Vec::new();
+        let mut intro_to = Vec::new();
+        if ver >= 2 {
+            if r.u8()? == 1 {
+                let ids = get_ids(&mut r)?;
+                let sos = Sos::decode(get_blob(&mut r)?)?;
+                let first_s = u32::from_be_bytes(r.array()?);
+                let count = u32::from_be_bytes(r.array()?);
+                let at = get_u64(&mut r)?;
+                let n = r.varint()?;
+                let mut heard = BTreeSet::new();
+                for _ in 0..n {
+                    heard.insert(r.array::<3>()?);
+                }
+                my_sos = Some(MySos {
+                    ids,
+                    sos,
+                    first_s,
+                    count,
+                    at,
+                    heard,
+                });
+            }
+            let n = r.varint()?;
+            for _ in 0..n {
+                let msg_id = r.array::<4>()?;
+                let sos = Sos::decode(get_blob(&mut r)?)?;
+                let first_s = u32::from_be_bytes(r.array()?);
+                let count = u32::from_be_bytes(r.array()?);
+                let hops = r.u8()?;
+                let at = get_u64(&mut r)?;
+                soses.push(SosSeen {
+                    sos,
+                    msg_id,
+                    first_s,
+                    count,
+                    hops,
+                    at,
+                });
+            }
+            let n = r.varint()?;
+            for _ in 0..n {
+                intro_to.push(PublicId(r.array()?));
+            }
+        }
         r.finish()?;
         Ok(Self {
             store,
@@ -1937,6 +2421,9 @@ impl SavedState {
             lasting,
             my_marks,
             safes,
+            my_sos,
+            soses,
+            intro_to,
         })
     }
 }

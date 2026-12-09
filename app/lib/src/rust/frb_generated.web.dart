@@ -70,10 +70,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Payload dco_decode_box_autoadd_payload(dynamic raw);
 
   @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_8(dynamic raw);
 
   @protected
   Chunk dco_decode_chunk(dynamic raw);
+
+  @protected
+  ComingInfo dco_decode_coming_info(dynamic raw);
 
   @protected
   double dco_decode_f_64(dynamic raw);
@@ -95,6 +101,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Chunk> dco_decode_list_chunk(dynamic raw);
+
+  @protected
+  List<ComingInfo> dco_decode_list_coming_info(dynamic raw);
 
   @protected
   List<FoundInfo> dco_decode_list_found_info(dynamic raw);
@@ -127,6 +136,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RadioEvent> dco_decode_list_radio_event(dynamic raw);
 
   @protected
+  List<SosEntry> dco_decode_list_sos_entry(dynamic raw);
+
+  @protected
   MapMark dco_decode_map_mark(dynamic raw);
 
   @protected
@@ -140,6 +152,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Payload? dco_decode_opt_box_autoadd_payload(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_8(dynamic raw);
@@ -158,6 +173,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SendInfo dco_decode_send_info(dynamic raw);
+
+  @protected
+  SosEntry dco_decode_sos_entry(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -220,10 +238,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Payload sse_decode_box_autoadd_payload(SseDeserializer deserializer);
 
   @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_box_autoadd_u_8(SseDeserializer deserializer);
 
   @protected
   Chunk sse_decode_chunk(SseDeserializer deserializer);
+
+  @protected
+  ComingInfo sse_decode_coming_info(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
@@ -245,6 +269,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<Chunk> sse_decode_list_chunk(SseDeserializer deserializer);
+
+  @protected
+  List<ComingInfo> sse_decode_list_coming_info(SseDeserializer deserializer);
 
   @protected
   List<FoundInfo> sse_decode_list_found_info(SseDeserializer deserializer);
@@ -277,6 +304,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RadioEvent> sse_decode_list_radio_event(SseDeserializer deserializer);
 
   @protected
+  List<SosEntry> sse_decode_list_sos_entry(SseDeserializer deserializer);
+
+  @protected
   MapMark sse_decode_map_mark(SseDeserializer deserializer);
 
   @protected
@@ -290,6 +320,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Payload? sse_decode_opt_box_autoadd_payload(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
   int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer);
@@ -308,6 +341,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SendInfo sse_decode_send_info(SseDeserializer deserializer);
+
+  @protected
+  SosEntry sse_decode_sos_entry(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -377,10 +413,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_payload(Payload self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_chunk(Chunk self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_coming_info(ComingInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
@@ -402,6 +444,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_chunk(List<Chunk> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_coming_info(
+    List<ComingInfo> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_found_info(
@@ -455,6 +503,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_sos_entry(List<SosEntry> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_map_mark(MapMark self, SseSerializer serializer);
 
   @protected
@@ -471,6 +522,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     Payload? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer);
@@ -492,6 +546,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_send_info(SendInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sos_entry(SosEntry self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);

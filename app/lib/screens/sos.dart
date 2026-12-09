@@ -129,7 +129,8 @@ class _SosScreenState extends State<SosScreen> {
   Widget _alarm(BuildContext context) {
     final s = widget.store;
     final alerts = s.sos.reversed.toList();
-    final sent = s.sos.any((a) => a.mine);
+    // laufender eigener Notruf (nach der Entwarnung wieder bereit)
+    final sent = s.sosActive;
     // gesendet heisst: mindestens ein Geraet in Reichweite; sonst wartet das SOS
     final waiting = sent && !s.backend.connected;
     final shown = note ??
@@ -243,28 +244,110 @@ class SosTile extends StatelessWidget {
   final SosAlert alert;
   final ChatStore store;
 
+  String _eta(SosHelper h) => h.etaMin == 0 ? tr.sosEtaNone : tr.sosEta(h.etaMin);
+
+  /// "ich komme": Ankunftszeit waehlen, auf Wunsch mit Standort.
+  Future<void> _come(BuildContext context) async {
+    final a = OgScope.of(context).accent;
+    var withPos = false;
+    final here = store.here;
+    final eta = await ogDialog<int>(
+      context,
+      tr.sosComeBtn,
+      (context, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(tr.sosComeTitle, style: ogStyle(12, Og.mid)),
+        const SizedBox(height: 10),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final m in const [5, 15, 30, 60, 0])
+            SizedBox(
+              width: 92,
+              child: OgButton(m == 0 ? tr.sosEtaNone : tr.sosEta(m),
+                  color: a, minHeight: 34, fontSize: 11, onTap: () => Navigator.of(context).pop(m)),
+            ),
+        ]),
+        if (here != null) ...[
+          const SizedBox(height: 10),
+          OgButton('${withPos ? '[x]' : '[ ]'} ${tr.sosComeWithPos}',
+              color: Og.mid, minHeight: 32, fontSize: 11, onTap: () => set(() => withPos = !withPos)),
+        ],
+      ]),
+    );
+    if (eta == null) return;
+    store.comeTo(alert, eta, at: withPos && here != null ? (lat: here.lat, lon: here.lon) : null);
+  }
+
+  void _reply() {
+    final i = store.replyTo(alert);
+    if (i > 0) store.openChat(i);
+  }
+
   @override
   Widget build(BuildContext context) {
     final x = alert.attach;
     final what = tr.sosCodes[x.num.clamp(0, tr.sosCodes.length - 1)];
+    final ended = alert.ended;
+    final col = ended ? safeGreen : Og.red;
+    final helpers = alert.coming;
+    final mine = store.myComing(alert);
+    final now = store.clock();
     return Container(
       margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(border: Border.all(color: Og.red.o(alert.mine ? .3 : .7))),
+      decoration: BoxDecoration(border: Border.all(color: col.o(alert.mine || ended ? .3 : .7))),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('!! ${sosWho(alert, store)} · $what', style: ogStyle(13, Og.red, bold: true)),
+          Text('${ended ? 'ok' : '!!'} ${sosWho(alert, store)} · $what', style: ogStyle(13, col, bold: true)),
+          if (ended)
+            Text(tr.sosEnded(hhmm(DateTime.fromMillisecondsSinceEpoch(alert.endedS! * 1000))), style: ogStyle(11, safeGreen)),
           if (store.foundOf(x.key) case final f? when x.key.isNotEmpty)
             Text(tr.searchFoundBy(store.whoKey(f.finder), hhmm(DateTime.fromMillisecondsSinceEpoch(f.timeS * 1000))),
                 style: ogStyle(11, safeGreen)),
           Text(sosWhere(alert, store), style: ogStyle(12, Og.text)),
           Text(
-            '${hhmm(alert.at)} · ${inMinutes(alert.at, store.clock())}'
+            '${hhmm(alert.at)} · ${inMinutes(alert.at, now)}'
             '${alert.mine ? '' : ' · ${tr.hops(alert.hops)}'} · ±${formatDistance(x.accM)}'
-            '${alert.count > 1 ? ' · ${tr.sosRepeats(alert.count)}' : ''}',
+            '${alert.count > 1 ? ' · ${tr.sosRepeats(alert.count)}' : ''}'
+            '${x.battery != null ? ' · ${tr.sosBattery(x.battery!)}' : ''}',
             style: ogStyle(10, Og.dim),
           ),
+          if (alert.mine && !ended) Text(tr.sosHeard(alert.heard), style: ogStyle(11, Og.amber, bold: true)),
+          if (helpers.isNotEmpty) ...[
+            Text(tr.sosOnTheWay(helpers.length), style: ogStyle(11, safeGreen, bold: true)),
+            for (final h in helpers)
+              Text(
+                '> ${h.name.isEmpty ? store.whoKey(h.key) : h.name} · ${_eta(h)}'
+                '${h.arrives == null ? '' : ' · ${hhmm(h.arrives!)}'}'
+                '${h.lat != null && h.lon != null ? ' · ${distanceFrom(store, h.lat!, h.lon!)}' : ''}',
+                style: ogStyle(11, safeGreen),
+              ),
+          ],
+          if (alert.mine && !ended) ...[
+            const SizedBox(height: 6),
+            Text(tr.sosRepeatInfo, style: ogStyle(10, Og.dim)),
+            const SizedBox(height: 4),
+            OgButton(tr.sosEnd, color: safeGreen, minHeight: 34, fontSize: 12, onTap: store.endSos),
+            Text(tr.sosEndHint, textAlign: TextAlign.center, style: ogStyle(10, Og.dim)),
+          ],
+          if (!alert.mine && !ended && x.key.isNotEmpty) ...[
+            if (mine != null) Text(tr.sosYouComing(_eta(mine)), style: ogStyle(11, safeGreen)),
+            const SizedBox(height: 6),
+            Row(children: [
+              Expanded(
+                child: OgButton(mine == null ? tr.sosComeBtn : tr.sosComeChange,
+                    color: safeGreen, filled: mine == null, minHeight: 34, fontSize: 11, onTap: () => _come(context)),
+              ),
+              const SizedBox(width: 6),
+              Expanded(child: OgButton(tr.sosReplyBtn, color: Og.red, minHeight: 34, fontSize: 11, onTap: _reply)),
+              if (x.accM < sosNoFixAcc * .9) ...[
+                const SizedBox(width: 6),
+                Expanded(
+                  child: OgButton(tr.sosMapBtn,
+                      color: Og.mid, minHeight: 34, fontSize: 11, onTap: () => store.showOnMap(x.lat, x.lon)),
+                ),
+              ],
+            ]),
+          ],
         ],
       ),
     );

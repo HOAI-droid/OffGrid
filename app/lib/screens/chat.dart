@@ -144,6 +144,22 @@ class _ChatScreenState extends State<ChatScreen> {
             LogoView(style: p.logoStyle, variant: p.logoVariant, cols: 17, rows: 10, fontSize: 4),
           ]),
         ),
+        // vorlaeufiger Kontakt aus einem Notruf: noch nicht geprueft
+        if (p.fromSos)
+          Container(
+            margin: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(border: Border.all(color: Og.amber.o(.6))),
+            child: Row(children: [
+              Expanded(child: Text(tr.sosContactNote, style: ogStyle(10, Og.amber))),
+              const SizedBox(width: 6),
+              SizedBox(
+                width: 90,
+                child: OgButton(tr.sosContactKeep,
+                    color: Og.amber, minHeight: 30, fontSize: 11, onTap: () => s.keepContact(widget.peer)),
+              ),
+            ]),
+          ),
         Expanded(
           child: ListView.builder(
             controller: _scroll,
