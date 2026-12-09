@@ -20,6 +20,7 @@ import 'package:offgrid/screens/calc.dart';
 import 'package:offgrid/map/basemap.dart';
 import 'package:offgrid/src/rust/frb_generated.dart';
 import 'package:offgrid/l10n/strings.dart';
+import 'fake_backend.dart';
 
 Future<void> loadFonts() async {
   final l = FontLoader(Og.font)
@@ -556,11 +557,15 @@ void main() {
     expect(secret.v, isNotNull);
     await t.longPress(find.text(tr.wipeBtn));
     await frames(t, 30);
-    expect(secret.v, isNull);
-    expect(kv.data, isEmpty);
+    expect(secret.v, isNot(equals(List.filled(32, 7))), reason: 'alte identitaet weg, neue angelegt');
+    expect(kv.data.keys.where((k) => k != 'chats'), isEmpty);
+    expect(kv.data['chats'] ?? '{}', '{}', reason: 'keine chats mehr');
     expect(ses.shakeWipe, isFalse);
     expect(find.text(tr.setupTitle), findsOneWidget, reason: 'wieder bei der einrichtung');
     expect(ses.store, isNot(same(store)), reason: 'frischer zustand');
+    // der frische zustand laeuft mit echtem kern und eigenem takt: anhalten
+    await t.runAsync(ses.store.backend.dispose);
+    ses.store.dispose();
     done();
   });
 
@@ -644,13 +649,16 @@ void main() {
     expect(shown(), '288');
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/calc.png'));
 
-    // neustart: der rechner bleibt
-    final again = Session(kv: kv, secret: MemSecret(), ble: null, device: FakeDevice(), rust: false);
-    await again.init();
-    setLang(Lang.de); // init nimmt die sprache des geraets
-    expect(again.calc, isTrue);
-    expect(await again.tryUnlock('1985'), isFalse);
-    again.store.dispose();
+    // neustart: der rechner bleibt (braucht den echten kern)
+    if (haveRust) {
+      final again = Session(kv: kv, secret: MemSecret(), ble: null, device: FakeDevice());
+      await t.runAsync(again.init);
+      setLang(Lang.de); // init nimmt die sprache des geraets
+      expect(again.calc, isTrue);
+      expect(await again.tryUnlock('1985'), isFalse);
+      expect(again.store.backend.radioIssue, RadioIssue.browser, reason: 'ohne bluetooth: ehrlich angesagt');
+      again.store.dispose();
+    }
 
     await keys('C 1 9 8 4 =');
     await frames(t, 10);
@@ -661,11 +669,11 @@ void main() {
     done();
   });
 
-  test('hintergrund: benachrichtigung nur im funk-modus, zeigt nachbarn, im rechner neutral', () async {
+  test('hintergrund: benachrichtigung nur mit echtem funk, zeigt nachbarn, im rechner neutral', () async {
     final bg = FakeBackground();
     final fake = _LiveFake();
     final store = ChatStore(fake, autoTick: false);
-    final ses = Session.fixed(store, background: bg, mode: Mode.funk);
+    final ses = Session.fixed(store, background: bg);
     expect(bg.on, isTrue);
     expect(bg.title, 'OffGrid');
     expect(bg.text, tr.bgText(0));
@@ -681,10 +689,10 @@ void main() {
     expect(bg.text, tr.bgText(3));
     await ses.setBgFunk(false);
     expect(bg.on, isFalse);
-    // demo-modus: nie
-    final demo = FakeBackground();
-    Session.fixed(ChatStore(_LiveFake(), autoTick: false), background: demo);
-    expect(demo.on, isFalse);
+    // ohne echten funk (test-ersatz): nie
+    final off = FakeBackground();
+    Session.fixed(ChatStore(FakeBackend(), autoTick: false), background: off);
+    expect(off.on, isFalse);
   });
 
   test('schuetteln: 5 kraeftige spitzen in 3 s', () {
@@ -792,14 +800,49 @@ void main() {
     }
     expect(find.text('[1 sohbet]'), findsOneWidget);
     expect(find.text('2 harita'), findsOneWidget);
-    expect(find.text(tr.demoReply), findsOneWidget, reason: 'antwort der demo auf tuerkisch');
+    expect(find.text('ok, verstanden'), findsOneWidget, reason: 'antwort des test-ersatzes');
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/chats_tr.png'));
 
     setLang(Lang.en);
     await t.tap(find.text('3 ağ'));
     await frames(t, 10);
     expect(find.text('[3 mesh]'), findsOneWidget);
-    expect(find.textContaining('topology'), findsOneWidget);
+    expect(find.textContaining(tr.statusTitle), findsWidgets);
+    done();
+  });
+
+  testWidgets('funk aus: warnleiste ueberall, SOS wartet ehrlich, geht raus sobald jemand da ist', (t) async {
+    final fake = FakeBackend()
+      ..issue = RadioIssue.off
+      ..link = false;
+    final store = await pumpApp(t, Stage.app, backend: fake);
+    await frames(t, 10);
+    expect(find.text(tr.radioIssues[RadioIssue.off.index]), findsOneWidget);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/radio_off.png'));
+    await t.tap(find.text(tr.radioFixes[RadioIssue.off.index]));
+    await t.pump();
+    expect(fake.fixes, 1, reason: 'knopf fuehrt zur abhilfe');
+
+    await t.tap(find.text('3 mesh'));
+    await frames(t, 5);
+    expect(find.text(tr.radioIssues[RadioIssue.off.index]), findsNWidgets(2), reason: 'leiste und zustand');
+
+    await t.tap(find.text('!sos'));
+    await frames(t, 10);
+    await t.longPress(find.textContaining('S O S'));
+    await frames(t, 5);
+    expect(store.sos.single.mine, isTrue);
+    expect(find.text(tr.sosWaiting), findsOneWidget, reason: 'nicht "gesendet", solange niemand da ist');
+    expect(find.textContaining(tr.sosQueued(null).substring(0, 12)), findsOneWidget);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/sos_waiting.png'));
+
+    // bluetooth wieder an, ein nachbar kommt
+    fake.setRadio(issue: null, link: true);
+    store.tick(100);
+    await frames(t, 5);
+    expect(find.text(tr.radioIssues[RadioIssue.off.index]), findsNothing);
+    expect(find.text(tr.sosWaiting), findsNothing);
+    expect(find.text(tr.sosSent), findsOneWidget);
     done();
   });
 }

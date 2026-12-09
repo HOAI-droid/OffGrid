@@ -3,7 +3,7 @@
 import 'dart:typed_data';
 
 import '../src/rust/api/content.dart' as c;
-import '../src/rust/api/demo.dart' as demo show SendInfo;
+import '../src/rust/api/radio.dart' as rr show SendInfo;
 import 'backend.dart';
 
 c.PayloadKind _kind(AttachKind k) => switch (k) {
@@ -95,7 +95,7 @@ Attach? fromPayload(c.Payload? p) {
   );
 }
 
-Sent sentOf(demo.SendInfo s) =>
+Sent sentOf(rr.SendInfo s) =>
     Sent(msgId: s.msgId, textBytes: s.textBytes, packedBytes: s.packedBytes, wireBytes: s.wireBytes);
 
 /// Foto, Sprache und WAV ueber den Rust-Kern (fuer [RustBackend] und [LiveBackend]).

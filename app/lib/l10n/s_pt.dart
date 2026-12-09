@@ -296,12 +296,6 @@ class SPt implements S {
 
   // ------------------------------------------------------------ mesh
   @override
-  String get modeTitle => 'modo';
-  @override
-  String get modeRadio => 'rádio';
-  @override
-  String get modeDemo => 'demo';
-  @override
   String get radioTitle => 'rádio';
   @override
   String radioStats(int frames, int bytes, int stored) =>
@@ -313,12 +307,10 @@ class SPt implements S {
   @override
   String get searching => 'procurando';
   @override
-  String get nearbyHint => 'outros celulares com offgrid no modo rádio\naparecem aqui (bluetooth ligado ou no mesmo\nwi-fi / hotspot, app aberto).';
+  String get nearbyHint => 'outros celulares com offgrid\naparecem aqui (bluetooth ligado ou no mesmo\nwi-fi / hotspot, app aberto).';
   @override
   String get contactHint => 'contato = chave. ao adicionar, comparem a impressão digital nos dois celulares.\n'
       'os dois precisam se adicionar. depois funciona também através de outros celulares (malha).';
-  @override
-  String get topology => 'topologia (demo)';
   @override
   String get addContact => '+ contato';
   @override
@@ -350,8 +342,6 @@ class SPt implements S {
 
   // ------------------------------------------------------------ funk-zustand
   @override
-  String get simulation => 'simulação';
-  @override
   List<String> get bleStates => const ['...', 'ligado', 'desligado', 'não permitido', 'indisponível'];
   @override
   String status(String ble, String wifi, int near) => 'bluetooth $ble$wifi · $near por perto';
@@ -374,8 +364,6 @@ class SPt implements S {
   @override
   String get mtForget => 'desconectar';
   @override
-  String radioUnavailable(String e) => 'rádio indisponível: $e';
-  @override
   String logStarted(String h, String adv) => 'iniciado como $h ($adv)';
   @override
   String logContact(String h) => 'contato: $h';
@@ -393,8 +381,6 @@ class SPt implements S {
   String logLink(int link, bool me, int chunk) => 'conexão $link (${me ? 'eu' : 'o outro'}, $chunk b)';
   @override
   String logLinkDown(int link) => 'conexão $link encerrada';
-  @override
-  String get demoReply => 'ok, entendido';
 
   // ------------------------------------------------------------ einrichtung
   @override
@@ -730,4 +716,22 @@ class SPt implements S {
   String get calcStart => '[ iniciar ]';
   @override
   String get calcBadCode => 'o código precisa de 4–8 dígitos';
+
+  @override
+  String get statusTitle => 'estado';
+
+  @override
+  List<String> get radioIssues => const ['o bluetooth está desligado – não é possível enviar mensagens', 'o offgrid não pode usar o bluetooth – não é possível enviar mensagens', 'este aparelho não tem bluetooth – as mensagens só vão por wi-fi', 'o navegador não transmite sozinho – entre no wi-fi de um celular com offgrid e abra a página dele'];
+
+  @override
+  List<String> get radioFixes => const ['ligar', 'permitir', '', ''];
+
+  @override
+  String get sosWaiting => 'S O S\n\naguardando\nconexão';
+
+  @override
+  String sosQueued(String? acc) => "ainda não enviado: nenhum aparelho ao alcance. seu SOS sai automaticamente assim que houver um por perto${acc == null ? ' (sem posição)' : ' · posição ±$acc'}";
+
+  @override
+  String get startFailed => 'o offgrid não conseguiu iniciar. feche e abra o app de novo; se não resolver, reinstale.';
 }

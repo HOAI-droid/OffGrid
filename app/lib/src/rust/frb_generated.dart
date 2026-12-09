@@ -4,7 +4,6 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/content.dart';
-import 'api/demo.dart';
 import 'api/radio.dart';
 
 import 'dart:async';
@@ -60,7 +59,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 
   @override
   Future<void> executeRustInitializers() async {
-    await api.crateApiDemoInitApp();
+    await api.crateApiRadioInitApp();
   }
 
   @override
@@ -71,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 846425051;
+  int get rustContentHash => -1262657777;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -83,76 +82,6 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
-  void crateApiDemoDemoMeshMarkRead({
-    required DemoMesh that,
-    required int msgId,
-  });
-
-  List<MapMark> crateApiDemoDemoMeshMarks({required DemoMesh that});
-
-  DemoMesh crateApiDemoDemoMeshNew({required BigInt seed});
-
-  List<Peer> crateApiDemoDemoMeshPeers({required DemoMesh that});
-
-  List<Payload> crateApiDemoDemoMeshSafes({required DemoMesh that});
-
-  SendInfo crateApiDemoDemoMeshSend({
-    required DemoMesh that,
-    required int peer,
-    required Payload payload,
-  });
-
-  int crateApiDemoDemoMeshSendMark({
-    required DemoMesh that,
-    required int kind,
-    required double lat,
-    required double lon,
-  });
-
-  int crateApiDemoDemoMeshSendSafe({
-    required DemoMesh that,
-    required int status,
-    required int people,
-    required String name,
-  });
-
-  int crateApiDemoDemoMeshSendSeek({
-    required DemoMesh that,
-    required String query,
-  });
-
-  int crateApiDemoDemoMeshSendSos({
-    required DemoMesh that,
-    required double lat,
-    required double lon,
-    required double accM,
-    required int code,
-  });
-
-  SendInfo crateApiDemoDemoMeshSendText({
-    required DemoMesh that,
-    required int peer,
-    required String text,
-  });
-
-  void crateApiDemoDemoMeshSetLang({
-    required DemoMesh that,
-    required String lang,
-  });
-
-  MeshStats crateApiDemoDemoMeshStats({required DemoMesh that});
-
-  List<MeshEvent> crateApiDemoDemoMeshStep({
-    required DemoMesh that,
-    required BigInt ms,
-  });
-
-  void crateApiDemoDemoMeshVote({
-    required DemoMesh that,
-    required int mark,
-    required bool yes,
-  });
-
   void crateApiRadioRadioAddContact({required Radio that, required String key});
 
   String crateApiRadioRadioAdvName({required Radio that});
@@ -321,11 +250,11 @@ abstract class RustLibApi extends BaseApi {
     required bool dots,
   });
 
-  Future<void> crateApiDemoInitApp();
+  Future<void> crateApiRadioInitApp();
 
   Uint8List crateApiRadioNewSecret();
 
-  int crateApiDemoPackedSize({required String text});
+  int crateApiRadioPackedSize({required String text});
 
   int crateApiContentPayloadContentBytes({required Payload that});
 
@@ -382,14 +311,6 @@ abstract class RustLibApi extends BaseApi {
 
   Uint8List crateApiContentVoiceWav({required Payload p});
 
-  RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_DemoMesh;
-
-  RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_DemoMesh;
-
-  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_DemoMeshPtr;
-
   RustArcIncrementStrongCountFnType get rust_arc_increment_strong_count_Radio;
 
   RustArcDecrementStrongCountFnType get rust_arc_decrement_strong_count_Radio;
@@ -406,479 +327,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
-  void crateApiDemoDemoMeshMarkRead({
-    required DemoMesh that,
-    required int msgId,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-            that,
-            serializer,
-          );
-          sse_encode_u_32(msgId, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiDemoDemoMeshMarkReadConstMeta,
-        argValues: [that, msgId],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDemoDemoMeshMarkReadConstMeta =>
-      const TaskConstMeta(
-        debugName: "DemoMesh_mark_read",
-        argNames: ["that", "msgId"],
-      );
-
-  @override
-  List<MapMark> crateApiDemoDemoMeshMarks({required DemoMesh that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_map_mark,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiDemoDemoMeshMarksConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDemoDemoMeshMarksConstMeta =>
-      const TaskConstMeta(debugName: "DemoMesh_marks", argNames: ["that"]);
-
-  @override
-  DemoMesh crateApiDemoDemoMeshNew({required BigInt seed}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_u_64(seed, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiDemoDemoMeshNewConstMeta,
-        argValues: [seed],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDemoDemoMeshNewConstMeta =>
-      const TaskConstMeta(debugName: "DemoMesh_new", argNames: ["seed"]);
-
-  @override
-  List<Peer> crateApiDemoDemoMeshPeers({required DemoMesh that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_peer,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiDemoDemoMeshPeersConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDemoDemoMeshPeersConstMeta =>
-      const TaskConstMeta(debugName: "DemoMesh_peers", argNames: ["that"]);
-
-  @override
-  List<Payload> crateApiDemoDemoMeshSafes({required DemoMesh that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_payload,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiDemoDemoMeshSafesConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDemoDemoMeshSafesConstMeta =>
-      const TaskConstMeta(debugName: "DemoMesh_safes", argNames: ["that"]);
-
-  @override
-  SendInfo crateApiDemoDemoMeshSend({
-    required DemoMesh that,
-    required int peer,
-    required Payload payload,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-            that,
-            serializer,
-          );
-          sse_encode_u_32(peer, serializer);
-          sse_encode_box_autoadd_payload(payload, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_send_info,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiDemoDemoMeshSendConstMeta,
-        argValues: [that, peer, payload],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDemoDemoMeshSendConstMeta => const TaskConstMeta(
-    debugName: "DemoMesh_send",
-    argNames: ["that", "peer", "payload"],
-  );
-
-  @override
-  int crateApiDemoDemoMeshSendMark({
-    required DemoMesh that,
-    required int kind,
-    required double lat,
-    required double lon,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-            that,
-            serializer,
-          );
-          sse_encode_u_8(kind, serializer);
-          sse_encode_f_64(lat, serializer);
-          sse_encode_f_64(lon, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_32,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiDemoDemoMeshSendMarkConstMeta,
-        argValues: [that, kind, lat, lon],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDemoDemoMeshSendMarkConstMeta =>
-      const TaskConstMeta(
-        debugName: "DemoMesh_send_mark",
-        argNames: ["that", "kind", "lat", "lon"],
-      );
-
-  @override
-  int crateApiDemoDemoMeshSendSafe({
-    required DemoMesh that,
-    required int status,
-    required int people,
-    required String name,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-            that,
-            serializer,
-          );
-          sse_encode_u_8(status, serializer);
-          sse_encode_u_8(people, serializer);
-          sse_encode_String(name, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_32,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiDemoDemoMeshSendSafeConstMeta,
-        argValues: [that, status, people, name],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDemoDemoMeshSendSafeConstMeta =>
-      const TaskConstMeta(
-        debugName: "DemoMesh_send_safe",
-        argNames: ["that", "status", "people", "name"],
-      );
-
-  @override
-  int crateApiDemoDemoMeshSendSeek({
-    required DemoMesh that,
-    required String query,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-            that,
-            serializer,
-          );
-          sse_encode_String(query, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_32,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiDemoDemoMeshSendSeekConstMeta,
-        argValues: [that, query],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDemoDemoMeshSendSeekConstMeta =>
-      const TaskConstMeta(
-        debugName: "DemoMesh_send_seek",
-        argNames: ["that", "query"],
-      );
-
-  @override
-  int crateApiDemoDemoMeshSendSos({
-    required DemoMesh that,
-    required double lat,
-    required double lon,
-    required double accM,
-    required int code,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-            that,
-            serializer,
-          );
-          sse_encode_f_64(lat, serializer);
-          sse_encode_f_64(lon, serializer);
-          sse_encode_f_64(accM, serializer);
-          sse_encode_u_8(code, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_u_32,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiDemoDemoMeshSendSosConstMeta,
-        argValues: [that, lat, lon, accM, code],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDemoDemoMeshSendSosConstMeta =>
-      const TaskConstMeta(
-        debugName: "DemoMesh_send_sos",
-        argNames: ["that", "lat", "lon", "accM", "code"],
-      );
-
-  @override
-  SendInfo crateApiDemoDemoMeshSendText({
-    required DemoMesh that,
-    required int peer,
-    required String text,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-            that,
-            serializer,
-          );
-          sse_encode_u_32(peer, serializer);
-          sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_send_info,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiDemoDemoMeshSendTextConstMeta,
-        argValues: [that, peer, text],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDemoDemoMeshSendTextConstMeta =>
-      const TaskConstMeta(
-        debugName: "DemoMesh_send_text",
-        argNames: ["that", "peer", "text"],
-      );
-
-  @override
-  void crateApiDemoDemoMeshSetLang({
-    required DemoMesh that,
-    required String lang,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-            that,
-            serializer,
-          );
-          sse_encode_String(lang, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiDemoDemoMeshSetLangConstMeta,
-        argValues: [that, lang],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDemoDemoMeshSetLangConstMeta =>
-      const TaskConstMeta(
-        debugName: "DemoMesh_set_lang",
-        argNames: ["that", "lang"],
-      );
-
-  @override
-  MeshStats crateApiDemoDemoMeshStats({required DemoMesh that}) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-            that,
-            serializer,
-          );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_mesh_stats,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiDemoDemoMeshStatsConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDemoDemoMeshStatsConstMeta =>
-      const TaskConstMeta(debugName: "DemoMesh_stats", argNames: ["that"]);
-
-  @override
-  List<MeshEvent> crateApiDemoDemoMeshStep({
-    required DemoMesh that,
-    required BigInt ms,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-            that,
-            serializer,
-          );
-          sse_encode_u_64(ms, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_mesh_event,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiDemoDemoMeshStepConstMeta,
-        argValues: [that, ms],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDemoDemoMeshStepConstMeta =>
-      const TaskConstMeta(debugName: "DemoMesh_step", argNames: ["that", "ms"]);
-
-  @override
-  void crateApiDemoDemoMeshVote({
-    required DemoMesh that,
-    required int mark,
-    required bool yes,
-  }) {
-    return handler.executeSync(
-      SyncTask(
-        callFfi: () {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-            that,
-            serializer,
-          );
-          sse_encode_u_32(mark, serializer);
-          sse_encode_bool(yes, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiDemoDemoMeshVoteConstMeta,
-        argValues: [that, mark, yes],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiDemoDemoMeshVoteConstMeta => const TaskConstMeta(
-    debugName: "DemoMesh_vote",
-    argNames: ["that", "mark", "yes"],
-  );
-
-  @override
   void crateApiRadioRadioAddContact({
     required Radio that,
     required String key,
@@ -892,7 +340,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(key, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -921,7 +369,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -947,7 +395,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -973,7 +421,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -999,7 +447,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_found_info,
@@ -1025,7 +473,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1051,7 +499,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1078,7 +526,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_u_32(link, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1114,7 +562,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(link, serializer);
           sse_encode_u_32(chunk, serializer);
           sse_encode_u_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1148,7 +596,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_u_32(msgId, serializer);
           sse_encode_u_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1180,7 +628,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_u_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_map_mark,
@@ -1213,7 +661,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(name, serializer);
           sse_encode_u_8(logoStyle, serializer);
           sse_encode_u_16(logoVariant, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -1250,7 +698,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(link, serializer);
           sse_encode_list_prim_u_8_loose(data, serializer);
           sse_encode_u_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1278,7 +726,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_payload,
@@ -1312,7 +760,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(to, serializer);
           sse_encode_box_autoadd_payload(payload, serializer);
           sse_encode_u_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_send_info,
@@ -1346,7 +794,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(key, serializer);
           sse_encode_u_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -1385,7 +833,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_f_64(lat, serializer);
           sse_encode_f_64(lon, serializer);
           sse_encode_u_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -1429,7 +877,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_f_64(lon, serializer);
           sse_encode_String(name, serializer);
           sse_encode_u_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -1472,7 +920,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(query, serializer);
           sse_encode_u_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -1512,7 +960,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_f_64(accM, serializer);
           sse_encode_u_8(code, serializer);
           sse_encode_u_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -1548,7 +996,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(to, serializer);
           sse_encode_u_8(sticker, serializer);
           sse_encode_u_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_send_info,
@@ -1585,7 +1033,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(to, serializer);
           sse_encode_String(text, serializer);
           sse_encode_u_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_send_info,
@@ -1617,7 +1065,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_bool(buried, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1652,7 +1100,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_u_32(link, serializer);
           sse_encode_u_32(chunk, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1688,7 +1136,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(name, serializer);
           sse_encode_u_8(logoStyle, serializer);
           sse_encode_u_16(logoVariant, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1718,7 +1166,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_u_8(mode, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1753,7 +1201,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_u_32(link, serializer);
           sse_encode_i_16(rssi, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1785,7 +1233,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(peerAdvName, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -1814,7 +1262,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -1840,7 +1288,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_chunk,
@@ -1866,7 +1314,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_radio_event,
@@ -1893,7 +1341,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_u_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1927,7 +1375,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(mark, serializer);
           sse_encode_bool(yes, serializer);
           sse_encode_u_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1952,7 +1400,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(key, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
@@ -1993,7 +1441,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_f_64(contrast, serializer);
           sse_encode_f_64(brightness, serializer);
           sse_encode_bool(dots, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_payload,
@@ -2033,7 +1481,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateApiDemoInitApp() {
+  Future<void> crateApiRadioInitApp() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -2041,7 +1489,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 51,
+            funcId: 36,
             port: port_,
           );
         },
@@ -2049,14 +1497,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_unit,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiDemoInitAppConstMeta,
+        constMeta: kCrateApiRadioInitAppConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiDemoInitAppConstMeta =>
+  TaskConstMeta get kCrateApiRadioInitAppConstMeta =>
       const TaskConstMeta(debugName: "init_app", argNames: []);
 
   @override
@@ -2065,7 +1513,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2082,26 +1530,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "new_secret", argNames: []);
 
   @override
-  int crateApiDemoPackedSize({required String text}) {
+  int crateApiRadioPackedSize({required String text}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 53)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiDemoPackedSizeConstMeta,
+        constMeta: kCrateApiRadioPackedSizeConstMeta,
         argValues: [text],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiDemoPackedSizeConstMeta =>
+  TaskConstMeta get kCrateApiRadioPackedSizeConstMeta =>
       const TaskConstMeta(debugName: "packed_size", argNames: ["text"]);
 
   @override
@@ -2111,7 +1559,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_payload(that, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 39)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_32,
@@ -2137,7 +1585,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_payload_kind(kind, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_payload,
@@ -2168,7 +1616,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_f_64(lon, serializer);
           sse_encode_u_64(timeS, serializer);
           sse_encode_String(label, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_payload,
@@ -2197,7 +1645,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(codes, serializer);
           sse_encode_list_prim_i_32_loose(nums, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 57)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_payload,
@@ -2223,7 +1671,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 58)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_payload,
@@ -2252,7 +1700,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_16(id, serializer);
           sse_encode_String(question, serializer);
           sse_encode_list_String(options, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 59)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_payload,
@@ -2285,7 +1733,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_f_64(lon, serializer);
           sse_encode_f_64(accM, serializer);
           sse_encode_u_32(ageS, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_payload,
@@ -2321,7 +1769,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_opt_box_autoadd_i_32(altitudeM, serializer);
           sse_encode_opt_box_autoadd_f_64(tempC, serializer);
           sse_encode_opt_box_autoadd_u_8(humidity, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_payload,
@@ -2347,7 +1795,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_8(n, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_payload,
@@ -2370,7 +1818,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_payload(p, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -2394,7 +1842,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_16(id, serializer);
           sse_encode_u_8(choice, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 64)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_payload,
@@ -2419,7 +1867,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_payload(p, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_i_16_strict,
@@ -2448,7 +1896,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_list_prim_i_16_loose(pcm, serializer);
           sse_encode_u_32(sampleRate, serializer);
           sse_encode_u_8(mode, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_payload,
@@ -2473,7 +1921,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_box_autoadd_payload(p, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
@@ -2490,14 +1938,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "voice_wav", argNames: ["p"]);
 
   RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_DemoMesh => wire
-      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh;
-
-  RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_DemoMesh => wire
-      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh;
-
-  RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_Radio => wire
       .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio;
 
@@ -2512,30 +1952,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  DemoMesh
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return DemoMeshImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
   Radio
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return RadioImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
-  DemoMesh
-  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return DemoMeshImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -2548,30 +1970,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  DemoMesh
-  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return DemoMeshImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
   Radio
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return RadioImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
-  DemoMesh
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return DemoMeshImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -2693,21 +2097,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<MeshEvent> dco_decode_list_mesh_event(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_mesh_event).toList();
-  }
-
-  @protected
   List<Payload> dco_decode_list_payload(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_payload).toList();
-  }
-
-  @protected
-  List<Peer> dco_decode_list_peer(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_peer).toList();
   }
 
   @protected
@@ -2768,42 +2160,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       no: dco_decode_u_32(arr[6]),
       mine: dco_decode_i_8(arr[7]),
       lastYesS: dco_decode_u_32(arr[8]),
-    );
-  }
-
-  @protected
-  MeshEvent dco_decode_mesh_event(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
-    return MeshEvent(
-      kind: dco_decode_mesh_event_kind(arr[0]),
-      peer: dco_decode_u_32(arr[1]),
-      msgId: dco_decode_u_32(arr[2]),
-      text: dco_decode_String(arr[3]),
-      hops: dco_decode_u_8(arr[4]),
-      payload: dco_decode_opt_box_autoadd_payload(arr[5]),
-    );
-  }
-
-  @protected
-  MeshEventKind dco_decode_mesh_event_kind(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return MeshEventKind.values[raw as int];
-  }
-
-  @protected
-  MeshStats dco_decode_mesh_stats(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
-    return MeshStats(
-      nowMs: dco_decode_u_64(arr[0]),
-      txFrames: dco_decode_u_64(arr[1]),
-      txBytes: dco_decode_u_64(arr[2]),
-      stored: dco_decode_u_32(arr[3]),
     );
   }
 
@@ -2875,23 +2231,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PayloadKind dco_decode_payload_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return PayloadKind.values[raw as int];
-  }
-
-  @protected
-  Peer dco_decode_peer(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
-    return Peer(
-      index: dco_decode_u_32(arr[0]),
-      name: dco_decode_String(arr[1]),
-      handle: dco_decode_String(arr[2]),
-      fingerprint: dco_decode_String(arr[3]),
-      logoStyle: dco_decode_u_8(arr[4]),
-      logoVariant: dco_decode_u_16(arr[5]),
-      hops: dco_decode_u_8(arr[6]),
-    );
   }
 
   @protected
@@ -2980,36 +2319,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  DemoMesh
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return DemoMeshImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
   Radio
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return RadioImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
-  DemoMesh
-  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return DemoMeshImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -3028,36 +2343,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  DemoMesh
-  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return DemoMeshImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
   Radio
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return RadioImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
-  DemoMesh
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return DemoMeshImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -3202,18 +2493,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<MeshEvent> sse_decode_list_mesh_event(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <MeshEvent>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_mesh_event(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
   List<Payload> sse_decode_list_payload(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -3221,18 +2500,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <Payload>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_payload(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
-  List<Peer> sse_decode_list_peer(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    var len_ = sse_decode_i_32(deserializer);
-    var ans_ = <Peer>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_peer(deserializer));
     }
     return ans_;
   }
@@ -3313,47 +2580,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       no: var_no,
       mine: var_mine,
       lastYesS: var_lastYesS,
-    );
-  }
-
-  @protected
-  MeshEvent sse_decode_mesh_event(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_kind = sse_decode_mesh_event_kind(deserializer);
-    var var_peer = sse_decode_u_32(deserializer);
-    var var_msgId = sse_decode_u_32(deserializer);
-    var var_text = sse_decode_String(deserializer);
-    var var_hops = sse_decode_u_8(deserializer);
-    var var_payload = sse_decode_opt_box_autoadd_payload(deserializer);
-    return MeshEvent(
-      kind: var_kind,
-      peer: var_peer,
-      msgId: var_msgId,
-      text: var_text,
-      hops: var_hops,
-      payload: var_payload,
-    );
-  }
-
-  @protected
-  MeshEventKind sse_decode_mesh_event_kind(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var inner = sse_decode_i_32(deserializer);
-    return MeshEventKind.values[inner];
-  }
-
-  @protected
-  MeshStats sse_decode_mesh_stats(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_nowMs = sse_decode_u_64(deserializer);
-    var var_txFrames = sse_decode_u_64(deserializer);
-    var var_txBytes = sse_decode_u_64(deserializer);
-    var var_stored = sse_decode_u_32(deserializer);
-    return MeshStats(
-      nowMs: var_nowMs,
-      txFrames: var_txFrames,
-      txBytes: var_txBytes,
-      stored: var_stored,
     );
   }
 
@@ -3475,27 +2701,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  Peer sse_decode_peer(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_index = sse_decode_u_32(deserializer);
-    var var_name = sse_decode_String(deserializer);
-    var var_handle = sse_decode_String(deserializer);
-    var var_fingerprint = sse_decode_String(deserializer);
-    var var_logoStyle = sse_decode_u_8(deserializer);
-    var var_logoVariant = sse_decode_u_16(deserializer);
-    var var_hops = sse_decode_u_8(deserializer);
-    return Peer(
-      index: var_index,
-      name: var_name,
-      handle: var_handle,
-      fingerprint: var_fingerprint,
-      logoStyle: var_logoStyle,
-      logoVariant: var_logoVariant,
-      hops: var_hops,
-    );
-  }
-
-  @protected
   RadioEvent sse_decode_radio_event(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_kind = sse_decode_radio_event_kind(deserializer);
@@ -3594,19 +2799,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    DemoMesh self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as DemoMeshImpl).frbInternalSseEncode(move: true),
-      serializer,
-    );
-  }
-
-  @protected
-  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
     Radio self,
     SseSerializer serializer,
@@ -3614,19 +2806,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as RadioImpl).frbInternalSseEncode(move: true),
-      serializer,
-    );
-  }
-
-  @protected
-  void
-  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    DemoMesh self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as DemoMeshImpl).frbInternalSseEncode(move: false),
       serializer,
     );
   }
@@ -3646,19 +2825,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
-  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    DemoMesh self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as DemoMeshImpl).frbInternalSseEncode(move: false),
-      serializer,
-    );
-  }
-
-  @protected
-  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
     Radio self,
     SseSerializer serializer,
@@ -3666,19 +2832,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as RadioImpl).frbInternalSseEncode(move: false),
-      serializer,
-    );
-  }
-
-  @protected
-  void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    DemoMesh self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as DemoMeshImpl).frbInternalSseEncode(move: null),
       serializer,
     );
   }
@@ -3811,32 +2964,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_list_mesh_event(
-    List<MeshEvent> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_mesh_event(item, serializer);
-    }
-  }
-
-  @protected
   void sse_encode_list_payload(List<Payload> self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_payload(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_peer(List<Peer> self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_peer(item, serializer);
     }
   }
 
@@ -3933,35 +3065,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_mesh_event(MeshEvent self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_mesh_event_kind(self.kind, serializer);
-    sse_encode_u_32(self.peer, serializer);
-    sse_encode_u_32(self.msgId, serializer);
-    sse_encode_String(self.text, serializer);
-    sse_encode_u_8(self.hops, serializer);
-    sse_encode_opt_box_autoadd_payload(self.payload, serializer);
-  }
-
-  @protected
-  void sse_encode_mesh_event_kind(
-    MeshEventKind self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.index, serializer);
-  }
-
-  @protected
-  void sse_encode_mesh_stats(MeshStats self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_64(self.nowMs, serializer);
-    sse_encode_u_64(self.txFrames, serializer);
-    sse_encode_u_64(self.txBytes, serializer);
-    sse_encode_u_32(self.stored, serializer);
-  }
-
-  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -4050,18 +3153,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_peer(Peer self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_32(self.index, serializer);
-    sse_encode_String(self.name, serializer);
-    sse_encode_String(self.handle, serializer);
-    sse_encode_String(self.fingerprint, serializer);
-    sse_encode_u_8(self.logoStyle, serializer);
-    sse_encode_u_16(self.logoVariant, serializer);
-    sse_encode_u_8(self.hops, serializer);
-  }
-
-  @protected
   void sse_encode_radio_event(RadioEvent self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_radio_event_kind(self.kind, serializer);
@@ -4130,107 +3221,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
   }
-}
-
-@sealed
-class DemoMeshImpl extends RustOpaque implements DemoMesh {
-  // Not to be used by end users
-  DemoMeshImpl.frbInternalDcoDecode(List<dynamic> wire)
-    : super.frbInternalDcoDecode(wire, _kStaticData);
-
-  // Not to be used by end users
-  DemoMeshImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
-    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
-
-  static final _kStaticData = RustArcStaticData(
-    rustArcIncrementStrongCount:
-        RustLib.instance.api.rust_arc_increment_strong_count_DemoMesh,
-    rustArcDecrementStrongCount:
-        RustLib.instance.api.rust_arc_decrement_strong_count_DemoMesh,
-    rustArcDecrementStrongCountPtr:
-        RustLib.instance.api.rust_arc_decrement_strong_count_DemoMeshPtr,
-  );
-
-  /// Ich habe die Nachricht gelesen -> Lesequittung ins Mesh.
-  void markRead({required int msgId}) => RustLib.instance.api
-      .crateApiDemoDemoMeshMarkRead(that: this, msgId: msgId);
-
-  /// Gueltige Punkte der Lagekarte.
-  List<MapMark> marks() =>
-      RustLib.instance.api.crateApiDemoDemoMeshMarks(that: this);
-
-  List<Peer> peers() =>
-      RustLib.instance.api.crateApiDemoDemoMeshPeers(that: this);
-
-  /// Alle bekannten Sicherheitsmeldungen, neueste zuerst.
-  List<Payload> safes() =>
-      RustLib.instance.api.crateApiDemoDemoMeshSafes(that: this);
-
-  /// Beliebigen Inhalt senden (Umfrage, Position, Foto, Sprache ...).
-  SendInfo send({required int peer, required Payload payload}) => RustLib
-      .instance
-      .api
-      .crateApiDemoDemoMeshSend(that: this, peer: peer, payload: payload);
-
-  /// Punkt auf die Lagekarte setzen.
-  int sendMark({required int kind, required double lat, required double lon}) =>
-      RustLib.instance.api.crateApiDemoDemoMeshSendMark(
-        that: this,
-        kind: kind,
-        lat: lat,
-        lon: lon,
-      );
-
-  /// "Ich bin in Sicherheit" an alle (ohne Position im Demo).
-  int sendSafe({
-    required int status,
-    required int people,
-    required String name,
-  }) => RustLib.instance.api.crateApiDemoDemoMeshSendSafe(
-    that: this,
-    status: status,
-    people: people,
-    name: name,
-  );
-
-  /// Personensuche.
-  int sendSeek({required String query}) => RustLib.instance.api
-      .crateApiDemoDemoMeshSendSeek(that: this, query: query);
-
-  /// Notruf an alle.
-  int sendSos({
-    required double lat,
-    required double lon,
-    required double accM,
-    required int code,
-  }) => RustLib.instance.api.crateApiDemoDemoMeshSendSos(
-    that: this,
-    lat: lat,
-    lon: lon,
-    accM: accM,
-    code: code,
-  );
-
-  /// Text an Kontakt `peer` senden (komprimiert, verschluesselt, ins Mesh).
-  SendInfo sendText({required int peer, required String text}) => RustLib
-      .instance
-      .api
-      .crateApiDemoDemoMeshSendText(that: this, peer: peer, text: text);
-
-  /// Sprache der Antworten der Demo-Kontakte (de, en, es, fr, pt, tr; sonst englisch).
-  void setLang({required String lang}) =>
-      RustLib.instance.api.crateApiDemoDemoMeshSetLang(that: this, lang: lang);
-
-  MeshStats stats() =>
-      RustLib.instance.api.crateApiDemoDemoMeshStats(that: this);
-
-  /// Simulation `ms` Millisekunden weiterlaufen lassen; liefert neue Ereignisse fuer mich.
-  List<MeshEvent> step({required BigInt ms}) =>
-      RustLib.instance.api.crateApiDemoDemoMeshStep(that: this, ms: ms);
-
-  /// Stimme zu einem Punkt.
-  void vote({required int mark, required bool yes}) => RustLib.instance.api
-      .crateApiDemoDemoMeshVote(that: this, mark: mark, yes: yes);
 }
 
 @sealed

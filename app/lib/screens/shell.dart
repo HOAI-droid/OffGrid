@@ -64,17 +64,29 @@ class _ShellState extends State<Shell> {
         final alert = tab == 4 ? null : s.sos.where((a) => !a.mine && !a.seen).lastOrNull;
         if (alert != null) _locateFor(s);
         final seek = tab == 4 || alert != null ? null : s.seekingMe;
+        final issue = s.backend.radioIssue;
+        final banners = [
+          if (alert != null) SosBanner(alert: alert, store: s, onTap: () => go(4)),
+          if (seek != null)
+            SeekBanner(
+                query: seek.query,
+                onTap: () {
+                  s.notfallPage = 1;
+                  go(4);
+                }),
+        ];
         return Column(
           children: [
-            if (alert != null) SosBanner(alert: alert, store: s, onTap: () => go(4)),
-            if (seek != null)
-              SeekBanner(
-                  query: seek.query,
-                  onTap: () {
-                    s.notfallPage = 1;
-                    go(4);
-                  }),
-            Expanded(child: body),
+            if (issue != null) RadioBar(issue: issue, onFix: s.backend.fixRadio),
+            // nur der oberste Balken haelt Abstand zur Statusleiste
+            if (issue != null && banners.isNotEmpty)
+              MediaQuery.removePadding(context: context, removeTop: true, child: Column(children: banners))
+            else
+              ...banners,
+            Expanded(
+                child: issue == null && banners.isEmpty
+                    ? body
+                    : MediaQuery.removePadding(context: context, removeTop: true, child: body)),
             NavBar(tab: tab, onTap: go),
           ],
         );
@@ -186,6 +198,47 @@ class SosBanner extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// Roter Balken oben auf jeder Seite, solange der Funk nicht senden kann:
+/// sagt warum und bietet (wo moeglich) einen Knopf zur Abhilfe.
+class RadioBar extends StatelessWidget {
+  const RadioBar({super.key, required this.issue, required this.onFix});
+  final RadioIssue issue;
+  final Future<void> Function() onFix;
+
+  @override
+  Widget build(BuildContext context) {
+    final fix = tr.radioFixes[issue.index];
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Container(
+        width: double.infinity,
+        color: Og.red,
+        padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 8, 8, 8),
+        child: Row(children: [
+          Expanded(child: Text(tr.radioIssues[issue.index], style: ogStyle(13, Og.bg, bold: true, height: 1.3))),
+          if (fix.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            Semantics(
+              button: true,
+              child: InkWell(
+                onTap: onFix,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44, minWidth: 64),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(color: Og.bg, border: Border.all(color: Og.bg)),
+                  child: Text(fix, style: ogStyle(13, Og.red, bold: true)),
+                ),
+              ),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
 }
 
 /// Gelber Balken: jemand sucht nach meinem Namen. Antippen fuehrt zu "ich bin in sicherheit".

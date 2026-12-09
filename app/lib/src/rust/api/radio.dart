@@ -5,13 +5,12 @@
 
 import '../frb_generated.dart';
 import 'content.dart';
-import 'demo.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `emit`, `hex`, `map_mark`, `new`, `peer_key`, `pump`, `unhex32`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `LinkState`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Werbe-Name, mit dem das Handy mit diesem Schluessel im Verschuettet-Modus
 /// wirbt (`OG` + Node-ID). Damit ordnet der Suchmodus Notrufe und Signale zu.
@@ -20,6 +19,10 @@ String? buriedAdvName({required String key}) =>
 
 /// Neuer geheimer Schluessel (32 B) aus dem Zufallsgenerator des Systems.
 Uint8List newSecret() => RustLib.instance.api.crateApiRadioNewSecret();
+
+/// Bytes nach og-pack (fuer die Anzeige beim Tippen).
+int packedSize({required String text}) =>
+    RustLib.instance.api.crateApiRadioPackedSize(text: text);
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Radio>>
 abstract class Radio implements RustOpaqueInterface {
@@ -357,4 +360,38 @@ enum RadioEventKind {
 
   /// Lagekarte geaendert (neuer Punkt oder Stimme): [Radio::marks] neu lesen.
   map,
+}
+
+/// Groessen einer gesendeten Nachricht.
+class SendInfo {
+  final int msgId;
+  final int textBytes;
+  final int packedBytes;
+
+  /// Bytes auf der Luft inkl. Kopf, Hinweis, Tag.
+  final int wireBytes;
+
+  const SendInfo({
+    required this.msgId,
+    required this.textBytes,
+    required this.packedBytes,
+    required this.wireBytes,
+  });
+
+  @override
+  int get hashCode =>
+      msgId.hashCode ^
+      textBytes.hashCode ^
+      packedBytes.hashCode ^
+      wireBytes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SendInfo &&
+          runtimeType == other.runtimeType &&
+          msgId == other.msgId &&
+          textBytes == other.textBytes &&
+          packedBytes == other.packedBytes &&
+          wireBytes == other.wireBytes;
 }

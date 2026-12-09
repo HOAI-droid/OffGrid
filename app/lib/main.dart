@@ -20,15 +20,8 @@ import 'src/rust/frb_generated.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  var rust = true;
-  try {
-    await RustLib.init();
-  } catch (e) {
-    // ohne kompilierte Rust-Bibliothek (z. B. Vorschau): Ersatz ohne Funk
-    debugPrint('og-core nicht geladen: $e');
-    rust = false;
-  }
-  // Im Browser: kein Bluetooth/WLAN, Speicher im localStorage, nur Demo-Modus
+  // Im Browser: kein eigenes Bluetooth/WLAN (der Funk-Zustand sagt das an),
+  // Speicher im localStorage
   final session = Session(
       kv: kIsWeb ? WebStore() : FileStore(),
       secret: KeychainSecret(),
@@ -36,10 +29,40 @@ Future<void> main() async {
       wlan: kIsWeb ? null : WlanTransport(discovery: BonjourDiscovery(), direct: OgDirectWifi()),
       mt: kIsWeb ? null : MeshtasticTransport(OgMeshtastic()),
       device: PluginDevice(),
-      rust: rust,
       background: PluginBackground());
-  await session.init();
+  try {
+    await RustLib.init();
+    await session.init();
+  } catch (e) {
+    // ohne Funk-Kern keine App: lieber ehrlich anhalten als etwas vortaeuschen
+    runApp(StartFailed(error: '$e'));
+    return;
+  }
   runApp(OffGridApp(session: session, setupDone: await session.setupDone));
+}
+
+/// Der Funk-Kern liess sich nicht starten.
+class StartFailed extends StatelessWidget {
+  const StartFailed({super.key, required this.error});
+  final String error;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+          backgroundColor: Og.bg,
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr.startFailed, style: ogStyle(16, Og.red, bold: true, height: 1.4)),
+                const SizedBox(height: 12),
+                Text(error, style: ogStyle(11, Og.dim)),
+              ]),
+            ),
+          ),
+        ),
+      );
 }
 
 enum Stage { boot, setup, app }

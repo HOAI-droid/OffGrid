@@ -14,7 +14,7 @@ import '../backend/session.dart';
 import 'shell.dart';
 import '../l10n/strings.dart';
 
-/// Mesh: Modus (Demo / Funk), Geraete in der Naehe, Kontakte hinzufuegen, Funk-Protokoll.
+/// Mesh: Funk-Zustand, Geraete in der Naehe, Kontakte hinzufuegen, Funk-Protokoll.
 class MeshScreen extends StatelessWidget {
   const MeshScreen({super.key, required this.session});
   final Session session;
@@ -33,34 +33,19 @@ class MeshScreen extends StatelessWidget {
             padding: const EdgeInsets.all(12),
             children: [
               HatchPanel(
-                title: tr.modeTitle,
+                title: tr.statusTitle,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(children: [
-                      Expanded(
-                        child: OgButton(
-                          '[${session.mode == Mode.funk ? 'x' : ' '}] ${tr.modeRadio}',
-                          filled: session.mode == Mode.funk,
-                          onTap: session.canFunk && !session.busy ? () => session.switchTo(Mode.funk) : null,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OgButton(
-                          '[${session.mode == Mode.demo ? 'x' : ' '}] ${tr.modeDemo}',
-                          filled: session.mode == Mode.demo,
-                          onTap: session.busy ? null : () => session.switchTo(Mode.demo),
-                        ),
-                      ),
-                    ]),
-                    const SizedBox(height: 6),
                     Text(b.status, style: ogStyle(11, Og.mid)),
-                    if (session.error != null) Text(session.error!, style: ogStyle(11, Og.red)),
+                    if (b.radioIssue != null) ...[
+                      const SizedBox(height: 6),
+                      Text(tr.radioIssues[b.radioIssue!.index], style: ogStyle(12, Og.red)),
+                    ],
                   ],
                 ),
               ),
-              if (b.live) ..._live(context, store, a) else _demo(b),
+              ..._live(context, store, a),
               if (!kIsWeb) SharePanel(session: session),
               HatchPanel(
                 title: tr.radioTitle,
@@ -69,14 +54,10 @@ class MeshScreen extends StatelessWidget {
                   style: ogStyle(12, Og.text, height: 1.4),
                 ),
               ),
-              if (b.live)
-                HatchPanel(
-                  title: tr.logTitle,
-                  child: Text(
-                    b.log.reversed.take(14).join('\n'),
-                    style: ogStyle(10, Og.dim, height: 1.35),
-                  ),
-                ),
+              HatchPanel(
+                title: tr.logTitle,
+                child: Text(b.log.reversed.take(14).join('\n'), style: ogStyle(10, Og.dim, height: 1.35)),
+              ),
             ],
           ),
         ),
@@ -98,37 +79,14 @@ class MeshScreen extends StatelessWidget {
                   style: ogStyle(11, Og.dim, height: 1.35),
                 ),
               )
-            : Column(children: [for (final n in near) _NearbyRow(n: n, store: store, myFingerprint: me.fingerprint)]),
+            : Column(
+                children: [for (final n in near) _NearbyRow(n: n, store: store, myFingerprint: me.fingerprint)],
+              ),
       ),
       if (session.wlan != null) _WlanPanel(backend: b),
       if (b.meshtastic != null) _MeshtasticPanel(backend: b),
-      Text(tr.contactHint,
-          style: ogStyle(10, Og.dim, height: 1.35)),
+      Text(tr.contactHint, style: ogStyle(10, Og.dim, height: 1.35)),
     ];
-  }
-
-  Widget _demo(Backend b) {
-    final c = b.contacts;
-    String n(int i) => c.length > i ? c[i].name : '?';
-    return HatchPanel(
-      title: tr.topology,
-      child: Frames(builder: (context, f) {
-        final p = '.oO@Oo.'[f % 7];
-        return Text(
-          '''
-   [${n(0)}]
-    |  \\
-   ble  ble
-    |     \\
-  [${n(1)}]  [${n(3)}]
-    |       |
-   lora    lora   $p
-    |       |
- [${n(2)}]  [${n(4)}]''',
-          style: ogStyle(12, OgScope.of(context).accent, height: 1.2),
-        );
-      }),
-    );
   }
 }
 
@@ -180,10 +138,7 @@ class _NearbyRow extends StatelessWidget {
         backgroundColor: Og.bg,
         shape: RoundedRectangleBorder(side: BorderSide(color: a.o(.5))),
         title: Text(tr.addTitle(n.handle), style: ogStyle(14, a, bold: true)),
-        content: Text(
-          tr.addBody(n.fingerprint, n.name, myFingerprint),
-          style: ogStyle(12, Og.text, height: 1.4),
-        ),
+        content: Text(tr.addBody(n.fingerprint, n.name, myFingerprint), style: ogStyle(12, Og.text, height: 1.4)),
         actions: [
           OgButton(tr.cancel, onTap: () => Navigator.pop(context, false), color: Og.mid, minHeight: 40),
           OgButton(tr.matches, onTap: () => Navigator.pop(context, true), filled: true, minHeight: 40),
@@ -237,31 +192,30 @@ class _WlanPanelState extends State<_WlanPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            mine.isEmpty ? tr.noWifi : tr.myAddress(mine.join('  ')),
-            style: ogStyle(11, Og.mid, height: 1.35),
-          ),
+          Text(mine.isEmpty ? tr.noWifi : tr.myAddress(mine.join('  ')), style: ogStyle(11, Og.mid, height: 1.35)),
           const SizedBox(height: 6),
-          Row(children: [
-            Expanded(
-              child: TextField(
-                controller: _addr,
-                style: ogStyle(13, Og.bright),
-                cursorColor: a,
-                keyboardType: TextInputType.url,
-                onSubmitted: (_) => _go(),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: '192.168.43.1',
-                  hintStyle: ogStyle(12, Og.faint),
-                  prefixText: '> ',
-                  prefixStyle: ogStyle(13, a),
-                  border: InputBorder.none,
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _addr,
+                  style: ogStyle(13, Og.bright),
+                  cursorColor: a,
+                  keyboardType: TextInputType.url,
+                  onSubmitted: (_) => _go(),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: '192.168.43.1',
+                    hintStyle: ogStyle(12, Og.faint),
+                    prefixText: '> ',
+                    prefixStyle: ogStyle(13, a),
+                    border: InputBorder.none,
+                  ),
                 ),
               ),
-            ),
-            OgButton(_busy ? '...' : tr.connect, minHeight: 40, onTap: _busy ? null : _go),
-          ]),
+              OgButton(_busy ? '...' : tr.connect, minHeight: 40, onTap: _busy ? null : _go),
+            ],
+          ),
           if (_msg != null) Text(_msg!, style: ogStyle(11, _ok ? a : Og.red)),
         ],
       ),
@@ -281,32 +235,49 @@ class _MeshtasticPanel extends StatelessWidget {
     final name = m.deviceName ?? m.device ?? '?';
     return HatchPanel(
       title: 'meshtastic',
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (m.state == MtState.off) Text(tr.mtInfo, style: ogStyle(11, Og.mid, height: 1.35)),
-        if (m.state != MtState.off) ...[
-          Text(tr.mtStatus(m.state.index, name, m.slot ?? 0),
-              style: ogStyle(12, m.state == MtState.ready ? a : m.state == MtState.noSlot ? Og.amber : Og.text, height: 1.35)),
-          if (m.state == MtState.ready)
-            Text(tr.mtStats(m.sent, m.received, m.dropped), style: ogStyle(10, Og.dim)),
-          const SizedBox(height: 6),
-          OgButton(tr.mtForget, color: Og.red, minHeight: 40, onTap: backend.meshtasticForget),
-        ] else ...[
-          const SizedBox(height: 6),
-          OgButton(m.scanning ? tr.mtStop : tr.mtScan, filled: !m.scanning, minHeight: 40, onTap: () => m.scan(!m.scanning)),
-          if (m.scanning && m.found.isEmpty)
-            Frames(builder: (context, f) => Text('${tr.mtNone} ${'.' * (f ~/ 3 % 4)}', style: ogStyle(11, Og.dim))),
-          for (final d in m.found)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Row(children: [
-                Expanded(
-                  child: Text('${d.name}  ${_NearbyRow.bars(d.rssi)}', style: ogStyle(12, Og.bright)),
-                ),
-                OgButton(tr.connect, minHeight: 40, onTap: () => backend.meshtasticConnect(d.id)),
-              ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (m.state == MtState.off) Text(tr.mtInfo, style: ogStyle(11, Og.mid, height: 1.35)),
+          if (m.state != MtState.off) ...[
+            Text(
+              tr.mtStatus(m.state.index, name, m.slot ?? 0),
+              style: ogStyle(
+                12,
+                m.state == MtState.ready
+                    ? a
+                    : m.state == MtState.noSlot
+                    ? Og.amber
+                    : Og.text,
+                height: 1.35,
+              ),
             ),
+            if (m.state == MtState.ready) Text(tr.mtStats(m.sent, m.received, m.dropped), style: ogStyle(10, Og.dim)),
+            const SizedBox(height: 6),
+            OgButton(tr.mtForget, color: Og.red, minHeight: 40, onTap: backend.meshtasticForget),
+          ] else ...[
+            const SizedBox(height: 6),
+            OgButton(
+              m.scanning ? tr.mtStop : tr.mtScan,
+              filled: !m.scanning,
+              minHeight: 40,
+              onTap: () => m.scan(!m.scanning),
+            ),
+            if (m.scanning && m.found.isEmpty)
+              Frames(builder: (context, f) => Text('${tr.mtNone} ${'.' * (f ~/ 3 % 4)}', style: ogStyle(11, Og.dim))),
+            for (final d in m.found)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    Expanded(child: Text('${d.name}  ${_NearbyRow.bars(d.rssi)}', style: ogStyle(12, Og.bright))),
+                    OgButton(tr.connect, minHeight: 40, onTap: () => backend.meshtasticConnect(d.id)),
+                  ],
+                ),
+              ),
+          ],
         ],
-      ]),
+      ),
     );
   }
 }
@@ -380,36 +351,40 @@ class _SharePanelState extends State<SharePanel> {
     final hs = widget.session.hotspot;
     return HatchPanel(
       title: tr.shareTitle,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(tr.shareInfo, style: ogStyle(11, Og.mid, height: 1.35)),
-        const SizedBox(height: 8),
-        if (s == null)
-          OgButton(busy ? '...' : '[ ${tr.shareTitle} ]', filled: true, onTap: busy ? null : _start)
-        else ...[
-          if (ShareNative.android && hs == null) OgButton(busy ? '...' : tr.shareHotspot, onTap: busy ? null : _hotspot),
-          if (err != null) Text(err!, style: ogStyle(11, Og.amber)),
-          if (hs != null) ...[
-            Text(tr.shareJoin(hs.ssid, hs.password), style: ogStyle(12, Og.text, height: 1.35)),
-            const SizedBox(height: 6),
-            Center(child: QrBlock(wifiQr(hs.ssid, hs.password))),
-            const SizedBox(height: 10),
-          ] else if (urls.isNotEmpty)
-            Text(tr.shareOwnWifi, style: ogStyle(11, Og.dim)),
-          if (urls.isEmpty)
-            Text(tr.shareNoNet, style: ogStyle(12, Og.amber))
-          else ...[
-            Text(tr.shareOpen, style: ogStyle(12, Og.text, height: 1.35)),
-            const SizedBox(height: 6),
-            Center(child: QrBlock(urls.first)),
-            const SizedBox(height: 4),
-            Center(child: SelectableText(urls.join('\n'), style: ogStyle(14, Og.bright, bold: true))),
-          ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(tr.shareInfo, style: ogStyle(11, Og.mid, height: 1.35)),
           const SizedBox(height: 8),
-          Text(tr.shareStats(s.apkLoads, s.webLoads, s.guests), style: ogStyle(11, Og.dim)),
-          const SizedBox(height: 6),
-          OgButton('[ stop ]', color: Og.red, onTap: _stop),
+          if (s == null)
+            OgButton(busy ? '...' : '[ ${tr.shareTitle} ]', filled: true, onTap: busy ? null : _start)
+          else ...[
+            if (ShareNative.android && hs == null)
+              OgButton(busy ? '...' : tr.shareHotspot, onTap: busy ? null : _hotspot),
+            if (err != null) Text(err!, style: ogStyle(11, Og.amber)),
+            if (hs != null) ...[
+              Text(tr.shareJoin(hs.ssid, hs.password), style: ogStyle(12, Og.text, height: 1.35)),
+              const SizedBox(height: 6),
+              Center(child: QrBlock(wifiQr(hs.ssid, hs.password))),
+              const SizedBox(height: 10),
+            ] else if (urls.isNotEmpty)
+              Text(tr.shareOwnWifi, style: ogStyle(11, Og.dim)),
+            if (urls.isEmpty)
+              Text(tr.shareNoNet, style: ogStyle(12, Og.amber))
+            else ...[
+              Text(tr.shareOpen, style: ogStyle(12, Og.text, height: 1.35)),
+              const SizedBox(height: 6),
+              Center(child: QrBlock(urls.first)),
+              const SizedBox(height: 4),
+              Center(child: SelectableText(urls.join('\n'), style: ogStyle(14, Og.bright, bold: true))),
+            ],
+            const SizedBox(height: 8),
+            Text(tr.shareStats(s.apkLoads, s.webLoads, s.guests), style: ogStyle(11, Og.dim)),
+            const SizedBox(height: 6),
+            OgButton('[ stop ]', color: Og.red, onTap: _stop),
+          ],
         ],
-      ]),
+      ),
     );
   }
 }

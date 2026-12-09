@@ -296,12 +296,6 @@ class SEn implements S {
 
   // ------------------------------------------------------------ mesh
   @override
-  String get modeTitle => 'mode';
-  @override
-  String get modeRadio => 'radio';
-  @override
-  String get modeDemo => 'demo';
-  @override
   String get radioTitle => 'radio';
   @override
   String radioStats(int frames, int bytes, int stored) =>
@@ -313,12 +307,10 @@ class SEn implements S {
   @override
   String get searching => 'searching';
   @override
-  String get nearbyHint => 'other phones with offgrid in radio mode\nappear here (bluetooth on or in the same\nwifi / hotspot, app open).';
+  String get nearbyHint => 'other phones with offgrid\nappear here (bluetooth on or in the same\nwifi / hotspot, app open).';
   @override
   String get contactHint => 'contact = key. compare the fingerprint on both phones when adding.\n'
       'both have to add each other. after that it also works via other phones (mesh).';
-  @override
-  String get topology => 'topology (demo)';
   @override
   String get addContact => '+ contact';
   @override
@@ -350,8 +342,6 @@ class SEn implements S {
 
   // ------------------------------------------------------------ funk-zustand
   @override
-  String get simulation => 'simulation';
-  @override
   List<String> get bleStates => const ['...', 'on', 'off', 'not allowed', 'not available'];
   @override
   String status(String ble, String wifi, int near) => 'bluetooth $ble$wifi · $near nearby';
@@ -374,8 +364,6 @@ class SEn implements S {
   @override
   String get mtForget => 'disconnect';
   @override
-  String radioUnavailable(String e) => 'radio not available: $e';
-  @override
   String logStarted(String h, String adv) => 'started as $h ($adv)';
   @override
   String logContact(String h) => 'contact: $h';
@@ -393,8 +381,6 @@ class SEn implements S {
   String logLink(int link, bool me, int chunk) => 'link $link (${me ? 'me' : 'other side'}, $chunk b)';
   @override
   String logLinkDown(int link) => 'link $link closed';
-  @override
-  String get demoReply => 'ok, got it';
 
   // ------------------------------------------------------------ einrichtung
   @override
@@ -730,4 +716,22 @@ class SEn implements S {
   String get calcStart => '[ start ]';
   @override
   String get calcBadCode => 'the code needs 4–8 digits';
+
+  @override
+  String get statusTitle => 'status';
+
+  @override
+  List<String> get radioIssues => const ['bluetooth is off – messages cannot be sent', 'offgrid may not use bluetooth – messages cannot be sent', 'this device has no bluetooth – messages only go over wifi', 'the browser cannot transmit by itself – join the wifi of an offgrid phone and open its page there'];
+
+  @override
+  List<String> get radioFixes => const ['turn on', 'allow', '', ''];
+
+  @override
+  String get sosWaiting => 'S O S\n\nwaiting for\nconnection';
+
+  @override
+  String sosQueued(String? acc) => "not sent yet: no device in range. your SOS goes out automatically as soon as one is nearby${acc == null ? ' (no position)' : ' · position ±$acc'}";
+
+  @override
+  String get startFailed => 'offgrid could not start. please close and reopen the app; if that does not help, reinstall it.';
 }

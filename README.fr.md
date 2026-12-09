@@ -25,7 +25,7 @@
 
 > **État :** développement précoce. Pour Android, un APK de test est disponible via le lien de
 > téléchargement (construit automatiquement à chaque version, pas encore essayé sur de vrais
-> appareils). La version navigateur montre l'app en mode démo avec des contacts simulés. Une version
+> appareils). La version navigateur utilise le vrai cœur, mais n'émet pas elle-même (voir plus bas). Une version
 > de test pour iPhone (TestFlight) suivra.
 
 ---
@@ -156,12 +156,15 @@ Vrais écrans de l'app (générés automatiquement par les tests ; l'app était 
   adresse). Les Android y téléchargent l'app complète. Les iPhone et tous les autres participent tout de suite
   dans le navigateur : une page d'urgence légère (~250 ko) avec messages, phrases d'urgence, SOS,
   « je suis en sécurité » et recherche de personnes. Le navigateur est un nœud à part entière du maillage
-- ✅ **Version navigateur** pour essayer (mode démo avec le vrai cœur Rust en WebAssembly) :
+- ✅ **Version navigateur** (vrai cœur Rust en WebAssembly ; n'émet pas elle-même et l'indique en haut) :
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Six langues :** Deutsch, English, Español, Français, Português, Türkçe. L'app prend la langue du
   téléphone (sinon l'anglais) ; on la change à la configuration ou sous *moi*. SOS et accusés circulent sous
   forme de codes, chacun les lit dans sa langue
-- ✅ Mode démo avec contacts simulés, pour essayer sans second téléphone
+- ✅ Pas de mode démo : jamais de contacts ni d'appels SOS inventés. Si la radio ne peut pas envoyer
+  (bluetooth désactivé, pas d'autorisation, navigateur), une barre rouge en haut de chaque page dit pourquoi,
+  avec un bouton pour y remédier. Un SOS sans connexion indique « en attente de connexion » et part dès
+  qu'un appareil est à portée
 - ✅ Clés dans le trousseau (Keychain/Keystore), contacts et discussions enregistrés
 
 ## Feuille de route
@@ -211,7 +214,7 @@ une fois compactée. Les détails sont dans [`docs/PROTOKOLL.md`](docs/PROTOKOLL
 | `core/` | Cœur Rust : identité, crypto, maillage, contenus, codec de texte, couche de liaison BLE, simulateur |
 | `firmware/` | Compagnon LoRa (C++, PlatformIO) : Bluetooth ↔ LoRa, relais, wifi d'urgence, page d'installation avec choix du pays |
 | `app/` | App Flutter (iOS d'abord, Android) |
-| `app/rust/` | Pont app ↔ cœur (`flutter_rust_bridge`) : maillage de démo et vrai nœud radio |
+| `app/rust/` | Pont app ↔ cœur (`flutter_rust_bridge`) : vrai nœud radio |
 | `app/packages/og_ble/` | Bluetooth pour iOS (Swift, CoreBluetooth) et Android (Kotlin), service au premier plan Android, wifi direct (Wi-Fi Aware/Direct, Multipeer) |
 | `app/lib/net/` | Wifi de téléphone à téléphone (TCP + Bonjour), combiné avec Bluetooth |
 | `.github/workflows/` | APK Android en release, version navigateur sur GitHub Pages |
@@ -264,7 +267,7 @@ téléphones apparaissent l'un chez l'autre sous *à proximité*. Appuie sur *+ 
 l'empreinte, puis vous pouvez écrire. Avec un troisième téléphone entre les deux, le message passe par celui
 du milieu.
 
-**Essayer les fonctions d'urgence** (aussi en mode démo et dans le navigateur) :
+**Essayer les fonctions d'urgence** (aussi sans second téléphone ; l'envoi se fait dès qu'un appareil est à portée) :
 *!sos* → appui long pour un SOS, *[ mode coincé ]* pour le mode coincé ; onglets *sécurité*, *personnes* et
 *localiser* (recherche de secours, nécessite un second téléphone en mode coincé). Appui long sur la carte pour
 poser un point ; appuie sur un point pour voter. Mode protégé, mode calculatrice, effacement rapide et

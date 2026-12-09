@@ -130,6 +130,14 @@ class OgBle implements BleTransport {
   @override
   Future<void> start(String name) => _m.invokeMethod('start', {'name': name});
 
+  /// Einstellungen oeffnen: [bluetooth] = Bluetooth einschalten (Android fragt
+  /// direkt), sonst die App-Einstellungen (Berechtigungen). Fehler werden geschluckt.
+  static Future<void> openSettings({required bool bluetooth}) async {
+    try {
+      await _m.invokeMethod('openSettings', {'bluetooth': bluetooth});
+    } catch (_) {}
+  }
+
   @override
   Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false}) =>
       _m.invokeMethod('advertise', {'name': name, 'lowPower': lowPower, 'hidden': hidden, 'fast': fast});

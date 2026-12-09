@@ -61,7 +61,7 @@ void main() {
         x.voiceSize('2.0', 330), x.sentPos('8 m'), x.sosInNet(2), x.logoInfo('orb', 'a21'),
         x.radioStats(3, 120, 0), x.nearbyTitle(2), x.nearbyHint, x.contactHint, x.addTitle('ben#b31c'),
         x.addBody('b31c 0e4a', 'ben', '5a21 77c0'), x.myAddress('192.168.1.5:47474'),
-        x.status('on', ' · wifi 10.0.0.2', 1), x.radioUnavailable('x'), x.logLink(3, true, 182),
+        x.status('on', ' · wifi 10.0.0.2', 1), x.sosQueued(null), x.sosQueued('8 m'), x.sosWaiting, x.statusTitle, x.startFailed, ...x.radioIssues, ...x.radioFixes.where((f) => f.isNotEmpty), x.logLink(3, true, 182),
         x.total(80), x.download(80), x.sumVoice(3), x.chatWith('ben', 0),
         ...x.tabs, ...x.receipts, ...x.sosCodes, ...x.attachMenu, ...x.stickerNames, ...x.logoNames,
         ...x.accentNames, ...x.phraseCats, ...x.phrases.values, x.phrasesTitle, x.phraseHint, x.phrasePicked(3, 33),

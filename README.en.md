@@ -25,7 +25,7 @@
 
 > **Status:** early development. There is a test APK for Android under the download link
 > (built automatically for every version, not yet tried on real devices). The browser
-> version shows the app in demo mode with simulated contacts. An iPhone test version
+> version runs the real core but cannot transmit by itself (see below). An iPhone test version
 > (TestFlight) will follow.
 
 ---
@@ -152,12 +152,14 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
   (Wi-Fi and address). Android phones download the full app there. iPhones and everything else join
   right away in the browser: a lean emergency page (~250 kB) with messages, emergency phrases, SOS,
   "I am safe" and people search. The browser is a node of its own in the mesh
-- ✅ **Browser version** to try out (demo mode with the real Rust core as WebAssembly):
+- ✅ **Browser version** (real Rust core as WebAssembly; it cannot transmit by itself and says so at the top):
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Six languages:** Deutsch, English, Español, Français, Português, Türkçe. The app uses the phone's
   language (otherwise English); change it during setup or under *me*. SOS calls and receipts travel
   as codes over the air, everyone reads them in their own language
-- ✅ Demo mode with simulated contacts, to try it without a second phone
+- ✅ No demo mode: never made-up contacts or SOS calls. If the radio cannot send (bluetooth off,
+  no permission, browser), a red bar at the top of every page says why, with a button to fix it.
+  An SOS without a connection says "waiting for connection" and goes out as soon as someone is in range
 - ✅ Keys in the keychain (Keychain/Keystore), contacts and chats saved
 
 ## Roadmap
@@ -207,7 +209,7 @@ after packing. Details are in [`docs/PROTOKOLL.md`](docs/PROTOKOLL.md) (German).
 | `core/` | Rust core: identity, crypto, mesh, content, text codec, BLE link layer, simulator |
 | `firmware/` | LoRa companion (C++, PlatformIO): Bluetooth ↔ LoRa, relay, emergency Wi-Fi, flash page with country choice |
 | `app/` | Flutter app (iOS first, Android) |
-| `app/rust/` | Bridge app ↔ core (`flutter_rust_bridge`): demo mesh and real radio node |
+| `app/rust/` | Bridge app ↔ core (`flutter_rust_bridge`): real radio node |
 | `app/packages/og_ble/` | Bluetooth for iOS (Swift, CoreBluetooth) and Android (Kotlin), Android foreground service, Wi-Fi direct (Wi-Fi Aware/Direct, Multipeer) |
 | `app/lib/net/` | Wi-Fi phone to phone (TCP + Bonjour), bundled with Bluetooth |
 | `.github/workflows/` | Android APK as a release, browser version on GitHub Pages |
@@ -259,7 +261,7 @@ cd app && flutter_rust_bridge_codegen generate
 appear to each other under *nearby*. Press *+ contact* on both and compare the fingerprint, then you can
 write. With a third phone in between, the message travels through the middle device.
 
-**Try the emergency features** (also works in demo mode and in the browser):
+**Try the emergency features** (also without a second phone; it is sent as soon as someone is in range):
 *!sos* → long press for an SOS, *[ trapped mode ]* for trapped mode; tabs *safe*, *people* and *locate*
 (rescuer search, needs a second phone in trapped mode). Long-press the map to set a point; tap a point
 to vote. Protection mode, calculator mode, quick wipe and (Android) *keep relaying in the background* are

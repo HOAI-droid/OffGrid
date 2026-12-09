@@ -7,7 +7,6 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 
 import 'attach.dart';
-import 'phrases.dart';
 import 'storage.dart';
 
 export 'attach.dart';
@@ -229,6 +228,10 @@ class Stats {
 /// * [RustBackend]: Demo-Mesh mit simulierten Kontakten (og-core).
 /// * [LiveBackend]: echter Knoten ueber Bluetooth.
 /// * [FakeBackend]: ohne Rust, fuer Widget-Tests.
+/// Was dem Funk fehlt: Bluetooth aus, keine Berechtigung, kein Bluetooth im
+/// Geraet, oder Browser (funkt nicht selbst).
+enum RadioIssue { off, unauthorized, unsupported, browser }
+
 abstract class Backend {
   /// Index 0 = ich.
   List<Contact> get contacts;
@@ -312,14 +315,25 @@ abstract class Backend {
   /// Name der Implementierung fuer die Anzeige.
   String get engine;
 
-  /// Echter Funk (true) oder Simulation.
+  /// Echter Funk (true); false nur in Tests.
   bool get live => false;
+
+  /// Warum gerade nichts gesendet werden kann; null = Funk bereit.
+  RadioIssue? get radioIssue => null;
+
+  /// Mindestens eine Verbindung (Nachbar oder Meshtastic-Geraet): Nachrichten
+  /// gehen sofort raus. Sonst warten sie, bis jemand in Reichweite kommt.
+  bool get connected => true;
+
+  /// Funk neu anstossen: Berechtigung erneut erfragen bzw. Bluetooth-Einstellung
+  /// oeffnen ([radioIssue] sagt, was fehlt).
+  Future<void> fixRadio() async {}
 
   /// Geraete in Reichweite (nur [live]).
   List<Nearby> get nearby => const [];
 
   /// Zustand des Funks, z. B. "ble an · 2 nachbarn".
-  String get status => tr.simulation;
+  String get status => '';
 
   /// Letzte Meldungen der Funkschicht.
   List<String> get log => const [];
@@ -346,213 +360,6 @@ abstract class Backend {
   Future<void> meshtasticForget() async {}
 
   Future<void> dispose() async {}
-}
-
-/// Ersatz ohne Rust: gleiche Abfolge (unterwegs -> zugestellt -> gelesen -> Antwort),
-/// feste Zeiten, Groessen grob geschaetzt (Faktor 0.4 wie og-pack im Mittel).
-class FakeBackend extends Backend {
-  int _now = 0, _id = 0x100, _rid = 0x8000, _frames = 0;
-  final _todo = <(int, MeshEv)>[];
-
-  @override
-  final contacts = const [
-    Contact(index: 0, name: 'ich', handle: 'ich#5a21', fingerprint: '5a21 77c0 19de 04b2', logoStyle: 0, logoVariant: 0xa21, hops: 0),
-    Contact(index: 1, name: 'ben', handle: 'ben#b31c', fingerprint: 'b31c 0e4a 92f1 6d03', logoStyle: 8, logoVariant: 0x31c, hops: 1),
-    Contact(index: 2, name: 'anna', handle: 'anna#9b6e', fingerprint: '9b6e 4c1a e7d2 3b90', logoStyle: 6, logoVariant: 0xb6e, hops: 2),
-    Contact(index: 3, name: 'cara', handle: 'cara#2e77', fingerprint: '2e77 a0b9 15c4 8f2e', logoStyle: 7, logoVariant: 0xe77, hops: 1),
-    Contact(index: 4, name: 'camp', handle: 'camp#5a21', fingerprint: '5a21 d3e8 6b07 c4a1', logoStyle: 11, logoVariant: 0xa21, hops: 2),
-  ];
-
-  @override
-  String get engine => 'fake';
-
-  @override
-  int packedSize(String text) => text.isEmpty ? 0 : (text.length * .4).ceil() + 1;
-
-  int _queue(int peer, MeshEv? reply) {
-    final id = ++_id;
-    final hops = contacts[peer].hops;
-    _frames += hops;
-    _todo
-      ..add((_now + 400 * hops, MeshEv(EvKind.delivered, peer: peer, msgId: id)))
-      ..add((_now + 1500, MeshEv(EvKind.typing, peer: peer)))
-      ..add((_now + 2000, MeshEv(EvKind.read, peer: peer, msgId: id)));
-    if (reply != null) _todo.add((_now + 3500, reply));
-    return id;
-  }
-
-  @override
-  Sent sendText(int peer, String text) {
-    final id = _queue(peer, MeshEv(EvKind.message, peer: peer, msgId: ++_rid, text: tr.demoReply, hops: contacts[peer].hops));
-    final p = packedSize(text);
-    return Sent(msgId: id, textBytes: text.length, packedBytes: p, wireBytes: 28 + 2 + p);
-  }
-
-  @override
-  Sent sendAttach(int peer, Attach a) {
-    final hops = contacts[peer].hops;
-    final reply = switch (a.kind) {
-      AttachKind.poll => MeshEv(EvKind.message, peer: peer, msgId: ++_rid, hops: hops, attach: Attach.vote(a.num, peer % a.options.length)),
-      AttachKind.vote => null,
-      AttachKind.phrases => MeshEv(EvKind.message, peer: peer, msgId: ++_rid, hops: hops, attach: Attach.phrases(const [(82, null)])),
-      _ => MeshEv(EvKind.message, peer: peer, msgId: ++_rid, text: tr.demoReply, hops: hops),
-    };
-    final id = _queue(peer, reply);
-    final bytes = switch (a.kind) {
-      AttachKind.image => 4 + a.data.length,
-      AttachKind.voice => 1 + a.data.length,
-      AttachKind.poll => 4 + packedSize([a.text, ...a.options].join(' ')),
-      AttachKind.phrases => phraseBytes(a.phrases),
-      _ => 12,
-    };
-    return Sent(msgId: id, textBytes: 0, packedBytes: bytes, wireBytes: 29 + bytes);
-  }
-
-  @override
-  int sendSos(double lat, double lon, double accM, int code) => ++_id;
-
-  /// Zuletzt gesetzter Verschuettet-Modus (fuer Tests).
-  bool buried = false;
-
-  @override
-  void setBuried(bool on) => buried = on;
-
-  /// Suchmodus an? (fuer Tests)
-  bool searching = false;
-
-  @override
-  void setSearch(bool on) => searching = on;
-
-  /// Signale fuer Tests und Vorschau, von aussen gefuellt.
-  final signals = <BuriedSignal>[];
-
-  @override
-  List<BuriedSignal> get buriedNearby => [...signals]..sort((a, b) => (b.rssi ?? -999).compareTo(a.rssi ?? -999));
-
-  @override
-  String? buriedAdvName(String key) => key.length < 6 ? null : 'OG${key.substring(0, 6).toUpperCase()}';
-
-  final _founds = <FoundReport>[];
-
-  @override
-  void sendFound(String key) {
-    if (_founds.any((f) => f.found == key)) return;
-    _founds.insert(0, FoundReport(found: key, finder: 'me', timeS: _t0 + _now ~/ 1000));
-    _frames++;
-  }
-
-  @override
-  List<FoundReport> get founds => List.unmodifiable(_founds);
-
-  int _protect = Protect.normal;
-
-  @override
-  int get protect => _protect;
-
-  @override
-  void setProtect(int mode) => _protect = mode;
-
-  bool _blink = false;
-
-  @override
-  bool get quietBlink => _blink;
-
-  @override
-  void setQuietBlink(bool on) => _blink = on;
-
-  final _points = <MapPoint>[
-    const MapPoint(id: 0x51, kind: MarkKinds.water, lat: 50.1150, lon: 8.6950, timeS: _t0 - 5400, yes: 4, lastYesS: _t0 - 1200),
-    const MapPoint(id: 0x52, kind: MarkKinds.flood, lat: 50.1040, lon: 8.6720, timeS: _t0 - 3000, yes: 2),
-    const MapPoint(id: 0x53, kind: MarkKinds.meeting, lat: 50.1185, lon: 8.6790, timeS: _t0 - 7200, yes: 7, no: 1),
-    const MapPoint(id: 0x54, kind: MarkKinds.blocked, lat: 50.1090, lon: 8.6880, timeS: _t0 - 60000, yes: 1, no: 3),
-  ];
-
-  @override
-  List<MapPoint> get mapPoints => List.unmodifiable(_points);
-
-  @override
-  int sendMark(int kind, double lat, double lon) {
-    final id = 0x100 + _points.length;
-    _points.insert(0, MapPoint(id: id, kind: kind, lat: lat, lon: lon, timeS: _t0 + _now ~/ 1000, mine: 1));
-    _frames++;
-    return id;
-  }
-
-  @override
-  void voteMark(int id, bool yes) {
-    final i = _points.indexWhere((p) => p.id == id);
-    if (i < 0) return;
-    final p = _points[i];
-    var (y, n) = (p.yes, p.no);
-    if (p.mine == 1) y--;
-    if (p.mine == 0) n--;
-    if (yes) {
-      y++;
-    } else {
-      n++;
-    }
-    _points[i] = MapPoint(
-        id: p.id, kind: p.kind, lat: p.lat, lon: p.lon, timeS: p.timeS, yes: y, no: n, mine: yes ? 1 : 0,
-        lastYesS: yes ? _t0 + _now ~/ 1000 : p.lastYesS);
-    _frames++;
-  }
-
-  // wie im Demo-Mesh: anna ist sicher (2 personen), camp nordtor ist eine unterkunft
-  final _safes = <Attach>[
-    const Attach(AttachKind.safe, text: 'camp nordtor', num: 2, choice: 14, timeS: _t0 - 900, key: 'c4a1d3e8'),
-    const Attach(AttachKind.safe, text: 'anna', num: 0, choice: 2, timeS: _t0 - 1800, key: '9b6e4c1a'),
-  ];
-
-  /// 2026-12-07 12:40 UTC (Uhr der Tests)
-  static const _t0 = 1796647200;
-
-  @override
-  List<Attach> get safes => List.unmodifiable(_safes);
-
-  @override
-  int sendSafe(int status, int people, String name, {({double lat, double lon})? at}) {
-    _safes
-      ..removeWhere((a) => a.key == 'me')
-      ..insert(
-          0,
-          Attach(AttachKind.safe,
-              text: name, num: status, choice: people, lat: at?.lat ?? 0, lon: at?.lon ?? 0, accM: at == null ? 0 : 1000,
-              timeS: _t0 + _now ~/ 1000, key: 'me'));
-    _frames++;
-    return ++_id;
-  }
-
-  @override
-  int sendSeek(String query) {
-    final q = query.trim().toLowerCase();
-    if (q.length < 2) throw ArgumentError('suche');
-    _frames++;
-    // passende Meldungen kommen als Antwort zurueck
-    for (final a in _safes) {
-      if (a.key != 'me' && a.text.toLowerCase().contains(q)) {
-        final peer = contacts.indexWhere((c) => c.name == a.text);
-        _todo.add((_now + 1200, MeshEv(EvKind.safe, peer: peer < 0 ? 0 : peer, msgId: ++_rid, hops: 2, attach: a)));
-      }
-    }
-    return ++_id;
-  }
-
-  /// Ereignis von aussen einspeisen (Tests, Vorschau).
-  void inject(MeshEv e, {int afterMs = 0}) => _todo.add((_now + afterMs, e));
-
-  @override
-  void markRead(int msgId) {}
-
-  @override
-  List<MeshEv> step(int ms) {
-    _now += ms;
-    final due = _todo.where((e) => e.$1 <= _now).toList();
-    _todo.removeWhere((e) => e.$1 <= _now);
-    return [for (final e in due) e.$2];
-  }
-
-  @override
-  Stats get stats => Stats(txFrames: _frames, txBytes: _frames * 60);
 }
 
 enum Receipt { waiting, inMesh, delivered, read }

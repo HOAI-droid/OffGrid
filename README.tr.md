@@ -24,8 +24,8 @@
 </p>
 
 > **Durum:** erken geliştirme. Android için indirme bağlantısında bir test APK'sı var (her sürümde
-> otomatik derlenir, henüz gerçek cihazlarda denenmedi). Tarayıcı sürümü uygulamayı benzetilmiş
-> kişilerle demo modunda gösterir. iPhone için bir test sürümü (TestFlight) daha sonra gelecek.
+> otomatik derlenir, henüz gerçek cihazlarda denenmedi). Tarayıcı sürümü gerçek çekirdekle
+> çalışır ama kendisi yayın yapamaz (aşağıya bakın). iPhone için bir test sürümü (TestFlight) daha sonra gelecek.
 
 ---
 
@@ -148,12 +148,14 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
   Android'ler oradan tam uygulamayı indirir. iPhone'lar ve diğer herkes hemen tarayıcıdan katılır: mesajlar,
   acil durum cümleleri, SOS, "güvendeyim" ve kişi aramayla hafif bir acil durum sayfası (~250 KB). Tarayıcı,
   ağın tam bir düğümüdür
-- ✅ Denemek için **tarayıcı sürümü** (WebAssembly'de gerçek Rust çekirdeğiyle demo modu):
+- ✅ Denemek için **tarayıcı sürümü** (WebAssembly'de gerçek Rust çekirdeği; kendisi yayın yapamaz ve bunu üstte söyler):
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Altı dil:** Deutsch, English, Español, Français, Português, Türkçe. Uygulama telefonun dilini kullanır
   (yoksa İngilizce); kurulumda ya da *ben* altında değiştirilebilir. SOS ve onaylar kod olarak gider, herkes
   kendi dilinde okur
-- ✅ İkinci telefon olmadan denemek için benzetilmiş kişilerle demo modu
+- ✅ Demo modu yok: asla uydurma kişiler ya da SOS çağrıları yok. Telsiz gönderemezse (bluetooth kapalı,
+  izin yok, tarayıcı), her sayfanın üstündeki kırmızı şerit nedenini söyler ve çözüm için bir düğme sunar.
+  Bağlantı yokken bir SOS "bağlantı bekleniyor" der ve menzilde biri olur olmaz gider
 - ✅ Anahtarlar anahtar zincirinde (Keychain/Keystore), kişiler ve sohbetler kaydedilir
 
 ## Yol haritası
@@ -203,7 +205,7 @@ Bir mesaj havada içeriğe ek olarak **28 bayt yönetim** tutar. Tipik bir cüml
 | `core/` | Rust çekirdeği: kimlik, kripto, ağ, içerikler, metin kodeği, BLE bağlantı katmanı, simülatör |
 | `firmware/` | LoRa yoldaşı (C++, PlatformIO): Bluetooth ↔ LoRa, aktarıcı, acil durum wifi'si, ülke seçimli yükleme sayfası |
 | `app/` | Flutter uygulaması (önce iOS, Android) |
-| `app/rust/` | Uygulama ↔ çekirdek köprüsü (`flutter_rust_bridge`): demo ağ ve gerçek telsiz düğümü |
+| `app/rust/` | Uygulama ↔ çekirdek köprüsü (`flutter_rust_bridge`): gerçek telsiz düğümü |
 | `app/packages/og_ble/` | iOS (Swift, CoreBluetooth) ve Android (Kotlin) için Bluetooth, Android ön plan hizmeti, doğrudan wifi (Wi-Fi Aware/Direct, Multipeer) |
 | `app/lib/net/` | Telefondan telefona wifi (TCP + Bonjour), Bluetooth ile birlikte |
 | `.github/workflows/` | Sürüm olarak Android APK, GitHub Pages'ta tarayıcı sürümü |
@@ -255,7 +257,7 @@ cd app && flutter_rust_bridge_codegen generate
 birbirinde *yakında* altında görünür. İkisinde de *+ kişi*'ye dokun ve parmak izini karşılaştır; sonra
 yazışabilirsiniz. Arada üçüncü bir telefon varsa, mesaj ortadaki üzerinden gider.
 
-**Acil durum işlevlerini denemek** (demo modunda ve tarayıcıda da):
+**Acil durum işlevlerini denemek** (ikinci telefon olmadan da; menzilde biri olur olmaz gönderilir):
 *!acil* → SOS için uzun bas, enkaz modu için *[ enkaz modu ]*; *güvende*, *kişiler* ve *bul* sekmeleri
 (kurtarma araması, enkaz modunda ikinci bir telefon gerekir). Nokta koymak için haritaya uzun bas; oy vermek
 için bir noktaya dokun. Koruma modu, *[ hesap makinesi modu ]*, hızlı silme ve (Android)

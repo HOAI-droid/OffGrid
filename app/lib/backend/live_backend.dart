@@ -6,8 +6,8 @@ import 'dart:typed_data';
 import 'package:og_ble/og_ble.dart';
 
 import '../net/meshtastic.dart';
+import '../net/no_radio.dart';
 import '../net/wlan.dart';
-import '../src/rust/api/demo.dart' as demo show SendInfo, packedSize;
 import '../src/rust/api/radio.dart' as rs;
 import 'backend.dart';
 import 'payload_map.dart';
@@ -44,6 +44,8 @@ class LiveBackend extends Backend with RustMedia {
   final List<Contact> _contacts;
   final _nearby = <int, Nearby>{};
   final _linkDevice = <int, String>{};
+  final _up = <int>{};
+  bool _askedAgain = false;
   final _attempt = <String, DateTime>{};
   final _hold = <int, DateTime>{};
   final _held = <rs.Chunk>[];
@@ -168,6 +170,35 @@ class LiveBackend extends Backend with RustMedia {
   List<String> get log => _log;
 
   @override
+  RadioIssue? get radioIssue => switch (_state) {
+        BleState.off => RadioIssue.off,
+        BleState.unauthorized => RadioIssue.unauthorized,
+        BleState.unsupported => ble is NoRadio ? RadioIssue.browser : RadioIssue.unsupported,
+        _ => null,
+      };
+
+  @override
+  bool get connected => _up.isNotEmpty;
+
+  @override
+  Future<void> fixRadio() async {
+    switch (_state) {
+      case BleState.off:
+        await OgBle.openSettings(bluetooth: true);
+      case BleState.unauthorized:
+        // beim ersten Mal erneut fragen; danach (das System fragt oft nicht noch
+        // einmal) die App-Einstellungen oeffnen
+        if (_askedAgain) {
+          await OgBle.openSettings(bluetooth: false);
+        } else {
+          _askedAgain = true;
+          await ble.start(radio.advName());
+        }
+      default:
+    }
+  }
+
+  @override
   String get status {
     // BleState: unknown, on, off, unauthorized, unsupported
     final st = tr.bleStates[_state.index];
@@ -182,11 +213,11 @@ class LiveBackend extends Backend with RustMedia {
   }
 
   @override
-  int packedSize(String text) => demo.packedSize(text: text);
+  int packedSize(String text) => rs.packedSize(text: text);
 
   int _peerIndex(String key) => _contacts.indexWhere((c) => c.key == key);
 
-  Sent _sent(demo.SendInfo s) =>
+  Sent _sent(rs.SendInfo s) =>
       Sent(msgId: s.msgId, textBytes: s.textBytes, packedBytes: s.packedBytes, wireBytes: s.wireBytes);
 
   @override
@@ -559,19 +590,23 @@ class LiveBackend extends Backend with RustMedia {
         _say(isBuriedAdv(name) ? tr.logBuriedSeen(name, rssi) : tr.logConnecting(name));
         ble.connect(device).catchError((Object _) {});
       case BleLinkUp(:final link, :final chunk, :final device, :final central):
+        _up.add(link);
         if (device != null) _linkDevice[link] = device;
         // Wer angenommen hat (Peripheral), wartet kurz: die Gegenseite meldet die
         // Verbindung oft erst nach der ersten Benachrichtigung.
         if (!central) _hold[link] = _clock().add(const Duration(milliseconds: 400));
         radio.linkUp(link: link, chunk: chunk, nowMs: _now);
         _say(tr.logLink(link, central, chunk));
+        _pending.add(const MeshEv(EvKind.changed));
         _flush();
       case BleLinkDown(:final link):
+        _up.remove(link);
         _linkDevice.remove(link);
         _hold.remove(link);
         _held.removeWhere((c) => c.link == link);
         radio.linkDown(link: link);
         _say(tr.logLinkDown(link));
+        _pending.add(const MeshEv(EvKind.changed));
       case BleData(:final link, :final data):
         radio.onChunk(link: link, data: data, nowMs: _now);
       case BleRssi(:final link, :final rssi):

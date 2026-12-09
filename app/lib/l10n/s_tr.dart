@@ -298,12 +298,6 @@ class STr implements S {
 
   // ------------------------------------------------------------ mesh
   @override
-  String get modeTitle => 'mod';
-  @override
-  String get modeRadio => 'telsiz';
-  @override
-  String get modeDemo => 'demo';
-  @override
   String get radioTitle => 'telsiz';
   @override
   String radioStats(int frames, int bytes, int stored) =>
@@ -315,12 +309,10 @@ class STr implements S {
   @override
   String get searching => 'aranıyor';
   @override
-  String get nearbyHint => 'telsiz modunda offgrid açık olan telefonlar\nburada görünür (bluetooth açık ya da aynı\nwifi / hotspot, uygulama açık).';
+  String get nearbyHint => 'offgrid açık olan telefonlar\nburada görünür (bluetooth açık ya da aynı\nwifi / hotspot, uygulama açık).';
   @override
   String get contactHint => 'kişi = anahtar. eklerken iki telefondaki parmak izini karşılaştırın.\n'
       'ikiniz de birbirinizi eklemelisiniz. sonra başka telefonlar üzerinden de çalışır (ağ).';
-  @override
-  String get topology => 'topoloji (demo)';
   @override
   String get addContact => '+ kişi';
   @override
@@ -352,8 +344,6 @@ class STr implements S {
 
   // ------------------------------------------------------------ funk-zustand
   @override
-  String get simulation => 'simülasyon';
-  @override
   List<String> get bleStates => const ['...', 'açık', 'kapalı', 'izin yok', 'yok'];
   @override
   String status(String ble, String wifi, int near) => 'bluetooth $ble$wifi · yakında $near';
@@ -376,8 +366,6 @@ class STr implements S {
   @override
   String get mtForget => 'bağlantıyı kes';
   @override
-  String radioUnavailable(String e) => 'telsiz kullanılamıyor: $e';
-  @override
   String logStarted(String h, String adv) => '$h olarak başladı ($adv)';
   @override
   String logContact(String h) => 'kişi: $h';
@@ -395,8 +383,6 @@ class STr implements S {
   String logLink(int link, bool me, int chunk) => 'bağlantı $link (${me ? 'ben' : 'karşı taraf'}, $chunk b)';
   @override
   String logLinkDown(int link) => 'bağlantı $link kesildi';
-  @override
-  String get demoReply => 'tamam, anladım';
 
   // ------------------------------------------------------------ einrichtung
   @override
@@ -732,4 +718,22 @@ class STr implements S {
   String get calcStart => '[ başlat ]';
   @override
   String get calcBadCode => 'kod 4–8 rakam olmalı';
+
+  @override
+  String get statusTitle => 'durum';
+
+  @override
+  List<String> get radioIssues => const ['bluetooth kapalı – mesaj gönderilemiyor', 'offgrid bluetooth kullanamıyor – mesaj gönderilemiyor', 'bu cihazda bluetooth yok – mesajlar yalnızca wifi üzerinden gider', 'tarayıcı kendisi yayın yapamaz – bir offgrid telefonunun wifi ağına bağlan ve sayfasını orada aç'];
+
+  @override
+  List<String> get radioFixes => const ['aç', 'izin ver', '', ''];
+
+  @override
+  String get sosWaiting => 'S O S\n\nbağlantı\nbekleniyor';
+
+  @override
+  String sosQueued(String? acc) => "henüz gönderilmedi: menzilde cihaz yok. SOS'un yakında bir cihaz olur olmaz otomatik gider${acc == null ? ' (konumsuz)' : ' · konum ±$acc'}";
+
+  @override
+  String get startFailed => 'offgrid başlatılamadı. uygulamayı kapatıp yeniden aç; işe yaramazsa yeniden yükle.';
 }

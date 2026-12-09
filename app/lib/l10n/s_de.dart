@@ -296,12 +296,6 @@ class SDe implements S {
 
   // ------------------------------------------------------------ mesh
   @override
-  String get modeTitle => 'modus';
-  @override
-  String get modeRadio => 'funk';
-  @override
-  String get modeDemo => 'demo';
-  @override
   String get radioTitle => 'funk';
   @override
   String radioStats(int frames, int bytes, int stored) =>
@@ -313,12 +307,10 @@ class SDe implements S {
   @override
   String get searching => 'suche';
   @override
-  String get nearbyHint => 'andere handys mit offgrid im funk-modus\nerscheinen hier (bluetooth an oder im selben\nwlan / hotspot, app offen).';
+  String get nearbyHint => 'andere handys mit offgrid\nerscheinen hier (bluetooth an oder im selben\nwlan / hotspot, app offen).';
   @override
   String get contactHint => 'kontakt = schlüssel. vergleicht beim hinzufügen den fingerabdruck auf beiden handys.\n'
       'beide müssen einander hinzufügen. danach geht es auch über andere handys (mesh).';
-  @override
-  String get topology => 'topologie (demo)';
   @override
   String get addContact => '+ kontakt';
   @override
@@ -350,8 +342,6 @@ class SDe implements S {
 
   // ------------------------------------------------------------ funk-zustand
   @override
-  String get simulation => 'simulation';
-  @override
   List<String> get bleStates => const ['...', 'an', 'aus', 'nicht erlaubt', 'nicht vorhanden'];
   @override
   String status(String ble, String wifi, int near) => 'bluetooth $ble$wifi · $near in der nähe';
@@ -374,8 +364,6 @@ class SDe implements S {
   @override
   String get mtForget => 'trennen';
   @override
-  String radioUnavailable(String e) => 'funk nicht verfügbar: $e';
-  @override
   String logStarted(String h, String adv) => 'gestartet als $h ($adv)';
   @override
   String logContact(String h) => 'kontakt: $h';
@@ -393,8 +381,6 @@ class SDe implements S {
   String logLink(int link, bool me, int chunk) => 'verbindung $link (${me ? 'ich' : 'gegenseite'}, $chunk b)';
   @override
   String logLinkDown(int link) => 'verbindung $link getrennt';
-  @override
-  String get demoReply => 'ok, verstanden';
 
   // ------------------------------------------------------------ einrichtung
   @override
@@ -730,4 +716,22 @@ class SDe implements S {
   String get calcStart => '[ starten ]';
   @override
   String get calcBadCode => 'der code braucht 4–8 ziffern';
+
+  @override
+  String get statusTitle => 'zustand';
+
+  @override
+  List<String> get radioIssues => const ['bluetooth ist aus – nachrichten können nicht gesendet werden', 'offgrid darf bluetooth nicht nutzen – nachrichten können nicht gesendet werden', 'dieses gerät hat kein bluetooth – nachrichten gehen nur über wlan', 'der browser funkt nicht selbst – verbinde dich mit dem wlan eines offgrid-handys und öffne dort die seite'];
+
+  @override
+  List<String> get radioFixes => const ['einschalten', 'erlauben', '', ''];
+
+  @override
+  String get sosWaiting => 'S O S\n\nwartet auf\nverbindung';
+
+  @override
+  String sosQueued(String? acc) => "noch nicht gesendet: kein gerät in reichweite. dein SOS geht automatisch raus, sobald eins in der nähe ist${acc == null ? ' (ohne position)' : ' · position ±$acc'}";
+
+  @override
+  String get startFailed => 'offgrid konnte nicht starten. bitte app schließen und neu öffnen; hilft das nicht, neu installieren.';
 }

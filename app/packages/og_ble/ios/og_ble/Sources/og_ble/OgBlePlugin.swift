@@ -92,6 +92,12 @@ public class OgBlePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         startAdvertising()
       }
       result(nil)
+    case "openSettings":
+      // iOS erlaubt nur die Einstellungen der App (Bluetooth-Schalter und Berechtigung)
+      if let u = URL(string: UIApplication.openSettingsURLString) {
+        UIApplication.shared.open(u)
+      }
+      result(nil)
     case "advertise":
       // iOS kennt keine Stromstufen fuer die Werbung; Name und "nicht werben" wirken.
       advName = args["name"] as? String ?? advName

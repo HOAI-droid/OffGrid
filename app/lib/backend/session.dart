@@ -9,17 +9,15 @@ import '../l10n/strings.dart';
 import '../net/share_native.dart';
 import '../net/share_server.dart';
 import '../net/meshtastic.dart';
+import '../net/no_radio.dart';
 import '../net/wlan.dart';
 import 'background.dart';
 import 'backend.dart';
 import 'device.dart';
 import 'live_backend.dart';
-import 'rust_backend.dart';
 import 'storage.dart';
 
-enum Mode { demo, funk }
-
-/// Haelt den aktiven [ChatStore] und wechselt zwischen Demo und echtem Funk.
+/// Haelt den aktiven [ChatStore] mit dem echten Funk.
 class Session extends ChangeNotifier {
   Session(
       {required this.kv,
@@ -28,25 +26,18 @@ class Session extends ChangeNotifier {
       required this.device,
       this.wlan,
       this.mt,
-      this.rust = true,
-      this.background = const NoBackground()})
-      : autoTick = true;
-
-  /// Neue Stores ticken selbst (Tests: nein, sonst bleibt ein Timer offen).
-  final bool autoTick;
+      this.background = const NoBackground()});
 
   /// Feste Sitzung (Tests, Vorschau ohne Rust).
   Session.fixed(ChatStore s,
-      {Device? device, KeyValueStore? kv, SecretStore? secret, Background? background, this.mode = Mode.demo})
+      {Device? device, KeyValueStore? kv, SecretStore? secret, Background? background})
       : kv = kv ?? MemStore(),
         background = background ?? const NoBackground(),
         device = device ?? FakeDevice(),
         secret = secret ?? MemSecret(),
-        autoTick = false,
         ble = null,
         wlan = null,
         mt = null,
-        rust = false,
         _store = s {
     _watch();
   }
@@ -67,15 +58,10 @@ class Session extends ChangeNotifier {
   /// GPS, Kamera, Mikrofon, Sensoren.
   final Device device;
 
-  /// Ist die Rust-Bibliothek geladen?
-  final bool rust;
-
   ChatStore? _store;
 
   /// Gewaehlte Sprache; null = wie das Geraet.
   Lang? lang;
-  Mode mode = Mode.funk;
-  String? error;
   bool busy = false;
 
   ChatStore get store => _store!;
@@ -97,9 +83,9 @@ class Session extends ChangeNotifier {
       },
       apk: ShareNative.apkPath,
       onGuest: (ws, from) {
-        // Gaeste kommen nur im Funk-Modus ins Mesh; sonst versucht die Seite es spaeter wieder
+        // Gaeste kommen nur mit echtem Funk ins Mesh; sonst versucht die Seite es spaeter wieder
         final w = wlan;
-        if (mode == Mode.funk && store.backend.live && w != null) {
+        if (store.backend.live && w != null) {
           w.attachWebSocket(ws, from: from);
         } else {
           ws.close();
@@ -129,15 +115,14 @@ class Session extends ChangeNotifier {
       return e is PlatformException ? (e.message ?? e.code) : '$e';
     }
   }
-  bool get canFunk => rust && ble != null;
 
   Future<bool> get setupDone async => await kv.read('setup') != null;
 
   Future<void> init() async {
     lang = Lang.byCode(await kv.read('lang'));
     setLang(lang ?? deviceLang());
-    final m = await kv.read('mode');
-    mode = m == 'demo' || !canFunk ? Mode.demo : Mode.funk;
+    // aeltere Versionen kannten einen Demo-Modus; die Einstellung ist bedeutungslos
+    if (await kv.read('mode') != null) await kv.write('mode', '');
     await _open();
     if (await kv.read('shakeWipe') == '1') await setShakeWipe(true);
     bgFunk = await kv.read('bg') != '0';
@@ -172,7 +157,7 @@ class Session extends ChangeNotifier {
 
   void _syncBg() {
     final st = _store;
-    final on = bgFunk && background.supported && mode == Mode.funk && st != null && st.backend.live;
+    final on = bgFunk && background.supported && st != null && st.backend.live;
     // im Taschenrechner-Modus nichts Verraeterisches in der Benachrichtigung
     final text = !on
         ? null
@@ -217,38 +202,13 @@ class Session extends ChangeNotifier {
     return true;
   }
 
+  /// Echten Funk oeffnen. Fehlt Bluetooth (Browser, ausgeschaltet, keine
+  /// Berechtigung), laeuft der Kern trotzdem: Nachrichten warten, bis eine
+  /// Verbindung da ist, und [Backend.radioIssue] sagt, was fehlt.
   Future<void> _open() async {
-    error = null;
-    if (mode == Mode.funk && canFunk) {
-      try {
-        final b = await LiveBackend.open(ble: ble!, wlan: wlan, mt: mt, kv: kv, secret: secret);
-        _store = ChatStore(b, store: kv);
-        await _store!.load();
-        return;
-      } catch (e) {
-        error = tr.radioUnavailable('$e');
-        mode = Mode.demo;
-      }
-    }
-    _store = ChatStore(rust ? RustBackend() : FakeBackend(), autoTick: autoTick);
-  }
-
-  Future<void> switchTo(Mode m) async {
-    if (m == mode || busy) return;
-    busy = true;
-    notifyListeners();
-    final old = _store;
-    old?.openChat(null);
-    _watched?.removeListener(_syncBg);
-    _watched = null;
-    await old?.backend.dispose();
-    old?.dispose();
-    mode = m;
-    await kv.write('mode', m.name);
-    await _open();
-    _watch();
-    busy = false;
-    notifyListeners();
+    final b = await LiveBackend.open(ble: ble ?? NoRadio(), wlan: wlan, mt: mt, kv: kv, secret: secret);
+    _store = ChatStore(b, store: kv);
+    await _store!.load();
   }
 
   /// Nach [wipe] gesetzt: die App beginnt wieder mit der Einrichtung.

@@ -25,7 +25,7 @@
 
 > **Stand:** frühe Entwicklung. Für Android gibt es eine Test-APK unter dem Download-Link
 > (bei jedem Stand automatisch gebaut, noch nicht auf echten Geräten erprobt). Die
-> Browser-Version zeigt die App im Demo-Modus mit simulierten Kontakten.
+> Browser-Version läuft mit dem echten Kern, funkt aber nicht selbst (siehe unten).
 > Eine iPhone-Testversion (TestFlight) folgt.
 
 ---
@@ -152,12 +152,14 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
   (WLAN und Adresse). Android-Handys laden dort die ganze App. iPhones und alle anderen machen
   sofort im Browser mit: eine schlanke Notfall-Seite (~250 kB) mit Nachrichten, Notfallbausteinen,
   Notruf, „ich bin in Sicherheit“ und Personensuche. Der Browser ist dabei ein eigener Knoten im Mesh
-- ✅ **Browser-Version** zum Ausprobieren (Demo-Modus mit echtem Rust-Kern als WebAssembly):
+- ✅ **Browser-Version** (echter Rust-Kern als WebAssembly; funkt nicht selbst, die App sagt das oben an):
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Sechs Sprachen:** Deutsch, English, Español, Français, Português, Türkçe. Die App nimmt
   die Sprache des Handys (sonst Englisch); umstellen bei der Einrichtung oder unter *ich*.
   Notrufe und Quittungen gehen als Code über den Funk, jeder liest sie in seiner Sprache
-- ✅ Demo-Modus mit simulierten Kontakten, zum Ausprobieren ohne zweites Handy
+- ✅ Kein Demo-Modus: nie erfundene Kontakte oder Notrufe. Kann der Funk nicht senden (Bluetooth aus,
+  keine Berechtigung, Browser), sagt ein roter Balken oben auf jeder Seite warum, mit Knopf zur Abhilfe.
+  Ein Notruf ohne Verbindung heißt „wartet auf Verbindung“ und geht raus, sobald jemand in Reichweite ist
 - ✅ Schlüssel im Schlüsselbund (Keychain/Keystore), Kontakte und Chats gespeichert
 
 ## Fahrplan
@@ -207,7 +209,7 @@ Satz ist nach dem Packen 15–40 Byte groß. Details stehen in [`docs/PROTOKOLL.
 | `core/` | Rust-Kern: Identität, Krypto, Mesh, Inhalte, Text-Codec, BLE-Verbindungsschicht, Simulator |
 | `firmware/` | LoRa-Begleiter (C++, PlatformIO): Bluetooth ↔ LoRa, Relais, Notfall-WLAN, Flash-Seite mit Länderwahl |
 | `app/` | Flutter-App (iOS zuerst, Android) |
-| `app/rust/` | Brücke App ↔ Kern (`flutter_rust_bridge`): Demo-Mesh und echter Funk-Knoten |
+| `app/rust/` | Brücke App ↔ Kern (`flutter_rust_bridge`): echter Funk-Knoten |
 | `app/packages/og_ble/` | Bluetooth für iOS (Swift, CoreBluetooth) und Android (Kotlin), Android-Vordergrund-Dienst, WLAN direkt (Wi-Fi Aware/Direct, Multipeer) |
 | `app/lib/net/` | WLAN Handy zu Handy (TCP + Bonjour), Bündelung mit Bluetooth |
 | `.github/workflows/` | Android-APK als Release, Browser-Version auf GitHub Pages |
@@ -260,7 +262,7 @@ cd app && flutter_rust_bridge_codegen generate
 *+ kontakt* drücken und den Fingerabdruck vergleichen, dann kann man schreiben.
 Mit einem dritten Handy dazwischen läuft die Nachricht über das mittlere Gerät.
 
-**Notfall-Funktionen ausprobieren** (geht auch im Demo-Modus und im Browser):
+**Notfall-Funktionen ausprobieren** (geht auch ohne zweites Handy; gesendet wird, sobald jemand in Reichweite ist):
 *!sos* → lange drücken für einen Notruf, *verschüttet* für den Verschüttet-Modus; Reiter *sicher*,
 *personen* und *orten* (Suchmodus, braucht ein zweites Handy im Verschüttet-Modus). Auf der
 Karte lange drücken, um einen Punkt zu setzen; einen Punkt antippen, um abzustimmen.

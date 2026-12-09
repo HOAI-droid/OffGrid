@@ -31,6 +31,10 @@ class _SosScreenState extends State<SosScreen> {
   String? note;
   late int page;
 
+  /// Nach dem Senden: Genauigkeit der Position (null = ohne GPS).
+  bool _sentNow = false;
+  String? _acc;
+
   @override
   void initState() {
     super.initState();
@@ -54,7 +58,9 @@ class _SosScreenState extends State<SosScreen> {
     if (!mounted) return;
     setState(() {
       busy = false;
-      note = f == null ? tr.sentNoPos : tr.sentPos(formatDistance(f.accM));
+      note = null;
+      _sentNow = true;
+      _acc = f == null ? null : formatDistance(f.accM);
     });
   }
 
@@ -124,6 +130,16 @@ class _SosScreenState extends State<SosScreen> {
     final s = widget.store;
     final alerts = s.sos.reversed.toList();
     final sent = s.sos.any((a) => a.mine);
+    // gesendet heisst: mindestens ein Geraet in Reichweite; sonst wartet das SOS
+    final waiting = sent && !s.backend.connected;
+    final shown = note ??
+        (!_sentNow
+            ? null
+            : waiting
+            ? tr.sosQueued(_acc)
+            : _acc == null
+            ? tr.sentNoPos
+            : tr.sentPos(_acc!));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -159,6 +175,7 @@ class _SosScreenState extends State<SosScreen> {
               child: Frames(
                 builder: (context, f) {
                   final r = sent ? 1.0 : .55 + .45 * ((f % 10) / 10);
+                  final fill = waiting ? Og.amber : Og.red;
                   return Container(
                     width: 170,
                     height: 170,
@@ -166,11 +183,13 @@ class _SosScreenState extends State<SosScreen> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border: Border.all(color: Og.red.o(r), width: 2),
-                      color: sent ? Og.red : Og.red.o(.08),
+                      color: sent ? fill : Og.red.o(.08),
                     ),
                     child: Text(
                       busy
                           ? '...'
+                          : waiting
+                          ? tr.sosWaiting
                           : sent
                           ? tr.sosSent
                           : tr.sosIdle,
@@ -183,9 +202,9 @@ class _SosScreenState extends State<SosScreen> {
             ),
           ),
         ),
-        if (note != null) ...[
+        if (shown != null) ...[
           const SizedBox(height: 8),
-          Text(note!, textAlign: TextAlign.center, style: ogStyle(11, Og.amber)),
+          Text(shown, textAlign: TextAlign.center, style: ogStyle(waiting ? 13 : 11, Og.amber, bold: waiting)),
         ],
         const SizedBox(height: 10),
         OgButton(tr.buriedBtn, color: Og.red, minHeight: 34, fontSize: 12, onTap: busy ? null : _buried),

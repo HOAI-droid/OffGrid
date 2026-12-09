@@ -7,7 +7,6 @@
 // ignore_for_file: argument_type_not_assignable
 
 import 'api/content.dart';
-import 'api/demo.dart';
 import 'api/radio.dart';
 
 import 'dart:async';
@@ -25,10 +24,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     required super.portManager,
   });
 
-  CrossPlatformFinalizerArg
-  get rust_arc_decrement_strong_count_DemoMeshPtr => wire
-      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh;
-
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_RadioPtr => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio;
 
@@ -36,20 +31,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException dco_decode_AnyhowException(dynamic raw);
 
   @protected
-  DemoMesh
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    dynamic raw,
-  );
-
-  @protected
   Radio
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
-    dynamic raw,
-  );
-
-  @protected
-  DemoMesh
-  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
     dynamic raw,
   );
 
@@ -60,20 +43,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  DemoMesh
-  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    dynamic raw,
-  );
-
-  @protected
   Radio
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
-    dynamic raw,
-  );
-
-  @protected
-  DemoMesh
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
     dynamic raw,
   );
 
@@ -132,13 +103,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MapMark> dco_decode_list_map_mark(dynamic raw);
 
   @protected
-  List<MeshEvent> dco_decode_list_mesh_event(dynamic raw);
-
-  @protected
   List<Payload> dco_decode_list_payload(dynamic raw);
-
-  @protected
-  List<Peer> dco_decode_list_peer(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_i_16_loose(dynamic raw);
@@ -165,15 +130,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MapMark dco_decode_map_mark(dynamic raw);
 
   @protected
-  MeshEvent dco_decode_mesh_event(dynamic raw);
-
-  @protected
-  MeshEventKind dco_decode_mesh_event_kind(dynamic raw);
-
-  @protected
-  MeshStats dco_decode_mesh_stats(dynamic raw);
-
-  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -193,9 +149,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PayloadKind dco_decode_payload_kind(dynamic raw);
-
-  @protected
-  Peer dco_decode_peer(dynamic raw);
 
   @protected
   RadioEvent dco_decode_radio_event(dynamic raw);
@@ -228,20 +181,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
-  DemoMesh
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   Radio
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  DemoMesh
-  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
     SseDeserializer deserializer,
   );
 
@@ -252,20 +193,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  DemoMesh
-  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   Radio
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  DemoMesh
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
     SseDeserializer deserializer,
   );
 
@@ -324,13 +253,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MapMark> sse_decode_list_map_mark(SseDeserializer deserializer);
 
   @protected
-  List<MeshEvent> sse_decode_list_mesh_event(SseDeserializer deserializer);
-
-  @protected
   List<Payload> sse_decode_list_payload(SseDeserializer deserializer);
-
-  @protected
-  List<Peer> sse_decode_list_peer(SseDeserializer deserializer);
 
   @protected
   List<int> sse_decode_list_prim_i_16_loose(SseDeserializer deserializer);
@@ -357,15 +280,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MapMark sse_decode_map_mark(SseDeserializer deserializer);
 
   @protected
-  MeshEvent sse_decode_mesh_event(SseDeserializer deserializer);
-
-  @protected
-  MeshEventKind sse_decode_mesh_event_kind(SseDeserializer deserializer);
-
-  @protected
-  MeshStats sse_decode_mesh_stats(SseDeserializer deserializer);
-
-  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -385,9 +299,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PayloadKind sse_decode_payload_kind(SseDeserializer deserializer);
-
-  @protected
-  Peer sse_decode_peer(SseDeserializer deserializer);
 
   @protected
   RadioEvent sse_decode_radio_event(SseDeserializer deserializer);
@@ -424,22 +335,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    DemoMesh self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
     Radio self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
-  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    DemoMesh self,
     SseSerializer serializer,
   );
 
@@ -452,22 +349,8 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
-  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    DemoMesh self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
     Radio self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    DemoMesh self,
     SseSerializer serializer,
   );
 
@@ -530,16 +413,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_map_mark(List<MapMark> self, SseSerializer serializer);
 
   @protected
-  void sse_encode_list_mesh_event(
-    List<MeshEvent> self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_list_payload(List<Payload> self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_list_peer(List<Peer> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_prim_i_16_loose(
@@ -584,15 +458,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_map_mark(MapMark self, SseSerializer serializer);
 
   @protected
-  void sse_encode_mesh_event(MeshEvent self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_mesh_event_kind(MeshEventKind self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_mesh_stats(MeshStats self, SseSerializer serializer);
-
-  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -615,9 +480,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_payload_kind(PayloadKind self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_peer(Peer self, SseSerializer serializer);
 
   @protected
   void sse_encode_radio_event(RadioEvent self, SseSerializer serializer);
@@ -656,22 +518,6 @@ class RustLibWire implements BaseWire {
   RustLibWire.fromExternalLibrary(ExternalLibrary lib);
 
   void
-  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    int ptr,
-  ) => wasmModule
-      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-        ptr,
-      );
-
-  void
-  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    int ptr,
-  ) => wasmModule
-      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-        ptr,
-      );
-
-  void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
     int ptr,
   ) => wasmModule
@@ -694,16 +540,6 @@ external RustLibWasmModule get wasmModule;
 @JS()
 @anonymous
 extension type RustLibWasmModule._(JSObject _) implements JSObject {
-  external void
-  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    int ptr,
-  );
-
-  external void
-  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDemoMesh(
-    int ptr,
-  );
-
   external void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRadio(
     int ptr,

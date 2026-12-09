@@ -181,6 +181,28 @@ class OgBlePlugin :
                 } else requestPermissions()
                 result.success(null)
             }
+            "openSettings" -> {
+                val bt = call.argument<Boolean>("bluetooth") ?: false
+                val a = activity
+                val i = if (bt) Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
+                else Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", ctx.packageName, null),
+                )
+                try {
+                    if (a != null) a.startActivity(i)
+                    else ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) {
+                    // z. B. fehlende Berechtigung fuer den Einschalt-Dialog: Bluetooth-Einstellungen
+                    try {
+                        ctx.startActivity(
+                            Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    } catch (_: Exception) {}
+                }
+                result.success(null)
+            }
             "advertise" -> {
                 advName = call.argument<String>("name") ?: advName
                 lowPower = call.argument<Boolean>("lowPower") ?: false

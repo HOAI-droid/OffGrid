@@ -25,7 +25,7 @@
 
 > **Estado:** desarrollo temprano. Para Android hay un APK de prueba en el enlace de descarga
 > (se genera automáticamente en cada versión, aún sin probar en dispositivos reales). La versión
-> de navegador muestra la app en modo demo con contactos simulados. Una versión de prueba para
+> de navegador usa el núcleo real, pero no transmite por sí misma (ver abajo). Una versión de prueba para
 > iPhone (TestFlight) llegará más adelante.
 
 ---
@@ -153,12 +153,14 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
   dirección). Los Android descargan ahí la app completa. iPhones y todo lo demás participan al instante en
   el navegador: una página de emergencia ligera (~250 kB) con mensajes, frases de emergencia, SOS,
   "estoy a salvo" y búsqueda de personas. El navegador es un nodo más de la malla
-- ✅ **Versión de navegador** para probar (modo demo con el núcleo Rust real en WebAssembly):
+- ✅ **Versión de navegador** (núcleo Rust real en WebAssembly; no transmite por sí misma y lo indica arriba):
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Seis idiomas:** Deutsch, English, Español, Français, Português, Türkçe. La app usa el idioma del móvil
   (si no, inglés); se cambia en la configuración o en *yo*. SOS y confirmaciones viajan como códigos por
   radio, cada uno los lee en su idioma
-- ✅ Modo demo con contactos simulados, para probar sin un segundo móvil
+- ✅ Sin modo demo: nunca contactos ni SOS inventados. Si la radio no puede enviar (bluetooth apagado,
+  sin permiso, navegador), una barra roja arriba en cada página dice por qué, con un botón para arreglarlo.
+  Un SOS sin conexión dice "esperando conexión" y sale en cuanto haya alguien al alcance
 - ✅ Claves en el llavero (Keychain/Keystore), contactos y chats guardados
 
 ## Hoja de ruta
@@ -208,7 +210,7 @@ una vez empaquetada. Los detalles están en [`docs/PROTOKOLL.md`](docs/PROTOKOLL
 | `core/` | Núcleo Rust: identidad, cripto, malla, contenidos, códec de texto, capa de enlace BLE, simulador |
 | `firmware/` | Acompañante LoRa (C++, PlatformIO): Bluetooth ↔ LoRa, repetidor, wifi de emergencia, página de instalación con elección de país |
 | `app/` | App Flutter (primero iOS, Android) |
-| `app/rust/` | Puente app ↔ núcleo (`flutter_rust_bridge`): malla demo y nodo de radio real |
+| `app/rust/` | Puente app ↔ núcleo (`flutter_rust_bridge`): nodo de radio real |
 | `app/packages/og_ble/` | Bluetooth para iOS (Swift, CoreBluetooth) y Android (Kotlin), servicio en primer plano de Android, wifi directo (Wi-Fi Aware/Direct, Multipeer) |
 | `app/lib/net/` | Wifi de móvil a móvil (TCP + Bonjour), combinado con Bluetooth |
 | `.github/workflows/` | APK de Android como release, versión de navegador en GitHub Pages |
@@ -260,7 +262,7 @@ cd app && flutter_rust_bridge_codegen generate
 mutuamente en *cerca*. Pulsa *+ contacto* en ambos y compara la huella; luego ya se puede escribir. Con un
 tercer móvil en medio, el mensaje pasa por el dispositivo del centro.
 
-**Probar las funciones de emergencia** (también en modo demo y en el navegador):
+**Probar las funciones de emergencia** (también sin un segundo móvil; se envía en cuanto haya alguien al alcance):
 *!sos* → mantener pulsado para un SOS, *[ modo atrapado ]* para el modo atrapado; pestañas *a salvo*,
 *personas* y *localizar* (búsqueda de rescate, necesita un segundo móvil en modo atrapado). Mantén pulsado
 el mapa para poner un punto; toca un punto para votar. Modo protegido, modo calculadora, borrado rápido y

@@ -296,12 +296,6 @@ class SEs implements S {
 
   // ------------------------------------------------------------ mesh
   @override
-  String get modeTitle => 'modo';
-  @override
-  String get modeRadio => 'radio';
-  @override
-  String get modeDemo => 'demo';
-  @override
   String get radioTitle => 'radio';
   @override
   String radioStats(int frames, int bytes, int stored) =>
@@ -313,12 +307,10 @@ class SEs implements S {
   @override
   String get searching => 'buscando';
   @override
-  String get nearbyHint => 'otros móviles con offgrid en modo radio\naparecen aquí (bluetooth activo o en la misma\nwifi / punto de acceso, app abierta).';
+  String get nearbyHint => 'otros móviles con offgrid\naparecen aquí (bluetooth activo o en la misma\nwifi / punto de acceso, app abierta).';
   @override
   String get contactHint => 'contacto = clave. al añadir, comparad la huella en ambos móviles.\n'
       'los dos tienen que añadirse. después funciona también a través de otros móviles (malla).';
-  @override
-  String get topology => 'topología (demo)';
   @override
   String get addContact => '+ contacto';
   @override
@@ -350,8 +342,6 @@ class SEs implements S {
 
   // ------------------------------------------------------------ funk-zustand
   @override
-  String get simulation => 'simulación';
-  @override
   List<String> get bleStates => const ['...', 'activo', 'apagado', 'no permitido', 'no disponible'];
   @override
   String status(String ble, String wifi, int near) => 'bluetooth $ble$wifi · $near cerca';
@@ -374,8 +364,6 @@ class SEs implements S {
   @override
   String get mtForget => 'desconectar';
   @override
-  String radioUnavailable(String e) => 'radio no disponible: $e';
-  @override
   String logStarted(String h, String adv) => 'iniciado como $h ($adv)';
   @override
   String logContact(String h) => 'contacto: $h';
@@ -393,8 +381,6 @@ class SEs implements S {
   String logLink(int link, bool me, int chunk) => 'enlace $link (${me ? 'yo' : 'el otro'}, $chunk b)';
   @override
   String logLinkDown(int link) => 'enlace $link cerrado';
-  @override
-  String get demoReply => 'ok, entendido';
 
   // ------------------------------------------------------------ einrichtung
   @override
@@ -730,4 +716,22 @@ class SEs implements S {
   String get calcStart => '[ iniciar ]';
   @override
   String get calcBadCode => 'el código necesita 4–8 cifras';
+
+  @override
+  String get statusTitle => 'estado';
+
+  @override
+  List<String> get radioIssues => const ['el bluetooth está apagado – no se pueden enviar mensajes', 'offgrid no puede usar bluetooth – no se pueden enviar mensajes', 'este dispositivo no tiene bluetooth – los mensajes solo van por wifi', 'el navegador no transmite por sí mismo – conéctate al wifi de un móvil offgrid y abre allí su página'];
+
+  @override
+  List<String> get radioFixes => const ['activar', 'permitir', '', ''];
+
+  @override
+  String get sosWaiting => 'S O S\n\nesperando\nconexión';
+
+  @override
+  String sosQueued(String? acc) => "aún no enviado: ningún dispositivo al alcance. tu SOS saldrá automáticamente en cuanto haya uno cerca${acc == null ? ' (sin posición)' : ' · posición ±$acc'}";
+
+  @override
+  String get startFailed => 'offgrid no pudo iniciarse. cierra y vuelve a abrir la app; si no funciona, reinstálala.';
 }

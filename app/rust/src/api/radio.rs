@@ -8,7 +8,6 @@
 //!   take_chunks() / take_events() -> rausschreiben / anzeigen
 
 use crate::api::content::{self as ct, Payload};
-use crate::api::demo::SendInfo;
 use flutter_rust_bridge::frb;
 use og_core::content::{Content, Position};
 use og_core::identity::{Identity, Logo, PublicId};
@@ -803,4 +802,25 @@ mod tests {
         assert!(b.should_connect(a.adv_name()));
         assert!(!a.should_connect(b.adv_name()));
     }
+}
+
+/// Groessen einer gesendeten Nachricht.
+#[derive(Clone, Debug)]
+pub struct SendInfo {
+    pub msg_id: u32,
+    pub text_bytes: u32,
+    pub packed_bytes: u32,
+    /// Bytes auf der Luft inkl. Kopf, Hinweis, Tag.
+    pub wire_bytes: u32,
+}
+
+/// Bytes nach og-pack (fuer die Anzeige beim Tippen).
+#[frb(sync)]
+pub fn packed_size(text: String) -> u32 {
+    og_core::pack::sizes(&text).1 as u32
+}
+
+#[frb(init)]
+pub fn init_app() {
+    flutter_rust_bridge::setup_default_user_utils();
 }

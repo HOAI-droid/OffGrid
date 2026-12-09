@@ -183,6 +183,24 @@ abstract class S {
   String get sosInfo;
   String get sosSendSem;
   String get sosIdle;
+
+  /// SOS gedrueckt, aber noch keine Verbindung.
+  String get sosWaiting;
+
+  /// Der Funk-Kern liess sich nicht starten.
+  String get startFailed;
+
+  /// Hinweis unter dem SOS-Knopf, solange niemand in Reichweite ist ([acc] = Genauigkeit).
+  String sosQueued(String? acc);
+
+  /// Titel des Funk-Zustands auf der Mesh-Seite.
+  String get statusTitle;
+
+  /// Was dem Funk fehlt, je [RadioIssue] (off, unauthorized, unsupported, browser).
+  List<String> get radioIssues;
+
+  /// Knopf zur Abhilfe je [RadioIssue]; leer = kein Knopf.
+  List<String> get radioFixes;
   String get sosSent;
   String get sentNoPos;
   String sentPos(String acc);
@@ -208,9 +226,6 @@ abstract class S {
   String get languageAuto;
 
   // ------------------------------------------------------------ mesh
-  String get modeTitle;
-  String get modeRadio;
-  String get modeDemo;
   String get radioTitle;
   String radioStats(int frames, int bytes, int stored);
   String get logTitle;
@@ -218,7 +233,6 @@ abstract class S {
   String get searching;
   String get nearbyHint;
   String get contactHint;
-  String get topology;
   String get addContact;
   String addTitle(String handle);
   String addBody(String fp, String name, String mine);
@@ -232,7 +246,6 @@ abstract class S {
   String get unreachable;
 
   // ------------------------------------------------------------ funk-zustand
-  String get simulation;
   List<String> get bleStates;
   String status(String ble, String wifi, int near);
   String get wifiNoNet;
@@ -248,7 +261,6 @@ abstract class S {
   String mtStatus(int state, String n, int s);
   String mtStats(int a, int b, int c);
   String get mtForget;
-  String radioUnavailable(String e);
   String logStarted(String h, String adv);
   String logContact(String h);
   String logHello(String h);
@@ -258,7 +270,6 @@ abstract class S {
   String logWifiUnreachable(String a);
   String logLink(int link, bool me, int chunk);
   String logLinkDown(int link);
-  String get demoReply;
 
   // ------------------------------------------------------------ einrichtung
   String get setupTitle;
