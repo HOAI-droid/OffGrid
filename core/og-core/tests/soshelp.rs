@@ -182,8 +182,8 @@ fn safe_message_ends_the_sos_everywhere() {
     s.send_safe(0, 0, 1, "anna");
     s.run(5_000);
     let now = s.now;
-    for i in 0..3 {
-        let l = s.nodes[i].sos_list(now);
+    for (i, n) in s.nodes.iter().enumerate() {
+        let l = n.sos_list(now);
         assert!(l[0].ended_s.is_some(), "knoten {i}");
     }
     // 72 h nach der Entwarnung ist der Notruf weg
