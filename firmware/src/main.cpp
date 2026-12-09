@@ -12,6 +12,7 @@
 //   der Browser ist dann selbst ein Knoten im Mesh.
 // * Taste: kurz = Anzeige an/aus, 2 s = Notfall-WLAN an/aus.
 #include <Arduino.h>
+#include <BLAKE2s.h>
 #include <AsyncTCP.h>
 #include <DNSServer.h>
 #include <ESPAsyncWebServer.h>
@@ -164,6 +165,31 @@ static int count(LinkType t) {
   return n;
 }
 
+/// Stand ans Handy: Sendezeit, Warteschlange, Zwischenspeicher.
+static void sendStatus(Local &l) {
+  uint8_t pkt[8];
+  size_t n = encodeStatus(pkt, relay.used(), relay.queued(), relay.holding(millis()));
+  sendPacket(l, pkt, n);
+}
+
+/// Neu bereit: HELLO, Stand und alles, was fuer die Handys aufgehoben wurde.
+static void greet(Local &l) {
+  sendPacket(l, helloPkt, helloLen);
+  sendStatus(l);
+  static uint8_t pkt[MAX_FRAME + 1];
+  relay.release(millis(), [&](const uint8_t *f, size_t n) {
+    pkt[0] = PKT_FRAME;
+    memcpy(pkt + 1, f, n);
+    sendPacket(l, pkt, n + 1);
+  });
+}
+
+static void blake2s(const uint8_t *key, uint8_t out[32]) {
+  BLAKE2s b;
+  b.update(key, 32);
+  b.finalize(out, 32);
+}
+
 static void handle(const Ev &e) {
   Local *l = findLocal(e.type, e.conn, e.ws);
   switch (e.kind) {
@@ -180,13 +206,13 @@ static void handle(const Ev &e) {
       l->codec.setChunk(e.len);
       // Browser: sofort; Bluetooth: erst wenn das Handy die Benachrichtigungen abonniert hat
       l->ready = e.type == L_WS;
-      if (l->ready) sendPacket(*l, helloPkt, helloLen);
+      if (l->ready) greet(*l);
       say("verbunden: %s %u", e.type == L_BLE ? "handy" : "gast", e.type == L_BLE ? e.conn : (unsigned)e.ws);
       break;
     case EV_READY:
       if (l && !l->ready) {
         l->ready = true;
-        sendPacket(*l, helloPkt, helloLen);
+        greet(*l);
       }
       break;
     case EV_CHUNK:
@@ -204,6 +230,10 @@ static void handle(const Ev &e) {
       if (n > 1 && l->codec.rx[0] == PKT_FRAME) {
         const uint8_t *f = l->codec.rx + 1;
         if (relay.fromLocal(f, n - 1, millis())) toLocals(f, n - 1, l);
+      } else if (n > 1 && l->codec.rx[0] == PKT_HELLO) {
+        // Handy dieses Moduls: an es gerichtete Rahmen aufheben, solange es weg ist
+        uint8_t id[3];
+        if (helloNodeId(l->codec.rx, n, blake2s, id)) relay.owner(id, millis());
       }
       break;
     }
@@ -355,7 +385,11 @@ static void radioLoop() {
     radio.startReceive();
     // Funkpaket = Rahmen + [von][ueber]; die Handys bekommen nur den Rahmen
     size_t fl = 0;
-    if (st == RADIOLIB_ERR_NONE && relay.fromAirPacket(b, n, millis(), esp_random(), &fl)) toLocals(b, fl, nullptr);
+    if (st == RADIOLIB_ERR_NONE && relay.fromAirPacket(b, n, millis(), esp_random(), &fl)) {
+      // kein Handy da: Wichtiges fuer spaeter aufheben
+      if (count(L_BLE) + count(L_WS) == 0) relay.hold(b, fl, millis());
+      else toLocals(b, fl, nullptr);
+    }
   }
   uint32_t now = millis();
   if ((int32_t)(now - nextTxOk) < 0) return;
@@ -474,8 +508,13 @@ void loop() {
   radioLoop();
   if (wifiOn) dns.processNextRequest();
   buttonLoop();
-  static uint32_t lastDraw = 0, lastClean = 0;
+  static uint32_t lastDraw = 0, lastClean = 0, lastStatus = 0;
   uint32_t now = millis();
+  if (now - lastStatus > 30000) {
+    lastStatus = now;
+    for (auto &l : locals)
+      if (l.type == L_BLE && l.ready) sendStatus(l);
+  }
   if (now - lastDraw > 1000) {
     lastDraw = now;
     drawStatus();

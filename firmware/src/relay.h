@@ -27,6 +27,13 @@
 //   der Weg vergessen und wieder geflutet. Wege verfallen nach 30 min.
 // * Sendezeit: Eimer pro Stunde nach Region. SOS darf den ganzen Eimer nehmen,
 //   Nachrichten bis 20 % Rest, alles andere nur bis 50 % Rest.
+// * Nicht in die Luft: Abgleich und alles mit Vorrang "Hintergrund" (Fotos,
+//   Sprache, Skizzen, auch ihre Stuecke). Das bleibt bei Bluetooth und WLAN.
+// * Wiederholung (gleiche Nachricht, groessere Reichweite) fruehestens 60 s
+//   nach dem letzten Mal (ausser SOS).
+// * Zwischenspeicher: Ist kein Handy verbunden, behaelt das Modul bis zu 32
+//   Rahmen fuer seine Handys (an sie gerichtet, dazu SOS, Sicherheit, Suche,
+//   gefunden, Hilfe zum Notruf) bis 6 h und gibt sie beim Verbinden ab.
 //
 // Ohne Hardware-Bezug, damit es auf dem Rechner getestet werden kann.
 #pragma once
@@ -89,9 +96,30 @@ inline bool isHeard(const uint8_t *f, size_t n) {
 /// Quittungs-Bezug einer Nachricht (og-core wire::ack_ref: letzte 2 B der ID).
 inline uint16_t ackRef(const uint8_t *id) { return (uint16_t)(id[2] << 8 | id[3]); }
 
-/// Ueber Funk sinnvoll? Abgleich (Bloom-Filter) gilt nur zwischen direkten
-/// Nachbarn und waere ueber LoRa zu teuer.
-inline bool airworthy(uint8_t kind) { return kind != K_SYNC_OFFER && kind != K_SYNC_REQ; }
+/// Vorrang "Hintergrund" (Fotos, Sprache, Skizzen).
+static const uint8_t PRIO_BACKGROUND = 3;
+
+/// Ueber Funk sinnvoll? Abgleich gilt nur zwischen direkten Nachbarn und waere
+/// ueber LoRa zu teuer; Fotos, Sprache und Skizzen (Vorrang "Hintergrund", auch
+/// als Stuecke) brauchen ein Vielfaches der Sendezeit einer Stunde.
+inline bool airworthy(const uint8_t *f) {
+  uint8_t k = frameKind(f);
+  if (k == K_SYNC_OFFER || k == K_SYNC_REQ) return false;
+  return !((k == K_DATA || k == K_FRAG) && framePrio(f) >= PRIO_BACKGROUND);
+}
+
+/// Fuer die Handys dieses Moduls aufheben, auch wenn es nicht an sie gerichtet ist?
+inline bool keepForAll(uint8_t kind) {
+  return kind == K_SOS || kind == K_SAFE || kind == K_SEEK || kind == K_FOUND || kind == K_SOS_HELP;
+}
+
+/// Gerahmter Eintrag im Zwischenspeicher.
+struct Held {
+  bool used;
+  uint32_t t;
+  uint8_t len;
+  uint8_t data[MAX_FRAME];
+};
 
 struct Seen {
   bool used;
@@ -129,6 +157,9 @@ struct Stats {
   uint32_t routed = 0;   // gerichtet gesendet statt geflutet
   uint32_t learned = 0;  // Wege gelernt oder geaendert
   uint32_t skipped = 0;  // gehoert, aber an ein anderes Modul gerichtet / Ziel vor Ort
+  uint32_t grounded = 0; // nicht in die Luft (Foto, Sprache, Skizze)
+  uint32_t slowed = 0;   // Wiederholung zu frueh, nicht gefunkt
+  uint32_t held = 0;     // fuer die Handys aufgehoben
 };
 
 class Relay {
@@ -138,6 +169,11 @@ class Relay {
   static const size_t ROUTES = 64;
   static const uint32_t SEEN_MS = 30UL * 60 * 1000;
   static const uint32_t ROUTE_MS = 30UL * 60 * 1000;
+  static const size_t HOLD = 32;
+  static const uint32_t HOLD_MS = 6UL * 60 * 60 * 1000;
+  static const size_t OWNERS = 4;
+  /// Wiederholung derselben Nachricht fruehestens nach so vielen ms.
+  static const uint32_t AGAIN_MS = 60000;
 
   explicit Relay(float duty, uint16_t id = 1)
       : budgetMs_(duty * 3600000.0f), tokensMs_(duty * 3600000.0f), duty_(duty) {
@@ -176,7 +212,11 @@ class Relay {
         via = w->next;
       }
     }
-    if (airworthy(kind)) enqueue(f, n, now, now, false, via);
+    if (airworthy(f)) {
+      enqueue(f, n, now, now, false, via);
+    } else if (kind != K_SYNC_OFFER && kind != K_SYNC_REQ) {
+      stats.grounded++;
+    }
     return true;
   }
 
@@ -207,7 +247,11 @@ class Relay {
     bool heardBack = isHeard(f, n);
     uint8_t hops = frameHops(f) + 1;
     if (hops > 15) hops = 15;
-    if (!airworthy(kind) || hops >= REACH[frameReach(f)]) return true;
+    if (!airworthy(f)) {
+      if (kind != K_SYNC_OFFER && kind != K_SYNC_REQ) stats.grounded++;
+      return true;
+    }
+    if (hops >= REACH[frameReach(f)]) return true;
     // an ein anderes Modul gerichtet: nur zuhoeren (ein zweiter Versuch flutet)
     if (via != ANY && via != id_) {
       stats.skipped++;
@@ -317,10 +361,87 @@ class Relay {
     return n;
   }
 
+  /// Ein Handy dieses Moduls (Knoten-ID aus seinem HELLO) merken.
+  void owner(const uint8_t id[3], uint32_t now) {
+    Owner *o = nullptr;
+    for (auto &x : owners_)
+      if (x.used && memcmp(x.id, id, 3) == 0) o = &x;
+    for (auto &x : owners_)
+      if (!o && !x.used) o = &x;
+    if (!o) {
+      o = &owners_[0];
+      for (auto &x : owners_)
+        if ((int32_t)(x.t - o->t) < 0) o = &x;
+    }
+    o->used = true;
+    memcpy(o->id, id, 3);
+    o->t = now;
+  }
+
+  /// Rahmen aus dem Funk, waehrend kein Handy verbunden ist: aufheben, wenn er
+  /// fuer die Handys dieses Moduls wichtig ist. true = aufgehoben.
+  bool hold(const uint8_t *f, size_t n, uint32_t now) {
+    if (!validFrame(f, n)) return false;
+    uint8_t kind = frameKind(f);
+    bool mine = false;
+    if (keepForAll(kind)) {
+      mine = true;
+    } else if (kind == K_DATA || kind == K_FRAG) {
+      for (auto &o : owners_)
+        if (o.used && memcmp(o.id, f + 6, 3) == 0) mine = true;
+      Route *w = route(f + 6, now);
+      if (w && w->next == HERE) mine = true;
+    }
+    if (!mine) return false;
+    // voll: den aeltesten ersetzen
+    Held *h = &held_[0];
+    for (auto &x : held_) {
+      if (!x.used || now - x.t >= HOLD_MS) { h = &x; break; }
+      if ((int32_t)(x.t - h->t) < 0) h = &x;
+    }
+    h->used = true;
+    h->t = now;
+    h->len = (uint8_t)n;
+    memcpy(h->data, f, n);
+    stats.held++;
+    return true;
+  }
+
+  /// Aufgehobene Rahmen abgeben (aeltester zuerst) und vergessen.
+  template <typename F>
+  void release(uint32_t now, F emit) {
+    for (;;) {
+      Held *best = nullptr;
+      for (auto &x : held_) {
+        if (!x.used) continue;
+        if (now - x.t >= HOLD_MS) {
+          x.used = false;
+          continue;
+        }
+        if (!best || (int32_t)(x.t - best->t) < 0) best = &x;
+      }
+      if (!best) return;
+      best->used = false;
+      emit(best->data, (size_t)best->len);
+    }
+  }
+
+  size_t holding(uint32_t now) const {
+    size_t n = 0;
+    for (auto &x : held_) n += x.used && now - x.t < HOLD_MS;
+    return n;
+  }
+
  private:
   Seen seen_[SEEN] = {};
   TxItem q_[QUEUE] = {};
   Route routes_[ROUTES] = {};
+  Held held_[HOLD] = {};
+  struct Owner {
+    bool used;
+    uint8_t id[3];
+    uint32_t t;
+  } owners_[OWNERS] = {};
   float budgetMs_, tokensMs_, duty_;
   uint32_t last_ = 0;
   bool started_ = false;
@@ -409,6 +530,11 @@ class Relay {
     Seen *s = find(f);
     if (s && now - s->t < SEEN_MS) {
       if (frameReach(f) > s->reach) {
+        // zu frueh wiederholt: diesmal nicht (die naechste Wiederholung kommt durch)
+        if (framePrio(f) > 0 && now - s->t < AGAIN_MS) {
+          stats.slowed++;
+          return false;
+        }
         s->reach = frameReach(f);
         s->heard = 0;
         s->t = now;

@@ -51,6 +51,9 @@ pub enum RadioEventKind {
     /// Empfangsrate einer Verbindung nach einer groesseren Uebertragung:
     /// `link`, `msg_id` = Bytes pro Sekunde.
     LinkRate,
+    /// Stand eines LoRa-Moduls (alle 30 s): `link`, `msg_id` = Sendezeit dieser
+    /// Stunde in % | wartend << 8 | aufgehoben << 16.
+    LoraStatus,
 }
 
 /// "Ich komme" fuer die App.
@@ -449,6 +452,12 @@ impl Radio {
                 let rx = RxInfo { rssi, snr_q: 20, transport: 0 };
                 let _ = self.node.on_frame(link, &f, rx, now_ms);
                 self.pump();
+            }
+            Some(Ok(Packet::Status(st))) => {
+                let mut e = RadioEvent::new(RadioEventKind::LoraStatus);
+                e.link = link;
+                e.msg_id = st.airtime_pct as u32 | (st.queued as u32) << 8 | (st.held as u32) << 16;
+                self.events.push(e);
             }
             _ => {}
         }
@@ -952,6 +961,21 @@ mod tests {
         r.on_chunk(101, vec![0x05; 100], t + 5_000);
         r.tick(t + 7_000);
         assert!(r.take_events().iter().all(|e| e.kind != RadioEventKind::LinkRate));
+    }
+
+    #[test]
+    fn lora_module_status_is_passed_on() {
+        let mut air = Air::new(&["ich", "anna"], 244);
+        air.connect(0, 1);
+        air.run(200);
+        let r = &mut air.r[0];
+        r.take_events();
+        // ein Stueck (ende-bit) mit STATUS: 23 % Sendezeit, 2 wartend, 5 aufgehoben
+        r.on_chunk(101, vec![0x85, 0x03, 1, 23, 2, 5], 1_796_601_700_000);
+        let ev = r.take_events();
+        let e = ev.iter().find(|e| e.kind == RadioEventKind::LoraStatus).expect("status");
+        assert_eq!(e.link, 101);
+        assert_eq!(e.msg_id, 23 | 2 << 8 | 5 << 16);
     }
 
     #[test]

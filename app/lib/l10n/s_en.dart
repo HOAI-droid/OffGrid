@@ -344,6 +344,10 @@ class SEn implements S {
   @override
   String wakesPerMin(int n) => 'wake-ups: $n/min';
   @override
+  String loraState(int airtime, int queued, int held) => 'lora · airtime $airtime % · $queued waiting · $held kept';
+  @override
+  String get notOverLora => 'can\'t go over lora – waiting for bluetooth or wifi';
+  @override
   String get noWifi => 'no wifi. turn on a router or a phone hotspot,\nboth phones in the same network.';
   @override
   String myAddress(String a) => 'my address  $a\n'

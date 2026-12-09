@@ -213,7 +213,8 @@ fn lossy_links_still_deliver_with_retry() {
     let mut delivered = 0;
     for k in 0..20 {
         let id = s.send(0, 3, &text(&format!("nachricht {k}")));
-        s.run(60_000);
+        // Wiederholungen nach 30 s und 2,5 min
+        s.run(180_000);
         if s.events[0].contains(&Event::Delivered { msg_id: id }) {
             delivered += 1;
         }
@@ -342,7 +343,8 @@ fn big_message_survives_lossy_links() {
     s.connect(1, 2, bad);
     s.run(1_000);
     let id = s.send(0, 2, &image(2000));
-    s.run(200_000);
+    // Bild: Wiederholungen gleichmaessig alle 30 s (geht nicht ueber LoRa-Module)
+    s.run(300_000);
     assert_eq!(s.messages(2).len(), 1);
     assert!(s.events[0].contains(&Event::Delivered { msg_id: id }));
 }

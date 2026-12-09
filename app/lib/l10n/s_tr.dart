@@ -346,6 +346,10 @@ class STr implements S {
   @override
   String wakesPerMin(int n) => 'uyanma: $n/dk';
   @override
+  String loraState(int airtime, int queued, int held) => 'lora · yayın süresi %$airtime · $queued bekliyor · $held saklandı';
+  @override
+  String get notOverLora => 'lora üzerinden gitmez – bluetooth veya wifi bekleniyor';
+  @override
   String get noWifi => 'wifi yok. bir modem ya da telefon hotspot\'u aç,\niki telefon aynı ağda olsun.';
   @override
   String myAddress(String a) => 'adresim  $a\n'

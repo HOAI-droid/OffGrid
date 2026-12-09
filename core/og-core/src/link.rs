@@ -7,6 +7,8 @@
 //! * `HELLO` – direkt nach dem Verbinden: oeffentlicher Schluessel, Logo, Name.
 //!   So sieht man, wer in der Naehe ist, und kann ihn als Kontakt hinzufuegen.
 //! * `FRAME` – ein Mesh-Rahmen (siehe [`crate::wire`]).
+//! * `STATUS` – nur vom LoRa-Modul ans Handy: Sendezeit dieser Stunde,
+//!   Warteschlange, fuer das Handy aufgehobene Rahmen.
 //!
 //! Stueck: `[kopf 1 B][daten]`, Kopf = `ende(1 bit) | folge(7 bit)`.
 //! Alle Stuecke eines Pakets tragen dieselbe Folgenummer; das letzte setzt `ende`.
@@ -28,6 +30,36 @@ const END: u8 = 0x80;
 pub mod ty {
     pub const HELLO: u8 = 0x01;
     pub const FRAME: u8 = 0x02;
+    pub const STATUS: u8 = 0x03;
+}
+
+/// Version des STATUS.
+pub const STATUS_VERSION: u8 = 1;
+
+/// Stand eines LoRa-Moduls (`[0x03][version][funkzeit %][wartend][aufgehoben]`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ModuleStatus {
+    /// Verbrauchte Sendezeit im laufenden Stunden-Eimer, 0..=100.
+    pub airtime_pct: u8,
+    /// Rahmen in der Sendewarteschlange.
+    pub queued: u8,
+    /// Fuer die Handys aufgehobene Rahmen.
+    pub held: u8,
+}
+
+impl ModuleStatus {
+    pub fn encode(&self) -> Vec<u8> {
+        vec![ty::STATUS, STATUS_VERSION, self.airtime_pct.min(100), self.queued, self.held]
+    }
+
+    fn decode(body: &[u8]) -> Result<Self> {
+        let mut r = Reader::new(body);
+        if r.u8()? != STATUS_VERSION {
+            return Err(Error::Invalid("status-version"));
+        }
+        // spaetere Versionen duerfen hinten mehr anhaengen
+        Ok(Self { airtime_pct: r.u8()?.min(100), queued: r.u8()?, held: r.u8()? })
+    }
 }
 
 /// Oeffentliches Profil eines Nachbarn.
@@ -76,6 +108,7 @@ impl Hello {
 pub enum Packet {
     Hello(Hello),
     Frame(Vec<u8>),
+    Status(ModuleStatus),
 }
 
 impl Packet {
@@ -88,6 +121,7 @@ impl Packet {
                 v.extend_from_slice(f);
                 v
             }
+            Packet::Status(st) => st.encode(),
         }
     }
 
@@ -95,6 +129,7 @@ impl Packet {
         match buf.first() {
             Some(&ty::HELLO) => Ok(Packet::Hello(Hello::decode(&buf[1..])?)),
             Some(&ty::FRAME) => Ok(Packet::Frame(buf[1..].to_vec())),
+            Some(&ty::STATUS) => Ok(Packet::Status(ModuleStatus::decode(&buf[1..])?)),
             Some(&t) => Err(Error::Unknown(t)),
             None => Err(Error::Truncated),
         }
@@ -330,5 +365,18 @@ mod tests {
         assert!(!should_connect_to(lo, true, &adv_name(hi)));
         assert!(should_connect_to(lo, false, &adv_name(hi)));
         assert!(!should_connect_to(lo, false, "xyz"));
+    }
+
+    #[test]
+    fn module_status_roundtrip() {
+        let st = ModuleStatus { airtime_pct: 23, queued: 2, held: 5 };
+        let e = st.encode();
+        assert_eq!(e, vec![0x03, 1, 23, 2, 5]);
+        assert_eq!(Packet::decode(&e).unwrap(), Packet::Status(st));
+        // wie die Firmware es baut (firmware/src/link.h encodeStatus), mit Anhang
+        let p = Packet::decode(&[0x03, 1, 140, 0, 255, 9, 9]).unwrap();
+        assert_eq!(p, Packet::Status(ModuleStatus { airtime_pct: 100, queued: 0, held: 255 }));
+        assert!(Packet::decode(&[0x03, 2, 1, 1, 1]).is_err());
+        assert!(Packet::decode(&[0x03, 1, 1]).is_err());
     }
 }

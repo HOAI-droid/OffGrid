@@ -110,8 +110,11 @@ Quittungen und Antworten laufen über den **Rückweg**: Jeder Knoten merkt sich 
    - Vorher wartet er eine Zeit, die **mit besserem Empfang länger** wird. Dadurch senden weit entfernte Knoten zuerst.
    - Hört ein Knoten in der Wartezeit dieselbe Nachricht von einem anderen, lässt er sie fallen.
 2. **Bekanntes Ziel: gerichtet.** Nach der ersten Zustellung kennt jeder Knoten auf dem Weg den nächsten Hop zum Ziel. Folgenachrichten gehen nur diesen Weg. Fällt der Weg aus, wird wieder geflutet.
-3. **Reichweite in Ringen.** Eine Nachricht startet mit 7 Sprüngen. Kommt nach 20 s keine Quittung,
-   geht die Wiederholung mit 11, danach mit 15 Sprüngen hinaus (2 Bit im Kopf: 0, 7, 11, 15). Wer die
+3. **Reichweite in Ringen.** Eine Nachricht startet mit 7 Sprüngen. Kommt nach 30 s keine Quittung,
+   geht die Wiederholung mit 11, danach mit 15 Sprüngen hinaus (2 Bit im Kopf: 0, 7, 11, 15). Die Pausen
+   wachsen: 30 s, 2 min, 8 min (höchstens 8 min), also Wiederholungen nach 30 s, 2,5 min und 10,5 min.
+   Das schont die LoRa-Sendezeit und erreicht auch jemanden, der erst später in Reichweite kommt. Fotos,
+   Sprache und Skizzen (Vorrang „Hintergrund“, nur Bluetooth/WLAN) wiederholen gleichmäßig alle 30 s. Wer die
    Nachricht schon kennt, streut sie bei größerer Reichweite genau einmal weiter; wer ihre Quittung schon
    gesehen hat, schickt nur die Quittung zurück. Notrufe starten gleich mit 11 Sprüngen.
 4. **Gelernte Wege zählen nicht gegen die Grenze.** Ist die Reichweite verbraucht, geht eine Nachricht
@@ -564,7 +567,7 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
 - **Stücke:** `[kopf 1 B][daten]`, Kopf = `ende (1 bit) | folge (7 bit)`.
   - Die Stückgröße ergibt sich aus der MTU (iOS meist 182 B, mindestens 20 B).
   - Fehlt ein Stück, wird nur dieses Paket verworfen. Die Mesh-Schicht wiederholt es.
-- **Pakete:** `0x01 HELLO` und `0x02 FRAME` (Mesh-Rahmen).
+- **Pakete:** `0x01 HELLO`, `0x02 FRAME` (Mesh-Rahmen) und `0x03 STATUS` (nur vom LoRa-Modul, 6.3.1).
   - HELLO (ca. 40 B): `version 1 B`, `öffentlicher Schlüssel 32 B`, `logo 2 B`, `profil-version 1 B`, `name`,
     optional `max_write 2 B`: so groß darf die Gegenseite auf dieser Verbindung Stücke an mich schreiben
     (ausgehandelte MTU − 3). Es fehlt, wenn der Transport die MTU nicht kennt. Ältere Versionen lesen darüber
@@ -703,7 +706,16 @@ den Modulen; die Handys bekommen nur den Rahmen.
   Rundsendungen (SOS, Sicherheit, Suche, Lagekarte) werden immer geflutet.
   Im Test-Netz mit kurzem und langem Weg: erste Nachricht mit Quittung 10
   Aussendungen, jede weitere 6; der Umweg schweigt.
-- **Nicht über Funk:** `SyncOffer`/`SyncReq` (Abgleich nur zwischen direkten Nachbarn).
+- **Nicht über Funk:**
+  - `SyncOffer`/`SyncReq` (Abgleich nur zwischen direkten Nachbarn).
+  - Alles mit Vorrang „Hintergrund“ (3) der Arten `Data` und `Frag`: Fotos, Sprache, Skizzen. Ein Foto
+    bräuchte 20–30 volle Rahmen, also bis zur Hälfte der Sendezeit einer Stunde, und wäre bei einem
+    verlorenen Stück ganz verloren. Es geht nur an die Handys vor Ort und wartet sonst auf Bluetooth/WLAN.
+    Die App sagt das unter dem Foto („geht nicht über lora“), wenn nur LoRa da ist.
+  - Über Funk erlaubt: SOS, Hilfe zum Notruf, Sicherheit, Suche, gefunden, Quittungen, Lagekarte,
+    Stimmen, Texte und Bausteine (lange Texte als Stücke mit Vorrang „Nachricht“).
+- **Wiederholungsbremse:** Dieselbe Nachricht mit größerer Reichweite (Wiederholung) funkt das Modul
+  frühestens 60 s nach dem letzten Mal (außer SOS). Ältere Apps wiederholen nach 20 s; das bremst sie.
 - **Sendezeit-Buch:** Eimer = Region-Anteil × 1 h. SOS darf ihn leeren,
   Prio 1 bis 20 % Rest, Prio 2–3 bis 50 % Rest. Schlange: 24 Rahmen, wichtigste
   zuerst; SOS verfällt nach 10 min, anderes nach 2 min. Vor dem Senden CAD.
@@ -711,8 +723,18 @@ den Modulen; die Handys bekommen nur den Rahmen.
   192.168.4.1 (Anmeldeseite). Die Notfall-Seite (8.5) liegt im Modul
   (LittleFS), dazu die Texte aller Sprachen; der Browser wählt seine. WebSocket
   `/mesh` wie beim Handy, jeder Gast ist eine Verbindung vor Ort.
-- Noch nicht: Speichern und später Weitergeben auf dem Modul, Funkprofile
-  (FAST/FAR/SOS), `airtime`-Anzeige in der App.
+- **Zwischenspeicher fürs Handy:** Ist kein Handy und kein Gast verbunden, hebt das Modul bis zu 32
+  Rahmen aus dem Funk auf, höchstens 6 h, nur im RAM (beim Neustart weg):
+  - an seine Handys gerichtete `Data`/`Frag`. Seine Handys kennt es aus deren HELLO (Knoten-ID =
+    BLAKE2s des Schlüssels, erste 3 B, bis zu 4 Handys) oder aus einem gelernten Weg „hier“;
+  - dazu SOS, Hilfe zum Notruf, Sicherheit, Suche und gefunden.
+  Verbindet sich ein Handy, bekommt es nach HELLO und STATUS alles Aufgehobene, ältestes zuerst. Ist der
+  Speicher voll, fällt das Älteste heraus.
+- **STATUS ans Handy** (alle 30 s und direkt nach dem Verbinden):
+  `[0x03][version 1][funkzeit % 1][wartend 1][aufgehoben 1]`. Funkzeit = verbrauchter Anteil des
+  Stunden-Eimers. Spätere Versionen dürfen hinten anhängen; ältere Apps überspringen den Typ. Der
+  Mesh-Bildschirm zeigt beim Modul „lora · funkzeit 23 % · 2 warten · 0 aufgehoben“ (ab 80 % gelb).
+- Noch nicht: Funkprofile (FAST/FAR/SOS), LBT+AFA für mehr Sendezeit.
 
 #### 6.3.2 Meshtastic als zusätzlicher Weg (umgesetzt in `app/lib/net/meshtastic.dart`)
 

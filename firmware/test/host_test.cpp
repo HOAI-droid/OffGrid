@@ -93,14 +93,17 @@ static void relay() {
   CHECK(r.queued() == 0);
   // zweiter Versuch mit groesserer Reichweite: geht wieder raus
   auto e2 = frame(K_DATA, 1, 6, 2, 100);
-  CHECK(r.fromAir(e2.data(), e2.size(), t, 0));
+  CHECK(!r.fromAir(e2.data(), e2.size(), t + 1000, 0));  // zu frueh: schweigen
+  CHECK(r.queued() == 0 && r.stats.slowed == 1);
+  CHECK(r.fromAir(e2.data(), e2.size(), t + Relay::AGAIN_MS, 0));
   CHECK(r.queued() == 1);
-  x = r.next(t + 5000, air);
+  x = r.next(t + Relay::AGAIN_MS + 5000, air);
   CHECK(x && frameHops(x->data) == 7);
   r.sent(x, air(x->len));
 
   // andere haben es schon zweimal weitergefunkt: schweigen
   auto q = frame(K_MARK, 2, 1, 1, 555);
+  t += Relay::AGAIN_MS;
   CHECK(r.fromAir(q.data(), q.size(), t, 0));
   r.fromAir(q.data(), q.size(), t + 10, 0);
   r.fromAir(q.data(), q.size(), t + 20, 0);
@@ -116,7 +119,7 @@ static void duty() {
   CHECK(a > 450 && a < 750);  // SF9/250 kHz, 200 B ~ 0,6 s
   int bg = 0;
   for (uint32_t id = 1; id < 200; id++) {
-    auto f = frame(K_DATA, 3, 0, 1, id, 200);
+    auto f = frame(K_VOTE, 3, 0, 1, id, 200);
     r.fromLocal(f.data(), f.size(), t);
     TxItem *x = r.next(t, air);
     if (!x) break;
@@ -142,7 +145,7 @@ static void duty() {
   CHECK(x && frameKind(x->data) == K_SOS);  // SOS geht noch
   if (x) r.sent(x, air(x->len));
   // nach einer Stunde ist der Eimer wieder voll
-  auto later = frame(K_DATA, 3, 0, 1, 77777, 200);
+  auto later = frame(K_VOTE, 3, 0, 1, 77777, 200);
   r.fromLocal(later.data(), later.size(), t + 3600000);
   CHECK(r.next(t + 3600000, air) != nullptr);
 }
@@ -150,7 +153,7 @@ static void duty() {
 static void queueFull() {
   Relay r(0.0f);  // kein Eimer: nichts geht raus, Schlange laeuft voll
   for (uint32_t id = 1; id <= Relay::QUEUE + 5; id++) {
-    auto f = frame(K_DATA, 3, 0, 1, id);
+    auto f = frame(K_VOTE, 3, 0, 1, id);
     r.fromLocal(f.data(), f.size(), 0);
   }
   CHECK(r.queued() == Relay::QUEUE);
@@ -179,6 +182,7 @@ static TxItem *only(Relay &r, uint32_t t) {
 }
 
 static void routes() {
+  const uint32_t A = Relay::AGAIN_MS;  // Wiederholung erst nach dieser Pause
   Relay r(0.01f, 0x0002);
   uint32_t t = 1000;
   const uint8_t D[3] = {0x12, 0x34, 0x56};
@@ -214,55 +218,55 @@ static void routes() {
   CHECK(r.queued() == 0 && r.stats.skipped == 1);
   // zweiter Versuch (mehr Reichweite, geflutet): Weg vergessen, mitfluten
   auto m3b = toDst(frame(K_DATA, 1, 2, 2, 0x0303), D[0], D[1], D[2]);
-  CHECK(r.fromAir(m3b.data(), m3b.size(), t + 4000, 0, 0x0005, ANY));
-  x = only(r, t + 4000);
-  CHECK(x && x->via == ANY && r.routeTo(D, t + 4000) == nullptr);
+  CHECK(r.fromAir(m3b.data(), m3b.size(), t + A + 4000, 0, 0x0005, ANY));
+  x = only(r, t + A + 4000);
+  CHECK(x && x->via == ANY && r.routeTo(D, t + A + 4000) == nullptr);
   r.sent(x, 100);
 
   // Quittung fuer etwas, das wir nie weitergegeben haben: nicht zurueck
   auto other = ackFor(0x7777, 0x9002);
-  CHECK(r.fromAir(other.data(), other.size(), t + 5000, 0, 0x0003, ANY));
+  CHECK(r.fromAir(other.data(), other.size(), t + A + 5000, 0, 0x0003, ANY));
   CHECK(r.queued() == 0);
 
   // Ziel sitzt hier (sein Handy quittiert hier): nichts mehr in die Luft
   const uint8_t H[3] = {0xaa, 0xbb, 0xcc};
   auto d = toDst(frame(K_DATA, 1, 2, 1, 0x0404), H[0], H[1], H[2]);
-  CHECK(r.fromAir(d.data(), d.size(), t + 6000, 0, 0x0007, ANY));
-  r.sent(only(r, t + 6000), 100);
+  CHECK(r.fromAir(d.data(), d.size(), t + A + 6000, 0, 0x0007, ANY));
+  r.sent(only(r, t + A + 6000), 100);
   auto la = ackFor(0x0404, 0x9003);
-  CHECK(r.fromLocal(la.data(), la.size(), t + 7000));
-  x = only(r, t + 7000);
+  CHECK(r.fromLocal(la.data(), la.size(), t + A + 7000));
+  x = only(r, t + A + 7000);
   CHECK(x && x->via == 0x0007);  // Quittung gerichtet zurueck
   r.sent(x, 100);
-  w = r.routeTo(H, t + 7000);
+  w = r.routeTo(H, t + A + 7000);
   CHECK(w && w->next == HERE);
   auto d2 = toDst(frame(K_DATA, 1, 2, 1, 0x0505), H[0], H[1], H[2]);
-  CHECK(r.fromAir(d2.data(), d2.size(), t + 8000, 0, 0x0007, ANY));  // ans Handy: ja
+  CHECK(r.fromAir(d2.data(), d2.size(), t + A + 8000, 0, 0x0007, ANY));  // ans Handy: ja
   CHECK(r.queued() == 0);                                              // in die Luft: nein
 
   // SOS und Rundsendungen: geflutet wie bisher, auch wenn an andere gerichtet waere
   auto sos = toDst(frame(K_SOS, 0, 1, 2, 0x0606), 0xff, 0xff, 0xff);
-  CHECK(r.fromAir(sos.data(), sos.size(), t + 9000, 0, 0x0007, ANY));
-  x = only(r, t + 9000);
+  CHECK(r.fromAir(sos.data(), sos.size(), t + A + 9000, 0, 0x0007, ANY));
+  x = only(r, t + A + 9000);
   CHECK(x && x->via == ANY);
   r.sent(x, 100);
 
   // Funkpaket: Rahmen + [von][ueber], die Gegenseite liest es
   auto m4 = toDst(frame(K_DATA, 1, 0, 1, 0x0808, 50), 0x21, 0x22, 0x23);
-  r.fromLocal(m4.data(), m4.size(), t + 10000);
-  x = r.next(t + 10000, air);
+  r.fromLocal(m4.data(), m4.size(), t + A + 10000);
+  x = r.next(t + A + 10000, air);
   uint8_t pkt[MAX_AIR];
   size_t pn = r.airPacket(x, pkt);
   CHECK(pn == 54 && pkt[50] == 0x00 && pkt[51] == 0x02 && pkt[52] == 0xff && pkt[53] == 0xff);
   Relay o(0.01f, 0x0009);
   size_t fl = 0;
-  CHECK(o.fromAirPacket(pkt, pn, t + 10000, 0, &fl) && fl == 50);
-  CHECK(!o.fromAirPacket(pkt, 9, t + 10000, 0, &fl));  // zu kurz
+  CHECK(o.fromAirPacket(pkt, pn, t + A + 10000, 0, &fl) && fl == 50);
+  CHECK(!o.fromAirPacket(pkt, 9, t + A + 10000, 0, &fl));  // zu kurz
   // eigenes Echo wird nicht wieder aufgenommen
-  CHECK(!r.fromAirPacket(pkt, pn, t + 10000, 0, &fl));
+  CHECK(!r.fromAirPacket(pkt, pn, t + A + 10000, 0, &fl));
 
   // Wege verfallen nach 30 min
-  CHECK(r.routeTo(H, t + 7000 + Relay::ROUTE_MS) == nullptr);
+  CHECK(r.routeTo(H, t + A + 7000 + Relay::ROUTE_MS) == nullptr);
 }
 
 /// Kleines Funknetz: zwei Wege von Modul 0 nach Modul 4, kurz ueber 1-2,
@@ -380,6 +384,104 @@ static void sosHelp() {
   CHECK(x && x->via == ANY);
 }
 
+/// Punkt 7: was in die Luft darf, Zwischenspeicher, Stand ans Handy.
+static void airtime() {
+  Relay r(0.01f, 0x0002);
+  uint32_t t = 1000;
+  // Foto (Hintergrund) und seine Stuecke: nur vor Ort, nie in die Luft
+  auto photo = frame(K_DATA, 3, 0, 1, 0x1001, 200);
+  auto piece = frame(K_FRAG, 3, 0, 1, 0x1002, 200);
+  CHECK(r.fromLocal(photo.data(), photo.size(), t));  // an andere Handys hier: ja
+  CHECK(r.fromLocal(piece.data(), piece.size(), t));
+  CHECK(r.queued() == 0 && r.stats.grounded == 2);
+  auto airPiece = frame(K_FRAG, 3, 1, 1, 0x1003, 200);  // aeltere Module funken es noch
+  CHECK(r.fromAir(airPiece.data(), airPiece.size(), t, 0, 0x0005, ANY));
+  CHECK(r.queued() == 0 && r.stats.grounded == 3);
+  // langer Text als Stuecke (Vorrang Nachricht), Stimmen (klein): ja
+  auto text = frame(K_FRAG, 1, 0, 1, 0x1004, 200);
+  auto vote = frame(K_VOTE, 3, 0, 1, 0x1005, 40);
+  CHECK(r.fromLocal(text.data(), text.size(), t));
+  CHECK(r.fromLocal(vote.data(), vote.size(), t));
+  CHECK(r.queued() == 2);
+
+  // Wiederholung fruehestens nach 60 s, SOS immer
+  Relay w(0.01f, 0x0002);
+  auto m = frame(K_DATA, 1, 0, 1, 0x2001);
+  auto m2 = frame(K_DATA, 1, 0, 2, 0x2001), m3 = frame(K_DATA, 1, 0, 3, 0x2001);
+  CHECK(w.fromLocal(m.data(), m.size(), t));
+  CHECK(!w.fromLocal(m2.data(), m2.size(), t + 20000));  // altes Handy: nach 20 s
+  CHECK(w.stats.slowed == 1);
+  CHECK(w.fromLocal(m3.data(), m3.size(), t + 61000));
+  auto s1 = frame(K_SOS, 0, 0, 1, 0x2002), s2 = frame(K_SOS, 0, 0, 2, 0x2002);
+  CHECK(w.fromLocal(s1.data(), s1.size(), t));
+  CHECK(w.fromLocal(s2.data(), s2.size(), t + 1000));
+
+  // Zwischenspeicher: an mein Handy gerichtet, SOS, Sicherheit; fremdes nicht
+  Relay h(0.01f, 0x0002);
+  const uint8_t me[3] = {0x12, 0x34, 0x56};
+  h.owner(me, t);
+  auto forMe = toDst(frame(K_DATA, 1, 1, 1, 0x3001), me[0], me[1], me[2]);
+  auto forOther = toDst(frame(K_DATA, 1, 1, 1, 0x3002), 0x99, 0x99, 0x99);
+  auto sos = toDst(frame(K_SOS, 0, 1, 2, 0x3003), 0xff, 0xff, 0xff);
+  auto safe = toDst(frame(K_SAFE, 1, 1, 1, 0x3004), 0xff, 0xff, 0xff);
+  auto mark = toDst(frame(K_MARK, 2, 1, 1, 0x3005), 0xff, 0xff, 0xff);
+  CHECK(h.hold(forMe.data(), forMe.size(), t));
+  CHECK(!h.hold(forOther.data(), forOther.size(), t));
+  CHECK(h.hold(sos.data(), sos.size(), t + 1));
+  CHECK(h.hold(safe.data(), safe.size(), t + 2));
+  CHECK(!h.hold(mark.data(), mark.size(), t));
+  CHECK(h.holding(t + 2) == 3);
+  std::vector<uint32_t> got;
+  h.release(t + 10, [&](const uint8_t *f, size_t n) {
+    CHECK(n == 40);
+    got.push_back((uint32_t)f[4] << 8 | f[5]);
+  });
+  CHECK(got.size() == 3 && got[0] == 0x3001 && got[1] == 0x3003 && got[2] == 0x3004);  // aeltester zuerst
+  CHECK(h.holding(t) == 0);
+  // voll: der aelteste faellt raus; nach 6 h verfallen
+  for (uint32_t i = 0; i < Relay::HOLD + 3; i++) {
+    auto f = toDst(frame(K_SOS, 0, 1, 2, 0x4000 + i), 0xff, 0xff, 0xff);
+    h.hold(f.data(), f.size(), t + i);
+  }
+  CHECK(h.holding(t + 100) == Relay::HOLD);
+  uint32_t first = 0;
+  h.release(t + 100, [&](const uint8_t *f, size_t) {
+    if (!first) first = (uint32_t)f[4] << 8 | f[5];
+  });
+  CHECK(first == 0x4003);
+  auto old = toDst(frame(K_SOS, 0, 1, 2, 0x5000), 0xff, 0xff, 0xff);
+  h.hold(old.data(), old.size(), t);
+  CHECK(h.holding(t + Relay::HOLD_MS) == 0);
+  int n = 0;
+  h.release(t + Relay::HOLD_MS, [&](const uint8_t *, size_t) { n++; });
+  CHECK(n == 0);
+  // Weg gelernt (Handy hat hier quittiert): auch ohne HELLO aufheben
+  Relay q(0.01f, 0x0002);
+  const uint8_t H[3] = {0xaa, 0xbb, 0xcc};
+  auto d = toDst(frame(K_DATA, 1, 2, 1, 0x0404), H[0], H[1], H[2]);
+  CHECK(q.fromAir(d.data(), d.size(), t, 0, 0x0007, ANY));
+  auto la = ackFor(0x0404, 0x9003);
+  CHECK(q.fromLocal(la.data(), la.size(), t + 1000));
+  auto d2 = toDst(frame(K_DATA, 1, 2, 1, 0x0505), H[0], H[1], H[2]);
+  CHECK(q.hold(d2.data(), d2.size(), t + 2000));
+
+  // Stand ans Handy
+  uint8_t st[8];
+  CHECK(encodeStatus(st, 0.234f, 2, 300) == 5);
+  CHECK(st[0] == PKT_STATUS && st[1] == 1 && st[2] == 23 && st[3] == 2 && st[4] == 255);
+  CHECK(encodeStatus(st, 1.7f, 0, 0) == 5 && st[2] == 100);
+
+  // Knoten-ID aus dem HELLO (Hash von aussen, hier ein Ersatz)
+  uint8_t key[32] = {}, hp[80], id[3];
+  size_t hn = encodeHello(hp, key, 0, 0, "x");
+  auto fake = [](const uint8_t *k, uint8_t out[32]) {
+    for (int i = 0; i < 32; i++) out[i] = (uint8_t)(k[i] + 0xff);
+  };
+  CHECK(helloNodeId(hp, hn, fake, id));
+  CHECK(id[0] == 0xff && id[1] == 0xff && id[2] == 0xfe);  // reserviert: umgebogen
+  CHECK(!helloNodeId(hp, 20, fake, id));
+}
+
 int main() {
   codec();
   hello();
@@ -389,6 +491,7 @@ int main() {
   queueFull();
   routes();
   mesh();
+  airtime();
   std::printf(fails ? "%d fehler\n" : "alles gut\n", fails);
   return fails ? 1 : 0;
 }

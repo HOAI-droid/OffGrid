@@ -1,6 +1,7 @@
 // Verbindungsschicht wie im Kern (og-core/src/link.rs, PROTOKOLL.md 6.1.1):
 // Stueck = [kopf 1 B][daten], Kopf = ende(1 bit) | folge(7 bit).
-// Paket = [typ][...]: HELLO (0x01) oder FRAME (0x02, ein Mesh-Rahmen).
+// Paket = [typ][...]: HELLO (0x01), FRAME (0x02, ein Mesh-Rahmen) oder
+// STATUS (0x03, nur vom Modul ans Handy: Sendezeit, Warteschlange, Speicher).
 // Ohne Hardware-Bezug, damit es auf dem Rechner getestet werden kann.
 #pragma once
 #include <stddef.h>
@@ -11,7 +12,9 @@ namespace og {
 
 static const uint8_t PKT_HELLO = 0x01;
 static const uint8_t PKT_FRAME = 0x02;
+static const uint8_t PKT_STATUS = 0x03;
 static const uint8_t HELLO_VERSION = 1;
+static const uint8_t STATUS_VERSION = 1;
 static const size_t MAX_RX = 600;   // HELLO ~80 B, Rahmen <= 201 B
 static const uint16_t MIN_CHUNK = 20;
 static const uint16_t MAX_CHUNK = 512;
@@ -33,6 +36,35 @@ inline size_t encodeHello(uint8_t *out, const uint8_t key[32], uint8_t logoStyle
   out[n++] = (uint8_t)l;
   memcpy(out + n, name, l);
   return n + l;
+}
+
+/// STATUS des Moduls: [0x03][version][funkzeit % dieser Stunde][wartend][aufgehoben].
+/// Aeltere Apps kennen den Typ nicht und ueberspringen das Paket.
+inline size_t encodeStatus(uint8_t *out, float used, size_t queued, size_t held) {
+  int pct = (int)(used * 100 + 0.5f);
+  out[0] = PKT_STATUS;
+  out[1] = STATUS_VERSION;
+  out[2] = (uint8_t)(pct < 0 ? 0 : pct > 100 ? 100 : pct);
+  out[3] = (uint8_t)(queued > 255 ? 255 : queued);
+  out[4] = (uint8_t)(held > 255 ? 255 : held);
+  return 5;
+}
+
+/// Knoten-ID aus dem HELLO eines Handys holen: Schluessel (32 B) ab Byte 2.
+/// [hash] ist BLAKE2s-256 (im Modul aus der Crypto-Bibliothek).
+template <typename H>
+inline bool helloNodeId(const uint8_t *pkt, size_t n, H hash, uint8_t id[3]) {
+  if (n < 2 + 32 || pkt[0] != PKT_HELLO) return false;
+  uint8_t h[32];
+  hash(pkt + 2, h);
+  id[0] = h[0];
+  id[1] = h[1];
+  id[2] = h[2];
+  // wie og-core identity::node_id: die reservierten Werte nie
+  bool all = id[0] == 0xff && id[1] == 0xff && id[2] == 0xff;
+  bool back = id[0] == 0 && id[1] == 0 && id[2] == 0;
+  if (all || back) id[2] ^= 0x01;
+  return true;
 }
 
 /// Zerlegen und Zusammensetzen fuer eine Verbindung.

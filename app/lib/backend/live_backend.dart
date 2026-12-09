@@ -212,6 +212,13 @@ class LiveBackend extends Backend with RustMedia {
   bool get connected => _up.isNotEmpty;
 
   @override
+  bool get onlyLora {
+    final ns = nearby;
+    final mtUp = mt?.state == MtState.ready;
+    return (ns.isNotEmpty || mtUp) && ns.every((n) => n.module);
+  }
+
+  @override
   Future<void> fixRadio() async {
     final b = ble;
     if (b is PickTransport) {
@@ -666,6 +673,7 @@ class LiveBackend extends Backend with RustMedia {
           logoVariant: e.logoVariant,
           rssi: _nearby[e.link]?.rssi ?? -70,
           rate: _nearby[e.link]?.rate ?? 0,
+          lora: _nearby[e.link]?.lora,
         );
         // Profil eines Kontakts aktualisieren (Name/Logo einmalig per HELLO)
         final i = _peerIndex(e.key);
@@ -718,6 +726,12 @@ class LiveBackend extends Backend with RustMedia {
       case rs.RadioEventKind.sosContact:
         // Antwort auf meinen Notruf von einem Unbekannten: gehoert zu meinem Notruf
         if (_peerIndex(e.key) < 0) _addSosContact(e.key, _contacts.first.key);
+      case rs.RadioEventKind.loraStatus:
+        final n = _nearby[e.link];
+        if (n != null) {
+          _nearby[e.link] = n.withLora(LoraState.packed(e.msgId));
+          _pending.add(const MeshEv(EvKind.changed));
+        }
       case rs.RadioEventKind.linkRate:
         final n = _nearby[e.link];
         if (n != null) {

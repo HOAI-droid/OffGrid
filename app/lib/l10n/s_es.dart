@@ -344,6 +344,10 @@ class SEs implements S {
   @override
   String wakesPerMin(int n) => 'despertares: $n/min';
   @override
+  String loraState(int airtime, int queued, int held) => 'lora · tiempo de aire $airtime % · $queued en espera · $held guardados';
+  @override
+  String get notOverLora => 'no va por lora – espera bluetooth o wifi';
+  @override
   String get noWifi => 'sin wifi. enciende un router o el punto de acceso\nde un móvil, ambos en la misma red.';
   @override
   String myAddress(String a) => 'mi dirección  $a\n'

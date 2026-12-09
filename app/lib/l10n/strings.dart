@@ -249,6 +249,8 @@ abstract class S {
   String get enduranceHint;
   String get switchOn;
   String wakesPerMin(int n);
+  String loraState(int airtime, int queued, int held);
+  String get notOverLora;
   String get noWifi;
   String myAddress(String a);
   String get connect;

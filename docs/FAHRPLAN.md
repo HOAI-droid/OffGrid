@@ -19,7 +19,8 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 | 3 | SOS mit Rückkanal: „von N geräten angezeigt“, „ich komme“ mit Zeit, antworten ohne Kontakt, Wiederholung alle 5 min mit Akku, „SOS beenden“ | 4102d1a |
 | 4 | Abgleich beim Treffen: Bereichsabgleich statt Bloom-Filter, ohne Lücken, Wichtigstes zuerst, alte Versionen weiter bedient | d67253a |
 | 5 | Bluetooth-Tempo: MTU 517, Turbo (Priorität + 2M) nur bei großen Übertragungen, Browser schreibt große Stücke, Anzeige „zuletzt x kB/s“ | 042ea58 |
-| 6 | Akku: Takt nach Bedarf statt alle 100 ms, Funk im Hintergrund ausgewogen, Durchhalte-Modus mit Hinweis bei 20 %, Anzeige „takt: x/min“ | (dieser Stand, auf Geräten zu messen) |
+| 6 | Akku: Takt nach Bedarf statt alle 100 ms, Funk im Hintergrund ausgewogen, Durchhalte-Modus mit Hinweis bei 20 %, Anzeige „takt: x/min“ | 1d395e9 |
+| 7 | LoRa-Sendezeit: keine Fotos/Sprache über LoRa (ehrlicher Hinweis), Wiederholungen nach 30 s / 2,5 min / 10,5 min, Bremse im Modul, Zwischenspeicher fürs Handy, Anzeige „funkzeit x %“ | (dieser Stand, auf Geräten zu messen) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -29,14 +30,7 @@ Erledigt (Punkte 1–3).
 
 ### Stufe 2 – Leistung, Datenrate, Akku
 
-**7. LoRa-Sendezeit bewusst verteilen**
-- Befund: Bei 1 % Sendezeit, SF9 und 250 kHz passen etwa 70 volle Rahmen pro Stunde und Modul.
-- Vorschlag:
-  - Über LoRa nur SOS, Sicherheit, kurze Texte und Quittungen, nie Bilder oder Sprache. Vorher prüfen, ob das heute überall gilt.
-  - Wiederholungen mit wachsendem Abstand.
-  - Kurzes Zwischenspeichern auf dem Modul.
-  - Später LBT+AFA für mehr Sendezeit.
-- Aufwand: mittel.
+Erledigt (Punkte 6–7). Später: LBT+AFA für mehr Sendezeit (braucht echte Hardware und eine Prüfung der Regeln).
 
 ### Stufe 3 – Bedienung und Optik
 
@@ -132,6 +126,18 @@ Erledigt (Punkte 1–3).
 4. Zum Vergleich einmal mit der alten Version (Branch `sicherung-2026-12-09`) wiederholen.
 5. Unter *mesh* „takt: x/min“ ablesen: sichtbar ohne Verkehr etwa 30, im Durchhalte-Modus etwa 2.
 
+**Punkt 7 (LoRa-Sendezeit)**
+1. Zwei Module mit der neuen Firmware flashen, je ein Handy verbinden; die Handys so weit auseinander,
+   dass sie sich nicht per Bluetooth sehen.
+2. Ein Foto schicken: Unter dem Foto steht „geht nicht über lora – wartet auf bluetooth oder wlan“,
+   auf dem Display bleibt „funkzeit“ unverändert. Unter *mesh* beim Modul „lora · funkzeit …“ ablesen.
+3. 20 Textnachrichten schicken: alle kommen an, „funkzeit“ steigt sichtbar, aber nur um wenige Prozent.
+4. Bei Handy B Bluetooth aus, von A drei Texte schicken, nach 5 min Bluetooth wieder an: Die Texte kommen
+   sofort aus dem Zwischenspeicher von Modul B. Gleich nach dem Verbinden zeigt *mesh* beim Modul
+   „3 aufgehoben“ (bis zum nächsten Stand nach 30 s).
+5. Handy B ganz aus, eine Nachricht schicken, nach 9 min wieder an: Die Wiederholung nach 10,5 min
+   erreicht es.
+
 ## Nächster Schritt
 
-Punkt 7 besprechen.
+Punkt 11 besprechen.

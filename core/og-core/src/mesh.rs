@@ -304,7 +304,7 @@ impl Default for Config {
             flood_span_ms: 600,
             flood_jitter_ms: 60,
             flood_suppress_after: 3,
-            retry_ms: 20_000,
+            retry_ms: 30_000,
             route_ttl_ms: 30 * 60_000,
             read_receipts: true,
             relay: true,
@@ -371,10 +371,15 @@ struct GroupIn {
 const MAX_GROUPS_IN: usize = 64;
 const MAX_GROUP_BYTES: usize = 64 * 1024;
 
-/// Wiederholungen ohne Quittung, im Abstand `retry_ms`.
+/// Wiederholungen ohne Quittung: nach `retry_ms`, dann jeweils viermal so lange
+/// Pause (30 s, 2 min, 8 min), hoechstens [`RETRY_GROWTH_MAX`]-mal `retry_ms`.
+/// Schont die LoRa-Sendezeit und hilft beim Weitertragen, wenn der Empfaenger
+/// erst spaeter in Reichweite kommt.
 const MAX_RETRIES: u8 = 3;
 /// Fragmente: mehr Versuche, denn ein einziges fehlendes Teil macht das Ganze unbrauchbar.
 const MAX_RETRIES_FRAG: u8 = 8;
+/// Laengste Pause zwischen zwei Wiederholungen, in `retry_ms`.
+pub const RETRY_GROWTH_MAX: u64 = 16;
 
 pub struct Node {
     me: Identity,
@@ -2044,6 +2049,29 @@ impl Node {
 
     // ------------------------------------------------------------ zeit
 
+    /// Zeitpunkt der naechsten Wiederholung nach `retries` bisherigen. `grow`:
+    /// wachsende Pausen (alles, was ueber LoRa darf); sonst immer `retry_ms`
+    /// (Fotos, Sprache, Skizzen: nur Bluetooth/WLAN, viele Stuecke).
+    pub fn retry_at(&self, sent_at: u64, retries: u8, grow: bool) -> u64 {
+        let mut t = sent_at;
+        let mut step = self.cfg.retry_ms;
+        for _ in 0..=retries {
+            t += step;
+            if grow {
+                step = (step * 4).min(self.cfg.retry_ms * RETRY_GROWTH_MAX);
+            }
+        }
+        t
+    }
+
+    fn retry_due(&self, id: &[u8; 4], o: &Outgoing) -> u64 {
+        let grow = self
+            .store
+            .get(id)
+            .is_none_or(|st| st.prio != Prio::BACKGROUND);
+        self.retry_at(o.sent_at, o.retries, grow)
+    }
+
     /// Wann [`Node::tick`] das naechste Mal etwas zu tun hat (ms, nie vor `now`):
     /// faellige Weiterleitung, gesammelte Quittungen, Wiederholung ohne
     /// Quittung, Sicherheitsmeldung auf Suche, erneuerte Lagekarte.
@@ -2072,7 +2100,7 @@ impl Node {
                 MAX_RETRIES
             };
             if o.retries < max && !self.delivered.contains(id) {
-                due = due.min(o.sent_at + self.cfg.retry_ms * (o.retries as u64 + 1));
+                due = due.min(self.retry_due(id, o));
             }
         }
         if let Some(t) = self
@@ -2150,7 +2178,7 @@ impl Node {
                         MAX_RETRIES
                     }
                     && !self.delivered.contains(*id)
-                    && now >= o.sent_at + self.cfg.retry_ms * (o.retries as u64 + 1)
+                    && now >= self.retry_due(id, o)
             })
             .map(|(k, _)| *k)
             .collect();

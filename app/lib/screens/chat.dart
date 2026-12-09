@@ -285,6 +285,12 @@ class _Bubble extends StatelessWidget {
             children: [
               if (!m.out) Text(name, style: ogStyle(10, a)),
               body,
+              // Foto, Sprache, Skizze gehen nicht ueber LoRa: ehrlich sagen, worauf es wartet
+              if (store.waitsOffLora(m))
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(tr.notOverLora, style: ogStyle(10, Og.amber)),
+                ),
               const SizedBox(height: 3),
               Text(meta,
                   style: ogStyle(10, metaColor).copyWith(

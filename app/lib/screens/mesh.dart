@@ -127,6 +127,10 @@ class _NearbyRow extends StatelessWidget {
                     (n.link >= 0x10000 ? tr.wifi : '${bars(n.rssi)} ${n.rssi} dbm') +
                         (n.rate > 0 ? ' · ${tr.lastRate(Nearby.rateText(n.rate))}' : ''),
                     style: ogStyle(10, Og.faint)),
+                // LoRa-Modul: wie viel Sendezeit diese Stunde schon weg ist
+                if (n.lora case final l?)
+                  Text(tr.loraState(l.airtime, l.queued, l.held),
+                      style: ogStyle(10, l.airtime >= 80 ? Og.amber : Og.dim)),
               ],
             ),
           ),

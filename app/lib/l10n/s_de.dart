@@ -344,6 +344,10 @@ class SDe implements S {
   @override
   String wakesPerMin(int n) => 'takt: $n/min';
   @override
+  String loraState(int airtime, int queued, int held) => 'lora · funkzeit $airtime % · $queued warten · $held aufgehoben';
+  @override
+  String get notOverLora => 'geht nicht über lora – wartet auf bluetooth oder wlan';
+  @override
   String get noWifi => 'kein wlan. router oder hotspot eines handys an,\nbeide handys im selben netz.';
   @override
   String myAddress(String a) => 'meine adresse  $a\n'

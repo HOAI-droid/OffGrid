@@ -124,6 +124,16 @@ class SosInfo {
 }
 
 /// Ein Geraet in Funkreichweite, das sich per HELLO vorgestellt hat.
+/// Stand eines LoRa-Moduls: Sendezeit dieser Stunde (%), wartende und fuer
+/// die Handys aufgehobene Rahmen.
+class LoraState {
+  const LoraState({required this.airtime, required this.queued, required this.held});
+
+  /// Aus dem Ereignis der Bruecke: % | wartend << 8 | aufgehoben << 16.
+  factory LoraState.packed(int v) => LoraState(airtime: v & 0xff, queued: (v >> 8) & 0xff, held: (v >> 16) & 0xff);
+  final int airtime, queued, held;
+}
+
 class Nearby {
   const Nearby({
     required this.link,
@@ -135,6 +145,7 @@ class Nearby {
     required this.logoVariant,
     this.rssi = -70,
     this.rate = 0,
+    this.lora,
   });
   final int link;
   final String key, name, handle, fingerprint;
@@ -143,10 +154,17 @@ class Nearby {
   /// Zuletzt gemessene Empfangsrate (Bytes/s) bei einer groesseren Uebertragung, 0 = noch keine.
   final int rate;
 
+  /// Stand eines LoRa-Moduls (meldet es alle 30 s), sonst null.
+  final LoraState? lora;
+
+  /// Ein LoRa-Modul (kein Handy): meldet seinen Stand oder heisst "lora-xxxx".
+  bool get module => lora != null || name.startsWith('lora-');
+
   Nearby withRssi(int r) => _copy(rssi: r);
   Nearby withRate(int bytesPerS) => _copy(rate: bytesPerS);
+  Nearby withLora(LoraState s) => _copy(lora: s);
 
-  Nearby _copy({int? rssi, int? rate}) => Nearby(
+  Nearby _copy({int? rssi, int? rate, LoraState? lora}) => Nearby(
         link: link,
         key: key,
         name: name,
@@ -156,6 +174,7 @@ class Nearby {
         logoVariant: logoVariant,
         rssi: rssi ?? this.rssi,
         rate: rate ?? this.rate,
+        lora: lora ?? this.lora,
       );
 
   /// "42 kB/s" bzw. "850 B/s".
@@ -430,6 +449,10 @@ abstract class Backend {
   /// Geraete in Reichweite (nur [live]).
   List<Nearby> get nearby => const [];
 
+  /// Nur LoRa ist da (Module, Meshtastic), kein Handy per Bluetooth/WLAN:
+  /// Fotos, Sprache und Skizzen warten dann.
+  bool get onlyLora => false;
+
   /// Zustand des Funks, z. B. "ble an · 2 nachbarn".
   String get status => '';
 
@@ -568,6 +591,13 @@ class ChatStore extends ChangeNotifier {
   }
 
   List<Msg> of(int peer) => chats.putIfAbsent(peer, () => []);
+
+  /// Eigenes Foto/Sprache wartet, und es ist nur LoRa da (dort geht es nicht).
+  bool waitsOffLora(Msg m) =>
+      m.out &&
+      m.receipt == Receipt.waiting &&
+      (m.attach?.kind == AttachKind.image || m.attach?.kind == AttachKind.voice) &&
+      backend.onlyLora;
 
   int unread(int peer) => of(peer).where((m) => !m.out && !m.readByMe).length;
 

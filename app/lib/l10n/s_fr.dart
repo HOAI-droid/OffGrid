@@ -344,6 +344,10 @@ class SFr implements S {
   @override
   String wakesPerMin(int n) => 'réveils : $n/min';
   @override
+  String loraState(int airtime, int queued, int held) => 'lora · temps d\'émission $airtime % · $queued en attente · $held gardés';
+  @override
+  String get notOverLora => 'ne passe pas par lora – attend bluetooth ou wifi';
+  @override
   String get noWifi => 'pas de wifi. allume un routeur ou le partage\nde connexion d\'un téléphone, même réseau.';
   @override
   String myAddress(String a) => 'mon adresse  $a\n'

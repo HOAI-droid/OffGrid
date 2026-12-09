@@ -344,6 +344,10 @@ class SPt implements S {
   @override
   String wakesPerMin(int n) => 'despertares: $n/min';
   @override
+  String loraState(int airtime, int queued, int held) => 'lora · tempo de antena $airtime % · $queued à espera · $held guardados';
+  @override
+  String get notOverLora => 'não vai por lora – à espera de bluetooth ou wifi';
+  @override
   String get noWifi => 'sem wi-fi. ligue um roteador ou o hotspot\nde um celular, os dois na mesma rede.';
   @override
   String myAddress(String a) => 'meu endereço  $a\n'

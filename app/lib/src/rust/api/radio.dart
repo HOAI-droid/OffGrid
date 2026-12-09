@@ -457,6 +457,10 @@ enum RadioEventKind {
   /// Empfangsrate einer Verbindung nach einer groesseren Uebertragung:
   /// `link`, `msg_id` = Bytes pro Sekunde.
   linkRate,
+
+  /// Stand eines LoRa-Moduls (alle 30 s): `link`, `msg_id` = Sendezeit dieser
+  /// Stunde in % | wartend << 8 | aufgehoben << 16.
+  loraStatus,
 }
 
 /// Groessen einer gesendeten Nachricht.

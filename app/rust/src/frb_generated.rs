@@ -3270,6 +3270,7 @@ impl SseDecode for crate::api::radio::RadioEventKind {
             10 => crate::api::radio::RadioEventKind::SosHelp,
             11 => crate::api::radio::RadioEventKind::SosContact,
             12 => crate::api::radio::RadioEventKind::LinkRate,
+            13 => crate::api::radio::RadioEventKind::LoraStatus,
             _ => unreachable!("Invalid variant for RadioEventKind: {}", inner),
         };
     }
@@ -3670,6 +3671,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::radio::RadioEventKind {
             Self::SosHelp => 10.into_dart(),
             Self::SosContact => 11.into_dart(),
             Self::LinkRate => 12.into_dart(),
+            Self::LoraStatus => 13.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -4113,6 +4115,7 @@ impl SseEncode for crate::api::radio::RadioEventKind {
                 crate::api::radio::RadioEventKind::SosHelp => 10,
                 crate::api::radio::RadioEventKind::SosContact => 11,
                 crate::api::radio::RadioEventKind::LinkRate => 12,
+                crate::api::radio::RadioEventKind::LoraStatus => 13,
                 _ => {
                     unimplemented!("");
                 }
