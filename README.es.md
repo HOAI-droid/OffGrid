@@ -146,6 +146,9 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
 - ✅ **Módulos de radio LoRa** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): firmware propio, se instala desde el navegador eligiendo el país
   ([página de instalación](https://hoai-droid.github.io/OffGrid/flash/)). Los móviles se conectan por Bluetooth y los mensajes viajan kilómetros por LoRa.
   Solo, el módulo funciona como repetidor. Además, un **wifi de emergencia** abierto: quien se conecta recibe la página de emergencia, sin app
+- ✅ **Usar también radios Meshtastic:** una radio Meshtastic existente se vincula en *3 malla*. SOS, "estoy a salvo",
+  búsqueda de personas y mensajes cortos viajan entonces también por la red Meshtastic, en un canal propio llamado
+  "OffGrid", con freno y sin fotos para no cargar la otra red. MeshCore vendrá después
 - ✅ **Compartir la app sin internet:** el móvil crea su propio wifi y muestra dos códigos QR (wifi y
   dirección). Los Android descargan ahí la app completa. iPhones y todo lo demás participan al instante en
   el navegador: una página de emergencia ligera (~250 kB) con mensajes, frases de emergencia, SOS,

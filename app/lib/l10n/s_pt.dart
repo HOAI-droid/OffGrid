@@ -360,6 +360,20 @@ class SPt implements S {
   @override
   String get wifiDirect => 'wi-fi direto';
   @override
+  String get mtInfo => 'parear um rádio meshtastic: sos, "estou em segurança", busca e mensagens curtas passam também pela rede meshtastic, num canal próprio chamado "OffGrid". para isso o app configura um espaço de canal livre no rádio. outros rádios meshtastic repassam sem ler.';
+  @override
+  String get mtScan => '[ procurar rádios ]';
+  @override
+  String get mtStop => '[ parar busca ]';
+  @override
+  String get mtNone => 'nenhum rádio encontrado ainda. bluetooth ligado no rádio?';
+  @override
+  String mtStatus(int state, String n, int s) => ['desconectado', 'conectando a $n ... (o pin está no display, senão 123456)', 'lendo configurações de $n ...', 'conectado: $n · canal OffGrid (espaço $s)', '$n: os 8 espaços de canal estão ocupados. libere um no app meshtastic.'][state];
+  @override
+  String mtStats(int a, int b, int c) => 'enviadas $a · recebidas $b · freadas $c';
+  @override
+  String get mtForget => 'desconectar';
+  @override
   String radioUnavailable(String e) => 'rádio indisponível: $e';
   @override
   String logStarted(String h, String adv) => 'iniciado como $h ($adv)';

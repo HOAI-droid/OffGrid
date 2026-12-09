@@ -360,6 +360,20 @@ class SEn implements S {
   @override
   String get wifiDirect => 'wi-fi direct';
   @override
+  String get mtInfo => 'pair a meshtastic radio: sos, "i am safe", search and short messages then also travel over the meshtastic network, in a channel of their own named "OffGrid". the app sets up a free channel slot on the radio for this. other meshtastic radios relay without reading along.';
+  @override
+  String get mtScan => '[ find radios ]';
+  @override
+  String get mtStop => '[ stop search ]';
+  @override
+  String get mtNone => 'no radio found yet. is bluetooth on at the radio?';
+  @override
+  String mtStatus(int state, String n, int s) => ['disconnected', 'connecting to $n ... (pin is on the display, else 123456)', 'reading settings from $n ...', 'connected: $n · channel OffGrid (slot $s)', '$n: all 8 channel slots in use. free one in the meshtastic app.'][state];
+  @override
+  String mtStats(int a, int b, int c) => 'sent $a · received $b · held back $c';
+  @override
+  String get mtForget => 'disconnect';
+  @override
   String radioUnavailable(String e) => 'radio not available: $e';
   @override
   String logStarted(String h, String adv) => 'started as $h ($adv)';

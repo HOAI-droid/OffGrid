@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:og_ble/og_ble.dart';
 
+import '../net/meshtastic.dart';
 import '../net/wlan.dart';
 import '../src/rust/api/demo.dart' as demo show SendInfo, packedSize;
 import '../src/rust/api/radio.dart' as rs;
@@ -24,12 +25,16 @@ bool isBuriedAdv(String name) => RegExp(r'^OG[0-9A-F]{6}$').hasMatch(name);
 /// * Kontakte werden von Hand hinzugefuegt (Fingerabdruck vergleichen).
 ///   Nachrichten an Kontakte laufen ueber beliebig viele Handys (Mesh).
 class LiveBackend extends Backend with RustMedia {
-  LiveBackend._(this.radio, this.ble, this.kv, this._contacts, {this.wlan, DateTime Function()? clock})
+  LiveBackend._(this.radio, this.ble, this.kv, this._contacts, {this.wlan, this.mt, DateTime Function()? clock})
       : _clock = clock ?? DateTime.now;
 
   /// WLAN-Teil von [ble] (dann ein [MultiTransport]), sonst null.
   final WlanTransport? wlan;
   List<String> _wlanAddr = const [];
+
+  /// Meshtastic-Teil von [ble] (dann ein [MultiTransport]), sonst null.
+  final MeshtasticTransport? mt;
+  StreamSubscription<void>? _mtSub;
   DateTime _wlanChecked = DateTime(2000);
 
   final rs.Radio radio;
@@ -65,6 +70,7 @@ class LiveBackend extends Backend with RustMedia {
   static Future<LiveBackend> open({
     required BleTransport ble,
     WlanTransport? wlan,
+    MeshtasticTransport? mt,
     required KeyValueStore kv,
     required SecretStore secret,
     DateTime Function()? clock,
@@ -102,10 +108,14 @@ class LiveBackend extends Backend with RustMedia {
         contacts.add(c);
       } catch (_) {}
     }
-    final t = wlan == null ? ble : MultiTransport(ble, wlan);
-    final b = LiveBackend._(r, t, kv, contacts, wlan: wlan, clock: clock);
+    final t = wlan == null && mt == null ? ble : MultiTransport(ble, wlan, mt: mt);
+    final b = LiveBackend._(r, t, kv, contacts, wlan: wlan, mt: mt, clock: clock);
     b._sub = t.events.listen(b._onBle);
+    b._mtSub = mt?.changes.listen((_) => b._pending.add(const MeshEv(EvKind.changed)));
     await t.start(r.advName());
+    // Meshtastic-Geraet vom letzten Mal
+    final md = await kv.read('meshtastic');
+    if (mt != null && md != null && md.isNotEmpty) unawaited(mt.connect(md).catchError((Object _) {}));
     // Schutzmodus vom letzten Mal
     final pm = int.tryParse(await kv.read('protect') ?? '') ?? Protect.normal;
     if (pm != Protect.normal) b.setProtect(pm);
@@ -130,11 +140,15 @@ class LiveBackend extends Backend with RustMedia {
   bool get live => true;
 
   @override
-  String get engine => wlan == null
-      ? 'og-core · ble'
-      : wlan!.directMode == 'none'
-          ? 'og-core · ble+wlan'
-          : 'og-core · ble+wlan+${wlan!.directMode}';
+  String get engine {
+    final w = wlan == null
+        ? ''
+        : wlan!.directMode == 'none'
+            ? '+wlan'
+            : '+wlan+${wlan!.directMode}';
+    final m = mt?.state == MtState.ready ? '+meshtastic' : '';
+    return 'og-core · ble$w$m';
+  }
 
   @override
   List<Contact> get contacts => _contacts;
@@ -163,7 +177,8 @@ class LiveBackend extends Backend with RustMedia {
             ? ' · ${tr.wifiNoNet}'
             : ' · ${tr.wifi} ${_wlanAddr.first}';
     final d = wlan == null || wlan!.directMode == 'none' ? '' : ' · ${tr.wifiDirect}';
-    return tr.status(st, '$w$d', nearby.length);
+    final m = mt?.state == MtState.ready ? ' · meshtastic' : '';
+    return tr.status(st, '$w$d$m', nearby.length);
   }
 
   @override
@@ -388,7 +403,25 @@ class LiveBackend extends Backend with RustMedia {
   Stats get stats => Stats(txFrames: _txFrames, txBytes: _txBytes, stored: radio.stored());
 
   @override
+  MeshtasticTransport? get meshtastic => mt;
+
+  @override
+  Future<void> meshtasticConnect(String device) async {
+    final m = mt;
+    if (m == null) return;
+    await kv.write('meshtastic', device);
+    await m.connect(device);
+  }
+
+  @override
+  Future<void> meshtasticForget() async {
+    await kv.write('meshtastic', '');
+    await mt?.disconnectDevice();
+  }
+
+  @override
   Future<void> dispose() async {
+    await _mtSub?.cancel();
     await _sub?.cancel();
     await ble.stop();
     if (ble case final MultiTransport m) await m.dispose();

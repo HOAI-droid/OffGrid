@@ -507,7 +507,7 @@ Das Ziel ist, das Meshtastic-Netz nicht zu stören, auch wenn beide auf denselbe
 
 | Region | Bereich | OGL-Vorschlag | Regeln |
 |---|---|---|---|
-| EU868 | 863–870 MHz | Hauptkanäle 868,0–868,6 MHz (125 kHz); **nur SOS** auch 869,4–869,65 MHz (500 mW, 10 %) | 1 % Duty-Cycle, 25 mW ERP im Hauptbereich. Meshtastic EU sitzt standardmäßig bei 869,525 MHz |
+| EU868 | 863–870 MHz | 869,85 MHz (250 kHz, 869,725–869,975) im Teilband 869,7–870 MHz (ERC 70-03 h1.9) | 1 % Duty-Cycle, 25 mW ERP. Abseits von LoRaWAN (868,1/868,3/868,5, TTN 867,1–867,9, RX2 869,525), Meshtastic (869,525) und MeshCore (869,618) |
 | US915 | 902–928 MHz | Kanal aus Netz-ID-Hash; Meshtastic-Standard-Slot und TTN-Subband 2 (903,9–905,3) ausgenommen; 500 kHz Bandbreite (digitale Modulation, kein Hopping nötig) | max. 1 W, Dwell-Regeln beachten |
 | AU915 / AS923 / IN865 / KR920 / CN470 | je Land | Tabelle in der App, gewählt bei der Einrichtung | landesspezifisch |
 | 2,4 GHz | weltweit | SX1280-Module (optional) | kein Duty-Cycle, aber kürzere Reichweite |
@@ -531,7 +531,7 @@ und spielt die passende auf.
 
 | Region | Kanal | BW | SF | Leistung | Sendezeit |
 |---|---|---|---|---|---|
-| EU868 | 868,4 MHz | 125 kHz | 9 | 14 dBm | 1 % |
+| EU868 | 869,85 MHz | 250 kHz | 9 | 14 dBm | 1 % |
 | US915 | 913,5 MHz | 500 kHz | 9 | 22 dBm | 10 % (freiwillig) |
 | AU915 | 921,5 MHz | 500 kHz | 9 | 22 dBm | 10 % (freiwillig) |
 | AS923 | 923,4 MHz | 125 kHz | 9 | 16 dBm | 1 % |
@@ -540,8 +540,11 @@ und spielt die passende auf.
 | RU864 | 868,9 MHz | 125 kHz | 9 | 14 dBm | 1 % |
 
 Gemeinsam: Sync-Wort `0x4F`, Präambel 16, CR 4/5, CRC an. Ein LoRa-Paket ist
-genau ein Mesh-Rahmen (≤ 200 B), ohne weiteren Kopf; das obere Halbbyte des
-ersten Bytes (Version 1) dient als Magic.
+genau ein Mesh-Rahmen (≤ 200 B) plus 4 B Anhang `[von 2][über 2]`; das obere
+Halbbyte des ersten Bytes (Version 1) dient als Magic. `von` ist die Kennung
+des sendenden Moduls (erste 2 B seines Schlüssels), `über` das Modul, das
+weiterfunken soll (`0xffff` = jedes, also fluten). Der Anhang bleibt zwischen
+den Modulen; die Handys bekommen nur den Rahmen.
 
 - **Zum Handy** ist das Modul ein gewöhnlicher BLE-Nachbar (Dienst `OG`, 6.1):
   Werbename `ogff` + 2 Bytes, damit immer das Handy verbindet; HELLO mit eigenem
@@ -553,6 +556,21 @@ ersten Bytes (Version 1) dient als Magic.
 - **Relais:** Funk → Funk mit Sprung + 1, solange `sprünge < reichweite`, nach
   einer Zufallspause (SOS 0,1–0,5 s, sonst 0,3–1,5 s × (1 + prio)). Wer
   inzwischen zwei Kopien gehört hat, schweigt (außer SOS).
+- **Gelernte Wege** (nach dem Vorbild von MeshCore, ohne Pfad im Mesh-Kopf):
+  Jedes Modul merkt sich je Nachricht, von welchem Modul es sie zuerst gehört
+  hat. Die Quittung (`Ack`, Bezug = letzte 2 B der Nachrichten-ID) geht
+  gerichtet genau dorthin zurück, Schritt für Schritt. Wer eine Quittung von
+  Modul X hört, lernt: das Ziel der quittierten Nachricht erreicht man über X.
+  Quittiert ein Handy am eigenen Modul, sitzt das Ziel „hier“. Danach gehen
+  `Data`/`Frag` an dieses Ziel gerichtet (`über` = nächstes Modul, kurze
+  Pause 30–150 ms); andere Module hören nur zu und geben an ihre Handys. Sitzt
+  das Ziel hier, geht nichts in die Luft. Quittungen gehen nur über Module
+  zurück, die die Nachricht weitergegeben haben. Kommt dieselbe Nachricht mit
+  größerer Reichweite wieder (zweiter Versuch des Handys, keine Quittung),
+  wird der Weg verworfen und geflutet. Wege verfallen nach 30 min, 64 pro Modul.
+  Rundsendungen (SOS, Sicherheit, Suche, Lagekarte) werden immer geflutet.
+  Im Test-Netz mit kurzem und langem Weg: erste Nachricht mit Quittung 10
+  Aussendungen, jede weitere 6; der Umweg schweigt.
 - **Nicht über Funk:** `SyncOffer`/`SyncReq` (Abgleich nur zwischen direkten Nachbarn).
 - **Sendezeit-Buch:** Eimer = Region-Anteil × 1 h. SOS darf ihn leeren,
   Prio 1 bis 20 % Rest, Prio 2–3 bis 50 % Rest. Schlange: 24 Rahmen, wichtigste
@@ -563,6 +581,35 @@ ersten Bytes (Version 1) dient als Magic.
   `/mesh` wie beim Handy, jeder Gast ist eine Verbindung vor Ort.
 - Noch nicht: Speichern und später Weitergeben auf dem Modul, Funkprofile
   (FAST/FAR/SOS), `airtime`-Anzeige in der App.
+
+#### 6.3.2 Meshtastic als zusätzlicher Weg (umgesetzt in `app/lib/net/meshtastic.dart`)
+
+Wer schon ein Meshtastic-Funkgerät hat, koppelt es im Mesh-Bildschirm mit dem
+Handy (Bluetooth, PIN vom Display oder 123456). Die App spricht dann die
+Meshtastic-Schnittstelle für Handy-Apps (Dienst `6ba1b218-…`, ToRadio/FromRadio/
+FromNum, Protobuf) und sieht das Gerät als **eine** Verbindung wie Bluetooth.
+
+- **Eigener Kanal:** Beim Verbinden liest die App die 8 Kanal-Plätze. Gibt es
+  schon einen Kanal `OffGrid`, nimmt sie ihn, sonst den ersten freien Platz
+  (1–7) und richtet ihn per `AdminMessage.set_channel` als Nebenkanal ein:
+  Name `OffGrid`, fester 32-Byte-Schlüssel (sha256 von
+  „OffGrid mesh ogp1 meshtastic channel“). Fremde Kanäle bleiben unberührt; sind
+  alle belegt, sagt die App das. Der Nebenkanal funkt auf Frequenz und Profil
+  des Hauptkanals, er stört also kein anderes Band.
+- **Paket:** jedes Stück der Verbindungsschicht (genau ein Rahmen, `[kopf][0x02][rahmen]`)
+  ist ein Meshtastic-Paket an alle, Port `PRIVATE_APP` (256), im Kanal `OffGrid`.
+  HELLO geht nicht hinaus; das Gerät ist kein Nachbar mit Profil.
+- **Nur Wichtiges:** SOS, Ack, „ich bin in Sicherheit“, Suche, Gefunden und
+  Nachrichten bis 160 B Rahmen. Keine Fragmente (Fotos, Sprache), kein
+  Abgleich, keine Lagekarte.
+- **Rücksicht auf das Meshtastic-Netz:** Sendebremse 5 Pakete am Stück, dann
+  eins pro 30 s (SOS ausgenommen); 3 Sprünge, SOS 5 mit hoher Priorität.
+  Meshtastic-Knoten ohne den Kanal leiten weiter (Standard), lesen aber nicht
+  mit; die Inhalte sind ohnehin Ende-zu-Ende verschlüsselt bzw. signiert.
+- Das Gerät wird gemerkt und beim nächsten Start wieder verbunden; reißt die
+  Verbindung ab, versucht es die App alle 15 s neu.
+- Noch nicht: MeshCore (gleiches Muster, eigenes Protokoll), lesbare Kopie von
+  SOS als Meshtastic-Textnachricht.
 
 ### 6.4 Funkgerät (UV-K5(8)) und Empfänger (ATS-20+)
 

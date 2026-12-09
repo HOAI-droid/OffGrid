@@ -76,6 +76,8 @@ class OgBlePlugin :
     private var binding: ActivityPluginBinding? = null
     /// WLAN ohne gemeinsames Netz (eigene Kanaele, siehe OgDirect).
     private var direct: OgDirect? = null
+    /// Meshtastic-Funkgeraet (eigene Kanaele, siehe OgMeshtastic).
+    private var meshtastic: OgMeshtastic? = null
 
     private var manager: BluetoothManager? = null
     private val adapter: BluetoothAdapter? get() = manager?.adapter
@@ -122,12 +124,15 @@ class OgBlePlugin :
         eventsCh.setStreamHandler(this)
         ctx.registerReceiver(stateReceiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
         direct = OgDirect(ctx, b.binaryMessenger)
+        meshtastic = OgMeshtastic(ctx, b.binaryMessenger)
     }
 
     override fun onDetachedFromEngine(b: FlutterPlugin.FlutterPluginBinding) {
         stopAll()
         direct?.dispose()
         direct = null
+        meshtastic?.dispose()
+        meshtastic = null
         methods.setMethodCallHandler(null)
         eventsCh.setStreamHandler(null)
         try { ctx.unregisterReceiver(stateReceiver) } catch (_: Exception) {}

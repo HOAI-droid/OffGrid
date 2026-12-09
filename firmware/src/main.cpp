@@ -127,6 +127,8 @@ static void loadIdentity() {
   snprintf(helloName, sizeof helloName, "lora-%02x%02x", pubKey[0], pubKey[1]);
   uint16_t variant = (uint16_t)((pubKey[2] << 8 | pubKey[3]) & 0x0fff);
   helloLen = encodeHello(helloPkt, pubKey, pubKey[4] % 12, variant, helloName);
+  // Kennung ueber Funk (fuer gelernte Wege), dieselben 2 B wie im Namen
+  relay.setId((uint16_t)(pubKey[0] << 8 | pubKey[1]));
 }
 
 // ---------------------------------------------------------------- Vor Ort
@@ -351,7 +353,9 @@ static void radioLoop() {
     int st = n <= sizeof b ? radio.readData(b, n) : RADIOLIB_ERR_PACKET_TOO_LONG;
     lastRssi = (int)radio.getRSSI();
     radio.startReceive();
-    if (st == RADIOLIB_ERR_NONE && relay.fromAir(b, n, millis(), esp_random())) toLocals(b, n, nullptr);
+    // Funkpaket = Rahmen + [von][ueber]; die Handys bekommen nur den Rahmen
+    size_t fl = 0;
+    if (st == RADIOLIB_ERR_NONE && relay.fromAirPacket(b, n, millis(), esp_random(), &fl)) toLocals(b, fl, nullptr);
   }
   uint32_t now = millis();
   if ((int32_t)(now - nextTxOk) < 0) return;
@@ -367,10 +371,12 @@ static void radioLoop() {
   }
   digitalWrite(LED_PIN, LED_ON);
   uint32_t t0 = millis();
-  radio.transmit(x->data, x->len);
+  uint8_t pkt[MAX_AIR];
+  size_t pn = relay.airPacket(x, pkt);
+  radio.transmit(pkt, pn);
   uint32_t took = millis() - t0;
   digitalWrite(LED_PIN, !LED_ON);
-  relay.sent(x, took > airMs(x->len) ? took : airMs(x->len));
+  relay.sent(x, took > airMs(pn) ? took : airMs(pn));
   rxFlag = false;  // TX-fertig meldet sich auf derselben Leitung
   radio.startReceive();
   nextTxOk = millis() + 20 + esp_random() % 80;
@@ -386,7 +392,8 @@ static void drawStatus() {
   oled.setFont(ArialMT_Plain_10);
   snprintf(l, sizeof l, "OffGrid LoRa  %s", REGION.id);
   oled.drawString(0, 0, l);
-  oled.drawString(0, 12, helloName);
+  snprintf(l, sizeof l, "%s  wege %u", helloName, (unsigned)relay.routes());
+  oled.drawString(0, 12, l);
   snprintf(l, sizeof l, "handys %d  gaeste %d", count(L_BLE), count(L_WS));
   oled.drawString(0, 24, l);
   snprintf(l, sizeof l, "rx %lu tx %lu  %d dBm", (unsigned long)relay.stats.rx, (unsigned long)relay.stats.tx, lastRssi);

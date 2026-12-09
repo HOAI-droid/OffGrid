@@ -24,7 +24,7 @@ Am einfachsten über die Flash-Seite im Browser (Chrome oder Edge am Rechner, US
 
 | Region | Länder (Auswahl) | Kanal | Leistung | Sendezeit |
 |---|---|---|---|---|
-| EU868 | EU, Schweiz, Norwegen, Großbritannien, Türkei, Ukraine, Südafrika … | 868,4 MHz, 125 kHz | 25 mW | 1 % |
+| EU868 | EU, Schweiz, Norwegen, Großbritannien, Türkei, Ukraine, Südafrika … | 869,85 MHz, 250 kHz | 25 mW | 1 % |
 | US915 | USA, Kanada, Mexiko | 913,5 MHz, 500 kHz | 158 mW | 10 % (freiwillig) |
 | AU915 | Australien, Neuseeland, Brasilien, Argentinien, Chile, Uruguay | 921,5 MHz, 500 kHz | 158 mW | 10 % (freiwillig) |
 | AS923 | Japan, Singapur, Thailand, Malaysia, Taiwan, Hongkong … | 923,4 MHz, 125 kHz | 40 mW | 1 % |
@@ -33,7 +33,9 @@ Am einfachsten über die Flash-Seite im Browser (Chrome oder Edge am Rechner, US
 | RU864 | Russland, Belarus, Kasachstan | 868,9 MHz, 125 kHz | 25 mW | 1 % |
 
 Alle Regionen funken mit SF9 und dem eigenen Sync-Wort `0x4F`, abseits der
-Meshtastic-Standardkanäle. Module verschiedener Regionen hören sich nicht.
+Meshtastic-Standardkanäle. In Europa liegt der Kanal im Teilband 869,7–870 MHz
+und damit auch abseits der LoRaWAN-Kanäle (868,1/868,3/868,5, TTN 867,1–867,9,
+Antwortkanal 869,525) und des MeshCore-Kanals (869,618). Module verschiedener Regionen hören sich nicht.
 Du bist dafür verantwortlich, dass Frequenz, Leistung und Antenne in deinem
 Land erlaubt sind.
 
@@ -57,6 +59,15 @@ Für den XIAO heißt die Umgebung `xiao_s3_wio`.
 - **Relais allein:** Ohne Handy (z. B. auf einem Dach oder Baum) funkt es weiter,
   was es hört. Dabei zählt es einen Sprung dazu und wartet kurz zufällig. Haben
   schon zwei andere dieselbe Nachricht weitergefunkt, schweigt es. SOS geht immer.
+- **Gelernte Wege (wie bei MeshCore):** Die erste Nachricht an jemanden wird
+  geflutet. Ihre Quittung läuft genau den Weg zurück, den die Nachricht gekommen
+  ist, und jedes Modul unterwegs merkt sich dabei, über welches Nachbarmodul das
+  Ziel erreichbar ist. Ab dann geht jede Nachricht an dieses Ziel gerichtet von
+  Modul zu Modul; nur das genannte Modul funkt weiter, alle anderen hören nur zu.
+  Sitzt das Ziel am eigenen Modul, geht gar nichts mehr in die Luft. Kommt keine
+  Quittung (das Handy versucht es dann mit mehr Reichweite), wird der Weg
+  vergessen und wieder geflutet. Wege verfallen nach 30 Minuten. Dafür hängt
+  jedes Modul an seine Funkpakete 4 Byte an: von wem, an wen (Handys sehen das nicht).
 - **Notfall-WLAN:** Das offene WLAN heißt `OffGrid SOS xxxx`. Wer sich verbindet,
   bekommt die Notfall-Seite angezeigt wie im Hotel-WLAN: Nachrichten,
   Notfallbausteine, SOS, „ich bin in Sicherheit“ und Personensuche, ohne App.

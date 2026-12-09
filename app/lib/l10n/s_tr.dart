@@ -362,6 +362,20 @@ class STr implements S {
   @override
   String get wifiDirect => 'doğrudan wifi';
   @override
+  String get mtInfo => 'bir meshtastic telsizi eşleştir: sos, "güvendeyim", arama ve kısa mesajlar o zaman meshtastic ağı üzerinden de gider, "OffGrid" adlı kendi kanalında. uygulama bunun için telsizde boş bir kanal yeri ayarlar. diğer meshtastic telsizleri okumadan iletir.';
+  @override
+  String get mtScan => '[ telsiz ara ]';
+  @override
+  String get mtStop => '[ aramayı durdur ]';
+  @override
+  String get mtNone => 'henüz telsiz bulunamadı. telsizde bluetooth açık mı?';
+  @override
+  String mtStatus(int state, String n, int s) => ['bağlı değil', '$n cihazına bağlanıyor ... (pin ekranda, yoksa 123456)', '$n ayarları okunuyor ...', 'bağlı: $n · kanal OffGrid (yer $s)', '$n: 8 kanal yerinin hepsi dolu. meshtastic uygulamasında birini boşalt.'][state];
+  @override
+  String mtStats(int a, int b, int c) => 'gönderilen $a · alınan $b · frenlenen $c';
+  @override
+  String get mtForget => 'bağlantıyı kes';
+  @override
   String radioUnavailable(String e) => 'telsiz kullanılamıyor: $e';
   @override
   String logStarted(String h, String adv) => '$h olarak başladı ($adv)';

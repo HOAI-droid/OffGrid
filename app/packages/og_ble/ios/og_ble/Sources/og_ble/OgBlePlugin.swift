@@ -44,6 +44,9 @@ public class OgBlePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   /// WLAN ohne gemeinsames Netz (eigene Kanaele, siehe OgDirect).
   private var direct: OgDirect?
 
+  /// Meshtastic-Funkgeraet (eigene Kanaele, siehe OgMeshtastic).
+  private var meshtastic: OgMeshtastic?
+
   public static func register(with registrar: FlutterPluginRegistrar) {
     let inst = OgBlePlugin()
     let m = FlutterMethodChannel(name: "offgrid/ble", binaryMessenger: registrar.messenger())
@@ -51,6 +54,7 @@ public class OgBlePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     let e = FlutterEventChannel(name: "offgrid/ble/events", binaryMessenger: registrar.messenger())
     e.setStreamHandler(inst)
     inst.direct = OgDirect.register(with: registrar)
+    inst.meshtastic = OgMeshtastic.register(with: registrar)
   }
 
   // MARK: Flutter

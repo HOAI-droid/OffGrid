@@ -7,6 +7,7 @@ import '../art/logos.dart';
 import '../ascii/theme.dart';
 import '../ascii/qr.dart';
 import '../ascii/widgets.dart';
+import '../net/meshtastic.dart';
 import '../net/share_native.dart';
 import '../backend/backend.dart';
 import '../backend/session.dart';
@@ -100,6 +101,7 @@ class MeshScreen extends StatelessWidget {
             : Column(children: [for (final n in near) _NearbyRow(n: n, store: store, myFingerprint: me.fingerprint)]),
       ),
       if (session.wlan != null) _WlanPanel(backend: b),
+      if (b.meshtastic != null) _MeshtasticPanel(backend: b),
       Text(tr.contactHint,
           style: ogStyle(10, Og.dim, height: 1.35)),
     ];
@@ -263,6 +265,48 @@ class _WlanPanelState extends State<_WlanPanel> {
           if (_msg != null) Text(_msg!, style: ogStyle(11, _ok ? a : Og.red)),
         ],
       ),
+    );
+  }
+}
+
+/// Meshtastic-Funkgeraet koppeln: suchen, waehlen, Zustand.
+class _MeshtasticPanel extends StatelessWidget {
+  const _MeshtasticPanel({required this.backend});
+  final Backend backend;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    final m = backend.meshtastic!;
+    final name = m.deviceName ?? m.device ?? '?';
+    return HatchPanel(
+      title: 'meshtastic',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (m.state == MtState.off) Text(tr.mtInfo, style: ogStyle(11, Og.mid, height: 1.35)),
+        if (m.state != MtState.off) ...[
+          Text(tr.mtStatus(m.state.index, name, m.slot ?? 0),
+              style: ogStyle(12, m.state == MtState.ready ? a : m.state == MtState.noSlot ? Og.amber : Og.text, height: 1.35)),
+          if (m.state == MtState.ready)
+            Text(tr.mtStats(m.sent, m.received, m.dropped), style: ogStyle(10, Og.dim)),
+          const SizedBox(height: 6),
+          OgButton(tr.mtForget, color: Og.red, minHeight: 40, onTap: backend.meshtasticForget),
+        ] else ...[
+          const SizedBox(height: 6),
+          OgButton(m.scanning ? tr.mtStop : tr.mtScan, filled: !m.scanning, minHeight: 40, onTap: () => m.scan(!m.scanning)),
+          if (m.scanning && m.found.isEmpty)
+            Frames(builder: (context, f) => Text('${tr.mtNone} ${'.' * (f ~/ 3 % 4)}', style: ogStyle(11, Og.dim))),
+          for (final d in m.found)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(children: [
+                Expanded(
+                  child: Text('${d.name}  ${_NearbyRow.bars(d.rssi)}', style: ogStyle(12, Og.bright)),
+                ),
+                OgButton(tr.connect, minHeight: 40, onTap: () => backend.meshtasticConnect(d.id)),
+              ]),
+            ),
+        ],
+      ]),
     );
   }
 }

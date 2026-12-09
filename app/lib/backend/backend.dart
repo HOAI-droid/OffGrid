@@ -1,3 +1,4 @@
+import '../net/meshtastic.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:convert';
@@ -334,6 +335,15 @@ abstract class Backend {
 
   /// WLAN: von Hand mit einem Handy verbinden (`ip` oder `ip:port`).
   Future<bool> wlanConnect(String address) async => false;
+
+  /// Meshtastic-Weg (Funkgeraet per Bluetooth), null wenn nicht moeglich.
+  MeshtasticTransport? get meshtastic => null;
+
+  /// Mit einem Meshtastic-Geraet koppeln und es fuer das naechste Mal merken.
+  Future<void> meshtasticConnect(String device) async {}
+
+  /// Meshtastic-Geraet trennen und vergessen.
+  Future<void> meshtasticForget() async {}
 
   Future<void> dispose() async {}
 }

@@ -360,6 +360,20 @@ class SFr implements S {
   @override
   String get wifiDirect => 'wifi direct';
   @override
+  String get mtInfo => 'associer une radio meshtastic : sos, « je suis en sécurité », recherche et messages courts passent alors aussi par le réseau meshtastic, dans un canal à part nommé « OffGrid ». l’app configure pour cela un emplacement de canal libre sur la radio. les autres radios meshtastic relaient sans lire.';
+  @override
+  String get mtScan => '[ chercher des radios ]';
+  @override
+  String get mtStop => '[ arrêter la recherche ]';
+  @override
+  String get mtNone => 'aucune radio trouvée pour l’instant. bluetooth activé sur la radio ?';
+  @override
+  String mtStatus(int state, String n, int s) => ['déconnecté', 'connexion à $n ... (le code pin est sur l’écran, sinon 123456)', 'lecture des réglages de $n ...', 'connecté : $n · canal OffGrid (emplacement $s)', '$n : les 8 emplacements de canal sont pris. libères-en un dans l’app meshtastic.'][state];
+  @override
+  String mtStats(int a, int b, int c) => 'envoyés $a · reçus $b · freinés $c';
+  @override
+  String get mtForget => 'déconnecter';
+  @override
   String radioUnavailable(String e) => 'radio indisponible : $e';
   @override
   String logStarted(String h, String adv) => 'démarré comme $h ($adv)';

@@ -10,6 +10,7 @@ import 'backend/storage.dart';
 import 'backend/web_store.dart';
 import 'l10n/strings.dart';
 import 'net/bonjour.dart';
+import 'net/meshtastic.dart';
 import 'net/wlan.dart';
 import 'screens/boot.dart';
 import 'screens/calc.dart';
@@ -33,6 +34,7 @@ Future<void> main() async {
       secret: KeychainSecret(),
       ble: kIsWeb ? null : OgBle(),
       wlan: kIsWeb ? null : WlanTransport(discovery: BonjourDiscovery(), direct: OgDirectWifi()),
+      mt: kIsWeb ? null : MeshtasticTransport(OgMeshtastic()),
       device: PluginDevice(),
       rust: rust,
       background: PluginBackground());

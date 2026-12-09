@@ -360,6 +360,20 @@ class SEs implements S {
   @override
   String get wifiDirect => 'wifi directo';
   @override
+  String get mtInfo => 'vincula una radio meshtastic: sos, "estoy a salvo", búsqueda y mensajes cortos viajan también por la red meshtastic, en un canal propio llamado "OffGrid". la app configura para ello un espacio de canal libre en la radio. otras radios meshtastic reenvían sin leer.';
+  @override
+  String get mtScan => '[ buscar radios ]';
+  @override
+  String get mtStop => '[ parar búsqueda ]';
+  @override
+  String get mtNone => 'aún no se encontró ninguna radio. ¿bluetooth activado en la radio?';
+  @override
+  String mtStatus(int state, String n, int s) => ['desconectado', 'conectando con $n ... (el pin está en la pantalla, si no 123456)', 'leyendo ajustes de $n ...', 'conectado: $n · canal OffGrid (espacio $s)', '$n: los 8 espacios de canal están ocupados. libera uno en la app meshtastic.'][state];
+  @override
+  String mtStats(int a, int b, int c) => 'enviados $a · recibidos $b · frenados $c';
+  @override
+  String get mtForget => 'desconectar';
+  @override
   String radioUnavailable(String e) => 'radio no disponible: $e';
   @override
   String logStarted(String h, String adv) => 'iniciado como $h ($adv)';

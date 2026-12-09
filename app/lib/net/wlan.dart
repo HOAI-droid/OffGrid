@@ -13,6 +13,8 @@ import 'dart:typed_data';
 
 import 'package:og_ble/og_ble.dart';
 
+import 'meshtastic.dart';
+
 /// Findet andere OffGrid-Handys im selben WLAN und macht sich selbst bekannt.
 abstract class WlanDiscovery {
   /// [found] mit Werbe-Name, Adresse und Port des anderen Handys.
@@ -122,7 +124,8 @@ class WlanTransport implements BleTransport {
   ServerSocket? _server;
   int _next = linkBase;
 
-  static bool isLink(int link) => link >= linkBase;
+  /// (Meshtastic liegt darueber, ab 0x40000000.)
+  static bool isLink(int link) => link >= linkBase && link < 0x40000000;
 
   /// `host`, `host:port`, `[ipv6]:port` oder `ipv6` → (host, port).
   static (String, int) parseAddress(String s) {
@@ -331,18 +334,21 @@ class WlanTransport implements BleTransport {
   }
 }
 
-/// Bluetooth und WLAN zusammen: Ereignisse beider, Senden je nach Verbindung.
+/// Bluetooth, WLAN und (wenn gekoppelt) Meshtastic zusammen: Ereignisse aller,
+/// Senden je nach Verbindung.
 class MultiTransport implements BleTransport {
-  MultiTransport(this.ble, this.wlan) {
+  MultiTransport(this.ble, this.wlan, {this.mt}) {
     _subs = [
       ble.events.listen(_ctl.add),
       // Der Bluetooth-Zustand gilt fuer die App; WLAN meldet keinen eigenen.
-      wlan.events.where((e) => e is! BleStateChanged).listen(_ctl.add),
+      if (wlan != null) wlan!.events.where((e) => e is! BleStateChanged).listen(_ctl.add),
+      if (mt != null) mt!.events.listen(_ctl.add),
     ];
   }
 
   final BleTransport ble;
-  final WlanTransport wlan;
+  final WlanTransport? wlan;
+  final MeshtasticTransport? mt;
   final _ctl = StreamController<BleEvent>.broadcast();
   late final List<StreamSubscription<BleEvent>> _subs;
 
@@ -351,37 +357,49 @@ class MultiTransport implements BleTransport {
 
   @override
   Future<void> advertise(String name, {bool lowPower = false, bool hidden = false, bool fast = false}) async {
-    await wlan.advertise(name, lowPower: lowPower, hidden: hidden, fast: fast);
+    await wlan?.advertise(name, lowPower: lowPower, hidden: hidden, fast: fast);
     await ble.advertise(name, lowPower: lowPower, hidden: hidden, fast: fast);
   }
 
   @override
   Future<void> start(String name) async {
     try {
-      await wlan.start(name);
+      await wlan?.start(name);
     } catch (e) {
       _ctl.add(BleLog('wlan: aus ($e)'));
     }
+    await mt?.start(name);
     await ble.start(name);
   }
 
   @override
   Future<void> stop() async {
-    await wlan.stop();
+    await wlan?.stop();
+    await mt?.stop();
     await ble.stop();
   }
 
   @override
-  Future<void> connect(String device) =>
-      device.startsWith(WlanTransport.prefix) || device.startsWith(WlanTransport.directPrefix)
-          ? wlan.connect(device)
-          : ble.connect(device);
+  Future<void> connect(String device) async {
+    final w = wlan, m = mt;
+    if (m != null && device.startsWith('mt:')) return m.connect(device);
+    if (w != null && (device.startsWith(WlanTransport.prefix) || device.startsWith(WlanTransport.directPrefix))) {
+      return w.connect(device);
+    }
+    return ble.connect(device);
+  }
+
+  BleTransport _of(int link) => MeshtasticTransport.isLink(link) && mt != null
+      ? mt!
+      : WlanTransport.isLink(link) && wlan != null
+          ? wlan!
+          : ble;
 
   @override
-  Future<void> disconnect(int link) => WlanTransport.isLink(link) ? wlan.disconnect(link) : ble.disconnect(link);
+  Future<void> disconnect(int link) => _of(link).disconnect(link);
 
   @override
-  Future<void> send(int link, Uint8List data) => WlanTransport.isLink(link) ? wlan.send(link, data) : ble.send(link, data);
+  Future<void> send(int link, Uint8List data) => _of(link).send(link, data);
 
   Future<void> dispose() async {
     for (final s in _subs) {

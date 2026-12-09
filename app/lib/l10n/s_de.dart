@@ -360,6 +360,20 @@ class SDe implements S {
   @override
   String get wifiDirect => 'wlan direkt';
   @override
+  String get mtInfo => 'ein meshtastic-funkgerät koppeln: sos, „ich bin in sicherheit“, suche und kurze nachrichten gehen dann auch über das meshtastic-netz, im eigenen kanal „OffGrid“. dafür richtet die app auf dem gerät einen freien kanal-platz ein. andere meshtastic-geräte leiten weiter, ohne mitzulesen.';
+  @override
+  String get mtScan => '[ geräte suchen ]';
+  @override
+  String get mtStop => '[ suche stoppen ]';
+  @override
+  String get mtNone => 'noch kein gerät gefunden. bluetooth am funkgerät an?';
+  @override
+  String mtStatus(int state, String n, int s) => ['getrennt', 'verbinde mit $n ... (pin steht auf dem display, sonst 123456)', 'lese einstellungen von $n ...', 'verbunden: $n · kanal OffGrid (platz $s)', '$n: alle 8 kanal-plätze belegt. einen in der meshtastic-app frei machen.'][state];
+  @override
+  String mtStats(int a, int b, int c) => 'gesendet $a · empfangen $b · gebremst $c';
+  @override
+  String get mtForget => 'trennen';
+  @override
   String radioUnavailable(String e) => 'funk nicht verfügbar: $e';
   @override
   String logStarted(String h, String adv) => 'gestartet als $h ($adv)';

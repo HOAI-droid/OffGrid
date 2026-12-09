@@ -26,7 +26,7 @@ static std::vector<uint8_t> frame(uint8_t kind, uint8_t prio, uint8_t hops, uint
   return f;
 }
 
-static uint32_t air(size_t n) { return loraAirMs(n, 9, 125.0f, 16); }
+static uint32_t air(size_t n) { return loraAirMs(n, 9, 250.0f, 16); }  // EU868: SF9, 250 kHz
 
 static void codec() {
   Codec a, b;
@@ -113,7 +113,7 @@ static void duty() {
   Relay r(0.01f);
   uint32_t t = 0;
   uint32_t a = air(200);
-  CHECK(a > 900 && a < 1500);  // SF9/125 kHz, 200 B ~ 1,2 s
+  CHECK(a > 450 && a < 750);  // SF9/250 kHz, 200 B ~ 0,6 s
   int bg = 0;
   for (uint32_t id = 1; id < 200; id++) {
     auto f = frame(K_DATA, 3, 0, 1, id, 200);
@@ -123,8 +123,8 @@ static void duty() {
     r.sent(x, air(x->len));
     bg++;
   }
-  // Hintergrund nur bis 50 % Rest: ~18 s / 1,2 s
-  CHECK(bg >= 12 && bg <= 17);
+  // Hintergrund nur bis 50 % Rest: ~18 s / 0,6 s
+  CHECK(bg >= 26 && bg <= 34);
   CHECK(r.used() > 0.45f && r.used() < 0.55f);
   int msg = 0;
   for (; msg < 100; msg++) {
@@ -135,7 +135,7 @@ static void duty() {
     r.sent(x, air(x->len));
   }
   std::printf("hintergrund %d, nachrichten %d\n", bg, msg);
-  CHECK(msg >= 8 && msg <= 13);  // Nachrichten bis 20 % Rest
+  CHECK(msg >= 17 && msg <= 25);  // Nachrichten bis 20 % Rest
   auto sos = frame(K_SOS, 0, 0, 2, 4242, 120);
   r.fromLocal(sos.data(), sos.size(), t);
   TxItem *x = r.next(t, air);
@@ -160,12 +160,178 @@ static void queueFull() {
   CHECK(r.stats.dropped == 6);
 }
 
+static std::vector<uint8_t> toDst(std::vector<uint8_t> f, uint8_t a, uint8_t b, uint8_t c) {
+  f[6] = a; f[7] = b; f[8] = c;
+  return f;
+}
+
+/// Quittung (Rueckweg) fuer Nachricht [ref].
+static std::vector<uint8_t> ackFor(uint32_t ref, uint32_t id) {
+  auto f = toDst(frame(K_ACK, 2, 0, 1, id, HEADER_LEN + 4), 0, 0, 0);
+  f[10] = 1; f[11] = (uint8_t)(ref >> 8); f[12] = (uint8_t)ref; f[13] = 1;
+  return f;
+}
+
+/// Was steht gerade in der Schlange (das einzige Element)?
+static TxItem *only(Relay &r, uint32_t t) {
+  CHECK(r.queued() == 1);
+  return r.next(t + 60000, air);
+}
+
+static void routes() {
+  Relay r(0.01f, 0x0002);
+  uint32_t t = 1000;
+  const uint8_t D[3] = {0x12, 0x34, 0x56};
+
+  // ohne Wissen: fluten
+  auto m = toDst(frame(K_DATA, 1, 1, 1, 0x0101), D[0], D[1], D[2]);
+  CHECK(r.fromAir(m.data(), m.size(), t, 0, 0x0001, ANY));
+  TxItem *x = only(r, t);
+  CHECK(x && x->via == ANY);
+  r.sent(x, 100);
+
+  // Quittung von Modul 3, gerichtet an uns: Weg lernen, zurueck an Modul 1
+  auto q = ackFor(0x0101, 0x9001);
+  CHECK(r.fromAir(q.data(), q.size(), t + 1000, 0, 0x0003, 0x0002));
+  const Route *w = r.routeTo(D, t + 1000);
+  CHECK(w && w->next == 0x0003 && r.stats.learned == 1);
+  x = only(r, t);
+  CHECK(x && x->via == 0x0001 && frameKind(x->data) == K_ACK);
+  r.sent(x, 100);
+
+  // naechste Nachricht ans selbe Ziel: gerichtet an Modul 3, ohne lange Pause
+  auto m2 = toDst(frame(K_DATA, 1, 1, 1, 0x0202), D[0], D[1], D[2]);
+  CHECK(r.fromAir(m2.data(), m2.size(), t + 2000, 0, 0x0001, ANY));
+  CHECK(r.next(t + 2000 + 160, air) != nullptr);
+  x = r.next(t + 2200, air);
+  CHECK(x && x->via == 0x0003 && frameHops(x->data) == 2);
+  r.sent(x, 100);
+  CHECK(r.stats.routed == 2);
+
+  // an ein anderes Modul gerichtet: nur zuhoeren, aber ans Handy geben
+  auto m3 = toDst(frame(K_DATA, 1, 2, 1, 0x0303), D[0], D[1], D[2]);
+  CHECK(r.fromAir(m3.data(), m3.size(), t + 3000, 0, 0x0005, 0x0009));
+  CHECK(r.queued() == 0 && r.stats.skipped == 1);
+  // zweiter Versuch (mehr Reichweite, geflutet): Weg vergessen, mitfluten
+  auto m3b = toDst(frame(K_DATA, 1, 2, 2, 0x0303), D[0], D[1], D[2]);
+  CHECK(r.fromAir(m3b.data(), m3b.size(), t + 4000, 0, 0x0005, ANY));
+  x = only(r, t + 4000);
+  CHECK(x && x->via == ANY && r.routeTo(D, t + 4000) == nullptr);
+  r.sent(x, 100);
+
+  // Quittung fuer etwas, das wir nie weitergegeben haben: nicht zurueck
+  auto other = ackFor(0x7777, 0x9002);
+  CHECK(r.fromAir(other.data(), other.size(), t + 5000, 0, 0x0003, ANY));
+  CHECK(r.queued() == 0);
+
+  // Ziel sitzt hier (sein Handy quittiert hier): nichts mehr in die Luft
+  const uint8_t H[3] = {0xaa, 0xbb, 0xcc};
+  auto d = toDst(frame(K_DATA, 1, 2, 1, 0x0404), H[0], H[1], H[2]);
+  CHECK(r.fromAir(d.data(), d.size(), t + 6000, 0, 0x0007, ANY));
+  r.sent(only(r, t + 6000), 100);
+  auto la = ackFor(0x0404, 0x9003);
+  CHECK(r.fromLocal(la.data(), la.size(), t + 7000));
+  x = only(r, t + 7000);
+  CHECK(x && x->via == 0x0007);  // Quittung gerichtet zurueck
+  r.sent(x, 100);
+  w = r.routeTo(H, t + 7000);
+  CHECK(w && w->next == HERE);
+  auto d2 = toDst(frame(K_DATA, 1, 2, 1, 0x0505), H[0], H[1], H[2]);
+  CHECK(r.fromAir(d2.data(), d2.size(), t + 8000, 0, 0x0007, ANY));  // ans Handy: ja
+  CHECK(r.queued() == 0);                                              // in die Luft: nein
+
+  // SOS und Rundsendungen: geflutet wie bisher, auch wenn an andere gerichtet waere
+  auto sos = toDst(frame(K_SOS, 0, 1, 2, 0x0606), 0xff, 0xff, 0xff);
+  CHECK(r.fromAir(sos.data(), sos.size(), t + 9000, 0, 0x0007, ANY));
+  x = only(r, t + 9000);
+  CHECK(x && x->via == ANY);
+  r.sent(x, 100);
+
+  // Funkpaket: Rahmen + [von][ueber], die Gegenseite liest es
+  auto m4 = toDst(frame(K_DATA, 1, 0, 1, 0x0808, 50), 0x21, 0x22, 0x23);
+  r.fromLocal(m4.data(), m4.size(), t + 10000);
+  x = r.next(t + 10000, air);
+  uint8_t pkt[MAX_AIR];
+  size_t pn = r.airPacket(x, pkt);
+  CHECK(pn == 54 && pkt[50] == 0x00 && pkt[51] == 0x02 && pkt[52] == 0xff && pkt[53] == 0xff);
+  Relay o(0.01f, 0x0009);
+  size_t fl = 0;
+  CHECK(o.fromAirPacket(pkt, pn, t + 10000, 0, &fl) && fl == 50);
+  CHECK(!o.fromAirPacket(pkt, 9, t + 10000, 0, &fl));  // zu kurz
+  // eigenes Echo wird nicht wieder aufgenommen
+  CHECK(!r.fromAirPacket(pkt, pn, t + 10000, 0, &fl));
+
+  // Wege verfallen nach 30 min
+  CHECK(r.routeTo(H, t + 7000 + Relay::ROUTE_MS) == nullptr);
+}
+
+/// Kleines Funknetz: zwei Wege von Modul 0 nach Modul 4, kurz ueber 1-2,
+/// lang ueber 3-5-6. Die erste Nachricht flutet, danach geht es nur noch
+/// gerichtet den gelernten Weg. Zaehlt Aussendungen.
+static void mesh() {
+  const int N = 7;
+  bool link[N][N] = {};
+  auto join = [&](int a, int b) { link[a][b] = link[b][a] = true; };
+  join(0, 1); join(1, 2); join(2, 4);
+  join(0, 3); join(3, 5); join(5, 6); join(6, 4);
+  std::vector<Relay> m;
+  for (int i = 0; i < N; i++) m.emplace_back(0.10f, (uint16_t)(0x0100 + i));
+  uint32_t seed = 12345;
+  auto rnd = [&]() { return seed = seed * 1103515245u + 12345u; };
+  uint32_t ackId = 0x8000;
+
+  struct Run { int tx; bool got, acked; int txBy[N]; };
+  auto send = [&](uint32_t id, uint32_t t0) {
+    Run res{0, false, false, {}};
+    auto f = toDst(frame(K_DATA, 1, 0, 1, id, 60), 0x0b, 0x0b, 0x0b);
+    m[0].fromLocal(f.data(), f.size(), t0);
+    for (uint32_t t = t0; t < t0 + 60000; t += 10) {
+      for (int i = 0; i < N; i++) {
+        TxItem *x = m[i].next(t, air);
+        if (!x) continue;
+        uint8_t pkt[MAX_AIR];
+        size_t pn = m[i].airPacket(x, pkt);
+        m[i].sent(x, air(pn));
+        res.tx++;
+        res.txBy[i]++;
+        for (int j = 0; j < N; j++) {
+          if (!link[i][j]) continue;
+          size_t fl = 0;
+          if (!m[j].fromAirPacket(pkt, pn, t, rnd(), &fl)) continue;
+          // Handy an Modul 4 bekommt die Nachricht und quittiert
+          if (j == 4 && frameKind(pkt) == K_DATA && !res.got) {
+            res.got = true;
+            auto a = ackFor(id, ackId++);
+            m[4].fromLocal(a.data(), a.size(), t);
+          }
+          // Handy an Modul 0 bekommt die Quittung
+          if (j == 0 && frameKind(pkt) == K_ACK) res.acked = true;
+        }
+      }
+    }
+    return res;
+  };
+
+  Run a = send(0x00010001, 0);
+  Run b = send(0x00020002, 100000);
+  std::printf("netz: erste nachricht %d aussendungen (mit quittung), zweite %d\n", a.tx, b.tx);
+  CHECK(a.got && a.acked);
+  CHECK(b.got && b.acked);
+  CHECK(b.tx < a.tx);
+  // der Umweg schweigt beim zweiten Mal ganz
+  CHECK(b.txBy[3] == 0 && b.txBy[5] == 0 && b.txBy[6] == 0);
+  // gerichtet: 0 -> 1 -> 2 -> 4 und zurueck 4 -> 2 -> 1
+  CHECK(b.tx == 6);
+}
+
 int main() {
   codec();
   hello();
   relay();
   duty();
   queueFull();
+  routes();
+  mesh();
   std::printf(fails ? "%d fehler\n" : "alles gut\n", fails);
   return fails ? 1 : 0;
 }

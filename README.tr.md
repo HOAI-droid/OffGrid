@@ -141,6 +141,9 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
 - ✅ **LoRa telsiz modülleri** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): kendi yazılımı, tarayıcıdan ülke seçerek yüklenir
   ([yükleme sayfası](https://hoai-droid.github.io/OffGrid/flash/)). Telefonlar Bluetooth ile bağlanır, mesajlar LoRa ile kilometrelerce gider.
   Tek başına modül bir aktarıcı olarak çalışır. Ayrıca açık bir **acil durum wifi'si**: bağlanan herkes acil durum sayfasını alır, uygulama olmadan
+- ✅ **Meshtastic telsizlerini de kullan:** mevcut bir Meshtastic telsizi *3 ağ* altında eşleştirilir. SOS, "güvendeyim",
+  kişi arama ve kısa mesajlar o zaman Meshtastic ağı üzerinden de gider, "OffGrid" adlı kendi kanalında,
+  frenli ve fotoğrafsız, öbür ağ zarar görmesin diye. MeshCore sonra gelecek
 - ✅ **Uygulamayı internetsiz paylaşma:** telefon kendi wifi'sini açar ve iki QR kod gösterir (wifi ve adres).
   Android'ler oradan tam uygulamayı indirir. iPhone'lar ve diğer herkes hemen tarayıcıdan katılır: mesajlar,
   acil durum cümleleri, SOS, "güvendeyim" ve kişi aramayla hafif bir acil durum sayfası (~250 KB). Tarayıcı,

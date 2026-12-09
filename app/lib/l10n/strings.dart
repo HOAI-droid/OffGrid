@@ -238,6 +238,16 @@ abstract class S {
   String get wifiNoNet;
   /// WLAN ohne gemeinsames Netz ist an (Wi-Fi Aware/Direct, Multipeer).
   String get wifiDirect;
+
+  // Meshtastic-Weg
+  String get mtInfo;
+  String get mtScan;
+  String get mtStop;
+  String get mtNone;
+  /// [state]: MtState.index (off, connecting, config, ready, noSlot).
+  String mtStatus(int state, String n, int s);
+  String mtStats(int a, int b, int c);
+  String get mtForget;
   String radioUnavailable(String e);
   String logStarted(String h, String adv);
   String logContact(String h);

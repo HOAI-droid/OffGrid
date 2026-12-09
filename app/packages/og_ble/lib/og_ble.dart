@@ -208,3 +208,46 @@ class OgDirectWifi implements DirectWifi {
     return a;
   }
 }
+
+/// Verbindung zu einem Meshtastic-Funkgeraet (dessen Bluetooth-Schnittstelle
+/// fuer Handy-Apps). Das Plugin bewegt nur die rohen Protobuf-Nachrichten:
+/// * [write] schreibt eine `ToRadio`-Nachricht,
+/// * jede `FromRadio`-Nachricht kommt als [BleData] (link 1),
+/// * [BleFound] meldet Geraete mit dem Meshtastic-Dienst,
+/// * [BleLinkUp] (link 1, chunk = nutzbare Bytes) / [BleLinkDown].
+abstract class MeshtasticRadio {
+  static const service = '6ba1b218-15a8-461f-9fa8-5dcae273eafd';
+  static const toRadio = 'f75c76d2-129e-4dad-a1dd-7866124401e7';
+  static const fromRadio = '2c55e69e-4993-11ed-b878-0242ac120002';
+  static const fromNum = 'ed9da18c-a800-4f66-a670-aa7547e34453';
+
+  Stream<BleEvent> get events;
+  Future<void> scan(bool on);
+  Future<void> connect(String device);
+  Future<void> disconnect();
+  Future<void> write(Uint8List toRadio);
+}
+
+/// Echte Umsetzung ueber die Kanaele `offgrid/meshtastic`.
+class OgMeshtastic implements MeshtasticRadio {
+  static const _m = MethodChannel('offgrid/meshtastic');
+  static const _e = EventChannel('offgrid/meshtastic/events');
+
+  Stream<BleEvent>? _events;
+
+  @override
+  Stream<BleEvent> get events =>
+      _events ??= _e.receiveBroadcastStream().map(parseEvent).where((e) => e != null).cast<BleEvent>();
+
+  @override
+  Future<void> scan(bool on) => _m.invokeMethod('scan', {'on': on});
+
+  @override
+  Future<void> connect(String device) => _m.invokeMethod('connect', {'device': device});
+
+  @override
+  Future<void> disconnect() => _m.invokeMethod('disconnect');
+
+  @override
+  Future<void> write(Uint8List toRadio) => _m.invokeMethod('write', {'data': toRadio});
+}

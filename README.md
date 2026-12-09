@@ -145,6 +145,9 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 - ✅ **LoRa-Funkmodule** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): eigene Firmware, Aufspielen im Browser mit Länderwahl
   ([Flash-Seite](https://hoai-droid.github.io/OffGrid/flash/)). Handys verbinden sich per Bluetooth, Nachrichten gehen kilometerweit per LoRa.
   Allein arbeitet das Modul als Relais. Dazu ein offenes **Notfall-WLAN**: Wer sich verbindet, bekommt die Notfall-Seite, ohne App
+- ✅ **Meshtastic-Geräte mitnutzen:** Ein vorhandenes Meshtastic-Funkgerät lässt sich unter *3 mesh* koppeln. SOS,
+  „ich bin in Sicherheit“, Personensuche und kurze Nachrichten gehen dann auch über das Meshtastic-Netz, in einem
+  eigenen Kanal „OffGrid“, gebremst und ohne Fotos, damit das fremde Netz nicht leidet. MeshCore folgt
 - ✅ **App weitergeben ohne Internet:** Das Handy startet ein eigenes WLAN und zeigt zwei QR-Codes
   (WLAN und Adresse). Android-Handys laden dort die ganze App. iPhones und alle anderen machen
   sofort im Browser mit: eine schlanke Notfall-Seite (~250 kB) mit Nachrichten, Notfallbausteinen,

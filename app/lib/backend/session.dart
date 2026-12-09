@@ -8,6 +8,7 @@ import 'package:og_ble/og_ble.dart';
 import '../l10n/strings.dart';
 import '../net/share_native.dart';
 import '../net/share_server.dart';
+import '../net/meshtastic.dart';
 import '../net/wlan.dart';
 import 'background.dart';
 import 'backend.dart';
@@ -26,6 +27,7 @@ class Session extends ChangeNotifier {
       required this.ble,
       required this.device,
       this.wlan,
+      this.mt,
       this.rust = true,
       this.background = const NoBackground()})
       : autoTick = true;
@@ -43,6 +45,7 @@ class Session extends ChangeNotifier {
         autoTick = false,
         ble = null,
         wlan = null,
+        mt = null,
         rust = false,
         _store = s {
     _watch();
@@ -57,6 +60,9 @@ class Session extends ChangeNotifier {
 
   /// WLAN von Handy zu Handy (nicht im Browser).
   final WlanTransport? wlan;
+
+  /// Meshtastic-Funkgeraet per Bluetooth (nicht im Browser).
+  final MeshtasticTransport? mt;
 
   /// GPS, Kamera, Mikrofon, Sensoren.
   final Device device;
@@ -215,7 +221,7 @@ class Session extends ChangeNotifier {
     error = null;
     if (mode == Mode.funk && canFunk) {
       try {
-        final b = await LiveBackend.open(ble: ble!, wlan: wlan, kv: kv, secret: secret);
+        final b = await LiveBackend.open(ble: ble!, wlan: wlan, mt: mt, kv: kv, secret: secret);
         _store = ChatStore(b, store: kv);
         await _store!.load();
         return;

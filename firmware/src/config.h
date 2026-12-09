@@ -80,9 +80,13 @@ static const Region REGION = {"IN865", 866.0f, 125.0f, 9, 22, 0.10f};
 static const Region REGION = {"RU864", 868.9f, 125.0f, 9, 14, 0.01f};
 #else
 // EU868 (auch Schweiz, Norwegen, Grossbritannien, Tuerkei ...): Teilband
-// 868,0-868,6 MHz, 25 mW ERP, 1 % Sendezeit. Meshtastic sitzt bei 869,525.
+// 869,7-870,0 MHz (ERC 70-03, h1.9): 25 mW ERP, 1 % Sendezeit. Mit 250 kHz
+// belegt der Kanal 869,725-869,975 MHz (doppelt so viele Nachrichten pro
+// Stunde wie mit 125 kHz, ~3 dB weniger Reichweite). Damit bleibt er weg von LoRaWAN
+// (868,1/868,3/868,5 und TTN 867,1-867,9), von der LoRaWAN-Antwort bei 869,525,
+// von Meshtastic (869,525) und von MeshCore (869,618, 62,5 kHz).
 #define OG_REGION_EU868 1
-static const Region REGION = {"EU868", 868.4f, 125.0f, 9, 14, 0.01f};
+static const Region REGION = {"EU868", 869.85f, 250.0f, 9, 14, 0.01f};
 #endif
 
 /// Eigenes Sync-Wort (Meshtastic 0x2B, LoRaWAN 0x12/0x34).
