@@ -25,7 +25,7 @@
 
 > **Durum:** erken geliştirme. Android için indirme bağlantısında bir test APK'sı var (her sürümde
 > otomatik derlenir, henüz gerçek cihazlarda denenmedi). Tarayıcı sürümü gerçek çekirdekle
-> çalışır ama kendisi yayın yapamaz (aşağıya bakın). iPhone için bir test sürümü (TestFlight) daha sonra gelecek.
+> çalışır ve bluetooth ile bir OffGrid telefonuna ya da LoRa modülüne bağlanır (Chrome/Edge). iPhone için bir test sürümü (TestFlight) daha sonra gelecek.
 
 ---
 
@@ -148,7 +148,9 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
   Android'ler oradan tam uygulamayı indirir. iPhone'lar ve diğer herkes hemen tarayıcıdan katılır: mesajlar,
   acil durum cümleleri, SOS, "güvendeyim" ve kişi aramayla hafif bir acil durum sayfası (~250 KB). Tarayıcı,
   ağın tam bir düğümüdür
-- ✅ Denemek için **tarayıcı sürümü** (WebAssembly'de gerçek Rust çekirdeği; kendisi yayın yapamaz ve bunu üstte söyler):
+- ✅ Denemek için **tarayıcı sürümü** (WebAssembly'de gerçek Rust çekirdeği). **Web Bluetooth** ile (Android, Windows, macOS,
+  Linux'ta Chrome/Edge) tarayıcı yakındaki bir OffGrid telefonuna ya da LoRa modülüne bağlanır ve ağın tam bir
+  düğümü olur. Safari/iPhone ve Firefox'ta Web Bluetooth yok; orada bir OffGrid telefonunun wifi ağı yardımcı olur. Dene:
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Altı dil:** Deutsch, English, Español, Français, Português, Türkçe. Uygulama telefonun dilini kullanır
   (yoksa İngilizce); kurulumda ya da *ben* altında değiştirilebilir. SOS ve onaylar kod olarak gider, herkes

@@ -229,8 +229,8 @@ class Stats {
 /// * [LiveBackend]: echter Knoten ueber Bluetooth.
 /// * [FakeBackend]: ohne Rust, fuer Widget-Tests.
 /// Was dem Funk fehlt: Bluetooth aus, keine Berechtigung, kein Bluetooth im
-/// Geraet, oder Browser (funkt nicht selbst).
-enum RadioIssue { off, unauthorized, unsupported, browser }
+/// Geraet, Browser ohne Web Bluetooth, oder (Browser) noch kein Geraet gewaehlt.
+enum RadioIssue { off, unauthorized, unsupported, browser, pick }
 
 abstract class Backend {
   /// Index 0 = ich.

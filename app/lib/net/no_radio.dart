@@ -29,3 +29,13 @@ class NoRadio implements BleTransport {
   @override
   Future<void> send(int link, Uint8List data) async {}
 }
+
+/// Transport, dessen Verbindungen der Nutzer selbst waehlt (Browser: Web
+/// Bluetooth zeigt eine Geraeteauswahl, Werben und Suchen gibt es nicht).
+abstract class PickTransport implements BleTransport {
+  /// Bluetooth ist da und an: [pick] kann eine Auswahl zeigen.
+  bool get canPick;
+
+  /// Geraeteauswahl zeigen und das gewaehlte Geraet verbinden.
+  Future<void> pick();
+}

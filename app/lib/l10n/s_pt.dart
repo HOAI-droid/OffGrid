@@ -721,10 +721,10 @@ class SPt implements S {
   String get statusTitle => 'estado';
 
   @override
-  List<String> get radioIssues => const ['o bluetooth está desligado – não é possível enviar mensagens', 'o offgrid não pode usar o bluetooth – não é possível enviar mensagens', 'este aparelho não tem bluetooth – as mensagens só vão por wi-fi', 'o navegador não transmite sozinho – entre no wi-fi de um celular com offgrid e abra a página dele'];
+  List<String> get radioIssues => const ['o bluetooth está desligado – não é possível enviar mensagens', 'o offgrid não pode usar o bluetooth – não é possível enviar mensagens', 'este aparelho não tem bluetooth – as mensagens só vão por wi-fi', 'este navegador não tem bluetooth – use chrome ou edge, ou o wi-fi de um celular com offgrid', 'conecte o navegador por bluetooth a um celular com offgrid ou um módulo lora por perto'];
 
   @override
-  List<String> get radioFixes => const ['ligar', 'permitir', '', ''];
+  List<String> get radioFixes => const ['ligar', 'permitir', '', '', 'conectar'];
 
   @override
   String get sosWaiting => 'S O S\n\naguardando\nconexão';

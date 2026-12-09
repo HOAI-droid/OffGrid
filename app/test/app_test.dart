@@ -843,6 +843,14 @@ void main() {
     expect(find.text(tr.radioIssues[RadioIssue.off.index]), findsNothing);
     expect(find.text(tr.sosWaiting), findsNothing);
     expect(find.text(tr.sosSent), findsOneWidget);
+
+    // browser: noch kein geraet gewaehlt -> gelbe leiste mit "verbinden"
+    fake.setRadio(issue: RadioIssue.pick, link: false);
+    store.tick(100);
+    await frames(t, 5);
+    await t.tap(find.text(tr.radioFixes[RadioIssue.pick.index]));
+    await t.pump();
+    expect(fake.fixes, 2);
     done();
   });
 }

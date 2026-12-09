@@ -721,10 +721,10 @@ class SEn implements S {
   String get statusTitle => 'status';
 
   @override
-  List<String> get radioIssues => const ['bluetooth is off – messages cannot be sent', 'offgrid may not use bluetooth – messages cannot be sent', 'this device has no bluetooth – messages only go over wifi', 'the browser cannot transmit by itself – join the wifi of an offgrid phone and open its page there'];
+  List<String> get radioIssues => const ['bluetooth is off – messages cannot be sent', 'offgrid may not use bluetooth – messages cannot be sent', 'this device has no bluetooth – messages only go over wifi', 'this browser has no bluetooth – use chrome or edge, or the wifi of an offgrid phone', 'connect the browser via bluetooth to an offgrid phone or lora module nearby'];
 
   @override
-  List<String> get radioFixes => const ['turn on', 'allow', '', ''];
+  List<String> get radioFixes => const ['turn on', 'allow', '', '', 'connect'];
 
   @override
   String get sosWaiting => 'S O S\n\nwaiting for\nconnection';

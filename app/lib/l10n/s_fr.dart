@@ -721,10 +721,10 @@ class SFr implements S {
   String get statusTitle => 'état';
 
   @override
-  List<String> get radioIssues => const ["le bluetooth est désactivé – impossible d'envoyer des messages", "offgrid n'a pas accès au bluetooth – impossible d'envoyer des messages", "cet appareil n'a pas de bluetooth – les messages passent seulement par le wifi", "le navigateur n'émet pas lui-même – rejoignez le wifi d'un téléphone offgrid et ouvrez sa page"];
+  List<String> get radioIssues => const ["le bluetooth est désactivé – impossible d'envoyer des messages", "offgrid n'a pas accès au bluetooth – impossible d'envoyer des messages", "cet appareil n'a pas de bluetooth – les messages passent seulement par le wifi", "ce navigateur n'a pas de bluetooth – utilisez chrome ou edge, ou le wifi d'un téléphone offgrid", 'connectez le navigateur en bluetooth à un téléphone offgrid ou un module lora à proximité'];
 
   @override
-  List<String> get radioFixes => const ['activer', 'autoriser', '', ''];
+  List<String> get radioFixes => const ['activer', 'autoriser', '', '', 'connecter'];
 
   @override
   String get sosWaiting => 'S O S\n\nen attente\nde connexion';

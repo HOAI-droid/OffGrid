@@ -25,7 +25,7 @@
 
 > **Status:** early development. There is a test APK for Android under the download link
 > (built automatically for every version, not yet tried on real devices). The browser
-> version runs the real core but cannot transmit by itself (see below). An iPhone test version
+> version runs the real core and connects via bluetooth to an OffGrid phone or LoRa module (Chrome/Edge). An iPhone test version
 > (TestFlight) will follow.
 
 ---
@@ -152,7 +152,9 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
   (Wi-Fi and address). Android phones download the full app there. iPhones and everything else join
   right away in the browser: a lean emergency page (~250 kB) with messages, emergency phrases, SOS,
   "I am safe" and people search. The browser is a node of its own in the mesh
-- ✅ **Browser version** (real Rust core as WebAssembly; it cannot transmit by itself and says so at the top):
+- ✅ **Browser version** (real Rust core as WebAssembly). Via **Web Bluetooth** (Chrome/Edge on Android, Windows,
+  macOS, Linux) the browser connects to an OffGrid phone or LoRa module nearby and becomes a full mesh node.
+  Safari/iPhone and Firefox have no Web Bluetooth; there the wifi of an OffGrid phone helps. Try it:
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Six languages:** Deutsch, English, Español, Français, Português, Türkçe. The app uses the phone's
   language (otherwise English); change it during setup or under *me*. SOS calls and receipts travel

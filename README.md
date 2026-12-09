@@ -25,7 +25,7 @@
 
 > **Stand:** frühe Entwicklung. Für Android gibt es eine Test-APK unter dem Download-Link
 > (bei jedem Stand automatisch gebaut, noch nicht auf echten Geräten erprobt). Die
-> Browser-Version läuft mit dem echten Kern, funkt aber nicht selbst (siehe unten).
+> Browser-Version läuft mit dem echten Kern und verbindet sich per Bluetooth mit einem OffGrid-Handy oder LoRa-Modul (Chrome/Edge).
 > Eine iPhone-Testversion (TestFlight) folgt.
 
 ---
@@ -152,7 +152,10 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
   (WLAN und Adresse). Android-Handys laden dort die ganze App. iPhones und alle anderen machen
   sofort im Browser mit: eine schlanke Notfall-Seite (~250 kB) mit Nachrichten, Notfallbausteinen,
   Notruf, „ich bin in Sicherheit“ und Personensuche. Der Browser ist dabei ein eigener Knoten im Mesh
-- ✅ **Browser-Version** (echter Rust-Kern als WebAssembly; funkt nicht selbst, die App sagt das oben an):
+- ✅ **Browser-Version** (echter Rust-Kern als WebAssembly). Per **Web Bluetooth** (Chrome/Edge auf Android,
+  Windows, macOS, Linux) verbindet sich der Browser mit einem OffGrid-Handy oder LoRa-Modul in der Nähe
+  und ist dann ein voller Knoten im Mesh. Safari/iPhone und Firefox können kein Web Bluetooth; dort hilft
+  das WLAN eines OffGrid-Handys. Zum Ausprobieren:
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Sechs Sprachen:** Deutsch, English, Español, Français, Português, Türkçe. Die App nimmt
   die Sprache des Handys (sonst Englisch); umstellen bei der Einrichtung oder unter *ich*.

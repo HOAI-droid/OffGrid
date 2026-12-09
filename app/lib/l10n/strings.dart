@@ -196,7 +196,7 @@ abstract class S {
   /// Titel des Funk-Zustands auf der Mesh-Seite.
   String get statusTitle;
 
-  /// Was dem Funk fehlt, je [RadioIssue] (off, unauthorized, unsupported, browser).
+  /// Was dem Funk fehlt, je [RadioIssue] (off, unauthorized, unsupported, browser, pick).
   List<String> get radioIssues;
 
   /// Knopf zur Abhilfe je [RadioIssue]; leer = kein Knopf.

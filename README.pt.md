@@ -25,7 +25,7 @@
 
 > **Estado:** desenvolvimento inicial. Para Android há um APK de teste no link de download
 > (gerado automaticamente a cada versão, ainda não testado em aparelhos reais). A versão para navegador
-> usa o núcleo real, mas não transmite sozinha (veja abaixo). Uma versão de teste para iPhone (TestFlight) virá depois.
+> usa o núcleo real e se conecta por bluetooth a um celular com OffGrid ou um módulo LoRa (Chrome/Edge). Uma versão de teste para iPhone (TestFlight) virá depois.
 
 ---
 
@@ -151,7 +151,9 @@ Telas reais do app (geradas automaticamente pelos testes; o app estava em alemã
   endereço). Androids baixam ali o app completo. iPhones e todos os outros participam na hora pelo
   navegador: uma página de emergência leve (~250 KB) com mensagens, frases de emergência, SOS,
   "estou seguro" e busca de pessoas. O navegador é um nó completo da malha
-- ✅ **Versão para navegador** (núcleo Rust real em WebAssembly; não transmite sozinha e avisa no topo):
+- ✅ **Versão para navegador** (núcleo Rust real em WebAssembly). Com **Web Bluetooth** (Chrome/Edge no Android, Windows,
+  macOS, Linux) o navegador se conecta a um celular com OffGrid ou um módulo LoRa por perto e vira um nó
+  completo da malha. Safari/iPhone e Firefox não têm Web Bluetooth; aí ajuda o wi-fi de um celular com OffGrid. Experimentar:
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Seis idiomas:** Deutsch, English, Español, Français, Português, Türkçe. O app usa o idioma do celular
   (senão inglês); dá para trocar na configuração ou em *eu*. SOS e confirmações viajam como códigos, cada um

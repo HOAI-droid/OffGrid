@@ -25,7 +25,7 @@
 
 > **Estado:** desarrollo temprano. Para Android hay un APK de prueba en el enlace de descarga
 > (se genera automáticamente en cada versión, aún sin probar en dispositivos reales). La versión
-> de navegador usa el núcleo real, pero no transmite por sí misma (ver abajo). Una versión de prueba para
+> de navegador usa el núcleo real y se conecta por bluetooth a un móvil OffGrid o un módulo LoRa (Chrome/Edge). Una versión de prueba para
 > iPhone (TestFlight) llegará más adelante.
 
 ---
@@ -153,7 +153,9 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
   dirección). Los Android descargan ahí la app completa. iPhones y todo lo demás participan al instante en
   el navegador: una página de emergencia ligera (~250 kB) con mensajes, frases de emergencia, SOS,
   "estoy a salvo" y búsqueda de personas. El navegador es un nodo más de la malla
-- ✅ **Versión de navegador** (núcleo Rust real en WebAssembly; no transmite por sí misma y lo indica arriba):
+- ✅ **Versión de navegador** (núcleo Rust real en WebAssembly). Con **Web Bluetooth** (Chrome/Edge en Android, Windows,
+  macOS, Linux) el navegador se conecta a un móvil OffGrid o un módulo LoRa cercano y es un nodo completo de
+  la malla. Safari/iPhone y Firefox no tienen Web Bluetooth; ahí ayuda el wifi de un móvil OffGrid. Probar:
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Seis idiomas:** Deutsch, English, Español, Français, Português, Türkçe. La app usa el idioma del móvil
   (si no, inglés); se cambia en la configuración o en *yo*. SOS y confirmaciones viajan como códigos por

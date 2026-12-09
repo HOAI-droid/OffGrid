@@ -721,10 +721,10 @@ class SEs implements S {
   String get statusTitle => 'estado';
 
   @override
-  List<String> get radioIssues => const ['el bluetooth está apagado – no se pueden enviar mensajes', 'offgrid no puede usar bluetooth – no se pueden enviar mensajes', 'este dispositivo no tiene bluetooth – los mensajes solo van por wifi', 'el navegador no transmite por sí mismo – conéctate al wifi de un móvil offgrid y abre allí su página'];
+  List<String> get radioIssues => const ['el bluetooth está apagado – no se pueden enviar mensajes', 'offgrid no puede usar bluetooth – no se pueden enviar mensajes', 'este dispositivo no tiene bluetooth – los mensajes solo van por wifi', 'este navegador no tiene bluetooth – usa chrome o edge, o el wifi de un móvil offgrid', 'conecta el navegador por bluetooth a un móvil offgrid o un módulo lora cercano'];
 
   @override
-  List<String> get radioFixes => const ['activar', 'permitir', '', ''];
+  List<String> get radioFixes => const ['activar', 'permitir', '', '', 'conectar'];
 
   @override
   String get sosWaiting => 'S O S\n\nesperando\nconexión';

@@ -721,10 +721,10 @@ class SDe implements S {
   String get statusTitle => 'zustand';
 
   @override
-  List<String> get radioIssues => const ['bluetooth ist aus – nachrichten können nicht gesendet werden', 'offgrid darf bluetooth nicht nutzen – nachrichten können nicht gesendet werden', 'dieses gerät hat kein bluetooth – nachrichten gehen nur über wlan', 'der browser funkt nicht selbst – verbinde dich mit dem wlan eines offgrid-handys und öffne dort die seite'];
+  List<String> get radioIssues => const ['bluetooth ist aus – nachrichten können nicht gesendet werden', 'offgrid darf bluetooth nicht nutzen – nachrichten können nicht gesendet werden', 'dieses gerät hat kein bluetooth – nachrichten gehen nur über wlan', 'dieser browser kann kein bluetooth – nutze chrome oder edge, oder das wlan eines offgrid-handys', 'verbinde den browser per bluetooth mit einem offgrid-handy oder lora-modul in der nähe'];
 
   @override
-  List<String> get radioFixes => const ['einschalten', 'erlauben', '', ''];
+  List<String> get radioFixes => const ['einschalten', 'erlauben', '', '', 'verbinden'];
 
   @override
   String get sosWaiting => 'S O S\n\nwartet auf\nverbindung';

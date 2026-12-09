@@ -486,6 +486,15 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
   - Das HELLO verrät den öffentlichen Schlüssel allen in Reichweite. Später könnte es nur noch Kontakten gegenüber vollständig sein.
   - Im iOS-Hintergrund fehlt der Werbe-Name. Dann kann sich nur das andere Gerät verbinden.
 
+#### 6.1.1 Browser (Web Bluetooth)
+
+- Chrome und Edge (Android, Windows, macOS, Linux) können über Web Bluetooth nur Zentrale sein. Der Browser wirbt nicht und sucht nicht selbst.
+- Der Nutzer wählt ein Gerät in der Auswahl des Browsers (Filter: OffGrid-Dienst `4f470001-…`). Das kann ein OffGrid-Handy oder ein OffGrid-LoRa-Modul sein. Browser untereinander gehen nicht.
+- Ablauf wie bei Handys: Benachrichtigungen auf `TX` einschalten (erst dann legt die Gegenstelle die Verbindung an), dann HELLO und Mesh-Abgleich über `RX`.
+- Web Bluetooth verrät die ausgehandelte MTU nicht. Der Browser schreibt deshalb Stücke von höchstens 20 B; die Gegenstelle sendet in ihrer eigenen Stückgröße.
+- Reißt die Verbindung ab, versucht der Browser es einige Male neu, ohne neue Auswahl.
+- Safari (iPhone) und Firefox können kein Web Bluetooth. Dort bleibt das WLAN eines OffGrid-Handys (6.2).
+
 ### 6.2 WLAN
 
 | Paar | Verfahren |

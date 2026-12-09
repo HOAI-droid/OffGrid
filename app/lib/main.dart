@@ -11,6 +11,7 @@ import 'backend/web_store.dart';
 import 'l10n/strings.dart';
 import 'net/bonjour.dart';
 import 'net/meshtastic.dart';
+import 'net/web_ble.dart';
 import 'net/wlan.dart';
 import 'screens/boot.dart';
 import 'screens/calc.dart';
@@ -20,12 +21,12 @@ import 'src/rust/frb_generated.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Im Browser: kein eigenes Bluetooth/WLAN (der Funk-Zustand sagt das an),
-  // Speicher im localStorage
+  // Im Browser: Bluetooth nur ueber die Geraeteauswahl (Web Bluetooth), kein
+  // WLAN; Speicher im localStorage
   final session = Session(
       kv: kIsWeb ? WebStore() : FileStore(),
       secret: KeychainSecret(),
-      ble: kIsWeb ? null : OgBle(),
+      ble: kIsWeb ? WebBleTransport(browserGatt()!) : OgBle(),
       wlan: kIsWeb ? null : WlanTransport(discovery: BonjourDiscovery(), direct: OgDirectWifi()),
       mt: kIsWeb ? null : MeshtasticTransport(OgMeshtastic()),
       device: PluginDevice(),

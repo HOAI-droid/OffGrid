@@ -723,10 +723,10 @@ class STr implements S {
   String get statusTitle => 'durum';
 
   @override
-  List<String> get radioIssues => const ['bluetooth kapalı – mesaj gönderilemiyor', 'offgrid bluetooth kullanamıyor – mesaj gönderilemiyor', 'bu cihazda bluetooth yok – mesajlar yalnızca wifi üzerinden gider', 'tarayıcı kendisi yayın yapamaz – bir offgrid telefonunun wifi ağına bağlan ve sayfasını orada aç'];
+  List<String> get radioIssues => const ['bluetooth kapalı – mesaj gönderilemiyor', 'offgrid bluetooth kullanamıyor – mesaj gönderilemiyor', 'bu cihazda bluetooth yok – mesajlar yalnızca wifi üzerinden gider', 'bu tarayıcıda bluetooth yok – chrome ya da edge kullan, ya da bir offgrid telefonunun wifi ağını', 'tarayıcıyı bluetooth ile yakındaki bir offgrid telefonuna ya da lora modülüne bağla'];
 
   @override
-  List<String> get radioFixes => const ['aç', 'izin ver', '', ''];
+  List<String> get radioFixes => const ['aç', 'izin ver', '', '', 'bağlan'];
 
   @override
   String get sosWaiting => 'S O S\n\nbağlantı\nbekleniyor';

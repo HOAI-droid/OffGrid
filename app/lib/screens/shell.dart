@@ -215,7 +215,8 @@ class RadioBar extends StatelessWidget {
       container: true,
       child: Container(
         width: double.infinity,
-        color: Og.red,
+        // Fehler rot; im Browser "bitte waehlen" gelb (kein Fehler, ein Schritt)
+        color: issue == RadioIssue.pick ? Og.amber : Og.red,
         padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 8, 8, 8),
         child: Row(children: [
           Expanded(child: Text(tr.radioIssues[issue.index], style: ogStyle(13, Og.bg, bold: true, height: 1.3))),
@@ -230,7 +231,7 @@ class RadioBar extends StatelessWidget {
                   alignment: Alignment.center,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(color: Og.bg, border: Border.all(color: Og.bg)),
-                  child: Text(fix, style: ogStyle(13, Og.red, bold: true)),
+                  child: Text(fix, style: ogStyle(13, issue == RadioIssue.pick ? Og.amber : Og.red, bold: true)),
                 ),
               ),
             ),

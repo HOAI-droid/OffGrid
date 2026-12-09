@@ -170,18 +170,29 @@ class LiveBackend extends Backend with RustMedia {
   List<String> get log => _log;
 
   @override
-  RadioIssue? get radioIssue => switch (_state) {
-        BleState.off => RadioIssue.off,
-        BleState.unauthorized => RadioIssue.unauthorized,
-        BleState.unsupported => ble is NoRadio ? RadioIssue.browser : RadioIssue.unsupported,
-        _ => null,
-      };
+  RadioIssue? get radioIssue {
+    final b = ble;
+    return switch (_state) {
+      BleState.off => RadioIssue.off,
+      BleState.unauthorized => RadioIssue.unauthorized,
+      BleState.unsupported => b is NoRadio || b is PickTransport ? RadioIssue.browser : RadioIssue.unsupported,
+      // Browser: werben und suchen geht nicht, also selbst ein Geraet waehlen
+      BleState.on when b is PickTransport && b.canPick && _up.isEmpty => RadioIssue.pick,
+      _ => null,
+    };
+  }
 
   @override
   bool get connected => _up.isNotEmpty;
 
   @override
   Future<void> fixRadio() async {
+    final b = ble;
+    if (b is PickTransport) {
+      // Browser: Bluetooth einschalten kann die Seite nicht, nur waehlen
+      if (b.canPick) await b.pick();
+      return;
+    }
     switch (_state) {
       case BleState.off:
         await OgBle.openSettings(bluetooth: true);
