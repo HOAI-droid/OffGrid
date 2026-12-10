@@ -777,3 +777,52 @@ fn repeated_sos_from_one_sender_is_shown_but_not_reflooded() {
     s.run(5_000);
     assert_eq!(count(&s, 3), 2, "nach der pause wieder weitergeleitet");
 }
+
+#[test]
+fn handed_only_when_a_neighbour_got_it() {
+    let mut s = Sim::new(3, 31);
+    s.all_contacts();
+    // allein: die Nachricht wartet
+    let id = s.send(0, 2, &text("hallo"));
+    s.run(5_000);
+    assert!(!s.events[0]
+        .iter()
+        .any(|e| matches!(e, Event::Handed { .. })));
+    // ein Nachbar kommt: beim Abgleich geht sie raus, genau ein Ereignis je Verbindung
+    s.connect(0, 1, lora());
+    s.run(10_000);
+    let handed: Vec<_> = s.events[0]
+        .iter()
+        .filter(|e| matches!(e, Event::Handed { msg_id, .. } if *msg_id == id))
+        .collect();
+    assert_eq!(handed.len(), 1, "{handed:?}");
+    // weiter bis zum Empfaenger: zugestellt, kein weiteres Handed von 0
+    s.connect(1, 2, lora());
+    s.run(60_000);
+    assert!(s.events[0].contains(&Event::Delivered { msg_id: id }));
+    assert_eq!(
+        s.events[0]
+            .iter()
+            .filter(|e| matches!(e, Event::Handed { .. }))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn handed_for_a_big_message_names_the_whole() {
+    let mut s = Sim::chain(2, 32, lora());
+    let big = image(900);
+    let before = s.tx_frames;
+    let id = s.send(0, 1, &big);
+    s.run(30_000);
+    assert!(s.tx_frames - before > 3, "fragmentiert");
+    let ids: Vec<_> = s.events[0]
+        .iter()
+        .filter_map(|e| match e {
+            Event::Handed { msg_id, .. } => Some(*msg_id),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ids, vec![id]);
+}

@@ -660,6 +660,9 @@ class LiveBackend extends Backend with RustMedia {
 
   // -------------------------------------------------------------- Rust -> App
 
+  /// Verbindung zu einem LoRa-Modul (dort gehen Foto und Sprache nicht weiter).
+  bool _isModule(int link) => _nearby[link]?.module ?? false;
+
   void _onRadio(rs.RadioEvent e) {
     switch (e.kind) {
       case rs.RadioEventKind.neighbor:
@@ -721,6 +724,8 @@ class LiveBackend extends Backend with RustMedia {
         _pending.add(MeshEv(EvKind.delivered, msgId: e.msgId));
       case rs.RadioEventKind.read:
         _pending.add(MeshEv(EvKind.read, msgId: e.msgId));
+      case rs.RadioEventKind.handed:
+        _pending.add(MeshEv(EvKind.handed, msgId: e.msgId, module: _isModule(e.link)));
       case rs.RadioEventKind.sosHelp:
         _pending.add(MeshEv(EvKind.sosHelp, msgId: e.msgId, hops: e.hops));
       case rs.RadioEventKind.sosContact:

@@ -78,6 +78,12 @@ pub enum Event {
     Read {
         msg_id: [u8; 4],
     },
+    /// Eigene Nachricht hat dieses Handy verlassen: erstmals an `link`
+    /// uebergeben (je Verbindung einmal). Ab hier ist sie unterwegs.
+    Handed {
+        msg_id: [u8; 4],
+        link: LinkId,
+    },
     Trace {
         msg_id: [u8; 4],
         hops: Vec<TraceHop>,
@@ -414,6 +420,9 @@ pub struct Node {
     acks: BTreeMap<LinkId, (u64, Vec<(u16, AckState)>)>,
     actions: Vec<Action>,
     events: Vec<Event>,
+    /// eigene Nachrichten (bzw. Ganzes bei Fragmenten), die schon an diese
+    /// Verbindung gingen
+    handed: BTreeSet<([u8; 4], LinkId)>,
     /// Sicherheitsmeldungen: neueste je Absender, mit Empfangszeit
     safes: HashMap<PublicId, (Safe, u64)>,
     /// geplante Wiederholungen auf eine Suche hin: (absender, zeit) -> faellig
@@ -539,6 +548,7 @@ impl Node {
             bloom_sent: HashSet::new(),
             sync_open: HashMap::new(),
             pending: BTreeMap::new(),
+            handed: BTreeSet::new(),
             acks: BTreeMap::new(),
             actions: vec![],
             events: vec![],
@@ -586,10 +596,54 @@ impl Node {
         }
     }
     pub fn take_actions(&mut self) -> Vec<Action> {
+        self.note_handed();
         std::mem::take(&mut self.actions)
     }
     pub fn take_events(&mut self) -> Vec<Event> {
+        self.note_handed();
         std::mem::take(&mut self.events)
+    }
+
+    /// Ausgehende Rahmen ansehen: eigene Nachricht erstmals an eine
+    /// Verbindung → [`Event::Handed`].
+    fn note_handed(&mut self) {
+        let mut new = vec![];
+        for a in &self.actions {
+            let (frame, links): (&[u8], Vec<LinkId>) = match a {
+                Action::Send { link, frame } => (frame, vec![*link]),
+                Action::Broadcast { frame, except } => (
+                    frame,
+                    self.links
+                        .iter()
+                        .copied()
+                        .filter(|l| Some(*l) != *except)
+                        .collect(),
+                ),
+            };
+            if links.is_empty() || frame.len() < wire::HEADER_LEN {
+                continue;
+            }
+            let Ok((h, _)) = Header::decode(frame) else {
+                continue;
+            };
+            if !matches!(h.kind, Kind::Data | Kind::Frag) {
+                continue;
+            }
+            let Some(o) = self.outbox.get(&h.msg_id) else {
+                continue;
+            };
+            let id = o.group.unwrap_or(h.msg_id);
+            for l in links {
+                if self.links.contains(&l) && !self.handed.contains(&(id, l)) {
+                    new.push((id, l));
+                }
+            }
+        }
+        for (id, link) in new {
+            if self.handed.insert((id, link)) {
+                self.events.push(Event::Handed { msg_id: id, link });
+            }
+        }
     }
     /// Obergrenze fuer getragene Rahmen aendern (Browser: wenig Platz) und
     /// sofort einhalten.
@@ -2226,6 +2280,9 @@ impl Node {
             return;
         }
         self.gc_at = now + GC_EVERY_MS;
+        let (outbox, groups) = (&self.outbox, &self.groups_out);
+        self.handed
+            .retain(|(id, _)| outbox.contains_key(id) || groups.contains_key(id));
         self.founds
             .retain(|_, f| now < f.time_s as u64 * 1000 + FOUND_KEEP_MS);
         self.marks.retain(|_, m| m.expires_ms() > now);

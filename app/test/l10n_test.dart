@@ -28,7 +28,7 @@ void main() {
       final why = l.name;
       expect(x.tabs.length, 4, reason: why);
       expect(x.compass.length, 8, reason: why);
-      expect(x.receipts.length, 4, reason: why);
+      expect(x.receipts.length, Receipt.values.length, reason: why);
       expect(x.sosCodes.length, sosBuriedCode + 1, reason: 'letzter = verschuettet ($why)');
       expect(x.buriedTips.length, 4, reason: why);
       expect(x.attachMenu.length, 7, reason: why);
@@ -46,7 +46,7 @@ void main() {
       expect(x.logoNames.length, logoStyles.length, reason: why);
       expect(x.accentNames.length, 5, reason: why);
       expect(x.strengthWords.length, 3, reason: why);
-      expect(x.help.length, 8, reason: why);
+      expect(x.help.length, 9, reason: why);
       expect(x.bleStates.length, 5, reason: why);
       expect(x.profileNames.keys, ['eco', 'normal', 'detail'], reason: why);
       expect(x.profileInfo.keys, ['eco', 'normal', 'detail'], reason: why);
@@ -79,6 +79,7 @@ void main() {
         x.safePeopleN(0), x.safePeopleN(1), x.safePeopleN(4), x.safeName, x.safeWithPos, x.safeSend,
         x.safeSent('12:40'), x.seekHint, x.seekSend, x.seekSent('anna'), x.seekTooShort, x.safeInNet(3),
         x.seekingYou('anna'), x.seekingYouAct,
+        x.receiptLegend, x.waitNoOne, x.longWay('anna'), x.failedInfo('anna'), x.resendBtn, x.receiptTitle, x.receiptSentAt,
       ];
       for (final t in all) {
         expect(t.trim(), isNotEmpty, reason: l.name);
@@ -90,6 +91,8 @@ void main() {
       expect(x.chatWith('anna', 2), contains('2'));
       expect(x.addBody('b31c 0e4a', 'ben', '5a21 77c0'), allOf(contains('b31c 0e4a'), contains('5a21 77c0')));
       expect(x.myAddress('192.168.1.5:47474'), contains('192.168.1.5:47474'));
+      expect(x.longWay('anna'), contains('anna'));
+      expect(x.failedInfo('anna'), contains('anna'));
     }
   });
 

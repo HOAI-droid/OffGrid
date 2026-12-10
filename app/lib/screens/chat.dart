@@ -267,13 +267,21 @@ class _Bubble extends StatelessWidget {
     final meta = m.out
         ? '${hhmm(m.at)} · ${m.bytes} b · ${receiptMark(m.receipt)} ${tr.receipts[m.receipt.index]}'
         : '${hhmm(m.at)} · ${tr.hops(m.hops)}';
-    final metaColor = m.out && m.receipt == Receipt.read ? a : Og.dim;
+    final metaColor = !m.out
+        ? Og.dim
+        : switch (m.receipt) {
+            Receipt.read => a,
+            Receipt.failed => Og.red,
+            Receipt.waiting => Og.amber,
+            _ => Og.dim,
+          };
+    final hint = m.out ? _hint(m) : null;
     final Widget body = m.attach != null
         ? AttachBody(m: m, store: store, peer: peer, device: device)
         : m.sticker != null
         ? _StickerView(stickers[m.sticker! % stickers.length], color: m.out ? a : Og.text)
         : Text(m.text, style: ogStyle(13, m.out ? Og.bright : Og.text, height: 1.35));
-    return Align(
+    final bubble = Align(
       alignment: m.out ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .82),
@@ -289,21 +297,92 @@ class _Bubble extends StatelessWidget {
             children: [
               if (!m.out) Text(name, style: ogStyle(10, a)),
               body,
-              // Foto, Sprache, Skizze gehen nicht ueber LoRa: ehrlich sagen, worauf es wartet
-              if (store.waitsOffLora(m))
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(tr.notOverLora, style: ogStyle(10, Og.amber)),
-                ),
               const SizedBox(height: 3),
               Text(meta,
                   style: ogStyle(10, metaColor).copyWith(
                     shadows: m.out && m.receipt == Receipt.read ? [Shadow(color: a, blurRadius: 6)] : null,
                   )),
+              // was die Lage ist und was hilft
+              if (hint != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(hint,
+                      textAlign: TextAlign.right,
+                      style: ogStyle(10, m.receipt == Receipt.failed ? Og.red : m.receipt == Receipt.waiting ? Og.amber : Og.mid)),
+                ),
+              if (m.out && m.receipt == Receipt.failed)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: SizedBox(
+                    width: 180,
+                    child: OgButton(tr.resendBtn, color: Og.red, onTap: () => store.resend(peer, m)),
+                  ),
+                ),
             ],
           ),
         ),
       ),
+    );
+    if (!m.out) return bubble;
+    // eigene Nachricht antippen: Verlauf der Zustellung
+    return GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _history(context), child: bubble);
+  }
+
+  /// Ein Satz zur Lage einer eigenen Nachricht, oder null.
+  String? _hint(Msg m) {
+    final b = store.backend;
+    switch (m.receipt) {
+      case Receipt.waiting:
+        // Foto, Sprache, Skizze gehen nicht ueber LoRa: ehrlich sagen, worauf es wartet
+        if (store.waitsOffLora(m)) return tr.notOverLora;
+        final issue = b.radioIssue;
+        if (issue != null) return tr.radioIssues[issue.index];
+        if (!b.connected) return tr.waitNoOne;
+        return null;
+      case Receipt.inMesh:
+        final since = m.timeOf(Receipt.inMesh) ?? m.at;
+        return store.clock().difference(since) >= msgLongWay ? tr.longWay(name) : null;
+      case Receipt.failed:
+        return tr.failedInfo(name);
+      case Receipt.delivered || Receipt.read:
+        return null;
+    }
+  }
+
+  void _history(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    final rows = <(String, DateTime?, Color)>[
+      (tr.receiptSentAt, m.at, Og.text),
+      if (m.receipt == Receipt.failed) ...[
+        if (m.timeOf(Receipt.inMesh) != null) (tr.receipts[Receipt.inMesh.index], m.timeOf(Receipt.inMesh), Og.text),
+        (tr.receipts[Receipt.failed.index], m.timeOf(Receipt.failed), Og.red),
+      ] else
+        for (final r in [Receipt.inMesh, Receipt.delivered, Receipt.read])
+          (tr.receipts[r.index], m.timeOf(r) ?? (r.index <= m.receipt.index ? m.at : null), r == Receipt.read ? a : Og.text),
+    ];
+    ogDialog<void>(
+      context,
+      tr.receiptTitle,
+      (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (label, at, c) in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Text('${at == null ? '…    ' : hhmm(at)}  $label', style: ogStyle(13, at == null ? Og.faint : c)),
+            ),
+          if (_hint(m) case final h?) ...[
+            const SizedBox(height: 8),
+            Text(h, style: ogStyle(11, Og.mid, height: 1.35)),
+          ],
+          if (techInfo) ...[
+            const SizedBox(height: 8),
+            Text('${m.bytes} b · id ${m.msgId.toRadixString(16)}', style: ogStyle(10, Og.dim)),
+          ],
+        ],
+      ),
+      actions: (context) => [OgButton(tr.close, onTap: () => Navigator.of(context).pop())],
     );
   }
 }

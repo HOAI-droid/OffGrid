@@ -89,9 +89,9 @@ class SEs implements S {
   @override
   String chatWith(String name, int unread) => 'Chat con $name${unread > 0 ? ', $unread sin leer' : ''}';
   @override
-  String get receiptLegend => '~ Espera  > en red  >> entregado  >>> leído';
+  String get receiptLegend => '~ Esperando  > en camino  >> entregado  >>> leído  x no entregado';
   @override
-  List<String> get receipts => const ['Espera', 'En red', 'Entregado', 'Leído'];
+  List<String> get receipts => const ['Esperando', 'En camino', 'Entregado', 'Leído', 'No entregado'];
 
   // ------------------------------------------------------------ chat
   @override
@@ -836,6 +836,7 @@ class SEs implements S {
         'Tiempo de aire': 'Las radios solo pueden emitir parte del tiempo. El número muestra cuánto usa ahora el aparato LoRa.',
         'OG-Pack': 'La app comprime el texto antes de enviarlo, para que pase más rápido por la radio.',
         'Byte (b)': 'Medida de tamaño. Cuantos menos bytes, más rápido llega un mensaje.',
+        'Entrega': '~ Esperando: aún en tu móvil. > En camino: otro aparato lo lleva. >> Entregado: en el móvil del destinatario. >>> Leído: abierto (si lo comparte). x No entregado: abandonado tras 24 h. Toca un mensaje para ver su recorrido.',
       };
   @override
   List<String> get strengthWords => const ['débil', 'media', 'fuerte'];
@@ -865,4 +866,16 @@ class SEs implements S {
   String get peilPick => '[ Seguir ]';
   @override
   String get peilSem => 'Flecha de dirección';
+  @override
+  String get waitNoOne => 'Aún no hay ningún móvil al alcance. Acércate a otros o sube más alto: el mensaje sale solo.';
+  @override
+  String longWay(String name) => 'Aún no ha llegado. La red lo sigue llevando hasta 24 h, hasta que $name esté al alcance.';
+  @override
+  String failedInfo(String name) => 'No se pudo llegar a $name en 24 h.';
+  @override
+  String get resendBtn => '[ Enviar de nuevo ]';
+  @override
+  String get receiptTitle => 'Entrega';
+  @override
+  String get receiptSentAt => 'Enviado';
 }

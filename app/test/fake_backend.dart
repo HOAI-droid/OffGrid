@@ -23,6 +23,9 @@ class FakeBackend extends Backend {
   /// Fuer Tests: was dem Funk fehlt, ob jemand in Reichweite ist, wie oft "beheben".
   RadioIssue? issue;
   bool link = true;
+
+  /// false: Nachrichten kommen nie an (keine Quittung, keine Antwort).
+  bool deliver = true;
   int fixes = 0;
 
   @override
@@ -48,6 +51,8 @@ class FakeBackend extends Backend {
     final id = ++_id;
     final hops = contacts[peer].hops;
     _frames += hops;
+    if (link) _todo.add((_now + 100, MeshEv(EvKind.handed, msgId: id)));
+    if (!deliver) return id;
     _todo
       ..add((_now + 400 * hops, MeshEv(EvKind.delivered, peer: peer, msgId: id)))
       ..add((_now + 1500, MeshEv(EvKind.typing, peer: peer)))

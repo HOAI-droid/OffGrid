@@ -461,6 +461,9 @@ enum RadioEventKind {
   /// Stand eines LoRa-Moduls (alle 30 s): `link`, `msg_id` = Sendezeit dieser
   /// Stunde in % | wartend << 8 | aufgehoben << 16.
   loraStatus,
+
+  /// Eigene Nachricht `msg_id` erstmals an Verbindung `link` uebergeben.
+  handed,
 }
 
 /// Groessen einer gesendeten Nachricht.

@@ -187,7 +187,7 @@ class Nearby {
 /// [EvKind.safe]: Sicherheitsmeldung ("ich bin in sicherheit", [AttachKind.safe]).
 /// [EvKind.seek]: jemand sucht nach einem Namen ([AttachKind.seek], Suchbegriff in [Attach.text]).
 /// [EvKind.sosHelp]: "gehoert" oder "ich komme" zu einem Notruf ([Backend.sosList] neu lesen).
-enum EvKind { message, delivered, read, typing, changed, sos, safe, seek, found, map, sosHelp }
+enum EvKind { message, delivered, read, typing, changed, sos, safe, seek, found, map, sosHelp, handed }
 
 /// Funksignal eines verschuetteten Handys in der Naehe (Suchmodus fuer Retter).
 ///
@@ -305,8 +305,11 @@ abstract final class Protect {
 }
 
 class MeshEv {
-  const MeshEv(this.kind, {this.peer = 0, this.msgId = 0, this.text = '', this.hops = 0, this.sticker, this.attach});
+  const MeshEv(this.kind, {this.peer = 0, this.msgId = 0, this.text = '', this.hops = 0, this.sticker, this.attach, this.module = false});
   final EvKind kind;
+
+  /// [EvKind.handed]: an ein LoRa-Modul uebergeben (dort gehen Foto und Sprache nicht weiter).
+  final bool module;
   final int peer, msgId, hops;
   final String text;
   final int? sticker;
@@ -495,7 +498,18 @@ abstract class Backend {
   Future<void> dispose() async {}
 }
 
-enum Receipt { waiting, inMesh, delivered, read }
+/// Zustellstand einer eigenen Nachricht. Reihenfolge = gespeicherter Index.
+/// * waiting: noch auf diesem Handy
+/// * inMesh: unterwegs, mindestens ein anderes Geraet hat sie
+/// * delivered / read: beim Empfaenger angekommen / geoeffnet
+/// * failed: nach [msgLife] ohne Quittung – nicht angekommen
+enum Receipt { waiting, inMesh, delivered, read, failed }
+
+/// So lange traegt das Netz eine Nachricht weiter (Kern: 24 h).
+const msgLife = Duration(hours: 24);
+
+/// Ab hier "unterwegs" mit Hinweis, dass das Netz weiter traegt.
+const msgLongWay = Duration(hours: 1);
 
 /// Eine Chat-Nachricht in der Ansicht.
 class Msg {
@@ -515,6 +529,30 @@ class Msg {
   Receipt receipt = Receipt.waiting;
   bool readByMe = false;
 
+  /// Wann welcher Zustand erreicht wurde (Receipt-Index → ms seit 1970).
+  final times = <int, int>{};
+
+  /// Zustand setzen, wenn er weiter ist als der jetzige; mit Zeit.
+  bool advance(Receipt r, DateTime at) {
+    int rank(Receipt x) => switch (x) {
+          Receipt.waiting => 0,
+          Receipt.inMesh || Receipt.failed => 1,
+          Receipt.delivered => 2,
+          Receipt.read => 3,
+        };
+    // nie zurueck; "nicht angekommen" nur aus wartet/unterwegs, Quittung geht immer noch vor
+    if (r == receipt || rank(r) < rank(receipt) || (rank(r) == rank(receipt) && r != Receipt.failed)) return false;
+    if (r == Receipt.read && !times.containsKey(Receipt.delivered.index)) {
+      times[Receipt.delivered.index] = at.millisecondsSinceEpoch;
+    }
+    if (rank(r) >= 2 && !times.containsKey(Receipt.inMesh.index)) times[Receipt.inMesh.index] = at.millisecondsSinceEpoch;
+    receipt = r;
+    times[r.index] = at.millisecondsSinceEpoch;
+    return true;
+  }
+
+  DateTime? timeOf(Receipt r) => times[r.index] == null ? null : DateTime.fromMillisecondsSinceEpoch(times[r.index]!);
+
   Map<String, Object?> toJson() => {
         'o': out,
         't': text,
@@ -527,6 +565,7 @@ class Msg {
         if (votes.isNotEmpty) 'v': {for (final e in votes.entries) '${e.key}': e.value},
         'r': receipt.index,
         'rm': readByMe,
+        if (times.isNotEmpty) 'ts': {for (final e in times.entries) '${e.key}': e.value},
       };
 
   static Msg fromJson(Map<String, dynamic> j) => Msg(
@@ -541,7 +580,8 @@ class Msg {
       )
         ..votes.addAll({for (final e in ((j['v'] as Map<String, dynamic>?) ?? const {}).entries) int.parse(e.key): e.value as int})
         ..receipt = Receipt.values[j['r'] as int]
-        ..readByMe = j['rm'] as bool;
+        ..readByMe = j['rm'] as bool
+        ..times.addAll({for (final e in ((j['ts'] as Map<String, dynamic>?) ?? const {}).entries) int.parse(e.key): e.value as int});
 }
 
 const _stickerRe = r'^\[sticker:(\d+)\]$';
@@ -652,7 +692,7 @@ class ChatStore extends ChangeNotifier {
       return;
     }
     final m = Msg(out: true, text: text, at: clock(), msgId: s.msgId, bytes: s.wireBytes, sticker: sticker)
-      ..receipt = Receipt.inMesh;
+      ..times[Receipt.waiting.index] = clock().millisecondsSinceEpoch;
     of(peer).add(m);
     _changed();
   }
@@ -666,10 +706,54 @@ class ChatStore extends ChangeNotifier {
       debugPrint('senden fehlgeschlagen: $e');
       return null;
     }
-    final m = Msg(out: true, text: '', at: clock(), msgId: s.msgId, bytes: s.wireBytes, attach: a)..receipt = Receipt.inMesh;
+    final m = Msg(out: true, text: '', at: clock(), msgId: s.msgId, bytes: s.wireBytes, attach: a)
+      ..times[Receipt.waiting.index] = clock().millisecondsSinceEpoch;
     of(peer).add(m);
     _changed();
     return m;
+  }
+
+  /// Nicht angekommene Nachricht nochmal senden (neue Nachricht, die alte verschwindet).
+  void resend(int peer, Msg m) {
+    if (!m.out || m.receipt != Receipt.failed) return;
+    final l = of(peer);
+    final i = l.indexOf(m);
+    if (i < 0) return;
+    l.removeAt(i);
+    if (m.attach != null) {
+      if (sendAttach(peer, m.attach!) == null) l.insert(i, m);
+    } else {
+      final n = l.length;
+      send(peer, m.text, sticker: m.sticker);
+      if (l.length == n) l.insert(i, m);
+    }
+    _changed();
+  }
+
+  /// Schon lange unterwegs (Hinweis wird angezeigt).
+  final _longWay = Set<Msg>.identity();
+
+  /// Eigene Nachrichten, die zu lange ohne Quittung sind: nicht angekommen.
+  /// Neu "lange unterwegs": Ansicht auffrischen.
+  void _expire() {
+    final now = clock();
+    var any = false, show = false;
+    for (final l in chats.values) {
+      for (final m in l) {
+        if (!m.out) continue;
+        if ((m.receipt == Receipt.waiting || m.receipt == Receipt.inMesh) && now.difference(m.at) >= msgLife) {
+          any = m.advance(Receipt.failed, now) || any;
+        } else if (m.receipt == Receipt.inMesh && now.difference(m.timeOf(Receipt.inMesh) ?? m.at) >= msgLongWay) {
+          show = _longWay.add(m) || show;
+        }
+      }
+    }
+    _longWay.removeWhere((m) => m.receipt != Receipt.inMesh);
+    if (any) {
+      _changed();
+    } else if (show) {
+      notifyListeners();
+    }
   }
 
   /// In einer Umfrage abstimmen (eigene oder fremde).
@@ -1186,8 +1270,15 @@ class ChatStore extends ChangeNotifier {
     }
   }
 
+  DateTime? _expired;
+
   void tick(int ms) {
     _lastTick = clock();
+    final ex = _expired;
+    if (ex == null || clock().difference(ex) >= const Duration(minutes: 1)) {
+      _expired = clock();
+      _expire();
+    }
     final bc = _batteryChecked;
     if (battery != null && (bc == null || !clock().isBefore(bc.add(batteryEvery)))) {
       _batteryChecked = clock();
@@ -1255,7 +1346,15 @@ class ChatStore extends ChangeNotifier {
           final r = e.kind == EvKind.read ? Receipt.read : Receipt.delivered;
           for (final l in chats.values) {
             for (final m in l) {
-              if (m.out && m.msgId == e.msgId && m.receipt.index < r.index) m.receipt = r;
+              if (m.out && m.msgId == e.msgId) m.advance(r, clock());
+            }
+          }
+        case EvKind.handed:
+          for (final l in chats.values) {
+            for (final m in l) {
+              // Foto und Sprache an ein LoRa-Modul: dort geht es nicht weiter, also noch nicht unterwegs
+              final bulk = m.attach?.kind == AttachKind.image || m.attach?.kind == AttachKind.voice;
+              if (m.out && m.msgId == e.msgId && !(bulk && e.module)) m.advance(Receipt.inMesh, clock());
             }
           }
         case EvKind.found || EvKind.map:

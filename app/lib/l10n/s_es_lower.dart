@@ -91,9 +91,9 @@ class SEsLower implements S {
   @override
   String chatWith(String name, int unread) => 'chat con $name${unread > 0 ? ', $unread sin leer' : ''}';
   @override
-  String get receiptLegend => '~ espera  > en red  >> entregado  >>> leído';
+  String get receiptLegend => '~ esperando  > en camino  >> entregado  >>> leído  x no entregado';
   @override
-  List<String> get receipts => const ['espera', 'en red', 'entregado', 'leído'];
+  List<String> get receipts => const ['esperando', 'en camino', 'entregado', 'leído', 'no entregado'];
 
   // ------------------------------------------------------------ chat
   @override
@@ -838,6 +838,7 @@ class SEsLower implements S {
         'tiempo de aire': 'las radios solo pueden emitir parte del tiempo. el número muestra cuánto usa ahora el aparato lora.',
         'og-pack': 'la app comprime el texto antes de enviarlo, para que pase más rápido por la radio.',
         'byte (b)': 'medida de tamaño. cuantos menos bytes, más rápido llega un mensaje.',
+        'entrega': '~ esperando: aún en tu móvil. > en camino: otro aparato lo lleva. >> entregado: en el móvil del destinatario. >>> leído: abierto (si lo comparte). x no entregado: abandonado tras 24 h. toca un mensaje para ver su recorrido.',
       };
   @override
   List<String> get strengthWords => const ['débil', 'media', 'fuerte'];
@@ -867,4 +868,16 @@ class SEsLower implements S {
   String get peilPick => '[ seguir ]';
   @override
   String get peilSem => 'flecha de dirección';
+  @override
+  String get waitNoOne => 'aún no hay ningún móvil al alcance. acércate a otros o sube más alto: el mensaje sale solo.';
+  @override
+  String longWay(String name) => 'aún no ha llegado. la red lo sigue llevando hasta 24 h, hasta que $name esté al alcance.';
+  @override
+  String failedInfo(String name) => 'no se pudo llegar a $name en 24 h.';
+  @override
+  String get resendBtn => '[ enviar de nuevo ]';
+  @override
+  String get receiptTitle => 'entrega';
+  @override
+  String get receiptSentAt => 'enviado';
 }

@@ -91,9 +91,9 @@ class SEnLower implements S {
   @override
   String chatWith(String name, int unread) => 'chat with $name${unread > 0 ? ', $unread unread' : ''}';
   @override
-  String get receiptLegend => '~ waiting  > in network  >> delivered  >>> read';
+  String get receiptLegend => '~ waiting  > on the way  >> arrived  >>> read  x not arrived';
   @override
-  List<String> get receipts => const ['waiting', 'in network', 'delivered', 'read'];
+  List<String> get receipts => const ['waiting', 'on the way', 'arrived', 'read', 'not arrived'];
 
   // ------------------------------------------------------------ chat
   @override
@@ -838,6 +838,7 @@ class SEnLower implements S {
         'airtime': 'radios may only transmit part of the time. the number shows how much of it the lora device is using.',
         'og-pack': 'the app packs text small before sending, so it gets through the radio faster.',
         'byte (b)': 'a measure of size. the fewer bytes, the faster a message arrives.',
+        'delivery': '~ waiting: still on your phone. > on the way: another device is carrying it. >> arrived: on the recipient\'s phone. >>> read: opened (if they share that). x not arrived: given up after 24 h. tap a message to see its history.',
       };
   @override
   List<String> get strengthWords => const ['weak', 'medium', 'strong'];
@@ -867,4 +868,16 @@ class SEnLower implements S {
   String get peilPick => '[ track ]';
   @override
   String get peilSem => 'direction arrow';
+  @override
+  String get waitNoOne => 'no phone in range yet. move closer to others or higher up – the message goes out by itself.';
+  @override
+  String longWay(String name) => 'not arrived yet. the network keeps carrying it for up to 24 h until $name can be reached.';
+  @override
+  String failedInfo(String name) => '$name could not be reached within 24 h.';
+  @override
+  String get resendBtn => '[ send again ]';
+  @override
+  String get receiptTitle => 'delivery';
+  @override
+  String get receiptSentAt => 'sent';
 }

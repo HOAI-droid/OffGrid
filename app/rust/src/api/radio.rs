@@ -54,6 +54,8 @@ pub enum RadioEventKind {
     /// Stand eines LoRa-Moduls (alle 30 s): `link`, `msg_id` = Sendezeit dieser
     /// Stunde in % | wartend << 8 | aufgehoben << 16.
     LoraStatus,
+    /// Eigene Nachricht `msg_id` erstmals an Verbindung `link` uebergeben.
+    Handed,
 }
 
 /// "Ich komme" fuer die App.
@@ -840,6 +842,12 @@ impl Radio {
                     e.msg_id = u32::from_be_bytes(msg_id);
                     e
                 }
+                Event::Handed { msg_id, link } => {
+                    let mut e = RadioEvent::new(RadioEventKind::Handed);
+                    e.msg_id = u32::from_be_bytes(msg_id);
+                    e.link = link;
+                    e
+                }
                 Event::SosHeard { sos, .. } => {
                     let mut e = RadioEvent::new(RadioEventKind::SosHelp);
                     e.msg_id = u32::from_be_bytes(sos);
@@ -1004,6 +1012,8 @@ mod tests {
         let ev = air.run(5000);
         let m = ev[2].iter().find(|e| e.kind == RadioEventKind::Message).expect("angekommen");
         assert_eq!(m.text, "hallo anna, ueber ben");
+        // an ben uebergeben: unterwegs
+        assert!(ev[0].iter().any(|e| e.kind == RadioEventKind::Handed && e.msg_id == info.msg_id));
         assert_eq!(m.key, k0);
         assert_eq!(m.hops, 2);
         assert!(ev[1].iter().all(|e| e.kind != RadioEventKind::Message), "relais liest nicht mit");

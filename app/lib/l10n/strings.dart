@@ -524,4 +524,18 @@ abstract class S {
   String get peilNoCompass;
   String get peilPick;
   String get peilSem;
+
+  /// Eigene Nachricht wartet, weil niemand in Reichweite ist: was hilft.
+  String get waitNoOne;
+
+  /// Seit einer Stunde unterwegs, noch nicht angekommen.
+  String longWay(String name);
+
+  /// Nach 24 h nicht angekommen.
+  String failedInfo(String name);
+  String get resendBtn;
+
+  /// Verlauf einer eigenen Nachricht (Antippen).
+  String get receiptTitle;
+  String get receiptSentAt;
 }

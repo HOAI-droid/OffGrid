@@ -91,9 +91,9 @@ class STr implements S {
   @override
   String chatWith(String name, int unread) => '$name ile sohbet${unread > 0 ? ', $unread okunmamış' : ''}';
   @override
-  String get receiptLegend => '~ Bekliyor  > ağda  >> iletildi  >>> okundu';
+  String get receiptLegend => '~ Bekliyor  > yolda  >> ulaştı  >>> okundu  x ulaşmadı';
   @override
-  List<String> get receipts => const ['Bekliyor', 'Ağda', 'İletildi', 'Okundu'];
+  List<String> get receipts => const ['Bekliyor', 'Yolda', 'Ulaştı', 'Okundu', 'Ulaşmadı'];
 
   // ------------------------------------------------------------ chat
   @override
@@ -838,6 +838,7 @@ class STr implements S {
         'Yayın süresi': 'Telsizler zamanın yalnızca bir kısmında yayın yapabilir. Sayı, LoRa cihazının bunun ne kadarını kullandığını gösterir.',
         'OG-Pack': 'Uygulama metni göndermeden önce küçültür, böylece telsizden daha hızlı geçer.',
         'Bayt (b)': 'Boyut ölçüsü. Bayt ne kadar azsa mesaj o kadar hızlı ulaşır.',
+        'Teslimat': '~ Bekliyor: hâlâ telefonunda. > Yolda: başka bir cihaz taşıyor. >> Ulaştı: alıcının telefonunda. >>> Okundu: açıldı (paylaşıyorsa). x Ulaşmadı: 24 saat sonra bırakıldı. Geçmişi görmek için mesaja dokun.',
       };
   @override
   List<String> get strengthWords => const ['zayıf', 'orta', 'güçlü'];
@@ -867,4 +868,16 @@ class STr implements S {
   String get peilPick => '[ Takip et ]';
   @override
   String get peilSem => 'Yön oku';
+  @override
+  String get waitNoOne => 'Henüz menzilde telefon yok. Başkalarına yaklaş veya daha yükseğe çık – mesaj kendiliğinden gider.';
+  @override
+  String longWay(String name) => 'Henüz ulaşmadı. Ağ, $name ulaşılabilir olana kadar 24 saate kadar taşımaya devam eder.';
+  @override
+  String failedInfo(String name) => '$name 24 saat içinde ulaşılamadı.';
+  @override
+  String get resendBtn => '[ Tekrar gönder ]';
+  @override
+  String get receiptTitle => 'Teslimat';
+  @override
+  String get receiptSentAt => 'Gönderildi';
 }

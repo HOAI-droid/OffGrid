@@ -79,7 +79,7 @@ byte  bits  feld
 | Wert | Name | Zweck |
 |---|---|---|
 | 0 | DATA | verschlüsselter Inhalt für eine Person oder einen Kanal |
-| 1 | ACK | Quittungen (zugestellt / gelesen), sammelbar |
+| 1 | ACK | Quittungen (angekommen / gelesen), sammelbar. Dass eine eigene Nachricht ein anderes Gerät erreicht hat („unterwegs“), sieht der Absender ohne eigenes Paket: der Kern merkt es, wenn er sie an eine Verbindung übergibt. |
 | 2 | ANNOUNCE | „ich bin da“: Node-ID, Fähigkeiten, Speicherstand |
 | 3 | ROUTE-REQ | Wegsuche |
 | 4 | ROUTE-REP | Wegantwort |

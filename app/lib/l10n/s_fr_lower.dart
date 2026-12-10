@@ -91,9 +91,9 @@ class SFrLower implements S {
   @override
   String chatWith(String name, int unread) => 'chat avec $name${unread > 0 ? ', $unread non lu${unread == 1 ? '' : 's'}' : ''}';
   @override
-  String get receiptLegend => '~ attente  > en réseau  >> remis  >>> lu';
+  String get receiptLegend => '~ en attente  > en route  >> arrivé  >>> lu  x non arrivé';
   @override
-  List<String> get receipts => const ['attente', 'en réseau', 'remis', 'lu'];
+  List<String> get receipts => const ['en attente', 'en route', 'arrivé', 'lu', 'non arrivé'];
 
   // ------------------------------------------------------------ chat
   @override
@@ -838,6 +838,7 @@ class SFrLower implements S {
         'temps d\'émission': 'les radios ne peuvent émettre qu\'une partie du temps. le nombre montre combien l\'appareil lora en utilise.',
         'og-pack': 'l\'appli compresse le texte avant l\'envoi, pour qu\'il passe plus vite par la radio.',
         'octet (o)': 'mesure de taille. moins il y a d\'octets, plus le message arrive vite.',
+        'remise': '~ en attente : encore sur ton téléphone. > en route : un autre appareil le transporte. >> arrivé : sur le téléphone du destinataire. >>> lu : ouvert (s\'il le partage). x non arrivé : abandonné après 24 h. touche un message pour voir son parcours.',
       };
   @override
   List<String> get strengthWords => const ['faible', 'moyen', 'fort'];
@@ -867,4 +868,16 @@ class SFrLower implements S {
   String get peilPick => '[ suivre ]';
   @override
   String get peilSem => 'flèche de direction';
+  @override
+  String get waitNoOne => 'aucun téléphone à portée pour l\'instant. rapproche-toi des autres ou monte plus haut – le message partira tout seul.';
+  @override
+  String longWay(String name) => 'pas encore arrivé. le réseau le transporte jusqu\'à 24 h, jusqu\'à ce que $name soit joignable.';
+  @override
+  String failedInfo(String name) => '$name n\'a pas pu être joint en 24 h.';
+  @override
+  String get resendBtn => '[ renvoyer ]';
+  @override
+  String get receiptTitle => 'remise';
+  @override
+  String get receiptSentAt => 'envoyé';
 }

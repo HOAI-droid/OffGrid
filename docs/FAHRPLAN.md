@@ -22,8 +22,9 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 | 6 | Akku: Takt nach Bedarf statt alle 100 ms, Funk im Hintergrund ausgewogen, Durchhalte-Modus mit Hinweis bei 20 %, Anzeige „takt: x/min“ | 1d395e9 |
 | 7 | LoRa-Sendezeit: keine Fotos/Sprache über LoRa (ehrlicher Hinweis), Wiederholungen nach 30 s / 2,5 min / 10,5 min, Bremse im Modul, Zwischenspeicher fürs Handy, Anzeige „funkzeit x %“ | bb1f13c |
 | 11 | Lesbarkeit: vier Schriftstufen (13/16/18/22), Kontrast mindestens 4,5:1, Tippflächen mindestens 48, Systemschrift bis 125 % (Schalter „große schrift“), Schalter „groß- und kleinschreibung“ in allen 6 Sprachen, SOS-Seite scrollt | f314524 |
-| 12 | Sprache: „verschlüsselt“ statt e2e, „fälschungssicher“ statt signiert, Code statt Fingerabdruck, Mesh-Seite in Alltagssprache mit zugeklapptem Block „technik“, Schalter „technische angaben“, „hilfe“ unter ich (Hops, Mesh, LoRa, Sendezeit, OG-Pack …). Hops, Bytes und „mesh“ bleiben | (dieser Stand) |
-| 12b | Peiler im Suchmodus: einmal im Kreis drehen (Körper schirmt ab), Richtungspfeil über den Kompass, Signalstärke mit dBm direkt darunter, beim Gehen „signal wird schwächer – richtung nochmal prüfen“ | (dieser Stand, auf Geräten zu messen) |
+| 12 | Sprache: „verschlüsselt“ statt e2e, „fälschungssicher“ statt signiert, Code statt Fingerabdruck, Mesh-Seite in Alltagssprache mit zugeklapptem Block „technik“, Schalter „technische angaben“, „hilfe“ unter ich (Hops, Mesh, LoRa, Sendezeit, OG-Pack …). Hops, Bytes und „mesh“ bleiben | 75cc690 |
+| 12b | Peiler im Suchmodus: einmal im Kreis drehen (Körper schirmt ab), Richtungspfeil über den Kompass, Signalstärke mit dBm direkt darunter, beim Gehen „signal wird schwächer – richtung nochmal prüfen“ | 75cc690 (auf Geräten zu messen) |
+| 13 | Zustellstatus: ~ wartet (nur auf diesem Handy, mit Satz was hilft) → > unterwegs (ein anderes Gerät hat sie, meldet der Kern) → >> angekommen → >>> gelesen; x nicht angekommen nach 24 h mit „nochmal senden“; ab 1 h unterwegs ein Hinweis; Antippen zeigt den Verlauf mit Uhrzeiten; Hilfe-Eintrag „Zustellung“ | (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -37,10 +38,7 @@ Erledigt (Punkte 6–7). Später: LBT+AFA für mehr Sendezeit (braucht echte Har
 
 ### Stufe 3 – Bedienung und Optik
 
-Erledigt: Punkte 11–12.
-
-**13. Zustellstatus, den jeder versteht**
-- Vorschlag: wartet → unterwegs → angekommen → gelesen, mit Symbol und Wort. Bei „wartet“ ein Satz, was hilft.
+Erledigt: Punkte 11–13.
 
 **14. Startseite als Lagebild**
 - Vorschlag:
@@ -149,6 +147,14 @@ Erledigt: Punkte 11–12.
 4. Mit Hülle, ohne Hülle und flach gehalten wiederholen; Kompass vorher mit einer Acht kalibrieren.
 5. Notieren: Wie oft „keine klare richtung“? Ab welcher Entfernung wird es zuverlässig?
 
+**Punkt 13 (Zustellstatus)**
+1. Handy A allein (B aus): Nachricht an B senden. Sie zeigt „~ wartet“ und darunter den Satz,
+   was hilft. Bluetooth aus: Der Satz sagt das.
+2. Handy C (Relais) einschalten, B bleibt aus: Nach wenigen Sekunden „> unterwegs“.
+3. B einschalten: „>> angekommen“, nach dem Öffnen „>>> gelesen“. Nachricht antippen: Verlauf
+   mit Uhrzeiten.
+4. Nur LoRa-Modul verbunden, Foto senden: bleibt „~ wartet“ mit dem LoRa-Hinweis.
+
 ## Nächster Schritt
 
-Punkt 13 besprechen.
+Punkt 14 besprechen.

@@ -128,10 +128,14 @@ void main() {
     expect(find.textContaining('og-pack'), findsOneWidget);
     await t.tap(find.text('senden'));
     await t.pump();
-    expect(find.textContaining('im netz'), findsOneWidget);
-    store.tick(900);
+    // erst auf diesem Handy, dann bei einem Nachbarn, dann beim Empfaenger
+    expect(find.textContaining('~ wartet'), findsOneWidget);
+    store.tick(150);
     await t.pump();
-    expect(find.textContaining('zugestellt'), findsOneWidget);
+    expect(find.textContaining('> unterwegs'), findsOneWidget);
+    store.tick(750);
+    await t.pump();
+    expect(find.textContaining('>> angekommen'), findsOneWidget);
     store.tick(1200);
     await t.pump();
     expect(find.textContaining('gelesen'), findsOneWidget);

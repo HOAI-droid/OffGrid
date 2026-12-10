@@ -89,9 +89,9 @@ class SDe implements S {
   @override
   String chatWith(String name, int unread) => 'Chat mit $name${unread > 0 ? ', $unread ungelesen' : ''}';
   @override
-  String get receiptLegend => '~ Wartet  > Im Netz  >> Zugestellt  >>> Gelesen';
+  String get receiptLegend => '~ Wartet  > unterwegs  >> angekommen  >>> gelesen  x nicht angekommen';
   @override
-  List<String> get receipts => const ['Wartet', 'Im Netz', 'Zugestellt', 'Gelesen'];
+  List<String> get receipts => const ['Wartet', 'Unterwegs', 'Angekommen', 'Gelesen', 'Nicht angekommen'];
 
   // ------------------------------------------------------------ chat
   @override
@@ -836,6 +836,7 @@ class SDe implements S {
         'Sendezeit': 'Funkgeräte dürfen nur einen Teil der Zeit senden. Die Zahl zeigt, wie viel davon das LoRa-Gerät gerade nutzt.',
         'OG-Pack': 'Die App packt Text vor dem Senden klein, damit er schneller durch den Funk geht.',
         'Byte (b)': 'Maß für die Größe. Je weniger Bytes, desto schneller kommt eine Nachricht an.',
+        'Zustellung': '~ Wartet: noch auf deinem Handy. > Unterwegs: ein anderes Gerät trägt sie weiter. >> Angekommen: auf dem Handy des Empfängers. >>> Gelesen: geöffnet (wenn er das zeigt). x Nicht angekommen: nach 24 h aufgegeben. Antippen zeigt den Verlauf.',
       };
   @override
   List<String> get strengthWords => const ['schwach', 'mittel', 'stark'];
@@ -865,4 +866,16 @@ class SDe implements S {
   String get peilPick => '[ Anpeilen ]';
   @override
   String get peilSem => 'Richtungspfeil';
+  @override
+  String get waitNoOne => 'Noch kein Handy in Reichweite. Geh näher zu anderen oder höher – die Nachricht geht von selbst raus.';
+  @override
+  String longWay(String name) => 'Noch nicht angekommen. Das Netz trägt sie bis zu 24 h weiter, bis $name erreichbar ist.';
+  @override
+  String failedInfo(String name) => 'In 24 h war $name nicht erreichbar.';
+  @override
+  String get resendBtn => '[ Nochmal senden ]';
+  @override
+  String get receiptTitle => 'Zustellung';
+  @override
+  String get receiptSentAt => 'Gesendet';
 }

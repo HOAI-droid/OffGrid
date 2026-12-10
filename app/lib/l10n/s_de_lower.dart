@@ -91,9 +91,9 @@ class SDeLower implements S {
   @override
   String chatWith(String name, int unread) => 'chat mit $name${unread > 0 ? ', $unread ungelesen' : ''}';
   @override
-  String get receiptLegend => '~ wartet  > im netz  >> zugestellt  >>> gelesen';
+  String get receiptLegend => '~ wartet  > unterwegs  >> angekommen  >>> gelesen  x nicht angekommen';
   @override
-  List<String> get receipts => const ['wartet', 'im netz', 'zugestellt', 'gelesen'];
+  List<String> get receipts => const ['wartet', 'unterwegs', 'angekommen', 'gelesen', 'nicht angekommen'];
 
   // ------------------------------------------------------------ chat
   @override
@@ -838,6 +838,7 @@ class SDeLower implements S {
         'sendezeit': 'funkgeräte dürfen nur einen teil der zeit senden. die zahl zeigt, wie viel davon das lora-gerät gerade nutzt.',
         'og-pack': 'die app packt text vor dem senden klein, damit er schneller durch den funk geht.',
         'byte (b)': 'maß für die größe. je weniger bytes, desto schneller kommt eine nachricht an.',
+        'zustellung': '~ wartet: noch auf deinem handy. > unterwegs: ein anderes gerät trägt sie weiter. >> angekommen: auf dem handy des empfängers. >>> gelesen: geöffnet (wenn er das zeigt). x nicht angekommen: nach 24 h aufgegeben. antippen zeigt den verlauf.',
       };
   @override
   List<String> get strengthWords => const ['schwach', 'mittel', 'stark'];
@@ -867,4 +868,16 @@ class SDeLower implements S {
   String get peilPick => '[ anpeilen ]';
   @override
   String get peilSem => 'richtungspfeil';
+  @override
+  String get waitNoOne => 'noch kein handy in reichweite. geh näher zu anderen oder höher – die nachricht geht von selbst raus.';
+  @override
+  String longWay(String name) => 'noch nicht angekommen. das netz trägt sie bis zu 24 h weiter, bis $name erreichbar ist.';
+  @override
+  String failedInfo(String name) => 'in 24 h war $name nicht erreichbar.';
+  @override
+  String get resendBtn => '[ nochmal senden ]';
+  @override
+  String get receiptTitle => 'zustellung';
+  @override
+  String get receiptSentAt => 'gesendet';
 }

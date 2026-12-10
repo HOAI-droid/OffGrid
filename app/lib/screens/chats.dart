@@ -13,6 +13,7 @@ String receiptMark(Receipt r) => switch (r) {
       Receipt.inMesh => '>',
       Receipt.delivered => '>>',
       Receipt.read => '>>>',
+      Receipt.failed => 'x',
     };
 
 class ChatsScreen extends StatelessWidget {
