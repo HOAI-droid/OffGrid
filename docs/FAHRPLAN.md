@@ -27,7 +27,7 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 | 12 | Sprache: „verschlüsselt“ statt e2e, „fälschungssicher“ statt signiert, Code statt Fingerabdruck, Mesh-Seite in Alltagssprache mit zugeklapptem Block „technik“, Schalter „technische angaben“, „hilfe“ unter ich (Hops, Mesh, LoRa, Sendezeit, OG-Pack …). Hops, Bytes und „mesh“ bleiben | 75cc690 |
 | 12b | Peiler im Suchmodus: einmal im Kreis drehen (Körper schirmt ab), Richtungspfeil über den Kompass, Signalstärke mit dBm direkt darunter, beim Gehen „signal wird schwächer – richtung nochmal prüfen“ | 75cc690 (auf Geräten zu messen) |
 | 13 | Zustellstatus: ~ wartet (nur auf diesem Handy, mit Satz was hilft) → > unterwegs (ein anderes Gerät hat sie, meldet der Kern) → >> angekommen → >>> gelesen; x nicht angekommen nach 24 h mit „nochmal senden“; ab 1 h unterwegs ein Hinweis; Antippen zeigt den Verlauf mit Uhrzeiten; Hilfe-Eintrag „Zustellung“ | bd55ce4 |
-| 14 | Lage oben in der Chatliste – nur wenn etwas los ist (Notruf, Sicherheitsmeldung, Suche nach mir, eigenes SOS): verbunden?, Notruf in der Nähe, „meine Leute“ (in Sicherheit / braucht Hilfe / ohne Meldung, aufklappbar mit Namen), Knopf „ich bin in sicherheit“; zuklappbar auf eine Zeile. Im Alltag bleibt die Chatliste unverändert | (dieser Stand) |
+| 14 | Lage oben in der Chatliste – nur wenn etwas los ist (Notruf, Sicherheitsmeldung, Suche nach mir, eigenes SOS): verbunden?, Notruf in der Nähe, „meine Leute“ (in Sicherheit / braucht Hilfe / ohne Meldung, aufklappbar mit Namen), Knopf „ich bin in sicherheit“. Standardmäßig zugeklappt: eine leise Zeile („> lage !! 1 notruf in der nähe“), erst Antippen klappt auf. Im Alltag bleibt die Chatliste unverändert | 7e20eb4, zugeklappt: (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -162,9 +162,9 @@ Erledigt: Punkte 11–14.
 
 **Punkt 14 (Lage)**
 1. Alltag: In der Chatliste erscheint kein Lage-Block.
-2. Handy B sendet einen Notruf oder „ich bin in sicherheit“: Auf A erscheint oben „v lage“ mit den
-   drei Zeilen. „meine leute“ antippen: Namen mit Stand und „zuletzt gehört“.
-3. „v lage“ antippen: zugeklappt bleibt eine Zeile mit dem Wichtigsten.
+2. Handy B sendet einen Notruf oder „ich bin in sicherheit“: Auf A erscheint oben nur eine leise
+   Zeile „> lage …“. Antippen klappt die drei Zeilen auf; „meine leute“ antippen zeigt die Namen.
+3. „v lage“ antippen: wieder zugeklappt.
 4. „ich bin in sicherheit“ führt zur Seite „Sicher“; nach dem Senden steht dort „in sicherheit gemeldet … · ändern“.
 
 ## Nächster Schritt

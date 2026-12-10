@@ -821,8 +821,8 @@ class ChatStore extends ChangeNotifier {
   /// Ist etwas los? Dann zeigt die Chatliste oben die Lage. Im Alltag nicht.
   bool get crisis => openSos.isNotEmpty || safes.isNotEmpty || seekingMe != null || sosActive || mySafeKey != null;
 
-  /// Lage-Block aufgeklappt (zugeklappt: eine Zeile).
-  bool lageOpen = true;
+  /// Lage aufgeklappt. Standard: zugeklappt (eine unauffaellige Zeile).
+  bool lageOpen = false;
 
   void setLageOpen(bool on) {
     lageOpen = on;

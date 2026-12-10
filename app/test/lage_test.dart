@@ -32,7 +32,7 @@ void main() {
     done();
   });
 
-  testWidgets('krise: lage oben, meine leute, notruf, zuklappen, sicher melden', (t) async {
+  testWidgets('krise: lage zugeklappt, aufklappen, meine leute, sicher melden', (t) async {
     final b = FakeBackend();
     final s = await open(t, b);
     s.safePeer['9b6e4c1a'] = 2; // anna hat sich gemeldet
@@ -43,9 +43,20 @@ void main() {
     await frames(t, 3);
     // Notruf-Banner gesehen, zurueck in die Chatliste
     s.sos.last.seen = true;
-    s.setLageOpen(true);
+    s.setLageOpen(false);
     await frames(t, 3);
     expect(s.crisis, isTrue);
+    // standardmaessig zugeklappt: eine leise Zeile
+    expect(find.text('> lage'), findsOneWidget);
+    expect(find.text('!! '), findsOneWidget);
+    expect(find.text('1 notruf in der nähe'), findsOneWidget);
+    expect(find.textContaining('meine leute'), findsNothing);
+    expect(find.textContaining(tr.safeTitle), findsNothing);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/lage_closed.png'));
+
+    // aufklappen
+    await t.tap(find.text('> lage'));
+    await frames(t, 2);
     expect(find.text('v lage'), findsOneWidget);
     expect(find.text('1 notruf in der nähe · antippen'), findsOneWidget);
     expect(find.text('meine leute: 1 in sicherheit · 1 braucht hilfe · 2 ohne meldung'), findsOneWidget);
@@ -56,15 +67,6 @@ void main() {
     expect(find.text('cara · notruf · verletzt'), findsOneWidget);
     expect(find.text('verbunden'), findsOneWidget);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/lage.png'));
-
-    // zuklappen: eine Zeile mit dem Wichtigsten
-    await t.tap(find.text('v lage'));
-    await frames(t, 2);
-    expect(find.text('> lage'), findsOneWidget);
-    expect(find.text('!! 1 notruf in der nähe · antippen'), findsOneWidget);
-    expect(find.textContaining('meine leute'), findsNothing);
-    await t.tap(find.text('> lage'));
-    await frames(t, 2);
 
     // sicher melden: fuehrt auf die Seite "sicher"
     await t.tap(find.text('[ ich bin in sicherheit ]'));

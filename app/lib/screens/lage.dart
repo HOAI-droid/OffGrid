@@ -94,28 +94,32 @@ class _LagePanelState extends State<LagePanel> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 40),
           child: Row(children: [
-            Text('${s.lageOpen ? 'v' : '>'} ${tr.lageTitle}', style: ogStyle(13, a, bold: true)),
+            Text('${s.lageOpen ? 'v' : '>'} ${tr.lageTitle}',
+                style: s.lageOpen ? ogStyle(13, a, bold: true) : ogStyle(11, Og.mid)),
             const SizedBox(width: 10),
-            // zugeklappt: das Wichtigste in einer Zeile
-            if (!s.lageOpen)
+            // zugeklappt: leise, das Wichtigste in einer Zeile; nur "!!" ist rot
+            if (!s.lageOpen) ...[
+              if (sos > 0 || help > 0) Text('!! ', style: ogStyle(11, Og.red, bold: true)),
               Expanded(
                 child: Text(
-                  sos > 0 ? '!! ${tr.lageSos(sos)}' : help > 0 ? '!! ${tr.lageHelp(help)}' : people,
+                  sos > 0 ? tr.lageSos(sos).split(' · ').first : help > 0 ? tr.lageHelp(help) : people,
                   overflow: TextOverflow.ellipsis,
-                  style: ogStyle(11, sos > 0 || help > 0 ? Og.red : Og.mid),
+                  style: ogStyle(11, Og.dim),
                 ),
               ),
+            ],
           ]),
         ),
       ),
     );
 
+    final hot = s.lageOpen && (sos > 0 || help > 0);
     return Container(
       decoration: BoxDecoration(
-        color: (sos > 0 || help > 0 ? Og.red : a).o(.05),
-        border: Border(bottom: BorderSide(color: (sos > 0 || help > 0 ? Og.red : a).o(.35))),
+        color: s.lageOpen ? (hot ? Og.red : a).o(.05) : null,
+        border: Border(bottom: BorderSide(color: s.lageOpen ? (hot ? Og.red : a).o(.35) : a.o(.12))),
       ),
-      padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+      padding: EdgeInsets.fromLTRB(12, 0, 12, s.lageOpen ? 8 : 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
