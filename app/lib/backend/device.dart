@@ -16,6 +16,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
+import 'direction.dart';
+
 class Fix {
   const Fix(this.lat, this.lon, this.accM);
   final double lat, lon, accM;
@@ -59,6 +61,9 @@ abstract class Device {
 
   /// Beschleunigung ohne Schwerkraft (m/s², Betrag) fuer "schuetteln loescht alles".
   Stream<double> shakes() => const Stream.empty();
+
+  /// Kompassrichtung (Grad, 0 = Norden), in die man das Handy haelt; leer ohne Kompass.
+  Stream<double> heading() => const Stream.empty();
 }
 
 /// Erkennt kraeftiges Schuetteln: [need] Spitzen ueber [threshold] m/s²
@@ -158,6 +163,35 @@ class PluginDevice extends Device {
       .map((e) => math.sqrt(e.x * e.x + e.y * e.y + e.z * e.z));
 
   @override
+  Stream<double> heading() {
+    List<double>? g, m;
+    final subs = <StreamSubscription<Object>>[];
+    late final StreamController<double> c;
+    c = StreamController<double>(
+      onListen: () {
+        subs.add(accelerometerEventStream(samplingPeriod: SensorInterval.uiInterval).listen((e) {
+          // Schwerkraft geglaettet: Schritte und Zittern stoeren den Kompass sonst
+          final n = [e.x, e.y, e.z];
+          g = g == null ? n : [for (var i = 0; i < 3; i++) g![i] * .8 + n[i] * .2];
+        }, onError: (_) {}));
+        subs.add(magnetometerEventStream(samplingPeriod: SensorInterval.uiInterval).listen((e) {
+          m = [e.x, e.y, e.z];
+          if (g == null) return;
+          final h = compassHeading(g!, m!);
+          if (h != null) c.add(h);
+        }, onError: (_) {}));
+      },
+      onCancel: () async {
+        for (final s in subs) {
+          await s.cancel();
+        }
+        subs.clear();
+      },
+    );
+    return c.stream;
+  }
+
+  @override
   Future<SensorRead> sensors() async {
     int? bat;
     double? hpa;
@@ -193,6 +227,12 @@ class FakeDevice extends Device {
 
   @override
   Stream<double> shakes() => shake.stream;
+
+  /// Kompass fuer Tests einspeisen.
+  final compass = StreamController<double>.broadcast();
+
+  @override
+  Stream<double> heading() => compass.stream;
   final played = <int>[];
 
   @override

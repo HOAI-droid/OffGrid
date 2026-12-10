@@ -243,7 +243,7 @@ class SDeLower implements S {
   @override
   String get sosTitle => '!! notruf';
   @override
-  String get sosInfo => 'geht an alle im mesh, mit position, signiert. höchste priorität, größte reichweite.';
+  String get sosInfo => 'geht an alle im mesh, mit position, fälschungssicher. höchste priorität, größte reichweite.';
   @override
   String get sosSendSem => 'notruf senden, lange drücken';
   @override
@@ -300,8 +300,8 @@ class SDeLower implements S {
   @override
   String get radioTitle => 'funk';
   @override
-  String radioStats(int frames, int bytes, int stored) =>
-      'gesendet        $frames stücke · $bytes b\nfür andere gespeichert $stored b\nkopf 10 b · hinweis 2 b · tag 16 b';
+  String radioStats(int frames, String sent, String stored) =>
+      'gesendet: $frames pakete ($sent) · für andere aufbewahrt: $stored';
   @override
   String get logTitle => 'protokoll';
   @override
@@ -311,14 +311,14 @@ class SDeLower implements S {
   @override
   String get nearbyHint => 'andere handys mit offgrid\nerscheinen hier (bluetooth an oder im selben\nwlan / hotspot, app offen).';
   @override
-  String get contactHint => 'kontakt = schlüssel. vergleicht beim hinzufügen den fingerabdruck auf beiden handys.\n'
+  String get contactHint => 'vergleicht beim hinzufügen den code auf beiden handys. stimmt er, seid ihr wirklich verbunden.\n'
       'beide müssen einander hinzufügen. danach geht es auch über andere handys (mesh).';
   @override
   String get addContact => '+ kontakt';
   @override
   String addTitle(String handle) => '> $handle hinzufügen?';
   @override
-  String addBody(String fp, String name, String mine) => 'vergleicht die fingerabdrücke.\n'
+  String addBody(String fp, String name, String mine) => 'vergleicht den code.\n'
       'auf dem anderen handy muss stehen:\n\n'
       '  $fp   ($name)\n'
       '  $mine   (du)\n\n'
@@ -344,9 +344,9 @@ class SDeLower implements S {
   @override
   String get switchOn => 'einschalten';
   @override
-  String wakesPerMin(int n) => 'takt: $n/min';
+  String wakesPerMin(int n) => 'aufwachen: $n× pro minute';
   @override
-  String loraState(int airtime, int queued, int held) => 'lora · funkzeit $airtime % · $queued warten · $held aufgehoben';
+  String loraState(int airtime, int queued, int held) => 'funkmodul verbunden · sendezeit $airtime % genutzt · $queued nachrichten warten · $held für dich aufbewahrt';
   @override
   String get notOverLora => 'geht nicht über lora – wartet auf bluetooth oder wlan';
   @override
@@ -437,7 +437,7 @@ class SDeLower implements S {
   Map<String, String> get profileInfo => const {
         'eco': 'grenzen, städte, hauptstraßen',
         'normal': 'dazu alle straßen, wege, gewässer',
-        'detail': 'dazu gebäude, höhenlinien, pois',
+        'detail': 'dazu gebäude, höhenlinien, orte (läden, ärzte …)',
       };
   @override
   String total(int mb) => 'summe ~$mb mb · später mehr nachladen, auch per wlan von handy zu handy';
@@ -535,7 +535,7 @@ class SDeLower implements S {
   @override
   String get safeTitle => 'ich bin in sicherheit';
   @override
-  String get safeInfo => 'geht offen an alle, signiert. wer nach deinem namen sucht, findet die meldung, auch später. position nur ungefähr und nur, wenn du willst.';
+  String get safeInfo => 'geht offen an alle, fälschungssicher. wer nach deinem namen sucht, findet die meldung, auch später. position nur ungefähr und nur, wenn du willst.';
   @override
   List<String> get safeStatus => const ['in sicherheit', 'leicht verletzt', 'in einer unterkunft', 'verlasse das gebiet', 'brauche hilfe, nicht dringend'];
   @override
@@ -814,4 +814,57 @@ class SDeLower implements S {
 
   @override
   String get sosContactKeep => 'behalten';
+
+  // ------------------------------------------------------------ hilfe, technik, peilen
+  @override
+  String get radioOverhead => 'je paket: kopf 10 b · hinweis 2 b · prüfsumme 16 b';
+  @override
+  String logoShort(String style) => 'logo: $style';
+  @override
+  String get encrypted => 'verschlüsselt';
+  @override
+  String get techToggle => 'technische angaben';
+  @override
+  String get techTitle => 'technik';
+  @override
+  String get helpTitle => 'hilfe';
+  @override
+  Map<String, String> get help => const {
+        'hop': 'ein sprung von handy zu handy. „2 hops“ heißt: die nachricht ist über zwei andere handys gereist.',
+        'mesh': 'das netz aus allen handys in der nähe. jedes reicht nachrichten weiter, auch für fremde – so geht es ohne internet und mobilfunk.',
+        'verschlüsselt': 'nur ihr beide könnt die nachricht lesen, auch die handys dazwischen nicht.',
+        'fälschungssicher': 'jede meldung trägt eine digitale unterschrift. niemand kann in deinem namen etwas senden oder sie verändern.',
+        'lora': 'funk über mehrere kilometer mit einem kleinen zusatzgerät. sehr langsam: nur text, keine fotos und sprache.',
+        'sendezeit': 'funkgeräte dürfen nur einen teil der zeit senden. die zahl zeigt, wie viel davon das lora-gerät gerade nutzt.',
+        'og-pack': 'die app packt text vor dem senden klein, damit er schneller durch den funk geht.',
+        'byte (b)': 'maß für die größe. je weniger bytes, desto schneller kommt eine nachricht an.',
+      };
+  @override
+  List<String> get strengthWords => const ['schwach', 'mittel', 'stark'];
+  @override
+  String signal(String word) => 'signal $word';
+  @override
+  String peilTarget(String who) => 'peilen: $who';
+  @override
+  String get peilStart => 'handy vor die brust halten und langsam einmal im kreis drehen (etwa 20 s). dein körper schirmt das signal von hinten ab – so findet die app die richtung.';
+  @override
+  String get peilStartBtn => '[ richtung bestimmen ]';
+  @override
+  String peilTurning(int deg) => 'langsam weiterdrehen … $deg° von 360°';
+  @override
+  String get peilUnclear => 'keine klare richtung: das signal ist ringsum gleich stark. ein paar meter weitergehen und nochmal drehen.';
+  @override
+  String get peilGo => 'langsam in pfeilrichtung gehen. wird das signal deutlich schwächer, meldet sich die app.';
+  @override
+  String get peilRecheck => 'das signal wird schwächer. bleib stehen und prüfe die richtung nochmal.';
+  @override
+  String get peilAgainBtn => '[ nochmal drehen ]';
+  @override
+  String get peilNear => 'ganz nah: langsam absuchen, rufen, klopfen, lauschen.';
+  @override
+  String get peilNoCompass => 'kein kompass auf diesem gerät: dem signal folgen – stärker heißt näher.';
+  @override
+  String get peilPick => '[ anpeilen ]';
+  @override
+  String get peilSem => 'richtungspfeil';
 }

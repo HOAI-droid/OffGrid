@@ -243,7 +243,7 @@ class STr implements S {
   @override
   String get sosTitle => '!! Acil durum';
   @override
-  String get sosInfo => 'Ağdaki herkese gider, konumlu ve imzalı. En yüksek öncelik, en uzak menzil.';
+  String get sosInfo => 'Ağdaki herkese gider, konumlu ve sahtesi yapılamaz. En yüksek öncelik, en uzak menzil.';
   @override
   String get sosSendSem => 'Acil çağrı gönder, uzun bas';
   @override
@@ -300,8 +300,8 @@ class STr implements S {
   @override
   String get radioTitle => 'Telsiz';
   @override
-  String radioStats(int frames, int bytes, int stored) =>
-      'Gönderilen      $frames parça · $bytes b\nbaşkaları için saklanan $stored b\nbaşlık 10 b · İpucu 2 b · Etiket 16 b';
+  String radioStats(int frames, String sent, String stored) =>
+      'Gönderilen: $frames paket ($sent) · başkaları için saklanan: $stored';
   @override
   String get logTitle => 'Kayıt';
   @override
@@ -311,14 +311,14 @@ class STr implements S {
   @override
   String get nearbyHint => 'OffGrid açık olan telefonlar\nburada görünür (Bluetooth açık ya da aynı\nWiFi / hotspot, uygulama açık).';
   @override
-  String get contactHint => 'Kişi = anahtar. Eklerken iki telefondaki parmak izini karşılaştırın.\n'
+  String get contactHint => 'Eklerken iki telefondaki kodu karşılaştırın. Aynıysa gerçekten bağlısınız.\n'
       'İkiniz de birbirinizi eklemelisiniz. Sonra başka telefonlar üzerinden de çalışır (ağ).';
   @override
   String get addContact => '+ Kişi';
   @override
   String addTitle(String handle) => '> $handle eklensin mi?';
   @override
-  String addBody(String fp, String name, String mine) => 'Parmak izlerini karşılaştırın.\n'
+  String addBody(String fp, String name, String mine) => 'Kodu karşılaştırın.\n'
       'Diğer telefonda şu görünmeli:\n\n'
       '  $fp   ($name)\n'
       '  $mine   (sen)\n\n'
@@ -344,9 +344,9 @@ class STr implements S {
   @override
   String get switchOn => 'Aç';
   @override
-  String wakesPerMin(int n) => 'Uyanma: $n/dk';
+  String wakesPerMin(int n) => 'Uyanma: dakikada $n kez';
   @override
-  String loraState(int airtime, int queued, int held) => 'LoRa · Yayın süresi %$airtime · $queued bekliyor · $held saklandı';
+  String loraState(int airtime, int queued, int held) => 'Telsiz modülü bağlı · yayın süresinin %$airtime kadarı kullanıldı · $queued mesaj bekliyor · $held mesaj senin için saklandı';
   @override
   String get notOverLora => 'LoRa üzerinden gitmez – Bluetooth veya WiFi bekleniyor';
   @override
@@ -437,7 +437,7 @@ class STr implements S {
   Map<String, String> get profileInfo => const {
         'eco': 'Sınırlar, şehirler, ana yollar',
         'normal': 'Artı tüm yollar, patikalar, sular',
-        'detail': 'Artı binalar, eş yükselti eğrileri, POIs',
+        'detail': 'Artı binalar, eş yükselti eğrileri, yerler (dükkânlar, doktorlar …)',
       };
   @override
   String total(int mb) => 'Toplam ~$mb MB · Sonra daha fazlası yüklenebilir, telefondan telefona WiFi ile de';
@@ -535,7 +535,7 @@ class STr implements S {
   @override
   String get safeTitle => 'Güvendeyim';
   @override
-  String get safeInfo => 'Herkese açık gider, imzalı. Adını arayan herkes bulur, sonra da. Konum sadece yaklaşık ve sadece istersen.';
+  String get safeInfo => 'Herkese açık gider, sahtesi yapılamaz. Adını arayan herkes bulur, sonra da. Konum sadece yaklaşık ve sadece istersen.';
   @override
   List<String> get safeStatus => const ['Güvende', 'Hafif yaralı', 'Bir barınakta', 'Bölgeden ayrılıyorum', 'Yardım lazım, acil değil'];
   @override
@@ -814,4 +814,57 @@ class STr implements S {
 
   @override
   String get sosContactKeep => 'Sakla';
+
+  // ------------------------------------------------------------ hilfe, technik, peilen
+  @override
+  String get radioOverhead => 'Paket başına: başlık 10 b · ipucu 2 b · sağlama 16 b';
+  @override
+  String logoShort(String style) => 'Logo: $style';
+  @override
+  String get encrypted => 'şifreli';
+  @override
+  String get techToggle => 'Teknik bilgiler';
+  @override
+  String get techTitle => 'Teknik';
+  @override
+  String get helpTitle => 'Yardım';
+  @override
+  Map<String, String> get help => const {
+        'Hop': 'Telefondan telefona bir atlama. "2 hop": mesaj iki başka telefon üzerinden geldi.',
+        'Ağ (mesh)': 'Yakındaki tüm telefonların ağı. Her biri mesajları iletir, yabancılar için de: böylece internet ve mobil şebeke olmadan çalışır.',
+        'Şifreli': 'Mesajı yalnızca ikiniz okuyabilirsiniz, aradaki telefonlar bile okuyamaz.',
+        'Sahtesi yapılamaz': 'Her mesaj dijital bir imza taşır. Kimse senin adına bir şey gönderemez veya değiştiremez.',
+        'LoRa': 'Küçük ek bir cihazla kilometrelerce telsiz. Çok yavaş: yalnızca metin, fotoğraf ve ses yok.',
+        'Yayın süresi': 'Telsizler zamanın yalnızca bir kısmında yayın yapabilir. Sayı, LoRa cihazının bunun ne kadarını kullandığını gösterir.',
+        'OG-Pack': 'Uygulama metni göndermeden önce küçültür, böylece telsizden daha hızlı geçer.',
+        'Bayt (b)': 'Boyut ölçüsü. Bayt ne kadar azsa mesaj o kadar hızlı ulaşır.',
+      };
+  @override
+  List<String> get strengthWords => const ['zayıf', 'orta', 'güçlü'];
+  @override
+  String signal(String word) => 'Sinyal $word';
+  @override
+  String peilTarget(String who) => 'Yön: $who';
+  @override
+  String get peilStart => 'Telefonu göğsünün önünde tut ve yavaşça bir tam tur dön (yaklaşık 20 sn). Vücudun sinyali arkadan keser: uygulama yönü böyle bulur.';
+  @override
+  String get peilStartBtn => '[ Yönü bul ]';
+  @override
+  String peilTurning(int deg) => 'Yavaşça dönmeye devam et … $deg° / 360°';
+  @override
+  String get peilUnclear => 'Net bir yön yok: sinyal her yönde aynı. Birkaç metre ilerle ve yeniden dön.';
+  @override
+  String get peilGo => 'Okun gösterdiği yöne yavaşça yürü. Sinyal belirgin şekilde zayıflarsa uygulama haber verir.';
+  @override
+  String get peilRecheck => 'Sinyal zayıflıyor. Dur ve yönü yeniden kontrol et.';
+  @override
+  String get peilAgainBtn => '[ Yeniden dön ]';
+  @override
+  String get peilNear => 'Çok yakın: yavaşça ara, seslen, vur, dinle.';
+  @override
+  String get peilNoCompass => 'Bu cihazda pusula yok: sinyali takip et, daha güçlü daha yakın demek.';
+  @override
+  String get peilPick => '[ Takip et ]';
+  @override
+  String get peilSem => 'Yön oku';
 }

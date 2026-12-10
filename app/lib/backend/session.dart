@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleSta
 import 'package:flutter/services.dart' show PlatformException, rootBundle;
 import 'package:og_ble/og_ble.dart';
 
-import '../ascii/theme.dart' show OgClock;
+import '../ascii/theme.dart' show OgClock, techInfo;
 import '../l10n/strings.dart';
 import '../net/share_native.dart';
 import '../net/share_server.dart';
@@ -314,6 +314,7 @@ class Session extends ChangeNotifier {
   Future<void> loadLook() async {
     bigText = await kv.read('bigText') == '1';
     setNormalCase(await kv.read('cased') == '1');
+    techInfo = await kv.read('tech') == '1';
   }
 
   Future<void> setBigText(bool on) async {
@@ -328,6 +329,15 @@ class Session extends ChangeNotifier {
   Future<void> setCased(bool on) async {
     setNormalCase(on);
     await kv.write('cased', on ? '1' : '');
+    notifyListeners();
+  }
+
+  /// Technische Angaben zeigen (siehe [techInfo]).
+  bool get tech => techInfo;
+
+  Future<void> setTech(bool on) async {
+    techInfo = on;
+    await kv.write('tech', on ? '1' : '');
     notifyListeners();
   }
 

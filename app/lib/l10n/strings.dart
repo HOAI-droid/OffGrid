@@ -257,7 +257,7 @@ abstract class S {
 
   // ------------------------------------------------------------ mesh
   String get radioTitle;
-  String radioStats(int frames, int bytes, int stored);
+  String radioStats(int frames, String sent, String stored);
   String get logTitle;
   String nearbyTitle(int n);
   String get searching;
@@ -497,4 +497,31 @@ abstract class S {
   /// Kontakt aus einem Notruf, noch nicht geprueft.
   String get sosContactNote;
   String get sosContactKeep;
+
+  // hilfe, technische angaben, peilen
+  String get radioOverhead;
+  String logoShort(String style);
+  String get encrypted;
+  String get techToggle;
+  String get techTitle;
+  String get helpTitle;
+
+  /// Begriff -> ein, zwei Saetze Erklaerung.
+  Map<String, String> get help;
+
+  /// schwach, mittel, stark
+  List<String> get strengthWords;
+  String signal(String word);
+  String peilTarget(String who);
+  String get peilStart;
+  String get peilStartBtn;
+  String peilTurning(int deg);
+  String get peilUnclear;
+  String get peilGo;
+  String get peilRecheck;
+  String get peilAgainBtn;
+  String get peilNear;
+  String get peilNoCompass;
+  String get peilPick;
+  String get peilSem;
 }

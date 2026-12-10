@@ -81,7 +81,10 @@ class _MeScreenState extends State<MeScreen> {
               Center(child: Text(me.fingerprint, style: ogStyle(11, Og.dim))),
               const SizedBox(height: 4),
               Center(
-                child: Text(tr.logoInfo(tr.logoNames[style], variant.toRadixString(16)),
+                child: Text(
+                    techInfo
+                        ? tr.logoInfo(tr.logoNames[style], variant.toRadixString(16))
+                        : tr.logoShort(tr.logoNames[style]),
                     style: ogStyle(10, Og.faint)),
               ),
               HatchPanel(
@@ -157,6 +160,7 @@ class _MeScreenState extends State<MeScreen> {
                     if (widget.session case final ses?) ...[
                       _Toggle(tr.bigText, ses.bigText, ses.setBigText),
                       _Toggle(tr.normalCaseToggle, ses.cased, ses.setCased),
+                      _Toggle(tr.techToggle, ses.tech, ses.setTech),
                     ],
                   ],
                 ),
@@ -166,6 +170,25 @@ class _MeScreenState extends State<MeScreen> {
                   title: tr.language,
                   child: LangPicker(lang: ses.lang, onPick: ses.setLanguage),
                 ),
+              HatchPanel(
+                title: tr.helpTitle,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final e in tr.help.entries)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text.rich(
+                          TextSpan(children: [
+                            TextSpan(text: '${e.key}  ', style: ogStyle(12, a, bold: true)),
+                            TextSpan(text: e.value, style: ogStyle(11, Og.mid)),
+                          ]),
+                          style: const TextStyle(height: 1.35),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
               if (widget.session case final ses? when ses.background.supported)
                 HatchPanel(
                   title: tr.bgTitle,

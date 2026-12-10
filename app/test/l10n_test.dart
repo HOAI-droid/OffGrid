@@ -45,6 +45,8 @@ void main() {
       expect(x.stickerNames.length, stickers.length, reason: why);
       expect(x.logoNames.length, logoStyles.length, reason: why);
       expect(x.accentNames.length, 5, reason: why);
+      expect(x.strengthWords.length, 3, reason: why);
+      expect(x.help.length, 8, reason: why);
       expect(x.bleStates.length, 5, reason: why);
       expect(x.profileNames.keys, ['eco', 'normal', 'detail'], reason: why);
       expect(x.profileInfo.keys, ['eco', 'normal', 'detail'], reason: why);
@@ -54,7 +56,7 @@ void main() {
 
   test('keine leeren texte, platzhalter eingesetzt, nur lateinische schrift', () {
     // nur Latein (mit Akzenten), Ziffern, Satzzeichen, ein paar Zeichen der App
-    final ok = RegExp(r"^[\x20-\x7e -ɏ–●·\n]*$");
+    final ok = RegExp(r"^[\x20-\x7e -ɏ–…„“”●·\n]*$");
     for (final l in Lang.values) {
       final x = of(l);
       final all = <String>[
@@ -63,7 +65,10 @@ void main() {
         x.noContactsHint, x.chatWith('anna', 2), x.draftInfo(40, 18, 49), x.photoInfo(64, 24, 16, true),
         x.votes(1), x.votes(3), x.voiceInfo('2.0'), x.photoSize(64, 24, 900), x.recording(3),
         x.voiceSize('2.0', 330), x.sentPos('8 m'), x.sosInNet(2), x.logoInfo('orb', 'a21'),
-        x.radioStats(3, 120, 0), x.nearbyTitle(2), x.nearbyHint, x.contactHint, x.addTitle('ben#b31c'),
+        x.radioStats(3, '120 b', '0 b'), x.radioOverhead, x.logoShort('orb'), x.encrypted, x.techToggle,
+        x.helpTitle, ...x.help.keys, ...x.help.values, ...x.strengthWords, x.signal('stark'), x.peilTarget('anna'),
+        x.peilStart, x.peilStartBtn, x.peilTurning(120), x.peilUnclear, x.peilGo, x.peilRecheck, x.peilAgainBtn,
+        x.peilNear, x.peilNoCompass, x.peilPick, x.peilSem, x.nearbyTitle(2), x.nearbyHint, x.contactHint, x.addTitle('ben#b31c'),
         x.addBody('b31c 0e4a', 'ben', '5a21 77c0'), x.myAddress('192.168.1.5:47474'),
         x.status('on', ' · wifi 10.0.0.2', 1), x.sosQueued(null), x.sosQueued('8 m'), x.sosWaiting, x.statusTitle, x.startFailed, ...x.radioIssues, ...x.radioFixes.where((f) => f.isNotEmpty), x.logLink(3, true, 182),
         x.total(80), x.download(80), x.sumVoice(3), x.chatWith('ben', 0),

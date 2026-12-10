@@ -243,7 +243,7 @@ class SFrLower implements S {
   @override
   String get sosTitle => '!! urgence';
   @override
-  String get sosInfo => 'va à tout le maillage, avec position, signé. priorité maximale, portée maximale.';
+  String get sosInfo => 'va à tout le maillage, avec position, infalsifiable. priorité maximale, portée maximale.';
   @override
   String get sosSendSem => 'envoyer l\'urgence, appui long';
   @override
@@ -300,8 +300,8 @@ class SFrLower implements S {
   @override
   String get radioTitle => 'radio';
   @override
-  String radioStats(int frames, int bytes, int stored) =>
-      'envoyé          $frames morceaux · $bytes o\nstocké pour d\'autres $stored o\nen-tête 10 o · indice 2 o · tag 16 o';
+  String radioStats(int frames, String sent, String stored) =>
+      'envoyé : $frames paquets ($sent) · gardé pour d\'autres : $stored';
   @override
   String get logTitle => 'journal';
   @override
@@ -311,14 +311,14 @@ class SFrLower implements S {
   @override
   String get nearbyHint => 'les autres téléphones avec offgrid\napparaissent ici (bluetooth actif ou même\nwifi / partage de connexion, app ouverte).';
   @override
-  String get contactHint => 'contact = clé. comparez l\'empreinte sur les deux téléphones en l\'ajoutant.\n'
+  String get contactHint => 'comparez le code sur les deux téléphones en l\'ajoutant. s\'il correspond, vous êtes vraiment connectés.\n'
       'les deux doivent s\'ajouter. ensuite ça marche aussi via d\'autres téléphones (maillage).';
   @override
   String get addContact => '+ contact';
   @override
   String addTitle(String handle) => '> ajouter $handle ?';
   @override
-  String addBody(String fp, String name, String mine) => 'comparez les empreintes.\n'
+  String addBody(String fp, String name, String mine) => 'comparez le code.\n'
       'l\'autre téléphone doit afficher :\n\n'
       '  $fp   ($name)\n'
       '  $mine   (toi)\n\n'
@@ -344,9 +344,9 @@ class SFrLower implements S {
   @override
   String get switchOn => 'activer';
   @override
-  String wakesPerMin(int n) => 'réveils : $n/min';
+  String wakesPerMin(int n) => 'réveils : $n× par minute';
   @override
-  String loraState(int airtime, int queued, int held) => 'lora · temps d\'émission $airtime % · $queued en attente · $held gardés';
+  String loraState(int airtime, int queued, int held) => 'module radio connecté · temps d\'émission $airtime % utilisé · $queued messages en attente · $held gardés pour toi';
   @override
   String get notOverLora => 'ne passe pas par lora – attend bluetooth ou wifi';
   @override
@@ -437,7 +437,7 @@ class SFrLower implements S {
   Map<String, String> get profileInfo => const {
         'eco': 'frontières, villes, routes principales',
         'normal': 'plus toutes les rues, chemins, eaux',
-        'detail': 'plus bâtiments, courbes de niveau, pois',
+        'detail': 'plus bâtiments, courbes de niveau, lieux (magasins, médecins …)',
       };
   @override
   String total(int mb) => 'total ~$mb mo · plus tard en charger plus, aussi par wifi de téléphone à téléphone';
@@ -535,7 +535,7 @@ class SFrLower implements S {
   @override
   String get safeTitle => 'je suis en sécurité';
   @override
-  String get safeInfo => 'va ouvertement à tous, signé. quiconque cherche ton nom le trouvera, même plus tard. position seulement approximative et seulement si tu veux.';
+  String get safeInfo => 'va ouvertement à tous, infalsifiable. quiconque cherche ton nom le trouvera, même plus tard. position seulement approximative et seulement si tu veux.';
   @override
   List<String> get safeStatus => const ['en sécurité', 'légèrement blessé', 'dans un abri', 'je quitte la zone', 'besoin d\'aide, pas urgent'];
   @override
@@ -814,4 +814,57 @@ class SFrLower implements S {
 
   @override
   String get sosContactKeep => 'garder';
+
+  // ------------------------------------------------------------ hilfe, technik, peilen
+  @override
+  String get radioOverhead => 'par paquet : en-tête 10 o · indice 2 o · somme de contrôle 16 o';
+  @override
+  String logoShort(String style) => 'logo : $style';
+  @override
+  String get encrypted => 'chiffré';
+  @override
+  String get techToggle => 'détails techniques';
+  @override
+  String get techTitle => 'technique';
+  @override
+  String get helpTitle => 'aide';
+  @override
+  Map<String, String> get help => const {
+        'hop': 'un saut de téléphone à téléphone. « 2 hops » : le message est passé par deux autres téléphones.',
+        'maillage': 'le réseau de tous les téléphones proches. chacun relaie les messages, même pour des inconnus : ça marche sans internet ni réseau mobile.',
+        'chiffré': 'vous seuls pouvez lire le message, pas même les téléphones entre vous.',
+        'infalsifiable': 'chaque message porte une signature numérique. personne ne peut envoyer quelque chose en ton nom ni le modifier.',
+        'lora': 'radio sur plusieurs kilomètres avec un petit appareil en plus. très lente : texte seulement, ni photos ni voix.',
+        'temps d\'émission': 'les radios ne peuvent émettre qu\'une partie du temps. le nombre montre combien l\'appareil lora en utilise.',
+        'og-pack': 'l\'appli compresse le texte avant l\'envoi, pour qu\'il passe plus vite par la radio.',
+        'octet (o)': 'mesure de taille. moins il y a d\'octets, plus le message arrive vite.',
+      };
+  @override
+  List<String> get strengthWords => const ['faible', 'moyen', 'fort'];
+  @override
+  String signal(String word) => 'signal $word';
+  @override
+  String peilTarget(String who) => 'direction vers : $who';
+  @override
+  String get peilStart => 'tiens le téléphone devant la poitrine et tourne lentement d\'un tour complet (environ 20 s). ton corps masque le signal par derrière : c\'est ainsi que l\'appli trouve la direction.';
+  @override
+  String get peilStartBtn => '[ trouver la direction ]';
+  @override
+  String peilTurning(int deg) => 'continue à tourner lentement … $deg° sur 360°';
+  @override
+  String get peilUnclear => 'pas de direction claire : le signal est aussi fort partout. avance de quelques mètres et tourne encore.';
+  @override
+  String get peilGo => 'avance lentement dans le sens de la flèche. si le signal faiblit nettement, l\'appli te le dit.';
+  @override
+  String get peilRecheck => 'le signal faiblit. arrête-toi et vérifie de nouveau la direction.';
+  @override
+  String get peilAgainBtn => '[ tourner encore ]';
+  @override
+  String get peilNear => 'tout près : cherche lentement, appelle, frappe, écoute.';
+  @override
+  String get peilNoCompass => 'pas de boussole sur cet appareil : suis le signal, plus fort veut dire plus près.';
+  @override
+  String get peilPick => '[ suivre ]';
+  @override
+  String get peilSem => 'flèche de direction';
 }

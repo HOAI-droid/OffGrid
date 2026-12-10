@@ -74,6 +74,14 @@ TextStyle ogStyle(
   ],
 );
 
+/// Technische Angaben zeigen (Einstellung unter ich): dBm, Takt, Bytes je
+/// Paket, Logo-Details, Technik-Block unter mesh aufgeklappt.
+bool techInfo = false;
+
+/// Bytes lesbar: "900 b", "48,3 kB".
+String sizeText(int bytes) =>
+    bytes < 1024 ? '$bytes b' : '${(bytes / 1024).toStringAsFixed(bytes < 10240 ? 1 : 0)} kB';
+
 /// Einstellungen, die in der ganzen App gelten.
 class OgSettings extends ChangeNotifier {
   Color _accent = Og.accents['phosphor']!;

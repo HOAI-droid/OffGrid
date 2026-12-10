@@ -241,7 +241,7 @@ class SEs implements S {
   @override
   String get sosTitle => '!! Emergencia';
   @override
-  String get sosInfo => 'Llega a todos en la malla, con posición y firmada. Máxima prioridad, máximo alcance.';
+  String get sosInfo => 'Llega a todos en la malla, con posición e infalsificable. Máxima prioridad, máximo alcance.';
   @override
   String get sosSendSem => 'Enviar emergencia, mantener pulsado';
   @override
@@ -298,8 +298,8 @@ class SEs implements S {
   @override
   String get radioTitle => 'Radio';
   @override
-  String radioStats(int frames, int bytes, int stored) =>
-      'Enviado         $frames trozos · $bytes b\nguardado para otros $stored b\ncabecera 10 b · Pista 2 b · Etiqueta 16 b';
+  String radioStats(int frames, String sent, String stored) =>
+      'Enviado: $frames paquetes ($sent) · guardado para otros: $stored';
   @override
   String get logTitle => 'Registro';
   @override
@@ -309,14 +309,14 @@ class SEs implements S {
   @override
   String get nearbyHint => 'Otros móviles con OffGrid\naparecen aquí (Bluetooth activo o en la misma\nWiFi / punto de acceso, app abierta).';
   @override
-  String get contactHint => 'Contacto = clave. Al añadir, comparad la huella en ambos móviles.\n'
+  String get contactHint => 'Al añadir, comparad el código en ambos móviles. Si coincide, estáis conectados de verdad.\n'
       'Los dos tienen que añadirse. Después funciona también a través de otros móviles (malla).';
   @override
   String get addContact => '+ Contacto';
   @override
   String addTitle(String handle) => '> ¿Añadir a $handle?';
   @override
-  String addBody(String fp, String name, String mine) => 'Comparad las huellas.\n'
+  String addBody(String fp, String name, String mine) => 'Comparad el código.\n'
       'En el otro móvil debe aparecer:\n\n'
       '  $fp   ($name)\n'
       '  $mine   (tú)\n\n'
@@ -342,9 +342,9 @@ class SEs implements S {
   @override
   String get switchOn => 'Activar';
   @override
-  String wakesPerMin(int n) => 'Despertares: $n/min';
+  String wakesPerMin(int n) => 'Despertares: $n× por minuto';
   @override
-  String loraState(int airtime, int queued, int held) => 'LoRa · Tiempo de aire $airtime % · $queued en espera · $held guardados';
+  String loraState(int airtime, int queued, int held) => 'Módulo de radio conectado · tiempo de aire $airtime % usado · $queued mensajes en espera · $held guardados para ti';
   @override
   String get notOverLora => 'No va por LoRa – espera Bluetooth o WiFi';
   @override
@@ -435,7 +435,7 @@ class SEs implements S {
   Map<String, String> get profileInfo => const {
         'eco': 'Fronteras, ciudades, carreteras principales',
         'normal': 'Además todas las calles, caminos, aguas',
-        'detail': 'Además edificios, curvas de nivel, POIs',
+        'detail': 'Además edificios, curvas de nivel, lugares (tiendas, médicos …)',
       };
   @override
   String total(int mb) => 'Total ~$mb MB · Más tarde puedes cargar más, también por WiFi de móvil a móvil';
@@ -533,7 +533,7 @@ class SEs implements S {
   @override
   String get safeTitle => 'Estoy a salvo';
   @override
-  String get safeInfo => 'Llega abiertamente a todos, firmado. Quien busque tu nombre lo encontrará, también más tarde. Posición solo aproximada y solo si quieres.';
+  String get safeInfo => 'Llega abiertamente a todos, infalsificable. Quien busque tu nombre lo encontrará, también más tarde. Posición solo aproximada y solo si quieres.';
   @override
   List<String> get safeStatus => const ['A salvo', 'Herido leve', 'En un refugio', 'Salgo de la zona', 'Necesito ayuda, no urgente'];
   @override
@@ -812,4 +812,57 @@ class SEs implements S {
 
   @override
   String get sosContactKeep => 'Conservar';
+
+  // ------------------------------------------------------------ hilfe, technik, peilen
+  @override
+  String get radioOverhead => 'Por paquete: cabecera 10 b · pista 2 b · suma de control 16 b';
+  @override
+  String logoShort(String style) => 'Logo: $style';
+  @override
+  String get encrypted => 'cifrado';
+  @override
+  String get techToggle => 'Datos técnicos';
+  @override
+  String get techTitle => 'Técnica';
+  @override
+  String get helpTitle => 'Ayuda';
+  @override
+  Map<String, String> get help => const {
+        'Hop': 'Un salto de móvil a móvil. "2 hops" significa que el mensaje pasó por otros dos móviles.',
+        'Malla': 'La red de todos los móviles cercanos. Cada uno reenvía mensajes, también para desconocidos: así funciona sin internet ni red móvil.',
+        'Cifrado': 'Solo vosotros dos podéis leer el mensaje, ni siquiera los móviles intermedios.',
+        'Infalsificable': 'Cada mensaje lleva una firma digital. Nadie puede enviar nada en tu nombre ni cambiarlo.',
+        'LoRa': 'Radio a varios kilómetros con un pequeño aparato extra. Muy lenta: solo texto, sin fotos ni voz.',
+        'Tiempo de aire': 'Las radios solo pueden emitir parte del tiempo. El número muestra cuánto usa ahora el aparato LoRa.',
+        'OG-Pack': 'La app comprime el texto antes de enviarlo, para que pase más rápido por la radio.',
+        'Byte (b)': 'Medida de tamaño. Cuantos menos bytes, más rápido llega un mensaje.',
+      };
+  @override
+  List<String> get strengthWords => const ['débil', 'media', 'fuerte'];
+  @override
+  String signal(String word) => 'Señal $word';
+  @override
+  String peilTarget(String who) => 'Dirección a: $who';
+  @override
+  String get peilStart => 'Sostén el móvil delante del pecho y gira despacio una vuelta completa (unos 20 s). Tu cuerpo tapa la señal por detrás: así la app encuentra la dirección.';
+  @override
+  String get peilStartBtn => '[ Buscar dirección ]';
+  @override
+  String peilTurning(int deg) => 'Sigue girando despacio … $deg° de 360°';
+  @override
+  String get peilUnclear => 'Sin dirección clara: la señal es igual de fuerte alrededor. Avanza unos metros y vuelve a girar.';
+  @override
+  String get peilGo => 'Camina despacio hacia donde apunta la flecha. Si la señal baja claramente, la app te avisa.';
+  @override
+  String get peilRecheck => 'La señal se debilita. Detente y vuelve a comprobar la dirección.';
+  @override
+  String get peilAgainBtn => '[ Girar otra vez ]';
+  @override
+  String get peilNear => 'Muy cerca: busca despacio, llama, golpea, escucha.';
+  @override
+  String get peilNoCompass => 'Este aparato no tiene brújula: sigue la señal, más fuerte es más cerca.';
+  @override
+  String get peilPick => '[ Seguir ]';
+  @override
+  String get peilSem => 'Flecha de dirección';
 }

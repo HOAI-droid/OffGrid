@@ -141,7 +141,7 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           right: Row(children: [
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(s.typing.contains(p.index) ? tr.typing : '${tr.hops(p.hops)} · e2e', style: ogStyle(10, Og.dim)),
+              Text(s.typing.contains(p.index) ? tr.typing : '${tr.hops(p.hops)} · ${tr.encrypted}', style: ogStyle(10, Og.dim)),
               Text(p.fingerprint.substring(0, 9), style: ogStyle(10, Og.faint)),
             ]),
             const SizedBox(width: 8),

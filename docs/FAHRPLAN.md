@@ -21,7 +21,9 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 | 5 | Bluetooth-Tempo: MTU 517, Turbo (Priorität + 2M) nur bei großen Übertragungen, Browser schreibt große Stücke, Anzeige „zuletzt x kB/s“ | 042ea58 |
 | 6 | Akku: Takt nach Bedarf statt alle 100 ms, Funk im Hintergrund ausgewogen, Durchhalte-Modus mit Hinweis bei 20 %, Anzeige „takt: x/min“ | 1d395e9 |
 | 7 | LoRa-Sendezeit: keine Fotos/Sprache über LoRa (ehrlicher Hinweis), Wiederholungen nach 30 s / 2,5 min / 10,5 min, Bremse im Modul, Zwischenspeicher fürs Handy, Anzeige „funkzeit x %“ | bb1f13c |
-| 11 | Lesbarkeit: vier Schriftstufen (13/16/18/22), Kontrast mindestens 4,5:1, Tippflächen mindestens 48, Systemschrift bis 125 % (Schalter „große schrift“), Schalter „groß- und kleinschreibung“ in allen 6 Sprachen, SOS-Seite scrollt | (dieser Stand) |
+| 11 | Lesbarkeit: vier Schriftstufen (13/16/18/22), Kontrast mindestens 4,5:1, Tippflächen mindestens 48, Systemschrift bis 125 % (Schalter „große schrift“), Schalter „groß- und kleinschreibung“ in allen 6 Sprachen, SOS-Seite scrollt | f314524 |
+| 12 | Sprache: „verschlüsselt“ statt e2e, „fälschungssicher“ statt signiert, Code statt Fingerabdruck, Mesh-Seite in Alltagssprache mit zugeklapptem Block „technik“, Schalter „technische angaben“, „hilfe“ unter ich (Hops, Mesh, LoRa, Sendezeit, OG-Pack …). Hops, Bytes und „mesh“ bleiben | (dieser Stand) |
+| 12b | Peiler im Suchmodus: einmal im Kreis drehen (Körper schirmt ab), Richtungspfeil über den Kompass, Signalstärke mit dBm direkt darunter, beim Gehen „signal wird schwächer – richtung nochmal prüfen“ | (dieser Stand, auf Geräten zu messen) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -35,11 +37,7 @@ Erledigt (Punkte 6–7). Später: LBT+AFA für mehr Sendezeit (braucht echte Har
 
 ### Stufe 3 – Bedienung und Optik
 
-Erledigt: Punkt 11.
-
-**12. Sprache ohne Fachbegriffe**
-- Befund: Begriffe wie hops, e2e, bytes, mesh.
-- Vorschlag: Alltagssprache verwenden, Technik in einen eigenen Bereich.
+Erledigt: Punkte 11–12.
 
 **13. Zustellstatus, den jeder versteht**
 - Vorschlag: wartet → unterwegs → angekommen → gelesen, mit Symbol und Wort. Bei „wartet“ ein Satz, was hilft.
@@ -141,6 +139,16 @@ Erledigt: Punkt 11.
 3. „groß- und kleinschreibung“ an: alle Texte normal geschrieben, auch nach einem Neustart der App.
 4. Draußen bei Sonne: Sind graue Texte (Zeiten, Hinweise) noch lesbar?
 
+**Punkt 12b (Peiler)**
+1. Handy A in den Verschüttet-Modus, irgendwo ablegen (zuerst im Freien, später hinter einer Wand).
+   Mit Handy B 15–20 m entfernt *!sos* → *orten* öffnen.
+2. „richtung bestimmen“, Handy vor die Brust, langsam einmal drehen (etwa 20 s). Zeigt der Pfeil
+   ungefähr zu A? Fünfmal von verschiedenen Stellen, Abweichung grob schätzen (Viertel, Achtel).
+3. In Pfeilrichtung gehen: Die dBm-Zahl unter dem Pfeil muss steigen. Absichtlich falsch abbiegen:
+   Nach wenigen Sekunden kommt „signal wird schwächer – richtung nochmal prüfen“.
+4. Mit Hülle, ohne Hülle und flach gehalten wiederholen; Kompass vorher mit einer Acht kalibrieren.
+5. Notieren: Wie oft „keine klare richtung“? Ab welcher Entfernung wird es zuverlässig?
+
 ## Nächster Schritt
 
-Punkt 12 besprechen.
+Punkt 13 besprechen.

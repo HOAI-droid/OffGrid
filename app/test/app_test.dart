@@ -166,8 +166,13 @@ void main() {
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/me.png'));
     await t.tap(find.text('3 mesh'));
     await frames(t, 10);
-    expect(find.textContaining('gesendet'), findsOneWidget);
+    expect(find.textContaining('gesendet:'), findsNothing, reason: 'technik ist zugeklappt');
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/mesh.png'));
+    await t.dragUntilVisible(find.text('> technik'), find.byType(ListView).first, const Offset(0, -300));
+    await t.tap(find.text('> technik'));
+    await frames(t, 2);
+    expect(find.textContaining('gesendet:'), findsOneWidget);
+    expect(find.textContaining('aufwachen:'), findsOneWidget);
     await t.tap(find.text('!sos'));
     await frames(t, 10);
     expect(find.textContaining('S O S'), findsOneWidget);
@@ -500,8 +505,9 @@ void main() {
     await frames(t, 20);
     expect(fake.searching, isTrue, reason: 'bluetooth sucht schnell');
     expect(find.text('verschüttete in der nähe: 2'), findsOneWidget);
-    expect(find.textContaining('wärmer ++'), findsOneWidget);
+    expect(find.textContaining('wärmer ++'), findsWidgets);
     expect(find.textContaining('!! unbekannt#c4a1 · verschüttet'), findsOneWidget, reason: 'zum notruf zugeordnet');
+    expect(find.text('peilen: unbekannt#c4a1'), findsOneWidget, reason: 'staerkstes signal wird angepeilt');
     expect(find.textContaining('!! OG77AA01'), findsOneWidget);
     expect(find.text('[ gefunden ]'), findsOneWidget, reason: 'nur wer einen schluessel hat');
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/search.png'));

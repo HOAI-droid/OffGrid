@@ -24,7 +24,6 @@ class MeshScreen extends StatelessWidget {
     final a = OgScope.of(context).accent;
     final store = session.store;
     final b = store.backend;
-    final st = b.stats;
     return Column(
       children: [
         OgHeader('> ${tr.tabs[2].substring(2)}', right: Text(b.engine, style: ogStyle(11, Og.dim))),
@@ -47,21 +46,7 @@ class MeshScreen extends StatelessWidget {
               ),
               ..._live(context, store, a),
               if (!kIsWeb) SharePanel(session: session),
-              HatchPanel(
-                title: tr.radioTitle,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(
-                    tr.radioStats(st.txFrames, st.txBytes, st.stored),
-                    style: ogStyle(12, Og.text, height: 1.4),
-                  ),
-                  // wie oft die App pro Minute aufwacht: niedrig = sparsam
-                  Text(tr.wakesPerMin(store.wakesPerMin), style: ogStyle(11, Og.dim, height: 1.4)),
-                ]),
-              ),
-              HatchPanel(
-                title: tr.logTitle,
-                child: Text(b.log.reversed.take(14).join('\n'), style: ogStyle(10, Og.dim, height: 1.35)),
-              ),
+              _TechPanel(store: store),
             ],
           ),
         ),
@@ -79,7 +64,7 @@ class MeshScreen extends StatelessWidget {
         child: near.isEmpty
             ? Frames(
                 builder: (context, f) => Text(
-                  '${tr.searching} ${'.' * (f ~/ 3 % 4)}\n\n${tr.nearbyHint}',
+                  '${tr.searching} ${'.' * (f ~/ 3 % 4)}\n\n${tr.nearbyHint.replaceAll('\n', ' ')}',
                   style: ogStyle(11, Og.dim, height: 1.35),
                 ),
               )
@@ -91,6 +76,58 @@ class MeshScreen extends StatelessWidget {
       if (b.meshtastic != null) _MeshtasticPanel(backend: b),
       Text(tr.contactHint, style: ogStyle(10, Og.dim, height: 1.35)),
     ];
+  }
+}
+
+/// Technik: gesendete Pakete, Aufwachen, Paket-Aufbau, Protokoll. Zugeklappt,
+/// ausser "technische angaben" ist an.
+class _TechPanel extends StatefulWidget {
+  const _TechPanel({required this.store});
+  final ChatStore store;
+
+  @override
+  State<_TechPanel> createState() => _TechPanelState();
+}
+
+class _TechPanelState extends State<_TechPanel> {
+  bool? _open;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    final open = _open ?? techInfo;
+    final b = widget.store.backend;
+    final st = b.stats;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Semantics(
+        button: true,
+        expanded: open,
+        child: InkWell(
+          onTap: () => setState(() => _open = !open),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            alignment: Alignment.centerLeft,
+            child: Text('${open ? 'v' : '>'} ${tr.techTitle}', style: ogStyle(13, a, bold: true)),
+          ),
+        ),
+      ),
+      if (open) ...[
+        HatchPanel(
+          title: tr.radioTitle,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr.radioStats(st.txFrames, sizeText(st.txBytes), sizeText(st.stored)),
+                style: ogStyle(12, Og.text, height: 1.4)),
+            // wie oft die App pro Minute aufwacht: niedrig = sparsam
+            Text(tr.wakesPerMin(widget.store.wakesPerMin), style: ogStyle(11, Og.dim, height: 1.4)),
+            Text(tr.radioOverhead, style: ogStyle(11, Og.dim, height: 1.4)),
+          ]),
+        ),
+        HatchPanel(
+          title: tr.logTitle,
+          child: Text(b.log.reversed.take(14).join('\n'), style: ogStyle(10, Og.dim, height: 1.35)),
+        ),
+      ],
+    ]);
   }
 }
 
@@ -124,8 +161,8 @@ class _NearbyRow extends StatelessWidget {
                 Text(n.handle, style: ogStyle(13, Og.bright, bold: true)),
                 Text(n.fingerprint, style: ogStyle(10, Og.dim)),
                 Text(
-                    (n.link >= 0x10000 ? tr.wifi : '${bars(n.rssi)} ${n.rssi} dbm') +
-                        (n.rate > 0 ? ' · ${tr.lastRate(Nearby.rateText(n.rate))}' : ''),
+                    (n.link >= 0x10000 ? tr.wifi : '${bars(n.rssi)}${techInfo ? ' ${n.rssi} dBm' : ''}') +
+                        (techInfo && n.rate > 0 ? ' · ${tr.lastRate(Nearby.rateText(n.rate))}' : ''),
                     style: ogStyle(10, Og.faint)),
                 // LoRa-Modul: wie viel Sendezeit diese Stunde schon weg ist
                 if (n.lora case final l?)

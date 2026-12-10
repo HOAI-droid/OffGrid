@@ -136,11 +136,25 @@ void main() {
     expect(ses.bigText, isTrue);
     expect(await kv.read('bigText'), '1');
 
-    // neu gestartet: beides wieder da
+    // technische angaben: logo-details erscheinen
+    final tech = find.textContaining(tr.techToggle);
+    await t.ensureVisible(tech);
+    await t.pump();
+    expect(find.textContaining('2 b, einmal'), findsNothing);
+    await t.tap(tech);
+    await frames(t, 2);
+    expect(await kv.read('tech'), '1');
+    await t.drag(find.byType(ListView).first, const Offset(0, 5000));
+    await frames(t, 2);
+    expect(find.textContaining('2 b, einmal'), findsOneWidget);
+
+    // neu gestartet: alles wieder da
     setNormalCase(false);
+    techInfo = false;
     final again = Session.fixed(ChatStore(FakeBackend(), autoTick: false), kv: kv);
     await again.loadLook();
-    expect([again.bigText, again.cased, tr.send], [true, true, 'Senden']);
+    expect([again.bigText, again.cased, again.tech, tr.send], [true, true, true, 'Senden']);
+    await again.setTech(false);
     again.store.dispose();
     done();
   });

@@ -210,7 +210,13 @@ class BuriedSignal {
   final history = <double>[];
   static const historyLen = 40;
 
+  /// Letzte rohe Messung (dBm) und Anzahl aller Messungen (fuer den Peiler).
+  int? raw;
+  int samples = 0;
+
   void add(DateTime t, int dbm) {
+    raw = dbm;
+    samples++;
     final r = rssi;
     rssi = r == null ? dbm.toDouble() : r * .7 + dbm * .3;
     last = t;
@@ -231,6 +237,9 @@ class BuriedSignal {
 
   /// 0..10 fuer Balken und Tonfolge (-100 dBm .. -40 dBm).
   int get level => (((rssi ?? -100) + 100) / 6).round().clamp(0, 10);
+
+  /// 0 schwach, 1 mittel, 2 stark.
+  int get strength => level >= 7 ? 2 : level >= 4 ? 1 : 0;
 }
 
 /// Gefunden-Meldung eines Retters.
