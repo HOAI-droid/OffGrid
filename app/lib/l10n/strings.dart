@@ -4,44 +4,74 @@
 //
 // Nur Sprachen mit lateinischer Schrift; alle anderen bekommen Englisch.
 // Neue Texte: zuerst in s_en.dart, dann `S` hier und alle anderen Sprachen.
+//
+// Die Texte stehen in normaler Gross-/Kleinschreibung. Die App zeigt
+// standardmaessig alles klein: s_xx_lower.dart wird daraus erzeugt
+// (`dart run tool/lower_strings.dart`), nie von Hand geaendert.
 import 'dart:ui' as ui;
 
 import 's_de.dart';
+import 's_de_lower.dart';
 import 's_en.dart';
+import 's_en_lower.dart';
 import 's_es.dart';
+import 's_es_lower.dart';
 import 's_fr.dart';
+import 's_fr_lower.dart';
 import 's_pt.dart';
+import 's_pt_lower.dart';
 import 's_tr.dart';
+import 's_tr_lower.dart';
 
 enum Lang {
-  de('deutsch'),
-  en('english'),
-  es('español'),
-  fr('français'),
-  pt('português'),
-  tr('türkçe');
+  de('Deutsch'),
+  en('English'),
+  es('Español'),
+  fr('Français'),
+  pt('Português'),
+  tr('Türkçe');
 
-  const Lang(this.label);
+  const Lang(this._label);
 
-  /// Name der Sprache in ihr selbst.
-  final String label;
+  final String _label;
+
+  /// Name der Sprache in ihr selbst, in der eingestellten Schreibung.
+  String get label => normalCase ? _label : _label.toLowerCase();
 
   static Lang? byCode(String? code) => Lang.values.where((l) => l.name == code).firstOrNull;
 }
 
-S of(Lang l) => switch (l) {
-      Lang.de => const SDe(),
-      Lang.en => const SEn(),
-      Lang.es => const SEs(),
-      Lang.fr => const SFr(),
-      Lang.pt => const SPt(),
-      Lang.tr => const STr(),
-    };
+/// Normale Gross-/Kleinschreibung (Einstellung unter ich); sonst alles klein.
+bool normalCase = false;
+
+S of(Lang l) => normalCase
+    ? switch (l) {
+        Lang.de => const SDe(),
+        Lang.en => const SEn(),
+        Lang.es => const SEs(),
+        Lang.fr => const SFr(),
+        Lang.pt => const SPt(),
+        Lang.tr => const STr(),
+      }
+    : switch (l) {
+        Lang.de => const SDeLower(),
+        Lang.en => const SEnLower(),
+        Lang.es => const SEsLower(),
+        Lang.fr => const SFrLower(),
+        Lang.pt => const SPtLower(),
+        Lang.tr => const STrLower(),
+      };
 
 /// Aktuelle Texte. Wechselt mit [setLang]. Kurz: `tr.send`, `tr.hops(2)`.
-S tr = const SEn();
+S tr = const SEnLower();
 
 void setLang(Lang l) => tr = of(l);
+
+/// Schreibung umschalten (behaelt die Sprache).
+void setNormalCase(bool on) {
+  normalCase = on;
+  tr = of(tr.lang);
+}
 
 /// Sprache des Geraets, falls unterstuetzt, sonst Englisch.
 Lang deviceLang() {
@@ -251,6 +281,8 @@ abstract class S {
   String wakesPerMin(int n);
   String loraState(int airtime, int queued, int held);
   String get notOverLora;
+  String get bigText;
+  String get normalCaseToggle;
   String get noWifi;
   String myAddress(String a);
   String get connect;

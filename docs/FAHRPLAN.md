@@ -20,7 +20,8 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 | 4 | Abgleich beim Treffen: Bereichsabgleich statt Bloom-Filter, ohne Lücken, Wichtigstes zuerst, alte Versionen weiter bedient | d67253a |
 | 5 | Bluetooth-Tempo: MTU 517, Turbo (Priorität + 2M) nur bei großen Übertragungen, Browser schreibt große Stücke, Anzeige „zuletzt x kB/s“ | 042ea58 |
 | 6 | Akku: Takt nach Bedarf statt alle 100 ms, Funk im Hintergrund ausgewogen, Durchhalte-Modus mit Hinweis bei 20 %, Anzeige „takt: x/min“ | 1d395e9 |
-| 7 | LoRa-Sendezeit: keine Fotos/Sprache über LoRa (ehrlicher Hinweis), Wiederholungen nach 30 s / 2,5 min / 10,5 min, Bremse im Modul, Zwischenspeicher fürs Handy, Anzeige „funkzeit x %“ | (dieser Stand, auf Geräten zu messen) |
+| 7 | LoRa-Sendezeit: keine Fotos/Sprache über LoRa (ehrlicher Hinweis), Wiederholungen nach 30 s / 2,5 min / 10,5 min, Bremse im Modul, Zwischenspeicher fürs Handy, Anzeige „funkzeit x %“ | bb1f13c |
+| 11 | Lesbarkeit: vier Schriftstufen (13/16/18/22), Kontrast mindestens 4,5:1, Tippflächen mindestens 48, Systemschrift bis 125 % (Schalter „große schrift“), Schalter „groß- und kleinschreibung“ in allen 6 Sprachen, SOS-Seite scrollt | (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -34,12 +35,7 @@ Erledigt (Punkte 6–7). Später: LBT+AFA für mehr Sendezeit (braucht echte Har
 
 ### Stufe 3 – Bedienung und Optik
 
-**11. Lesbarkeit**
-- Befund: Viele Schriften sind 10–12 px, der Kontrast ist schwach, alles ist kleingeschrieben.
-- Vorschlag:
-  - Fließtext mindestens 16, Tippflächen mindestens 48 dp, Kontrast mindestens 4,5:1.
-  - Systemschriftgröße testen.
-  - ASCII-Stil als Erkennungszeichen behalten; SOS, Sicherheit und Chats schlicht und groß.
+Erledigt: Punkt 11.
 
 **12. Sprache ohne Fachbegriffe**
 - Befund: Begriffe wie hops, e2e, bytes, mesh.
@@ -138,6 +134,13 @@ Erledigt (Punkte 6–7). Später: LBT+AFA für mehr Sendezeit (braucht echte Har
 5. Handy B ganz aus, eine Nachricht schicken, nach 9 min wieder an: Die Wiederholung nach 10,5 min
    erreicht es.
 
+**Punkt 11 (Lesbarkeit)**
+1. Am Handy die Systemschrift auf die größte Stufe stellen: Die App wird höchstens 125 % groß,
+   nichts ragt aus dem Bild, SOS-Seite und *ich* lassen sich bis unten scrollen.
+2. Unter *ich* „große schrift (125 %)“ an: gleich groß wie eben, auch bei normaler Systemschrift.
+3. „groß- und kleinschreibung“ an: alle Texte normal geschrieben, auch nach einem Neustart der App.
+4. Draußen bei Sonne: Sind graue Texte (Zeiten, Hinweise) noch lesbar?
+
 ## Nächster Schritt
 
-Punkt 11 besprechen.
+Punkt 12 besprechen.

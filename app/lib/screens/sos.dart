@@ -141,10 +141,10 @@ class _SosScreenState extends State<SosScreen> {
             : _acc == null
             ? tr.sentNoPos
             : tr.sentPos(_acc!));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    // eine Liste: bei grosser Schrift laesst sich alles erreichen
+    return ListView(
       children: [
-        DecodeText(tr.sosTitle, style: ogStyle(18, Og.red, bold: true)),
+        Text(tr.sosTitle, style: ogStyle(OgType.big, Og.red, bold: true)),
         const SizedBox(height: 6),
         Text(tr.sosInfo, style: ogStyle(11, Og.mid)),
         const SizedBox(height: 10),
@@ -212,14 +212,8 @@ class _SosScreenState extends State<SosScreen> {
         Text(tr.buriedHint, textAlign: TextAlign.center, style: ogStyle(10, Og.dim)),
         const SizedBox(height: 10),
         Text(tr.sosInNet(alerts.length), style: ogStyle(11, Og.dim)),
-        Expanded(
-          child: ListView(
-            children: [
-              if (alerts.isEmpty) Text(tr.none, style: ogStyle(12, Og.faint)),
-              for (final al in alerts) SosTile(alert: al, store: s),
-            ],
-          ),
-        ),
+        if (alerts.isEmpty) Text(tr.none, style: ogStyle(12, Og.faint)),
+        for (final al in alerts) SosTile(alert: al, store: s),
       ],
     );
   }
@@ -399,7 +393,7 @@ class _SafePageState extends State<SafePage> {
     final seeking = s.seekingMe;
     final w = (MediaQuery.sizeOf(context).width - 32 - 6) / 2;
     return ListView(children: [
-      DecodeText(tr.safeTitle, style: ogStyle(18, safeGreen, bold: true)),
+      Text(tr.safeTitle, style: ogStyle(OgType.big, safeGreen, bold: true)),
       const SizedBox(height: 6),
       Text(tr.safeInfo, style: ogStyle(11, Og.mid)),
       if (seeking != null) ...[

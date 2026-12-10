@@ -143,6 +143,7 @@ class Session extends ChangeNotifier {
   Future<void> init() async {
     lang = Lang.byCode(await kv.read('lang'));
     setLang(lang ?? deviceLang());
+    await loadLook();
     // aeltere Versionen kannten einen Demo-Modus; die Einstellung ist bedeutungslos
     if (await kv.read('mode') != null) await kv.write('mode', '');
     await _open();
@@ -303,6 +304,30 @@ class Session extends ChangeNotifier {
     lang = l;
     setLang(l ?? deviceLang());
     await kv.write('lang', l?.name ?? '');
+    notifyListeners();
+  }
+
+  /// Grosse Schrift (125 %); sonst Systemschrift bis hoechstens 125 %.
+  bool bigText = false;
+
+  /// Schrift und Schreibung wie zuletzt eingestellt.
+  Future<void> loadLook() async {
+    bigText = await kv.read('bigText') == '1';
+    setNormalCase(await kv.read('cased') == '1');
+  }
+
+  Future<void> setBigText(bool on) async {
+    bigText = on;
+    await kv.write('bigText', on ? '1' : '');
+    notifyListeners();
+  }
+
+  /// Normale Gross-/Kleinschreibung statt durchgehend klein.
+  bool get cased => normalCase;
+
+  Future<void> setCased(bool on) async {
+    setNormalCase(on);
+    await kv.write('cased', on ? '1' : '');
     notifyListeners();
   }
 

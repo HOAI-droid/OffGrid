@@ -38,6 +38,23 @@ class Og {
   static const charWidth = 0.6;
 }
 
+/// Schriftstufen (Punkt 11): klein fuer Zeiten und Technik, Text fuer alles
+/// zum Lesen, Titel, gross fuer SOS und Sicherheit.
+class OgType {
+  static const small = 13.0, body = 16.0, title = 18.0, big = 22.0;
+
+  /// Alte Einzelgroessen auf die Stufen heben (ASCII-Grafik unter 8 bleibt).
+  static double stage(double s) => s < 8
+      ? s
+      : s <= 11
+          ? small
+          : s <= 14
+              ? body
+              : s <= 18
+                  ? title
+                  : s;
+}
+
 TextStyle ogStyle(
   double size,
   Color color, {
@@ -45,9 +62,10 @@ TextStyle ogStyle(
   double? height,
 }) => TextStyle(
   fontFamily: Og.font,
-  fontSize: size,
+  fontSize: OgType.stage(size),
   height: height,
-  color: color,
+  // "faint" (2,8:1) ist nur fuer Linien; Text mindestens "dim" (5,6:1)
+  color: color == Og.faint ? Og.dim : color,
   fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
   letterSpacing: 0,
   fontFeatures: const [

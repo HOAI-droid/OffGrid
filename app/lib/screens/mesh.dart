@@ -392,7 +392,7 @@ class _SharePanelState extends State<SharePanel> {
             const SizedBox(height: 8),
             Text(tr.shareStats(s.apkLoads, s.webLoads, s.guests), style: ogStyle(11, Og.dim)),
             const SizedBox(height: 6),
-            OgButton('[ stop ]', color: Og.red, onTap: _stop),
+            OgButton(tr.stop, color: Og.red, onTap: _stop),
           ],
         ],
       ),

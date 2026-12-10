@@ -132,7 +132,11 @@ class _ChatScreenState extends State<ChatScreen> {
             label: tr.back,
             child: InkWell(
               onTap: widget.onBack,
-              child: Padding(padding: const EdgeInsets.only(right: 10), child: Text('<', style: ogStyle(18, a, bold: true))),
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
+                alignment: Alignment.centerLeft,
+                child: Text('<', style: ogStyle(18, a, bold: true)),
+              ),
             ),
           ),
           right: Row(children: [

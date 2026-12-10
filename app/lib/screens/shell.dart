@@ -122,7 +122,7 @@ class NavBar extends StatelessWidget {
                 child: InkWell(
                   onTap: () => onTap(i),
                   child: Container(
-                    height: 48,
+                    height: 56,
                     alignment: Alignment.center,
                     color: tab == i ? a.o(.08) : null,
                     child: Text(tab == i ? '[${items[i]}]' : items[i],
@@ -138,10 +138,10 @@ class NavBar extends StatelessWidget {
               onTap: () => onTap(4),
               child: Container(
                 width: 58,
-                height: 48,
+                height: 56,
                 alignment: Alignment.center,
                 color: tab == 4 ? Og.red : Og.red.o(.12),
-                child: Text('!sos', style: ogStyle(12, tab == 4 ? Og.bg : Og.red, bold: true)),
+                child: Text(normalCase ? '!SOS' : '!sos', style: ogStyle(12, tab == 4 ? Og.bg : Og.red, bold: true)),
               ),
             ),
           ),

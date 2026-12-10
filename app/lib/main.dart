@@ -130,10 +130,16 @@ class _OffGridAppState extends State<OffGridApp> {
             splashFactory: NoSplash.splashFactory,
             highlightColor: settings.accent.o(.08),
           ),
-          builder: (context, child) => Stack(children: [
-            child!,
-            if (settings.scanlines && !s.calc) const IgnorePointer(child: Scanlines()),
-          ]),
+          // Schrift: Systemeinstellung bis hoechstens 125 %, auf Wunsch fest 125 %
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: s.bigText ? bigTextScale : MediaQuery.of(context).textScaler.clamp(maxScaleFactor: 1.25),
+            ),
+            child: Stack(children: [
+              child!,
+              if (settings.scanlines && !s.calc) const IgnorePointer(child: Scanlines()),
+            ]),
+          ),
           home: Scaffold(
             resizeToAvoidBottomInset: true,
             // Taschenrechner-Modus verdeckt alles, bis der Code kommt. Die App bleibt
@@ -189,3 +195,6 @@ class _ScanPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
+
+/// Einstellung "grosse Schrift": 125 %, mehr laesst das Layout nicht zu.
+const bigTextScale = TextScaler.linear(1.25);

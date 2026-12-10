@@ -385,10 +385,12 @@ class _VoiceViewState extends State<VoiceView> {
     return Row(mainAxisSize: MainAxisSize.min, children: [
       OgButton(playing ? tr.stop : '[ > ]', onTap: _toggle, minHeight: 36, semantic: tr.playSem),
       const SizedBox(width: 8),
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(wave.toString(), style: ogStyle(13, a)),
-        Text(tr.voiceInfo((x.num / 1000).toStringAsFixed(1)), style: ogStyle(10, Og.dim)),
-      ]),
+      Flexible(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(wave.toString(), style: ogStyle(13, a), maxLines: 1, overflow: TextOverflow.clip),
+          Text(tr.voiceInfo((x.num / 1000).toStringAsFixed(1)), style: ogStyle(10, Og.dim)),
+        ]),
+      ),
     ]);
   }
 }

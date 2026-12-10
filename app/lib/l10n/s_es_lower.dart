@@ -1,0 +1,817 @@
+// ERZEUGT von tool/lower_strings.dart aus s_es.dart - nicht von Hand aendern.
+// ignore_for_file: type=lint
+import 'strings.dart';
+
+class SEsLower implements S {
+  const SEsLower();
+  @override
+  Lang get lang => Lang.es;
+
+  // ------------------------------------------------------------ allgemein
+  @override
+  String get back => 'atrás';
+  @override
+  String get backBtn => '[ atrás ]';
+  @override
+  String get send => 'enviar';
+  @override
+  String get ok => 'ok';
+  @override
+  String get close => 'cerrar';
+  @override
+  String get you => 'tú';
+  @override
+  String get none => 'ninguno';
+  @override
+  String get chat => 'chat';
+  @override
+  String get searchingGps => 'buscando gps ...';
+  @override
+  String get noGps => 'sin gps';
+  @override
+  String get noGpsLong => 'sin gps: permite la ubicación e inténtalo al aire libre';
+  @override
+  String hops(int n) => '$n salto${n == 1 ? '' : 's'}';
+  @override
+  String get now => 'ahora';
+  @override
+  String inMin(int m) => 'en $m min';
+  @override
+  String inHours(int h) => 'en $h h';
+  @override
+  String agoMin(int m) => 'hace $m min';
+  @override
+  String agoHours(int h) => 'hace $h h';
+  @override
+  List<String> get compass => const ['n', 'ne', 'e', 'se', 's', 'so', 'o', 'no'];
+  @override
+  String get nearYou => 'junto a ti';
+  @override
+  String fromYou(String dist, String dir) => '$dist al $dir de ti';
+
+  // ------------------------------------------------------------ start
+  @override
+  String get tagline => 'mensajería sin red · v0.1';
+  @override
+  String get bootKeys => 'claves ed25519/x25519';
+  @override
+  String get bootPack => 'og-pack 1 (mezcla contextual)';
+  @override
+  String get bootReady => 'listo';
+  @override
+  String get bootOn => 'activo';
+  @override
+  String get bootSlogan => '¿sin red? sin problema.';
+  @override
+  String get startApp => 'iniciar app';
+
+  // ------------------------------------------------------------ navigation
+  @override
+  List<String> get tabs => const ['1 chats', '2 mapa', '3 malla', '4 yo'];
+  @override
+  String get sosSemantic => 'llamada de emergencia';
+  @override
+  String get sosReceived => 'emergencia recibida';
+  @override
+  String get tap => 'tocar';
+
+  // ------------------------------------------------------------ chats
+  @override
+  String contacts(int n) => '$n contacto${n == 1 ? '' : 's'}';
+  @override
+  String get noContacts => 'aún no hay contactos.';
+  @override
+  String get noContactsHint => 'quedad en persona, abrid offgrid los dos\ny añadíos en 3 malla.';
+  @override
+  String get whoNearby => '[ ¿quién está cerca? ]';
+  @override
+  String get typing => 'escribiendo ...';
+  @override
+  String get noMessage => 'aún no hay mensajes';
+  @override
+  String chatWith(String name, int unread) => 'chat con $name${unread > 0 ? ', $unread sin leer' : ''}';
+  @override
+  String get receiptLegend => '~ espera  > en red  >> entregado  >>> leído';
+  @override
+  List<String> get receipts => const ['espera', 'en red', 'entregado', 'leído'];
+
+  // ------------------------------------------------------------ chat
+  @override
+  String get noSensors => 'no hay sensores disponibles';
+  @override
+  String get sendFailed => 'error al enviar';
+  @override
+  String get stickerSem => 'sticker';
+  @override
+  String get attachSem => 'adjunto';
+  @override
+  String get messageHint => 'mensaje ...';
+  @override
+  String draftInfo(int chars, int packed, int air) => '$chars caracteres -> og-pack $packed b -> radio $air b';
+  @override
+  List<String> get stickerNames => const [
+        'saludo', 'pulgar arriba', 'gracias', 'risa', 'triste', 'corazón', 'abrazo', 'me da igual', 'cansado', 'asombro', 'genial', '¿eh?', //
+        'en camino', 'tienda', 'fuego', 'comida', 'agua', 'café', 'esperando', 'casa', 'coche', 'bici', 'por aquí', 'montaña', //
+        'sol', 'lluvia', 'tormenta', 'nieve', 'noche', 'árbol', 'radio', 'sin batería', 'red', 'sos', 'primeros auxilios', 'hasta pronto',
+      ];
+
+  // ------------------------------------------------------------ inhalte
+  @override
+  String get photoSem => 'foto ascii';
+  @override
+  String get position => '[*] posición';
+  @override
+  String get onMap => '> en el mapa';
+  @override
+  String get onMapSem => 'mostrar en el mapa';
+  @override
+  String get meetTitle => '>> punto de encuentro';
+  @override
+  String get noName => '(sin nombre)';
+  @override
+  String get sensors => '[~] sensores';
+  @override
+  String get battery => 'batería';
+  @override
+  String get pressure => 'presión';
+  @override
+  String get altitude => 'altitud';
+  @override
+  String get temperature => 'temperatura';
+  @override
+  String get humidity => 'humedad';
+  @override
+  String photoInfo(int w, int h, int levels, bool color) => 'foto ${w}x$h · $levels niveles${color ? ' · color' : ''}';
+  @override
+  String get unknownContent => '[contenido que esta versión no conoce]';
+  @override
+  String get poll => '? encuesta';
+  @override
+  String answerSem(String o) => 'respuesta $o';
+  @override
+  String get tapToVote => 'toca para votar';
+  @override
+  String votes(int n) => '$n voto${n == 1 ? '' : 's'}';
+  @override
+  String get stop => '[ parar ]';
+  @override
+  String get playSem => 'reproducir mensaje de voz';
+  @override
+  String voiceInfo(String secs) => 'voz $secs s · codec2';
+  @override
+  List<String> get attachMenu => const ['!  emergencia', '[*] posición', '>> encuentro', '?  encuesta', '#  foto', ')) voz', '~  sensores'];
+
+  // ------------------------------------------------------------ erstellen
+  @override
+  String get pollTitle => 'encuesta';
+  @override
+  String get question => 'pregunta';
+  @override
+  String answer(String letter) => 'respuesta $letter';
+  @override
+  String get addAnswer => '+ respuesta';
+  @override
+  String get meetHere => 'punto de encuentro aquí';
+  @override
+  String get meetHint => 'nombre, p. ej. puerta norte';
+  @override
+  String at(String time) => 'a las $time';
+  @override
+  String get photoAscii => 'foto en ascii';
+  @override
+  String get colorOn => 'color sí';
+  @override
+  String get colorOff => 'color no';
+  @override
+  String photoSize(int w, int h, int bytes) => '${w}x$h caracteres · $bytes b por radio';
+  @override
+  String get photoBig => 'grande: mejor por bluetooth/wifi';
+  @override
+  String get voiceTitle => 'mensaje de voz';
+  @override
+  String get voiceIntro => 'máx. 30 s · codec2 1200 bit/s (150 b por segundo)';
+  @override
+  String recording(int secs) => '● grabando  $secs s';
+  @override
+  String voiceSize(String secs, int bytes) => '$secs s · $bytes b por radio';
+  @override
+  String get noMic => 'sin acceso al micrófono';
+  @override
+  String get recStart => '[ empezar a grabar ]';
+  @override
+  String get listen => '[ > escuchar ]';
+  @override
+  String get photo => 'foto';
+  @override
+  String get camera => '[ cámara ]';
+  @override
+  String get gallery => '[ galería ]';
+
+  // ------------------------------------------------------------ kurzform
+  @override
+  String get sumPosition => '[posición]';
+  @override
+  String get sumMeet => '[punto de encuentro]';
+  @override
+  String get sumPoll => '[encuesta]';
+  @override
+  String get sumVote => '[voto]';
+  @override
+  String get sumSensors => '[sensores]';
+  @override
+  String get sumPhoto => 'foto';
+  @override
+  String sumVoice(int secs) => '[voz $secs s]';
+  @override
+  String get sumContent => '[contenido]';
+
+  // ------------------------------------------------------------ karte
+  @override
+  String get mapTitle => '> mapa';
+  @override
+  String get loadingMap => 'cargando mapa ...';
+  @override
+  String get zoomIn => 'acercar';
+  @override
+  String get zoomOut => 'alejar';
+  @override
+  String get toMe => 'a mi posición';
+  @override
+  String get meetDefault => 'punto de encuentro';
+
+  // ------------------------------------------------------------ sos
+  @override
+  String get sosTitle => '!! emergencia';
+  @override
+  String get sosInfo => 'llega a todos en la malla, con posición y firmada. máxima prioridad, máximo alcance.';
+  @override
+  String get sosSendSem => 'enviar emergencia, mantener pulsado';
+  @override
+  String get sosIdle => 'S O S\n\nmantener\npulsado';
+  @override
+  String get sosSent => 'enviado\n\notra vez:\nmantener';
+  @override
+  String get sentNoPos => 'enviado a todos – sin posición (sin gps)';
+  @override
+  String sentPos(String acc) => 'enviado a todos · posición ±$acc';
+  @override
+  String sosInNet(int n) => 'emergencias en la red ($n)';
+  @override
+  List<String> get sosCodes => const ['ayuda', 'herido', 'médico', 'perdido', 'fuego', 'agua/comida', 'atrapado'];
+  @override
+  String get unknown => 'desconocido';
+  @override
+  String get positionUnknown => 'posición desconocida';
+
+  // ------------------------------------------------------------ ich
+  @override
+  String get meTitle => '> yo';
+  @override
+  String get name => 'nombre';
+  @override
+  String get renameSem => 'cambiar nombre';
+  @override
+  String logoInfo(String style, String v) => 'logo: $style · v$v · 2 b, se envía una vez';
+  @override
+  String get logoStyle => 'estilo de logo';
+  @override
+  List<String> get logoNames => const [
+        'orbe', 'pulso', 'cristal', 'flor', 'espiral', 'muaré', //
+        'planeta', 'ojo', 'llama', 'estrella', 'ola', 'panal',
+      ];
+  @override
+  String get newVariant => '[ # nueva variante ]';
+  @override
+  String get appearance => 'apariencia';
+  @override
+  String accentSem(String n) => 'color de acento $n';
+  @override
+  List<String> get accentNames => const ['fósforo', 'ámbar', 'cian', 'magenta', 'hielo'];
+  @override
+  String get animation => 'animación';
+  @override
+  String get scanlines => 'líneas de escaneo';
+  @override
+  String get language => 'idioma';
+  @override
+  String get languageAuto => 'como el móvil';
+
+  // ------------------------------------------------------------ mesh
+  @override
+  String get radioTitle => 'radio';
+  @override
+  String radioStats(int frames, int bytes, int stored) =>
+      'enviado         $frames trozos · $bytes b\nguardado para otros $stored b\ncabecera 10 b · pista 2 b · etiqueta 16 b';
+  @override
+  String get logTitle => 'registro';
+  @override
+  String nearbyTitle(int n) => 'cerca ($n)';
+  @override
+  String get searching => 'buscando';
+  @override
+  String get nearbyHint => 'otros móviles con offgrid\naparecen aquí (bluetooth activo o en la misma\nwifi / punto de acceso, app abierta).';
+  @override
+  String get contactHint => 'contacto = clave. al añadir, comparad la huella en ambos móviles.\n'
+      'los dos tienen que añadirse. después funciona también a través de otros móviles (malla).';
+  @override
+  String get addContact => '+ contacto';
+  @override
+  String addTitle(String handle) => '> ¿añadir a $handle?';
+  @override
+  String addBody(String fp, String name, String mine) => 'comparad las huellas.\n'
+      'en el otro móvil debe aparecer:\n\n'
+      '  $fp   ($name)\n'
+      '  $mine   (tú)\n\n'
+      'si no coincide, es otra persona.';
+  @override
+  String get cancel => 'cancelar';
+  @override
+  String get matches => 'coincide';
+  @override
+  String get wifi => 'wifi';
+  @override
+  String lastRate(String r) => 'último $r';
+  @override
+  String get enduranceTitle => 'batería';
+  @override
+  String get enduranceToggle => 'modo resistencia';
+  @override
+  String get enduranceInfo => 'radio más ahorrativa (busca y anuncia con menos frecuencia), sin animaciones, la app despierta menos. los mensajes llegan algo más tarde. para muchas horas sin corriente.';
+  @override
+  String get enduranceOn => 'resistiendo';
+  @override
+  String get enduranceHint => 'batería baja – ¿activar el modo resistencia?';
+  @override
+  String get switchOn => 'activar';
+  @override
+  String wakesPerMin(int n) => 'despertares: $n/min';
+  @override
+  String loraState(int airtime, int queued, int held) => 'lora · tiempo de aire $airtime % · $queued en espera · $held guardados';
+  @override
+  String get notOverLora => 'no va por lora – espera bluetooth o wifi';
+  @override
+  String get bigText => 'letra grande (125 %)';
+  @override
+  String get normalCaseToggle => 'mayúsculas y minúsculas';
+  @override
+  String get noWifi => 'sin wifi. enciende un router o el punto de acceso\nde un móvil, ambos en la misma red.';
+  @override
+  String myAddress(String a) => 'mi dirección  $a\n'
+      'los móviles en la misma wifi se encuentran solos.\n'
+      'si no: introduce la dirección del otro móvil.';
+  @override
+  String get connect => 'conectar';
+  @override
+  String get connected => 'conectado';
+  @override
+  String get unreachable => 'no accesible. ¿misma wifi? ¿dirección correcta?';
+
+  // ------------------------------------------------------------ funk-zustand
+  @override
+  List<String> get bleStates => const ['...', 'activo', 'apagado', 'no permitido', 'no disponible'];
+  @override
+  String status(String ble, String wifi, int near) => 'bluetooth $ble$wifi · $near cerca';
+  @override
+  String get wifiNoNet => 'wifi: sin red';
+  @override
+  String get wifiDirect => 'wifi directo';
+  @override
+  String get mtInfo => 'vincula una radio meshtastic: sos, "estoy a salvo", búsqueda y mensajes cortos viajan también por la red meshtastic, en un canal propio llamado "OffGrid". la app configura para ello un espacio de canal libre en la radio. otras radios meshtastic reenvían sin leer.';
+  @override
+  String get mtScan => '[ buscar radios ]';
+  @override
+  String get mtStop => '[ parar búsqueda ]';
+  @override
+  String get mtNone => 'aún no se encontró ninguna radio. ¿bluetooth activado en la radio?';
+  @override
+  String mtStatus(int state, String n, int s) => ['desconectado', 'conectando con $n ... (el pin está en la pantalla, si no 123456)', 'leyendo ajustes de $n ...', 'conectado: $n · canal OffGrid (espacio $s)', '$n: los 8 espacios de canal están ocupados. libera uno en la app meshtastic.'][state];
+  @override
+  String mtStats(int a, int b, int c) => 'enviados $a · recibidos $b · frenados $c';
+  @override
+  String get mtForget => 'desconectar';
+  @override
+  String logStarted(String h, String adv) => 'iniciado como $h ($adv)';
+  @override
+  String logContact(String h) => 'contacto: $h';
+  @override
+  String logHello(String h) => 'hola de $h';
+  @override
+  String logSos(String h) => '!sos de $h';
+  @override
+  String logConnecting(String n) => 'conectando con $n';
+  @override
+  String logWifiConnecting(String a) => 'conectando por wifi con $a';
+  @override
+  String logWifiUnreachable(String a) => 'wifi: $a no accesible';
+  @override
+  String logLink(int link, bool me, int chunk) => 'enlace $link (${me ? 'yo' : 'el otro'}, $chunk b)';
+  @override
+  String logLinkDown(int link) => 'enlace $link cerrado';
+
+  // ------------------------------------------------------------ einrichtung
+  @override
+  String get setupTitle => '> configuración / mapas offline';
+  @override
+  String get setupInfo => 'el mundo siempre está incluido. cuanto más cerca de ti, más detalle.';
+  @override
+  String get yourName => '0 tu nombre';
+  @override
+  String get nameHint => 'p. ej. ana (no tiene que ser único)';
+  @override
+  String get gpsBtn => '[ gps: buscar mi ubicación ]';
+  @override
+  String get gpsSem => 'buscar ubicación por gps';
+  @override
+  String get continent => '1 continente';
+  @override
+  String get country => '2 país';
+  @override
+  String get region => '3 región';
+  @override
+  String get profile => '4 perfil';
+  @override
+  String get world => 'mundo';
+  @override
+  Map<String, String> get profileNames => const {'eco': 'ahorro', 'normal': 'normal', 'detail': 'detalle'};
+  @override
+  Map<String, String> get profileInfo => const {
+        'eco': 'fronteras, ciudades, carreteras principales',
+        'normal': 'además todas las calles, caminos, aguas',
+        'detail': 'además edificios, curvas de nivel, pois',
+      };
+  @override
+  String total(int mb) => 'total ~$mb mb · más tarde puedes cargar más, también por wifi de móvil a móvil';
+  @override
+  String download(int mb) => '[ descargar · $mb mb ]';
+  @override
+  String get done => '[ listo ]';
+  @override
+  String get skip => 'omitir';
+  @override
+  Map<String, String> get places => const {
+        'europe': 'europa', 'africa': 'áfrica', 'asia': 'asia', 'north-america': 'norteamérica',
+        'south-america': 'sudamérica', 'oceania': 'oceanía', //
+        'germany': 'alemania', 'austria': 'austria', 'switzerland': 'suiza', 'france': 'francia',
+        'spain': 'españa', 'portugal': 'portugal', 'turkey': 'turquía', 'kenya': 'kenia', 'morocco': 'marruecos',
+        'south-africa': 'sudáfrica', 'mozambique': 'mozambique', 'japan': 'japón', 'india': 'india',
+        'philippines': 'filipinas', 'usa': 'ee. uu.', 'canada': 'canadá', 'mexico': 'méxico', 'haiti': 'haití',
+        'brazil': 'brasil', 'chile': 'chile', 'australia': 'australia', 'new-zealand': 'nueva zelanda',
+      };
+
+  @override
+  String get viewDots => 'puntos';
+  @override
+  String get viewAscii => 'ascii';
+  @override
+  String get contrast => 'contraste';
+  @override
+  String get brightness => 'brillo';
+
+  // ------------------------------------------------------------ notfallbausteine
+  @override
+  String get phrasesTitle => 'frases de emergencia';
+  @override
+  String get phraseHint => 'llega en el idioma de quien lo lee';
+  @override
+  List<String> get phraseCats => const ['situación', 'necesito', 'salud', 'peligro', 'respuesta'];
+  @override
+  String get phraseUnknown => 'frase';
+  @override
+  String phrasePicked(int n, int b) => '$n/8 elegidas · $b b';
+  @override
+  Map<int, String> get phrases => const {
+        1: 'estoy bien',
+        2: 'somos # personas',
+        3: '# heridos',
+        4: '# niños con nosotros',
+        5: 'necesito ayuda',
+        6: 'me quedo aquí',
+        7: 'seguimos adelante',
+        8: 'voy hacia ti',
+        9: 'espero en el punto de encuentro',
+        10: 'batería al # %',
+        11: 'atrapado, no puedo salir',
+        12: 'perdí a mi grupo',
+        20: 'necesitamos agua',
+        21: 'necesitamos comida',
+        22: 'necesitamos medicinas',
+        23: 'necesitamos un médico',
+        24: 'necesitamos refugio',
+        25: 'necesitamos mantas, ropa de abrigo',
+        26: 'necesitamos electricidad para cargar',
+        27: 'necesitamos transporte',
+        28: 'necesitamos comida para bebé, pañales',
+        40: 'hemorragia fuerte',
+        41: 'hueso roto',
+        42: 'dificultad para respirar',
+        43: 'alguien está inconsciente',
+        44: 'hay una embarazada',
+        45: 'necesita medicación diaria (p. ej. insulina)',
+        46: 'quemaduras',
+        60: 'fuego',
+        61: 'el agua sube',
+        62: 'peligro de derrumbe',
+        63: 'calle cortada',
+        64: 'olor a gas',
+        65: 'disparos o combates cerca',
+        66: 'no vengan aquí',
+        67: 'agua no potable',
+        80: 'sí',
+        81: 'no',
+        82: 'entendido',
+        83: 'la ayuda está en camino',
+        84: 'llego en # minutos',
+        85: '¿dónde estás?',
+        86: 'quédate donde estás',
+      };
+
+  // ------------------------------------------------------------ sicher / personensuche
+  @override
+  String get safeTag => 'a salvo';
+  @override
+  String get seekTag => 'búsqueda';
+  @override
+  List<String> get notfallTabs => const ['sos', 'a salvo', 'personas', 'localizar'];
+  @override
+  String get safeTitle => 'estoy a salvo';
+  @override
+  String get safeInfo => 'llega abiertamente a todos, firmado. quien busque tu nombre lo encontrará, también más tarde. posición solo aproximada y solo si quieres.';
+  @override
+  List<String> get safeStatus => const ['a salvo', 'herido leve', 'en un refugio', 'salgo de la zona', 'necesito ayuda, no urgente'];
+  @override
+  String get safePeople => 'personas';
+  @override
+  String safePeopleN(int n) => n == 0 ? 'solo' : n == 1 ? '1 persona' : '$n personas';
+  @override
+  String get safeName => 'nombre con el que te buscan';
+  @override
+  String get safeWithPos => 'enviar posición aproximada (~1 km)';
+  @override
+  String get safeSend => '[ enviar aviso ]';
+  @override
+  String safeSent(String t) => 'enviado · $t. enviarlo de nuevo lo reemplaza.';
+  @override
+  String get seekHint => 'buscar un nombre';
+  @override
+  String get seekSend => '[ buscar en la malla ]';
+  @override
+  String seekSent(String q) => 'búsqueda de "$q" enviada. las respuestas aparecen aquí.';
+  @override
+  String get seekTooShort => 'al menos 2 caracteres';
+  @override
+  String safeInNet(int n) => 'avisos en la malla ($n)';
+  @override
+  String seekingYou(String q) => 'alguien te busca ("$q")';
+  @override
+  String get seekingYouAct => 'toca: enviar "estoy a salvo"';
+
+  // ------------------------------------------------------------ app weitergeben / browser-gast
+  @override
+  String get webIntro => 'mensajería sin red. este teléfono comparte la app, sin internet.';
+  @override
+  String get webGetApk => '[ descargar la app para android ]';
+  @override
+  String get webApkHint => 'luego ábrela y permite "instalar apps desconocidas".';
+  @override
+  String get webOpenBrowser => '[ unirse ahora en el navegador ]';
+  @override
+  String get webBrowserHint => 'para iphone y todos los demás: mensajes, sos, "estoy a salvo", búsqueda. sin instalar, unos 250 kb.';
+  @override
+  String get webNothing => 'ahora no hay nada que descargar aquí.';
+  @override
+  String get guestTitle => 'acceso de emergencia';
+  @override
+  String get guestIntro => 'estás conectado a la malla offgrid a través de un teléfono cercano, sin internet. deja esta página abierta.';
+  @override
+  String get guestYourName => 'tu nombre (así te encuentran)';
+  @override
+  String get guestStart => '[ empezar ]';
+  @override
+  String get guestConnecting => 'conectando …';
+  @override
+  String guestConnected(String a) => 'conectado vía $a';
+  @override
+  String get guestLost => 'conexión perdida, reintentando …';
+  @override
+  String get guestWaiting => 'esperando al teléfono …';
+  @override
+  String guestChatWith(String a) => 'mensajes con $a';
+  @override
+  String get guestWrite => 'mensaje';
+  @override
+  String get guestTabChat => 'chat';
+  @override
+  String get guestNoGps => 'aquí el navegador no tiene gps. di en el chat dónde estás.';
+  @override
+  String get guestSosIdle => 'S O S\n\ntoca';
+  @override
+  String get guestSosArmed => 'toca otra vez:\nsos a todos';
+  @override
+  String get shareTitle => 'compartir la app';
+  @override
+  String get shareInfo => 'sin internet: otros teléfonos cargan la app desde este. android recibe la app completa, iphone y los demás una página de emergencia ligera en el navegador.';
+  @override
+  String get shareHotspot => '[ crear wifi propio ]';
+  @override
+  String shareJoin(String a, String b) => '1. conéctate a este wifi: cámara al código, o a mano: $a · contraseña $b';
+  @override
+  String get shareOpen => '2. abre esta dirección en el navegador (cámara al código):';
+  @override
+  String get shareNoNet => 'sin wifi. crea un wifi propio o activa el punto de acceso en ajustes.';
+  @override
+  String shareStats(int a, int b, int c) => 'cargado: app $a× · navegador $b× · invitados conectados: $c';
+  @override
+  String shareHotspotFailed(String a) => 'el wifi propio no funciona ($a). activa el punto de acceso en ajustes.';
+  @override
+  String get shareOwnWifi => 'o todos en el mismo wifi / punto de acceso:';
+  @override
+  String get buriedBtn => '[ modo atrapado ]';
+  @override
+  String get buriedHint => '¿atrapado? envía señal de vida durante días, ahorra batería.';
+  @override
+  String get buriedTitle => 'ATRAPADO';
+  @override
+  String get buriedBeacon => 'señal de vida por bluetooth: activa';
+  @override
+  String buriedSent(int n, String at) => 'sos enviado: $n× · último $at';
+  @override
+  String buriedNext(String at) => 'próximo: $at';
+  @override
+  String buriedBattery(int pct, String left, bool measured) => 'batería $pct% · dura ~$left (${measured ? 'medido' : 'estimado'})';
+  @override
+  String get buriedNoBattery => 'batería: desconocida';
+  @override
+  String duration(int d, int h) => d > 0 ? '$d d $h h' : '$h h';
+  @override
+  List<String> get buriedTips => const ['deja la pantalla apagada, mantén el móvil caliente junto al cuerpo', 'golpea en vez de gritar: 3 golpes, pausa – llega más lejos, ahorra fuerzas', 'protege boca y nariz del polvo con tela', 'si oyes a rescatistas: golpea, luego llama'];
+  @override
+  String get buriedSendNow => '[ enviar sos ahora ]';
+  @override
+  String get buriedStop => '[ terminar: mantener pulsado ]';
+  @override
+  String sosRepeats(int n) => '$n× llamado';
+  @override
+  String logBuriedOn(String adv) => 'modo atrapado activo ($adv)';
+  @override
+  String get logBuriedOff => 'modo atrapado inactivo';
+  @override
+  String logBuriedSeen(String n, int rssi) => '!! persona atrapada cerca: $n ($rssi dBm)';
+  @override
+  String get searchTitle => 'búsqueda de rescate';
+  @override
+  String get searchInfo => 'muestra móviles atrapados cerca. camina despacio, sostén el móvil quieto: cuanto más fuerte la señal, más cerca. bluetooth busca rápido y gasta más batería.';
+  @override
+  String searchCount(int n) => 'atrapados cerca: $n';
+  @override
+  String get searchSoundOn => '[ sonido: sí ]';
+  @override
+  String get searchSoundOff => '[ sonido: no ]';
+  @override
+  String get searchNone => 'aún ningún móvil atrapado al alcance (bluetooth llega a unos 10–30 m, menos entre escombros).';
+  @override
+  String get searchWarmer => 'más cerca ++';
+  @override
+  String get searchColder => 'más lejos --';
+  @override
+  String get searchSteady => 'igual';
+  @override
+  String searchDist(String d) => '~$d';
+  @override
+  String searchSeen(int s) => 'hace $s s';
+  @override
+  String get searchFoundBtn => '[ encontrado ]';
+  @override
+  String searchFoundBy(String who, String at) => 'encontrado por $who · $at';
+  @override
+  String logFound(String a, String b) => 'encontrado: $a (por $b)';
+  @override
+  String get protectTitle => 'modo protegido';
+  @override
+  List<String> get protectModes => const ['normal', 'discreto', 'invisible'];
+  @override
+  List<String> get protectInfo => const ['como siempre: otros te ven cerca, reenvías y confirmas.', 'no se anuncia por bluetooth, sin confirmaciones de lectura, no responde a búsquedas. sigue reenviando para otros.', 'solo recibir: no se anuncia, no reenvía, no confirma, tu nombre queda oculto.'];
+  @override
+  String get protectWarn => 'con honestidad: toda radio se puede localizar. incluso "invisible" emite en cuanto escribes o te conectas.';
+  @override
+  String get wipeShake => 'agitar fuerte 5× borra todo';
+  @override
+  String get wipeBtn => '[ borrar todo: mantener pulsado ]';
+  @override
+  String get wipeInfo => 'borra al instante clave, contactos, chats y ajustes. no se puede deshacer.';
+  @override
+  String logProtect(String m) => 'modo protegido: $m';
+  @override
+  List<String> get markKinds => const ['agua', 'comida', 'refugio', 'médico', 'luz/cargar', 'red', 'punto de encuentro', 'peligro', 'cortado', 'fuego', 'inundado', 'derrumbe'];
+  @override
+  String get markHint => 'mantén pulsado el mapa: añadir punto (agua, peligro, encuentro ...)';
+  @override
+  String get markAddTitle => 'añadir punto aquí – visible para todos:';
+  @override
+  String markSent(String k) => '"$k" enviado';
+  @override
+  String markInfo(int yes, int no, String ago) => 'confirmado por $yes${no > 0 ? ' · $no: ya no es cierto' : ''} · último $ago';
+  @override
+  String markLeft(String d) => 'válido $d más';
+  @override
+  String get markYes => '[ es cierto ]';
+  @override
+  String get markNo => '[ ya no ]';
+  @override
+  String get bgTitle => 'segundo plano';
+  @override
+  String get bgToggle => 'seguir transmitiendo en segundo plano';
+  @override
+  String get bgInfo => 'si no, android cierra la app en segundo plano al cabo de un rato. así offgrid muestra una notificación fija y sigue reenviando mensajes, aunque la app esté cerrada. gasta algo de batería.';
+  @override
+  String bgText(int n) => 'transmitiendo en segundo plano · $n cerca';
+  @override
+  String get bgBuried => 'modo atrapado: enviando señales de vida';
+  @override
+  String get protectBlink => 'visible un momento cada 60 s';
+  @override
+  String get protectBlinkInfo => 'para que dos móviles discretos se encuentren: se anuncia 3 s cada 60 s con un nombre aleatorio.';
+  @override
+  String get calcTitle => 'calculadora';
+  @override
+  String get calcBtn => '[ modo calculadora ]';
+  @override
+  String get calcInfo => 'la app parece entonces una calculadora (calcula de verdad) y sigue transmitiendo. para volver: teclea el código y pulsa =. la calculadora sigue tras reiniciar hasta que llegue el código.';
+  @override
+  String get calcCodeHint => 'código (4–8 cifras)';
+  @override
+  String get calcStart => '[ iniciar ]';
+  @override
+  String get calcBadCode => 'el código necesita 4–8 cifras';
+
+  @override
+  String get statusTitle => 'estado';
+
+  @override
+  List<String> get radioIssues => const ['el bluetooth está apagado – no se pueden enviar mensajes', 'offgrid no puede usar bluetooth – no se pueden enviar mensajes', 'este dispositivo no tiene bluetooth – los mensajes solo van por wifi', 'este navegador no tiene bluetooth – usa chrome o edge, o el wifi de un móvil offgrid', 'conecta el navegador por bluetooth a un móvil offgrid o un módulo lora cercano'];
+
+  @override
+  List<String> get radioFixes => const ['activar', 'permitir', '', '', 'conectar'];
+
+  @override
+  String get sosWaiting => 'S O S\n\nesperando\nconexión';
+
+  @override
+  String sosQueued(String? acc) => "aún no enviado: ningún dispositivo al alcance. tu sos saldrá automáticamente en cuanto haya uno cerca${acc == null ? ' (sin posición)' : ' · posición ±$acc'}";
+
+  @override
+  String get startFailed => 'offgrid no pudo iniciarse. cierra y vuelve a abrir la app; si no funciona, reinstálala.';
+
+  @override
+  String sosHeard(int n) => n == 0 ? 'aún no se muestra en ningún otro dispositivo' : 'mostrado en $n dispositivo${n == 1 ? '' : 's'}';
+
+  @override
+  String sosOnTheWay(int n) => '$n en camino';
+
+  @override
+  String sosEta(int m) => 'aprox. $m min';
+
+  @override
+  String get sosEtaNone => 'sin hora';
+
+  @override
+  String sosBattery(int b) => 'batería $b %';
+
+  @override
+  String get sosRepeatInfo => 'se repite cada 5 min con posición y batería hasta que lo termines';
+
+  @override
+  String get sosEnd => 'terminar sos';
+
+  @override
+  String get sosEndHint => 'envía a todos el fin de alarma («estoy a salvo»)';
+
+  @override
+  String sosEnded(String time) => 'fin de alarma $time · a salvo';
+
+  @override
+  String get sosComeBtn => 'voy';
+
+  @override
+  String get sosComeChange => 'cambiar hora';
+
+  @override
+  String get sosReplyBtn => 'responder';
+
+  @override
+  String get sosMapBtn => 'mapa';
+
+  @override
+  String get sosComeTitle => '¿cuándo llegas? todos ven que vas.';
+
+  @override
+  String get sosComeWithPos => 'enviar también mi ubicación';
+
+  @override
+  String sosYouComing(String eta) => 'vas en camino · $eta';
+
+  @override
+  String get sosContactNote => 'de un sos · no verificado · desaparece 72 h después del fin de alarma';
+
+  @override
+  String get sosContactKeep => 'conservar';
+}

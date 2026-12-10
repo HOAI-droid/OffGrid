@@ -245,17 +245,22 @@ class OgButton extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Container(
-          constraints: BoxConstraints(minHeight: minHeight),
+          // Tippflaeche mindestens 48 (Punkt 11)
+          constraints: BoxConstraints(minHeight: minHeight < 48 ? 48 : minHeight),
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
             color: filled ? a : Colors.transparent,
             border: Border.all(color: filled ? a : a.o(.33)),
           ),
-          child: Text(
-            label,
-            style: ogStyle(fontSize, filled ? Og.bg : a, bold: filled),
-          ),
+          // ein einzelnes Wort nie mitten im Wort umbrechen: lieber etwas kleiner
+          child: label.trim().contains(' ')
+              ? Text(label, style: ogStyle(fontSize, filled ? Og.bg : a, bold: filled))
+              : FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label,
+                      maxLines: 1, softWrap: false, style: ogStyle(fontSize, filled ? Og.bg : a, bold: filled)),
+                ),
         ),
       ),
     );

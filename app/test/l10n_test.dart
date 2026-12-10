@@ -1,10 +1,14 @@
 // Sprachen: alle vollstaendig (das prueft schon der Compiler), keine leeren
 // Texte, Listen gleich lang, Platzhalter eingesetzt, nur lateinische Schrift.
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:offgrid/backend/backend.dart';
 import 'package:offgrid/art/logos.dart';
 import 'package:offgrid/art/stickers.dart';
 import 'package:offgrid/l10n/strings.dart';
+
+import '../tool/lower_strings.dart' as gen;
 
 void main() {
   tearDown(() => setLang(Lang.de));
@@ -111,5 +115,41 @@ void main() {
     expect(tr.send, 'envoyer');
     setLang(Lang.en);
     expect(tr.send, 'send');
+  });
+
+  test('kleinschreibung ist aus den texten erzeugt und aktuell', () {
+    for (final l in gen.langs) {
+      final src = File('lib/l10n/s_$l.dart').readAsStringSync();
+      final lower = File('lib/l10n/s_${l}_lower.dart').readAsStringSync();
+      expect(lower, gen.lowerFile(src, l), reason: 's_${l}_lower.dart neu erzeugen: dart run tool/lower_strings.dart');
+    }
+  });
+
+  test('kleinschreibung: nur text, nie namen oder code', () {
+    expect(gen.lowerSource(r"f(n) => 'Hallo $Name ${n == 1 ? 'Eins' : x.Foo} OK';", 'de'),
+        r"f(n) => 'hallo $Name ${n == 1 ? 'eins' : x.Foo} ok';");
+    expect(gen.lowerText(r'S O S\n\nLange drücken', 'de'), r'S O S\n\nlange drücken');
+    expect(gen.lowerText('Kanal OffGrid · „OffGrid“ · OffGrid-Handy', 'de'), 'kanal OffGrid · „OffGrid“ · offgrid-handy');
+    expect(gen.lowerText('VERSCHÜTTET', 'de'), 'VERSCHÜTTET');
+    expect(gen.lowerText('Isı · İnternet · ASCII · PIN', 'tr'), 'ısı · internet · ascii · pin');
+  });
+
+  test('schreibung umschalten: standard klein, auf wunsch gross und klein', () {
+    addTearDown(() => setNormalCase(false));
+    setLang(Lang.de);
+    expect(normalCase, isFalse);
+    expect([tr.send, tr.safeTitle, Lang.de.label], ['senden', 'ich bin in sicherheit', 'deutsch']);
+    setNormalCase(true);
+    expect(tr.lang, Lang.de, reason: 'sprache bleibt');
+    expect([tr.send, tr.safeTitle, Lang.de.label], ['Senden', 'Ich bin in Sicherheit', 'Deutsch']);
+    for (final l in Lang.values) {
+      setNormalCase(true);
+      final big = of(l);
+      setNormalCase(false);
+      final small = of(l);
+      expect(big.lang, l);
+      expect(small.lang, l);
+      expect(big.backBtn, isNot(small.backBtn), reason: '${l.name}: gross geschrieben');
+    }
   });
 }

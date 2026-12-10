@@ -154,6 +154,10 @@ class _MeScreenState extends State<MeScreen> {
                     const SizedBox(height: 6),
                     _Toggle(tr.animation, set.animate, (v) => set.animate = v),
                     _Toggle(tr.scanlines, set.scanlines, (v) => set.scanlines = v),
+                    if (widget.session case final ses?) ...[
+                      _Toggle(tr.bigText, ses.bigText, ses.setBigText),
+                      _Toggle(tr.normalCaseToggle, ses.cased, ses.setCased),
+                    ],
                   ],
                 ),
               ),
@@ -210,7 +214,8 @@ class _Toggle extends StatelessWidget {
       child: InkWell(
         onTap: () => onChanged(!value),
         child: Container(
-          height: 44,
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(vertical: 6),
           alignment: Alignment.centerLeft,
           child: Text('[${value ? 'x' : ' '}] $label', style: ogStyle(12, value ? a : Og.mid)),
         ),
