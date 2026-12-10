@@ -841,6 +841,7 @@ class STrLower implements S {
         'og-pack': 'uygulama metni göndermeden önce küçültür, böylece telsizden daha hızlı geçer.',
         'bayt (b)': 'boyut ölçüsü. bayt ne kadar azsa mesaj o kadar hızlı ulaşır.',
         'teslimat': '~ bekliyor: hâlâ telefonunda. > yolda: başka bir cihaz taşıyor. >> ulaştı: alıcının telefonunda. >>> okundu: açıldı (paylaşıyorsa). x ulaşmadı: 24 saat sonra bırakıldı. geçmişi görmek için mesaja dokun.',
+        'internet': 'telefonda wifi ya da mobil veri varsa mesajlar ayrıca herkese açık aktarıcılar (internetteki aracılar) üzerinden gider. alıcı çevrimdışıysa orada 24 saate kadar kalır. acil çağrılar bölgedeki herkese de ulaşır.',
       };
   @override
   List<String> get strengthWords => const ['zayıf', 'orta', 'güçlü'];
@@ -904,4 +905,26 @@ class STrLower implements S {
   String lageSafeDone(String time) => 'güvende bildirildi $time · değiştir';
   @override
   String get lageConnected => 'bağlı';
+  @override
+  String get netTitle => 'internet';
+  @override
+  String get netToggle => 'interneti kullan';
+  @override
+  String get netMobileToggle => 'fotoğraf ve ses mobil veriyle de';
+  @override
+  String get netInfo => 'telefonda internet varsa mesajlar ayrıca herkese açık aktarıcılar üzerinden gider – şifreli, uzaktaki kişilere bile. aktarıcı ip adresini görür, ama kim olduğunu ya da ne yazdığını görmez. internet yoksa her şey telsizle devam eder.';
+  @override
+  String get netProtectOff => 'sessiz ve görünmez koruma modunda internet kapalı kalır.';
+  @override
+  String netLine(int up, int total) => up == 0 ? 'internet: ulaşılabilir aktarıcı yok' : 'internet: $total aktarıcıdan $up bağlı';
+  @override
+  String get netLineOff => 'internet kapalı';
+  @override
+  List<String> get relayStates => const ['kapalı', 'bağlanıyor', 'bağlı', 'arızalı'];
+  @override
+  String get logNetOn => 'internet açık';
+  @override
+  String get logNetOff => 'internet kapalı';
+  @override
+  String logNet(int up, int total) => 'internet: $up/$total aktarıcı';
 }

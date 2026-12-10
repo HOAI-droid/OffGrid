@@ -828,7 +828,8 @@ void main() {
     final fake = FakeBackend()
       ..issue = RadioIssue.off
       ..link = false
-      ..calm = true;
+      ..calm = true
+      ..setNetOn(false);
     final store = await pumpApp(t, Stage.app, backend: fake);
     await frames(t, 10);
     expect(find.text(tr.radioIssues[RadioIssue.off.index]), findsOneWidget);

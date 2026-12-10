@@ -551,4 +551,18 @@ abstract class S {
   String lageLastHeard(String time);
   String lageSafeDone(String time);
   String get lageConnected;
+  /// Internet als zusaetzlicher Weg (oeffentliche Relays, Punkt 14b).
+  String get netTitle;
+  String get netToggle;
+  String get netMobileToggle;
+  String get netInfo;
+  String get netProtectOff;
+  String netLine(int up, int total);
+  String get netLineOff;
+
+  /// Relay-Zustaende: aus, verbinde, verbunden, gestoert.
+  List<String> get relayStates;
+  String get logNetOn;
+  String get logNetOff;
+  String logNet(int up, int total);
 }

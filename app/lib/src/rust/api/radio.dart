@@ -8,9 +8,10 @@ import 'content.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `emit`, `hex`, `map_mark`, `max_write`, `new`, `new`, `peer_key`, `pump`, `unhex32`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `LinkState`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `emit`, `hex`, `map_mark`, `max_write`, `net_emit`, `net_peer`, `new`, `new`, `peer_key`, `pump`, `unhex32`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `LinkState`, `NetDest`, `Net`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 
 /// Kurzname (`name#abcd`) zu einem Schluessel (Hex).
 String keyHandle({required String key, required String name}) =>
@@ -66,6 +67,34 @@ abstract class Radio implements RustOpaqueInterface {
 
   /// Gueltige Punkte der Lagekarte, neueste zuerst.
   List<MapMark> marks({required BigInt nowMs});
+
+  /// Eigene Position: Gebiet fuer Notrufe, Sicherheitsmeldungen, Suche.
+  void netArea({required double lat, required double lon});
+
+  /// Fotos, Sprache, Skizzen uebers Internet (aus: nur Text und Notfall).
+  void netBulk({required bool on_});
+
+  /// Kein Relay mehr verbunden (oder Internet ausgeschaltet).
+  void netDown();
+
+  bool netIsUp();
+
+  /// Ereignis von einem Relay: `content` (base64) und Antwort-Marke `reply`.
+  void netReceive({
+    required String content,
+    required String reply,
+    required BigInt nowMs,
+  });
+
+  /// Marken, die ich bei den Relays abonniere: meine, die meiner Nachbarn
+  /// (Bruecke) und die Gebietsfelder um mich herum; heute und gestern.
+  List<String> netTags({required BigInt nowS});
+
+  /// Fertige Ereignisse fuer die Relays (`["EVENT", ...]`).
+  List<String> netTake({required BigInt nowS});
+
+  /// Mindestens ein Relay ist verbunden. Im Schutzmodus nicht.
+  void netUp({required BigInt nowMs});
 
   factory Radio({
     required List<int> secret,

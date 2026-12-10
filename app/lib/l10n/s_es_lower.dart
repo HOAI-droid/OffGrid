@@ -839,6 +839,7 @@ class SEsLower implements S {
         'og-pack': 'la app comprime el texto antes de enviarlo, para que pase más rápido por la radio.',
         'byte (b)': 'medida de tamaño. cuantos menos bytes, más rápido llega un mensaje.',
         'entrega': '~ esperando: aún en tu móvil. > en camino: otro aparato lo lleva. >> entregado: en el móvil del destinatario. >>> leído: abierto (si lo comparte). x no entregado: abandonado tras 24 h. toca un mensaje para ver su recorrido.',
+        'internet': 'si el móvil tiene wifi o datos, los mensajes van además por relés públicos (intermediarios en internet). se guardan hasta 24 h por si el destinatario no está conectado. las llamadas de emergencia llegan también a todos en la zona.',
       };
   @override
   List<String> get strengthWords => const ['débil', 'media', 'fuerte'];
@@ -902,4 +903,26 @@ class SEsLower implements S {
   String lageSafeDone(String time) => 'a salvo desde $time · cambiar';
   @override
   String get lageConnected => 'conectado';
+  @override
+  String get netTitle => 'internet';
+  @override
+  String get netToggle => 'usar internet';
+  @override
+  String get netMobileToggle => 'fotos y voz también por datos móviles';
+  @override
+  String get netInfo => 'si el móvil tiene internet, los mensajes viajan además por relés públicos – cifrados, incluso a contactos lejanos. el relé ve tu dirección ip, pero no quién eres ni qué escribes. sin internet todo sigue por radio.';
+  @override
+  String get netProtectOff => 'en el modo de protección silencioso e invisible, internet queda apagado.';
+  @override
+  String netLine(int up, int total) => up == 0 ? 'internet: ningún relé disponible' : 'internet: $up de $total relés conectados';
+  @override
+  String get netLineOff => 'internet apagado';
+  @override
+  List<String> get relayStates => const ['apagado', 'conectando', 'conectado', 'con fallos'];
+  @override
+  String get logNetOn => 'internet encendido';
+  @override
+  String get logNetOff => 'internet apagado';
+  @override
+  String logNet(int up, int total) => 'internet: $up/$total relés';
 }

@@ -1,4 +1,5 @@
 import '../net/meshtastic.dart';
+import '../net/relays.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:convert';
@@ -397,6 +398,28 @@ abstract class Backend {
   bool get quietBlink => false;
   void setQuietBlink(bool on) {}
 
+  /// Internet als zusaetzlicher Weg (oeffentliche Relays). Im Schutzmodus
+  /// leise/unsichtbar immer aus.
+  bool get netOn => false;
+  void setNetOn(bool on) {}
+
+  /// Fotos und Sprache auch ueber Mobilfunk (aus: nur im WLAN).
+  bool get netMobile => true;
+  void setNetMobile(bool on) {}
+
+  /// Gerade uebers Internet erreichbar (mindestens ein Relay verbunden).
+  /// Dann gehen Nachrichten auch ohne Bluetooth raus.
+  bool get online => false;
+
+  /// Verbundene Relays von allen; null, wenn es den Internet-Weg nicht gibt.
+  ({int up, int total})? get netState => null;
+
+  /// Relays mit Zustand (fuer die Technik-Ansicht).
+  List<(String, RelayState)> get relays => const [];
+
+  /// Eigene Position: Gebiet fuer Notrufe ueber das Internet.
+  void setArea(double lat, double lon) {}
+
   /// Lagekarte: Punkt setzen (Art [MarkKinds]); liefert die ID.
   int sendMark(int kind, double lat, double lon) => throw UnsupportedError('lagekarte');
 
@@ -627,7 +650,13 @@ class ChatStore extends ChangeNotifier {
   int notfallPage = 0;
 
   /// Letzte eigene Position (fuer Entfernung zu Notrufen und Treffpunkten).
-  ({double lat, double lon, double acc})? here;
+  ({double lat, double lon, double acc})? get here => _here;
+  set here(({double lat, double lon, double acc})? h) {
+    _here = h;
+    if (h != null) backend.setArea(h.lat, h.lon);
+  }
+
+  ({double lat, double lon, double acc})? _here;
 
   /// Gewuenschter Kartenausschnitt (z. B. aus einer Chat-Blase); die Karte holt ihn ab.
   ({double lat, double lon})? mapFocus;
@@ -1034,6 +1063,20 @@ class ChatStore extends ChangeNotifier {
 
   void setQuietBlink(bool on) {
     backend.setQuietBlink(on);
+    _changed();
+  }
+
+  bool get netOn => backend.netOn;
+
+  void setNetOn(bool on) {
+    backend.setNetOn(on);
+    _changed();
+  }
+
+  bool get netMobile => backend.netMobile;
+
+  void setNetMobile(bool on) {
+    backend.setNetMobile(on);
     _changed();
   }
 

@@ -336,7 +336,7 @@ class _Bubble extends StatelessWidget {
         // Foto, Sprache, Skizze gehen nicht ueber LoRa: ehrlich sagen, worauf es wartet
         if (store.waitsOffLora(m)) return tr.notOverLora;
         final issue = b.radioIssue;
-        if (issue != null) return tr.radioIssues[issue.index];
+        if (issue != null && !b.online) return tr.radioIssues[issue.index];
         if (!b.connected) return tr.waitNoOne;
         return null;
       case Receipt.inMesh:

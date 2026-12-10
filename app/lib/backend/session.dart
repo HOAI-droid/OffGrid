@@ -12,6 +12,7 @@ import '../net/share_native.dart';
 import '../net/share_server.dart';
 import '../net/meshtastic.dart';
 import '../net/no_radio.dart';
+import '../net/relays.dart';
 import '../net/wlan.dart';
 import 'background.dart';
 import 'backend.dart';
@@ -28,6 +29,8 @@ class Session extends ChangeNotifier {
       required this.device,
       this.wlan,
       this.mt,
+      this.relayConnect,
+      this.netLinks,
       this.background = const NoBackground()});
 
   /// Feste Sitzung (Tests, Vorschau ohne Rust).
@@ -40,11 +43,18 @@ class Session extends ChangeNotifier {
         ble = null,
         wlan = null,
         mt = null,
+        relayConnect = null,
+        netLinks = null,
         _store = s {
     _watch();
   }
 
   final KeyValueStore kv;
+
+  /// Internet-Weg: Websocket zu den Relays (null: kein Internet) und Art
+  /// der Netzverbindung (WLAN/Mobilfunk).
+  final RelayConnect? relayConnect;
+  final Stream<NetLink> Function()? netLinks;
 
   /// Im Hintergrund weiterfunken (Android-Vordergrund-Dienst).
   final Background background;
@@ -236,6 +246,8 @@ class Session extends ChangeNotifier {
         mt: mt,
         kv: kv,
         secret: secret,
+        relayConnect: relayConnect,
+        netLinks: netLinks?.call(),
         // Browser: localStorage fasst nur wenige MB
         storeLimit: kIsWeb ? webStoreLimit : null);
     _store = ChatStore(b, store: kv)

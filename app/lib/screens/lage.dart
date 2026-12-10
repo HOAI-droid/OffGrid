@@ -51,7 +51,7 @@ class _LagePanelState extends State<LagePanel> {
     int count(PersonState x) => states.values.where((v) => v.$1 == x).length;
     final ok = count(PersonState.ok), help = count(PersonState.help), none = count(PersonState.none);
     final sos = s.openSos.length;
-    final issue = b.radioIssue;
+    final issue = b.online ? null : b.radioIssue;
     final near = b.nearby.length;
 
     final link = issue != null

@@ -13,6 +13,8 @@ rand_core = { version = "0.6", features = ["getrandom"] }
 anyhow = "1"
 # Sprachnachrichten (reines Rust, LGPL-2.1; die App ist quelloffen)
 codec2 = "0.3"
+k256 = { version = "0.13", default-features = false, features = ["schnorr", "arithmetic"] }
+sha2 = "0.10"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

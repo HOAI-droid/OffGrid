@@ -14,7 +14,10 @@ use og_core::identity::{Identity, Logo, PublicId};
 use og_core::link::{self, Hello, LinkCodec, Packet};
 use og_core::mesh::{Action, Config, Event, LinkId, Node, RxInfo};
 use rand_core::{OsRng, RngCore};
-use std::collections::BTreeMap;
+use og_core::identity::NodeId;
+use og_core::wire::{Header, Kind, Prio};
+use crate::nostr;
+use std::collections::{BTreeMap, VecDeque};
 
 /// Ein Stueck fuer die BLE-Schicht.
 #[derive(Clone, Debug)]
@@ -221,6 +224,53 @@ pub struct Radio {
     protect: u8,
     /// eigener Name (im HELLO fehlt er, wenn unsichtbar)
     name: String,
+    /// Internet-Weg ueber Relays (Punkt 14b)
+    net: Net,
+}
+
+/// Verbindungen ab hier sind der Internet-Weg (keine BLE-Stuecke).
+const NET_BASE: LinkId = 0xF000_0000;
+/// So viele Gegenstellen im Internet merkt sich der Kern gleichzeitig.
+const NET_PEERS_MAX: usize = 64;
+
+/// Wohin ein Rahmen im Internet geht.
+#[frb(ignore)]
+#[derive(Clone, PartialEq, Eq)]
+enum NetDest {
+    /// an einen Knoten (eigene Nachricht oder Bruecke fuer andere)
+    Node([u8; 3]),
+    /// an alle im Gebiet (Notruf, in Sicherheit, Suche)
+    Area,
+    /// Antwort an die Marke, von der etwas kam
+    Reply(String),
+}
+
+#[frb(ignore)]
+struct Net {
+    up: bool,
+    /// Fotos und Sprache auch uebers Internet
+    bulk: bool,
+    area: Option<(i32, i32)>,
+    /// virtuelle Verbindungen: Antwort-Marke der Gegenstelle, zuletzt benutzt
+    peers: BTreeMap<LinkId, (String, u64)>,
+    next: LinkId,
+    out: Vec<(NetDest, Vec<u8>)>,
+    /// schon hinausgegeben (Ziel, Art, ID): Wiederholungen liegen ohnehin auf dem Relay
+    sent: VecDeque<(String, u8, [u8; 4])>,
+}
+
+impl Default for Net {
+    fn default() -> Self {
+        Net {
+            up: false,
+            bulk: true,
+            area: None,
+            peers: BTreeMap::new(),
+            next: NET_BASE + 1,
+            out: vec![],
+            sent: VecDeque::new(),
+        }
+    }
 }
 
 pub(crate) fn map_mark(m: og_core::mesh::MarkInfo) -> MapMark {
@@ -283,6 +333,7 @@ impl Radio {
             buried: false,
             protect: 0,
             name: hello_name,
+            net: Net::default(),
         })
     }
 
@@ -327,6 +378,190 @@ impl Radio {
             _ => Protect::Hidden,
         });
         self.hello.name = if self.protect >= 2 { String::new() } else { self.name.clone() };
+        // leise und unsichtbar: kein Internet
+        if self.protect > 0 {
+            self.net_down();
+        }
+    }
+
+    // ------------------------------------------------------------ internet (14b)
+
+    /// Mindestens ein Relay ist verbunden. Im Schutzmodus nicht.
+    #[frb(sync)]
+    pub fn net_up(&mut self, now_ms: u64) {
+        if self.net.up || self.protect > 0 {
+            return;
+        }
+        self.net.up = true;
+        self.node.link_up(NET_BASE, now_ms);
+        self.pump();
+    }
+
+    /// Kein Relay mehr verbunden (oder Internet ausgeschaltet).
+    #[frb(sync)]
+    pub fn net_down(&mut self) {
+        if !self.net.up {
+            return;
+        }
+        self.net.up = false;
+        self.node.link_down(NET_BASE);
+        for l in std::mem::take(&mut self.net.peers).into_keys() {
+            self.node.link_down(l);
+        }
+        self.net.out.clear();
+    }
+
+    #[frb(sync)]
+    pub fn net_is_up(&self) -> bool {
+        self.net.up
+    }
+
+    /// Fotos, Sprache, Skizzen uebers Internet (aus: nur Text und Notfall).
+    #[frb(sync)]
+    pub fn net_bulk(&mut self, on: bool) {
+        self.net.bulk = on;
+    }
+
+    /// Eigene Position: Gebiet fuer Notrufe, Sicherheitsmeldungen, Suche.
+    #[frb(sync)]
+    pub fn net_area(&mut self, lat: f64, lon: f64) {
+        self.net.area = Some(nostr::area_cell(lat, lon));
+    }
+
+    /// Marken, die ich bei den Relays abonniere: meine, die meiner Nachbarn
+    /// (Bruecke) und die Gebietsfelder um mich herum; heute und gestern.
+    #[frb(sync)]
+    pub fn net_tags(&self, now_s: u64) -> Vec<String> {
+        let day = nostr::day_of(now_s);
+        let mut nodes = vec![self.node.node_id().0];
+        for l in self.links.values() {
+            if let Some(h) = &l.peer {
+                nodes.push(h.key.node_id().0);
+            }
+        }
+        let mut tags = vec![];
+        for d in [day, day.saturating_sub(1)] {
+            for n in &nodes {
+                tags.push(nostr::node_tag(*n, d));
+            }
+            if let Some((y, x)) = self.net.area {
+                for dy in -1..=1 {
+                    for dx in -1..=1 {
+                        tags.push(nostr::area_tag((y + dy, x + dx), d));
+                    }
+                }
+            }
+        }
+        tags.sort();
+        tags.dedup();
+        tags
+    }
+
+    /// Fertige Ereignisse fuer die Relays (`["EVENT", ...]`).
+    #[frb(sync)]
+    pub fn net_take(&mut self, now_s: u64) -> Vec<String> {
+        let day = nostr::day_of(now_s);
+        let me = nostr::node_tag(self.node.node_id().0, day);
+        let mut by: Vec<(String, Vec<Vec<u8>>)> = vec![];
+        for (dest, frame) in std::mem::take(&mut self.net.out) {
+            let tag = match dest {
+                NetDest::Node(n) => nostr::node_tag(n, day),
+                NetDest::Area => match self.net.area {
+                    Some(c) => nostr::area_tag(c, day),
+                    None => continue,
+                },
+                NetDest::Reply(t) => t,
+            };
+            match by.iter_mut().find(|(t, _)| *t == tag) {
+                Some((_, v)) => v.push(frame),
+                None => by.push((tag, vec![frame])),
+            }
+        }
+        let mut out = vec![];
+        for (tag, frames) in by {
+            for b in nostr::batches(frames) {
+                out.push(nostr::event(&tag, &me, &b, now_s));
+            }
+        }
+        out
+    }
+
+    /// Ereignis von einem Relay: `content` (base64) und Antwort-Marke `reply`.
+    #[frb(sync)]
+    pub fn net_receive(&mut self, content: String, reply: String, now_ms: u64) {
+        if !self.net.up {
+            return;
+        }
+        let Some(raw) = nostr::unb64(&content) else { return };
+        let link = self.net_peer(reply, now_ms);
+        let rx = RxInfo { rssi: 0, snr_q: 20, transport: 4 };
+        for f in nostr::unpack(&raw) {
+            let _ = self.node.on_frame(link, &f, rx, now_ms);
+        }
+        self.pump();
+    }
+
+    /// Virtuelle Verbindung zu einer Gegenstelle im Internet (je Antwort-Marke).
+    fn net_peer(&mut self, reply: String, now_ms: u64) -> LinkId {
+        if reply.len() != 16 || !reply.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return NET_BASE;
+        }
+        if let Some((&l, p)) = self.net.peers.iter_mut().find(|(_, p)| p.0 == reply) {
+            p.1 = now_ms;
+            return l;
+        }
+        if self.net.peers.len() >= NET_PEERS_MAX {
+            let old = self.net.peers.iter().min_by_key(|(_, p)| p.1).map(|(&l, _)| l).expect("da");
+            self.net.peers.remove(&old);
+            self.node.link_down(old);
+        }
+        let l = self.net.next;
+        self.net.next = if l == LinkId::MAX { NET_BASE + 1 } else { l + 1 };
+        self.net.peers.insert(l, (reply, now_ms));
+        self.node.link_up(l, now_ms);
+        l
+    }
+
+    /// Rahmen fuer den Internet-Weg vormerken (nur was dort hingehoert).
+    fn net_emit(&mut self, link: LinkId, frame: &[u8]) {
+        if !self.net.up {
+            return;
+        }
+        let Ok((h, _)) = Header::decode(frame) else { return };
+        let area = matches!(h.kind, Kind::Sos | Kind::Safe | Kind::Seek | Kind::Found | Kind::SosHelp);
+        if !(area || matches!(h.kind, Kind::Data | Kind::Frag | Kind::Ack)) {
+            return;
+        }
+        if !self.net.bulk && h.prio == Prio::BACKGROUND {
+            return;
+        }
+        let dest = if h.dst == NodeId::BROADCAST {
+            if !area {
+                return;
+            }
+            NetDest::Area
+        } else if h.dst == NodeId::REVERSE {
+            match self.net.peers.get(&link) {
+                Some((t, _)) => NetDest::Reply(t.clone()),
+                None => return,
+            }
+        } else {
+            NetDest::Node(h.dst.0)
+        };
+        let key = match &dest {
+            NetDest::Node(n) => hex(n),
+            NetDest::Area => "area".into(),
+            NetDest::Reply(t) => t.clone(),
+        };
+        let k = (key, h.kind as u8, h.msg_id);
+        if self.net.sent.contains(&k) {
+            return;
+        }
+        if self.net.sent.len() >= 4096 {
+            self.net.sent.pop_front();
+        }
+        self.net.sent.push_back(k);
+        self.net.out.push((dest, frame.to_vec()));
     }
 
     /// Soll Bluetooth werben? Im Schutzmodus nicht – ausser verschuettet,
@@ -767,11 +1002,16 @@ impl Radio {
     fn pump(&mut self) {
         for a in self.node.take_actions() {
             match a {
+                Action::Send { link, frame } if link >= NET_BASE => self.net_emit(link, &frame),
                 Action::Send { link, frame } => self.emit(link, &frame),
                 Action::Broadcast { frame, except } => {
                     let ids: Vec<_> = self.links.keys().copied().filter(|&l| Some(l) != except).collect();
                     for l in ids {
                         self.emit(l, &frame);
+                    }
+                    // ins Internet einmal (nicht zurueck, wenn es von dort kam)
+                    if except.is_none_or(|e| e < NET_BASE) {
+                        self.net_emit(NET_BASE, &frame);
                     }
                 }
             }
@@ -890,12 +1130,29 @@ mod tests {
         wires: Vec<((usize, u32), (usize, u32))>,
         now: u64,
         chunk: u32,
+        /// nachgebauter Relay: (empfaenger-marke, antwort-marke, inhalt)
+        relay: Vec<(String, String, String)>,
+        /// je Radio: schon zugestellte Relay-Eintraege
+        got: Vec<std::collections::BTreeSet<usize>>,
+    }
+
+    /// Wert einer Marke `["name","wert"...]` aus einem Ereignis.
+    fn ev_tag(ev: &str, name: &str) -> String {
+        let k = format!(r#"["{name}",""#);
+        let i = ev.find(&k).unwrap() + k.len();
+        ev[i..i + ev[i..].find('"').unwrap()].to_string()
+    }
+
+    fn ev_content(ev: &str) -> String {
+        let k = r#""content":""#;
+        let i = ev.find(k).unwrap() + k.len();
+        ev[i..i + ev[i..].find('"').unwrap()].to_string()
     }
 
     impl Air {
         fn new(names: &[&str], chunk: u32) -> Self {
             let r = names.iter().enumerate().map(|(i, n)| radio(i as u8 + 1, n)).collect();
-            Air { r, wires: vec![], now: 1_796_601_600_000, chunk }
+            Air { r, wires: vec![], now: 1_796_601_600_000, chunk, relay: vec![], got: vec![Default::default(); names.len()] }
         }
         fn connect(&mut self, a: usize, b: usize) {
             let (la, lb) = (100 + b as u32, 100 + a as u32);
@@ -923,6 +1180,7 @@ mod tests {
                         }
                     }
                 }
+                self.net_round();
                 for (i, r) in self.r.iter_mut().enumerate() {
                     r.tick(self.now);
                     ev[i].extend(r.take_events());
@@ -930,6 +1188,119 @@ mod tests {
             }
             ev
         }
+        /// Relay: Ereignisse einsammeln und an alle verteilen, die die Marke abonnieren.
+        fn net_round(&mut self) {
+            let now_s = self.now / 1000;
+            for r in &mut self.r {
+                for e in r.net_take(now_s) {
+                    assert!(e.starts_with(r#"["EVENT","#));
+                    self.relay.push((ev_tag(&e, "x"), ev_tag(&e, "r"), ev_content(&e)));
+                }
+            }
+            for i in 0..self.r.len() {
+                if !self.r[i].net_is_up() {
+                    continue;
+                }
+                let tags = self.r[i].net_tags(now_s);
+                for (k, (x, r, c)) in self.relay.clone().into_iter().enumerate() {
+                    if tags.contains(&x) && self.got[i].insert(k) {
+                        let now = self.now;
+                        self.r[i].net_receive(c, r, now);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn two_phones_over_the_internet() {
+        let mut air = Air::new(&["anna", "ben"], 244);
+        let (ka, kb) = (air.r[0].key(), air.r[1].key());
+        air.r[0].add_contact(kb.clone()).unwrap();
+        air.r[1].add_contact(ka).unwrap();
+        let now = air.now;
+        air.r[0].net_up(now);
+        air.r[1].net_up(now);
+        let info = air.r[0].send_text(kb, "bin in hamburg, alles gut".into(), air.now).unwrap();
+        let ev = air.run(3000);
+        let m = ev[1].iter().find(|e| e.kind == RadioEventKind::Message).expect("angekommen");
+        assert_eq!(m.text, "bin in hamburg, alles gut");
+        assert!(ev[0].iter().any(|e| e.kind == RadioEventKind::Handed && e.msg_id == info.msg_id));
+        assert!(ev[0].iter().any(|e| e.kind == RadioEventKind::Delivered && e.msg_id == info.msg_id));
+        // der Relay sieht keinen Klartext
+        assert!(air.relay.iter().all(|(_, _, c)| !String::from_utf8_lossy(&crate::nostr::unb64(c).unwrap()).contains("hamburg")));
+    }
+
+    #[test]
+    fn relay_keeps_it_until_the_other_comes_online() {
+        let mut air = Air::new(&["anna", "ben"], 244);
+        let (ka, kb) = (air.r[0].key(), air.r[1].key());
+        air.r[0].add_contact(kb.clone()).unwrap();
+        air.r[1].add_contact(ka).unwrap();
+        let now = air.now;
+        air.r[0].net_up(now);
+        air.r[0].send_text(kb, "melde dich".into(), air.now).unwrap();
+        let ev = air.run(2000);
+        assert!(ev[1].is_empty());
+        let now = air.now;
+        air.r[1].net_up(now);
+        let ev = air.run(2000);
+        assert!(ev[1].iter().any(|e| e.kind == RadioEventKind::Message && e.text == "melde dich"));
+        assert!(ev[0].iter().any(|e| e.kind == RadioEventKind::Delivered));
+    }
+
+    #[test]
+    fn bridge_carries_out_of_the_mesh_and_back() {
+        // anna (internet) ... relay ... ben (internet) -- bluetooth -- cara (ohne internet)
+        let mut air = Air::new(&["anna", "ben", "cara"], 244);
+        let (ka, kc) = (air.r[0].key(), air.r[2].key());
+        air.r[0].add_contact(kc.clone()).unwrap();
+        air.r[2].add_contact(ka.clone()).unwrap();
+        air.connect(1, 2);
+        let now = air.now;
+        air.r[0].net_up(now);
+        air.r[1].net_up(now);
+        air.run(500);
+        let info = air.r[0].send_text(kc, "wir holen dich am bahnhof ab".into(), air.now).unwrap();
+        let ev = air.run(5000);
+        assert!(ev[2].iter().any(|e| e.kind == RadioEventKind::Message && e.text == "wir holen dich am bahnhof ab"));
+        assert!(ev[0].iter().any(|e| e.kind == RadioEventKind::Delivered && e.msg_id == info.msg_id), "quittung zurueck");
+        // und die Antwort aus dem Funkloch hinaus
+        air.r[2].send_text(ka, "danke!".into(), air.now).unwrap();
+        let ev = air.run(5000);
+        assert!(ev[0].iter().any(|e| e.kind == RadioEventKind::Message && e.text == "danke!"));
+    }
+
+    #[test]
+    fn sos_reaches_the_area_over_the_internet() {
+        let mut air = Air::new(&["anna", "nachbar", "weit weg"], 244);
+        let now = air.now;
+        for r in &mut air.r {
+            r.net_up(now);
+        }
+        air.r[0].net_area(50.11, 8.68);
+        air.r[1].net_area(50.31, 8.68); // naechstes Feld noerdlich
+        air.r[2].net_area(52.52, 13.40); // Berlin
+        air.r[0].send_sos(50.11, 8.68, 20.0, 1, Some(80), now).unwrap();
+        let ev = air.run(2000);
+        assert!(ev[1].iter().any(|e| e.kind == RadioEventKind::Sos));
+        assert!(!ev[2].iter().any(|e| e.kind == RadioEventKind::Sos));
+    }
+
+    #[test]
+    fn quiet_and_hidden_never_use_the_internet() {
+        let mut r = radio(1, "anna");
+        r.net_up(1);
+        assert!(r.net_is_up());
+        r.set_protect(1);
+        assert!(!r.net_is_up());
+        r.net_up(2);
+        assert!(!r.net_is_up());
+        r.set_protect(0);
+        r.net_up(3);
+        assert!(r.net_is_up());
+        r.net_down();
+        assert!(!r.net_is_up());
     }
 
     #[test]

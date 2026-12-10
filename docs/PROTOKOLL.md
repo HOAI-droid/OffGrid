@@ -771,9 +771,28 @@ FromNum, Protobuf) und sieht das Gerät als **eine** Verbindung wie Bluetooth.
 - **Private Nachrichten nie über Amateurfunk.**
 - **ATS-20+:** nur Empfang. Denkbar als Downlink für signierte Rundmeldungen, die z. B. ein lizenzierter Rundfunk- oder Amateurfunksender in einem Datenmodus ausstrahlt. Das Handy dekodiert das Audiosignal.
 
-### 6.5 Internet (optional)
+### 6.5 Internet über Nostr-Relays (umgesetzt)
 
-Hat irgendein Knoten Internet, kann er verschlüsselte Rahmen an ein Gateway weiterreichen und so getrennte Mesh-Inseln verbinden. Das ist kein Pflichtserver: Ohne Internet funktioniert alles weiter.
+Kein eigener Server: Treffpunkt sind öffentliche Nostr-Relays (NIP-01), mehrere zugleich
+(`app/lib/net/relays.dart`, Rust-Teil `app/rust/src/nostr.rs`). Ohne Internet funktioniert alles weiter.
+
+- **Im Kern** ist das Internet eine Verbindung wie Bluetooth: Grundverbindung `0xF0000000`, dazu je
+  Gegenstelle (Antwort-Marke) eine virtuelle Verbindung, höchstens 64. Doppelte verwirft der Kern wie immer.
+- **Was rausgeht:** nur `DATA`, `FRAG`, `ACK` und `SOS`, `SAFE`, `SEEK`, `FOUND`, `SOS_HELP`. Keine HELLOs,
+  kein Abgleich. Rundsendungen einmal, und nie zurück ins Internet, wenn sie von dort kamen.
+  `BACKGROUND` (Foto, Sprache) nicht über Mobilfunk, wenn abgeschaltet.
+- **Ziel-Marke** (Tag `x`) aus dem Mesh-Kopf:
+  - an einen Knoten: `hex(sha256("og-net-1" ‖ node_id(3 B) ‖ tag_le))[..16]`, wechselt täglich;
+  - Rundsendung: Gebietsmarke `sha256("og-area-1" ‖ zelle_y ‖ zelle_x ‖ tag)`, Zelle 0,2° (~20 km);
+  - Antwort an eine Gegenstelle im Internet: deren Antwort-Marke.
+- **Ereignis:** Art 7368, Tags `["x", ziel]`, `["r", eigene Marke]`, `["expiration", jetzt+24 h]` (NIP-40),
+  `["nonce", n, "8"]` (NIP-13, 8 Bit). Für jedes Ereignis ein neuer Wegwerf-Schlüssel (Schnorr, secp256k1):
+  das Relay kann Ereignisse nicht einer Person zuordnen. Inhalt: base64 von längenpräfixierten Rahmen,
+  höchstens 12 KiB je Ereignis. Die Rahmen sind die gleichen verschlüsselten wie über Funk.
+- **Abo:** eigene Marke, die der direkten Funk-Nachbarn (Brücke) und die 3×3 Gebietszellen um die eigene
+  Position, je für heute und gestern; ab dem letzten Empfang (höchstens 24 h zurück).
+- **Schutzmodus** leise/unsichtbar: alle Relays getrennt.
+- **Sichtbar fürs Relay:** IP-Adresse, Zeitpunkt, Größe, zufällige Marken. Nicht: Name, Schlüssel, Inhalt.
 
 ---
 

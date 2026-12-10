@@ -839,6 +839,7 @@ class SPtLower implements S {
         'og-pack': 'o app compacta o texto antes de enviar, para passar mais rápido pelo rádio.',
         'byte (b)': 'medida de tamanho. quanto menos bytes, mais rápido chega uma mensagem.',
         'entrega': '~ aguardando: ainda no seu celular. > a caminho: outro aparelho está levando. >> entregue: no celular do destinatário. >>> lida: aberta (se a pessoa mostrar isso). x não entregue: desistido após 24 h. toque numa mensagem para ver o percurso.',
+        'internet': 'se o celular tem wi-fi ou dados móveis, as mensagens também vão por relés públicos (intermediários na internet). ficam lá até 24 h caso o destinatário esteja offline. chamadas de emergência também chegam a todos na área.',
       };
   @override
   List<String> get strengthWords => const ['fraco', 'médio', 'forte'];
@@ -902,4 +903,26 @@ class SPtLower implements S {
   String lageSafeDone(String time) => 'em segurança desde $time · alterar';
   @override
   String get lageConnected => 'conectado';
+  @override
+  String get netTitle => 'internet';
+  @override
+  String get netToggle => 'usar a internet';
+  @override
+  String get netMobileToggle => 'fotos e voz também pelos dados móveis';
+  @override
+  String get netInfo => 'quando o celular tem internet, as mensagens também passam por relés públicos – criptografadas, até para contatos distantes. o relé vê seu endereço ip, mas não quem você é nem o que escreve. sem internet tudo continua pelo rádio.';
+  @override
+  String get netProtectOff => 'no modo de proteção discreto e invisível a internet fica desligada.';
+  @override
+  String netLine(int up, int total) => up == 0 ? 'internet: nenhum relé disponível' : 'internet: $up de $total relés conectados';
+  @override
+  String get netLineOff => 'internet desligada';
+  @override
+  List<String> get relayStates => const ['desligado', 'conectando', 'conectado', 'com falha'];
+  @override
+  String get logNetOn => 'internet ligada';
+  @override
+  String get logNetOff => 'internet desligada';
+  @override
+  String logNet(int up, int total) => 'internet: $up/$total relés';
 }

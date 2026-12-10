@@ -839,6 +839,7 @@ class SEnLower implements S {
         'og-pack': 'the app packs text small before sending, so it gets through the radio faster.',
         'byte (b)': 'a measure of size. the fewer bytes, the faster a message arrives.',
         'delivery': '~ waiting: still on your phone. > on the way: another device is carrying it. >> arrived: on the recipient\'s phone. >>> read: opened (if they share that). x not arrived: given up after 24 h. tap a message to see its history.',
+        'internet': 'if the phone has wi-fi or mobile data, messages also go via public relays (go-betweens on the internet). they stay there up to 24 h in case the recipient is offline. emergency calls also reach everyone in the area.',
       };
   @override
   List<String> get strengthWords => const ['weak', 'medium', 'strong'];
@@ -902,4 +903,26 @@ class SEnLower implements S {
   String lageSafeDone(String time) => 'reported safe $time · change';
   @override
   String get lageConnected => 'connected';
+  @override
+  String get netTitle => 'internet';
+  @override
+  String get netToggle => 'use the internet';
+  @override
+  String get netMobileToggle => 'photos and voice over mobile data too';
+  @override
+  String get netInfo => 'when the phone has internet, messages also travel via public relays – encrypted, even to contacts far away. the relay sees your ip address, but not who you are or what you write. without internet everything keeps working over radio.';
+  @override
+  String get netProtectOff => 'in quiet and hidden protection mode the internet stays off.';
+  @override
+  String netLine(int up, int total) => up == 0 ? 'internet: no relay reachable' : 'internet: $up of $total relays connected';
+  @override
+  String get netLineOff => 'internet off';
+  @override
+  List<String> get relayStates => const ['off', 'connecting', 'connected', 'failing'];
+  @override
+  String get logNetOn => 'internet on';
+  @override
+  String get logNetOff => 'internet off';
+  @override
+  String logNet(int up, int total) => 'internet: $up/$total relays';
 }

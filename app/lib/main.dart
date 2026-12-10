@@ -1,3 +1,4 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:og_ble/og_ble.dart';
@@ -11,6 +12,7 @@ import 'backend/web_store.dart';
 import 'l10n/strings.dart';
 import 'net/bonjour.dart';
 import 'net/meshtastic.dart';
+import 'net/relays.dart';
 import 'net/web_ble.dart';
 import 'net/wlan.dart';
 import 'screens/boot.dart';
@@ -29,6 +31,8 @@ Future<void> main() async {
       ble: kIsWeb ? WebBleTransport(browserGatt()!) : OgBle(),
       wlan: kIsWeb ? null : WlanTransport(discovery: BonjourDiscovery(), direct: OgDirectWifi()),
       mt: kIsWeb ? null : MeshtasticTransport(OgMeshtastic()),
+      relayConnect: wsConnect,
+      netLinks: _netLinks,
       device: PluginDevice(),
       background: PluginBackground());
   try {
@@ -40,6 +44,22 @@ Future<void> main() async {
     return;
   }
   runApp(OffGridApp(session: session, setupDone: await session.setupDone));
+}
+
+/// WLAN/Kabel, Mobilfunk oder nichts (fuer "Fotos nur im WLAN").
+Stream<NetLink> _netLinks() async* {
+  final c = Connectivity();
+  NetLink kind(List<ConnectivityResult> r) => r.contains(ConnectivityResult.wifi) || r.contains(ConnectivityResult.ethernet)
+      ? NetLink.wifi
+      : r.contains(ConnectivityResult.mobile)
+          ? NetLink.mobile
+          : r.contains(ConnectivityResult.none) || r.isEmpty
+              ? NetLink.none
+              : NetLink.wifi;
+  try {
+    yield kind(await c.checkConnectivity());
+  } catch (_) {}
+  yield* c.onConnectivityChanged.map(kind);
 }
 
 /// Der Funk-Kern liess sich nicht starten.

@@ -27,7 +27,8 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 | 12 | Sprache: „verschlüsselt“ statt e2e, „fälschungssicher“ statt signiert, Code statt Fingerabdruck, Mesh-Seite in Alltagssprache mit zugeklapptem Block „technik“, Schalter „technische angaben“, „hilfe“ unter ich (Hops, Mesh, LoRa, Sendezeit, OG-Pack …). Hops, Bytes und „mesh“ bleiben | 75cc690 |
 | 12b | Peiler im Suchmodus: einmal im Kreis drehen (Körper schirmt ab), Richtungspfeil über den Kompass, Signalstärke mit dBm direkt darunter, beim Gehen „signal wird schwächer – richtung nochmal prüfen“ | 75cc690 (auf Geräten zu messen) |
 | 13 | Zustellstatus: ~ wartet (nur auf diesem Handy, mit Satz was hilft) → > unterwegs (ein anderes Gerät hat sie, meldet der Kern) → >> angekommen → >>> gelesen; x nicht angekommen nach 24 h mit „nochmal senden“; ab 1 h unterwegs ein Hinweis; Antippen zeigt den Verlauf mit Uhrzeiten; Hilfe-Eintrag „Zustellung“ | bd55ce4 |
-| 14 | Lage oben in der Chatliste – nur wenn etwas los ist (Notruf, Sicherheitsmeldung, Suche nach mir, eigenes SOS): verbunden?, Notruf in der Nähe, „meine Leute“ (in Sicherheit / braucht Hilfe / ohne Meldung, aufklappbar mit Namen), Knopf „ich bin in sicherheit“. Standardmäßig zugeklappt: eine leise Zeile („> lage !! 1 notruf in der nähe“), erst Antippen klappt auf. Im Alltag bleibt die Chatliste unverändert | 7e20eb4, zugeklappt: (dieser Stand) |
+| 14 | Lage oben in der Chatliste – nur wenn etwas los ist (Notruf, Sicherheitsmeldung, Suche nach mir, eigenes SOS): verbunden?, Notruf in der Nähe, „meine Leute“ (in Sicherheit / braucht Hilfe / ohne Meldung, aufklappbar mit Namen), Knopf „ich bin in sicherheit“. Standardmäßig zugeklappt: eine leise Zeile („> lage !! 1 notruf in der nähe“), erst Antippen klappt auf. Im Alltag bleibt die Chatliste unverändert | 7e20eb4, zugeklappt: 5ce6590 |
+| 14b | Internet als zusätzlicher Weg über 5 öffentliche Nostr-Relays (kein eigener Server), standardmäßig an, in „leise“/„unsichtbar“ immer aus: (1) eigene Chats übers Internet, Relay hält sie bis 24 h; (2) Brücke: ein Handy mit Internet trägt Post für seine Funk-Nachbarn hinaus und holt ihre Antworten; (3) Notruf, „in Sicherheit“, Suche gehen auch an alle in der Gegend (Gebietsmarke ~20 km). Fotos/Sprache auch über Mobilfunk, abschaltbar („nur im WLAN“). Anzeige „internet: 3 von 5 relays verbunden“, Schalter unter ich, Hilfe-Eintrag. Bluetooth-Warnleiste verschwindet, solange Internet trägt | (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -41,7 +42,7 @@ Erledigt (Punkte 6–7). Später: LBT+AFA für mehr Sendezeit (braucht echte Har
 
 ### Stufe 3 – Bedienung und Optik
 
-Erledigt: Punkte 11–14.
+Erledigt: Punkte 11–14 und 14b.
 
 **15. Einrichtung in 30 Sekunden**
 - Befund: Am Anfang steht ein großer Kartendownload (~124 MB).
@@ -52,12 +53,11 @@ Erledigt: Punkte 11–14.
 
 ### Stufe 4 – mehr Menschen erreichen
 
-**14b. Internet als zusätzlicher Weg** (vor Punkt 10)
-- Jeder verfügbare Weg gleichzeitig: WLAN, Mobilfunk, Hotspot, Bluetooth, LoRa. Der Kern verwirft Doppelte.
-- Treffpunkt im Internet über mehrere öffentliche Nostr-Relays (kein eigener Server); Inhalt bleibt
-  Ende-zu-Ende verschlüsselt, der Relay sieht weder Inhalt noch Namen.
-- Brücke: Ein Handy mit Internet nimmt Nachrichten aus dem Funknetz mit nach draußen und bringt Antworten zurück.
-- In „leise“ und „unsichtbar“ bleibt der Internet-Weg aus.
+**14b – Grenzen, später angehen**
+- Das Relay sieht die IP-Adresse (nicht Name, nicht Inhalt). Später wählbar: Tor/eigenes Relay.
+- Brücke trägt nur für direkte Funk-Nachbarn; weiter entfernte Knoten erreichen das Internet nur über
+  gelernte Wege.
+- Ohne Vordergrund-Dienst hält das Betriebssystem die Websockets im Hintergrund nicht offen.
 
 **9. Kontakt per Code/QR ohne Nähe**
 - Vorschlag: Den Schlüssel vorher über jeden Messenger teilen können. Aufwand: klein.
@@ -167,6 +167,17 @@ Erledigt: Punkte 11–14.
 3. „v lage“ antippen: wieder zugeklappt.
 4. „ich bin in sicherheit“ führt zur Seite „Sicher“; nach dem Senden steht dort „in sicherheit gemeldet … · ändern“.
 
+**Punkt 14b (Internet)**
+1. Zwei Handys treffen sich per Bluetooth, fügen sich als Kontakt hinzu. Dann ein Handy weit weg
+   (oder Bluetooth aus): Nachricht geht trotzdem raus, „>> angekommen“ kommt zurück.
+2. Empfänger offline (Flugmodus), Nachricht senden, nach 10 min wieder online: sie kommt an.
+3. Mesh-Seite: „internet: x von 5 relays verbunden“; unter technik die Relays mit Zustand.
+4. Schutzmodus „leise“: Zeile wird „internet aus“, Technik zeigt alle Relays „aus“.
+5. Mobilfunk, Schalter „fotos und sprache auch über mobilfunk“ aus: Foto bleibt „~ wartet“ bis WLAN
+   oder Bluetooth; Text geht sofort.
+6. Brücke: A (kein Internet) – Bluetooth – B (Internet) … C weit weg (Internet): A schreibt C, C antwortet.
+7. Notruf mit Position: ein Handy mit Internet im Umkreis ~20 km ohne Funkkontakt sieht ihn.
+
 ## Nächster Schritt
 
-Punkt 14b (Internet als zusätzlicher Weg) besprechen, danach Punkt 10 (Gruppen).
+Punkt 10 (Gruppen) besprechen.

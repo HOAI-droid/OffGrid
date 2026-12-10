@@ -7,6 +7,7 @@ import 'package:og_ble/og_ble.dart';
 
 import '../net/meshtastic.dart';
 import '../net/no_radio.dart';
+import '../net/relays.dart';
 import '../net/wlan.dart';
 import '../src/rust/api/radio.dart' as rs;
 import 'backend.dart';
@@ -25,8 +26,19 @@ bool isBuriedAdv(String name) => RegExp(r'^OG[0-9A-F]{6}$').hasMatch(name);
 /// * Kontakte werden von Hand hinzugefuegt (Fingerabdruck vergleichen).
 ///   Nachrichten an Kontakte laufen ueber beliebig viele Handys (Mesh).
 class LiveBackend extends Backend with RustMedia {
-  LiveBackend._(this.radio, this.ble, this.kv, this._contacts, {this.wlan, this.mt, DateTime Function()? clock})
+  LiveBackend._(this.radio, this.ble, this.kv, this._contacts, {this.wlan, this.mt, this.net, DateTime Function()? clock})
       : _clock = clock ?? DateTime.now;
+
+  /// Internet-Weg ueber oeffentliche Relays (Punkt 14b), null ohne.
+  final RelayPool? net;
+  bool _netOn = true, _netMobile = true;
+  NetLink _netLink = NetLink.wifi;
+  StreamSubscription<NetLink>? _linkSub;
+  DateTime _netTagsAt = DateTime(2000);
+  int _netSeen = 0;
+
+  /// Abo-Marken so oft neu berechnen (Tageswechsel, neue Nachbarn kommen sofort).
+  static const netTagsEvery = Duration(minutes: 10);
 
   /// WLAN-Teil von [ble] (dann ein [MultiTransport]), sonst null.
   final WlanTransport? wlan;
@@ -86,6 +98,9 @@ class LiveBackend extends Backend with RustMedia {
     DateTime Function()? clock,
     String defaultName = 'nomade',
     int? storeLimit,
+    RelayConnect? relayConnect,
+    List<String> relayUrls = defaultRelays,
+    Stream<NetLink>? netLinks,
   }) async {
     var s = await secret.read();
     if (s == null) {
@@ -133,7 +148,8 @@ class LiveBackend extends Backend with RustMedia {
       } catch (_) {}
     }
     final t = wlan == null && mt == null ? ble : MultiTransport(ble, wlan, mt: mt);
-    final b = LiveBackend._(r, t, kv, contacts, wlan: wlan, mt: mt, clock: clock);
+    final pool = relayConnect == null ? null : RelayPool(relayUrls, connect: relayConnect);
+    final b = LiveBackend._(r, t, kv, contacts, wlan: wlan, mt: mt, net: pool, clock: clock);
     b._sub = t.events.listen(b._onBle);
     b._mtSub = mt?.changes.listen((_) {
       b._pending.add(const MeshEv(EvKind.changed));
@@ -147,6 +163,18 @@ class LiveBackend extends Backend with RustMedia {
     final pm = int.tryParse(await kv.read('protect') ?? '') ?? Protect.normal;
     if (pm != Protect.normal) b.setProtect(pm);
     if (await kv.read('quietBlink') == '1') b.setQuietBlink(true);
+    // Internet (14b): an, ausser abgeschaltet; Fotos ueber Mobilfunk ebenso
+    b._netOn = await kv.read('net') != '0';
+    b._netMobile = await kv.read('netMobile') != '0';
+    b._netSeen = int.tryParse(await kv.read('netSeen') ?? '') ?? 0;
+    if (pool != null) {
+      pool
+        ..onChange = b._onNetChange
+        ..onEvent = b._onNetEvent
+        ..onLog = b._say;
+      b._linkSub = netLinks?.listen(b._onNetLink);
+      b._applyNet();
+    }
     await b.refreshWlan();
     b._say(tr.logStarted(r.handle(), r.advName()));
     if (restored) b._say('state: ${r.stored()} stored');
@@ -209,7 +237,10 @@ class LiveBackend extends Backend with RustMedia {
   }
 
   @override
-  bool get connected => _up.isNotEmpty;
+  bool get connected => _up.isNotEmpty || radio.netIsUp();
+
+  @override
+  bool get online => radio.netIsUp();
 
   @override
   bool get onlyLora {
@@ -287,6 +318,7 @@ class LiveBackend extends Backend with RustMedia {
 
   @override
   int sendSos(double lat, double lon, double accM, int code, {int? battery}) {
+    if (accM > 0) setArea(lat, lon);
     final id = radio.sendSos(lat: lat, lon: lon, accM: accM, code: code, battery: battery?.clamp(0, 100), nowMs: _now);
     _flush();
     // ein Notruf muss einen Neustart (leerer Akku, App beendet) ueberleben
@@ -296,6 +328,7 @@ class LiveBackend extends Backend with RustMedia {
 
   @override
   int sendSafe(int status, int people, String name, {({double lat, double lon})? at}) {
+    if (at != null) setArea(at.lat, at.lon);
     final id = radio.sendSafe(
         status: status, people: people, withPosition: at != null, lat: at?.lat ?? 0, lon: at?.lon ?? 0, name: name, nowMs: _now);
     _flush();
@@ -398,6 +431,7 @@ class LiveBackend extends Backend with RustMedia {
     _protect = mode;
     radio.setProtect(mode: mode);
     _applyAdv();
+    _applyNet();
     kv.write('protect', '$mode');
     _say(tr.logProtect(tr.protectModes[mode]));
   }
@@ -508,6 +542,7 @@ class LiveBackend extends Backend with RustMedia {
       _onRadio(e);
     }
     if (evs.isNotEmpty) _dirty = true;
+    if (radio.netIsUp() && t.difference(_netTagsAt) >= netTagsEvery) _netSubscribe();
     _flush(touched: false);
     if (_dirty && t.difference(_savedAt) >= saveEvery) unawaited(persist());
     final out = List.of(_pending);
@@ -613,9 +648,11 @@ class LiveBackend extends Backend with RustMedia {
     _dirty = false;
     _savedAt = _clock();
     final data = base64Encode(radio.saveState(nowMs: _now));
+    final seen = _netSeen;
     return _saving = _saving.then((_) async {
       try {
         await kv.write('state', data);
+        if (seen > 0) await kv.write('netSeen', '$seen');
       } catch (e) {
         _say('state: $e');
       }
@@ -626,6 +663,8 @@ class LiveBackend extends Backend with RustMedia {
   Future<void> dispose() async {
     await _saving;
     await _mtSub?.cancel();
+    await _linkSub?.cancel();
+    await net?.stop();
     await _sub?.cancel();
     await ble.stop();
     if (ble case final MultiTransport m) await m.dispose();
@@ -686,6 +725,8 @@ class LiveBackend extends Backend with RustMedia {
           _saveContacts();
         }
         _say(tr.logHello(e.handle));
+        // Bruecke: Post fuer den neuen Nachbarn auch aus dem Internet holen
+        _netTagsAt = DateTime(2000);
         // Browser-Gast, der die Seite von diesem Handy hat: gleich als Kontakt (der Gast macht es auch so)
         if (i <= 0 && (_linkDevice[e.link]?.startsWith(WlanTransport.guestPrefix) ?? false)) addContact(e.key);
         // verbunden mit einem Verschuetteten: Schluessel und Name zum Signal
@@ -698,6 +739,7 @@ class LiveBackend extends Backend with RustMedia {
       case rs.RadioEventKind.neighborGone:
         _nearby.remove(e.link);
         _pending.add(const MeshEv(EvKind.changed));
+        _netTagsAt = DateTime(2000);
       case rs.RadioEventKind.message:
         final i = _peerIndex(e.key);
         if (i <= 0) return;
@@ -764,6 +806,114 @@ class LiveBackend extends Backend with RustMedia {
       _txBytes += c.data.length;
       ble.send(c.link, c.data);
     }
+    final n = net;
+    if (n != null && radio.netIsUp()) {
+      for (final m in radio.netTake(nowS: BigInt.from(now.millisecondsSinceEpoch ~/ 1000))) {
+        n.publish(m);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------- Internet (14b)
+
+  @override
+  bool get netOn => _netOn;
+
+  @override
+  void setNetOn(bool on) {
+    _netOn = on;
+    kv.write('net', on ? '1' : '0');
+    _applyNet();
+  }
+
+  @override
+  bool get netMobile => _netMobile;
+
+  @override
+  void setNetMobile(bool on) {
+    _netMobile = on;
+    kv.write('netMobile', on ? '1' : '0');
+    _applyBulk();
+  }
+
+  @override
+  ({int up, int total})? get netState {
+    final n = net;
+    return n == null ? null : (up: n.up, total: n.total);
+  }
+
+  @override
+  List<(String, RelayState)> get relays => net?.relays ?? const [];
+
+  @override
+  void setArea(double lat, double lon) {
+    radio.netArea(lat: lat, lon: lon);
+    if (radio.netIsUp()) _netSubscribe();
+  }
+
+  /// Relays verbinden oder trennen: an nur, wenn eingeschaltet und kein Schutzmodus.
+  void _applyNet() {
+    final n = net;
+    if (n == null) return;
+    final want = _netOn && _protect == Protect.normal;
+    if (want && !n.running) {
+      _applyBulk();
+      n.start();
+      _say(tr.logNetOn);
+    } else if (!want && n.running) {
+      radio.netDown();
+      unawaited(n.stop());
+      _say(tr.logNetOff);
+    }
+    _pending.add(const MeshEv(EvKind.changed));
+  }
+
+  /// Fotos und Sprache: im WLAN immer, ueber Mobilfunk nur wenn erlaubt.
+  void _applyBulk() => radio.netBulk(on_: _netLink != NetLink.mobile || _netMobile);
+
+  void _onNetLink(NetLink l) {
+    final was = _netLink;
+    _netLink = l;
+    _applyBulk();
+    if (was == NetLink.none && l != NetLink.none) net?.kick();
+  }
+
+  void _onNetChange() {
+    final n = net!;
+    if (n.up > 0 && n.running) {
+      if (!radio.netIsUp()) {
+        radio.netUp(nowMs: _now);
+        _netSubscribe();
+      }
+    } else if (radio.netIsUp()) {
+      radio.netDown();
+    }
+    _say(tr.logNet(n.up, n.total));
+    _pending.add(const MeshEv(EvKind.changed));
+    _flush(touched: false);
+    onWake?.call();
+  }
+
+  /// Abo bei den Relays: meine Marke, die meiner Nachbarn und das Gebiet.
+  /// Ab dem letzten Empfang (hoechstens einen Tag zurueck, so lange halten
+  /// die Relays die Ereignisse).
+  void _netSubscribe() {
+    final t = _clock();
+    _netTagsAt = t;
+    final nowS = t.millisecondsSinceEpoch ~/ 1000;
+    final since = math.max(nowS - 86400, _netSeen - 600);
+    net?.subscribe(radio.netTags(nowS: BigInt.from(nowS)), since);
+  }
+
+  void _onNetEvent(String content, String reply, int createdS) {
+    if (createdS > _netSeen) _netSeen = createdS;
+    radio.netReceive(content: content, reply: reply, nowMs: _now);
+    _dirty = true;
+    for (final e in radio.takeEvents()) {
+      _onRadio(e);
+    }
+    _flush(touched: false);
+    onWake?.call();
   }
 
   // --------------------------------------------------------------- BLE -> App

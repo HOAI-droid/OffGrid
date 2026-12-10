@@ -1,6 +1,7 @@
 // Ersatz-Backend nur fuer Tests und Screenshots: feste Kontakte, feste Zeiten,
 // keine Funkverbindung. Wird nicht mit der App ausgeliefert.
 import 'package:offgrid/backend/backend.dart';
+import 'package:offgrid/net/relays.dart';
 
 /// Ersatz ohne Rust: gleiche Abfolge (unterwegs -> zugestellt -> gelesen -> Antwort),
 /// feste Zeiten, Groessen grob geschaetzt (Faktor 0.4 wie og-pack im Mittel).
@@ -149,6 +150,32 @@ class FakeBackend extends Backend {
 
   @override
   void setProtect(int mode) => _protect = mode;
+
+  // Internet-Weg: 3 von 5 Relays verbunden
+  bool _net = true, _netMobile = true;
+
+  @override
+  bool get netOn => _net;
+
+  @override
+  void setNetOn(bool on) => _net = on;
+
+  @override
+  bool get netMobile => _netMobile;
+
+  @override
+  void setNetMobile(bool on) => _netMobile = on;
+
+  @override
+  bool get online => _net && _protect == Protect.normal;
+
+  @override
+  ({int up, int total})? get netState => (up: _net ? 3 : 0, total: 5);
+
+  @override
+  List<(String, RelayState)> get relays => [
+        for (final (i, u) in defaultRelays.indexed) (u, !_net ? RelayState.off : i < 3 ? RelayState.up : RelayState.failed)
+      ];
 
   bool _blink = false;
 

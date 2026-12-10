@@ -49,7 +49,9 @@ void main() {
 
   testWidgets('niemand in reichweite: wartet mit hinweis, dann unterwegs', (t) async {
     final (s, b) = await open(t);
-    b.link = false;
+    b
+      ..link = false
+      ..setNetOn(false);
     s.send(2, 'hallo anna');
     b.deliver = false;
     await t.pump();

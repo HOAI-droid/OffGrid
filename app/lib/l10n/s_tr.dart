@@ -839,6 +839,7 @@ class STr implements S {
         'OG-Pack': 'Uygulama metni göndermeden önce küçültür, böylece telsizden daha hızlı geçer.',
         'Bayt (b)': 'Boyut ölçüsü. Bayt ne kadar azsa mesaj o kadar hızlı ulaşır.',
         'Teslimat': '~ Bekliyor: hâlâ telefonunda. > Yolda: başka bir cihaz taşıyor. >> Ulaştı: alıcının telefonunda. >>> Okundu: açıldı (paylaşıyorsa). x Ulaşmadı: 24 saat sonra bırakıldı. Geçmişi görmek için mesaja dokun.',
+        'İnternet': 'Telefonda wifi ya da mobil veri varsa mesajlar ayrıca herkese açık aktarıcılar (internetteki aracılar) üzerinden gider. Alıcı çevrimdışıysa orada 24 saate kadar kalır. Acil çağrılar bölgedeki herkese de ulaşır.',
       };
   @override
   List<String> get strengthWords => const ['zayıf', 'orta', 'güçlü'];
@@ -902,4 +903,26 @@ class STr implements S {
   String lageSafeDone(String time) => 'Güvende bildirildi $time · değiştir';
   @override
   String get lageConnected => 'Bağlı';
+  @override
+  String get netTitle => 'İnternet';
+  @override
+  String get netToggle => 'İnterneti kullan';
+  @override
+  String get netMobileToggle => 'Fotoğraf ve ses mobil veriyle de';
+  @override
+  String get netInfo => 'Telefonda internet varsa mesajlar ayrıca herkese açık aktarıcılar üzerinden gider – şifreli, uzaktaki kişilere bile. Aktarıcı IP adresini görür, ama kim olduğunu ya da ne yazdığını görmez. İnternet yoksa her şey telsizle devam eder.';
+  @override
+  String get netProtectOff => 'Sessiz ve görünmez koruma modunda internet kapalı kalır.';
+  @override
+  String netLine(int up, int total) => up == 0 ? 'İnternet: ulaşılabilir aktarıcı yok' : 'İnternet: $total aktarıcıdan $up bağlı';
+  @override
+  String get netLineOff => 'İnternet kapalı';
+  @override
+  List<String> get relayStates => const ['kapalı', 'bağlanıyor', 'bağlı', 'arızalı'];
+  @override
+  String get logNetOn => 'İnternet açık';
+  @override
+  String get logNetOff => 'İnternet kapalı';
+  @override
+  String logNet(int up, int total) => 'İnternet: $up/$total aktarıcı';
 }

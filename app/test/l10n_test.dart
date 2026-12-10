@@ -46,7 +46,7 @@ void main() {
       expect(x.logoNames.length, logoStyles.length, reason: why);
       expect(x.accentNames.length, 5, reason: why);
       expect(x.strengthWords.length, 3, reason: why);
-      expect(x.help.length, 9, reason: why);
+      expect(x.help.length, 10, reason: why);
       expect(x.bleStates.length, 5, reason: why);
       expect(x.profileNames.keys, ['eco', 'normal', 'detail'], reason: why);
       expect(x.profileInfo.keys, ['eco', 'normal', 'detail'], reason: why);

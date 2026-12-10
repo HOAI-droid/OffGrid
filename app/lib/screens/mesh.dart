@@ -37,6 +37,11 @@ class MeshScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(b.status, style: ogStyle(11, Og.mid)),
+                    if (b.netState case final n?)
+                      Text(
+                        b.netOn && b.protect == Protect.normal ? tr.netLine(n.up, n.total) : tr.netLineOff,
+                        style: ogStyle(11, n.up > 0 && b.netOn ? Og.mid : Og.dim),
+                      ),
                     if (b.radioIssue != null) ...[
                       const SizedBox(height: 6),
                       Text(tr.radioIssues[b.radioIssue!.index], style: ogStyle(12, Og.red)),
@@ -122,6 +127,14 @@ class _TechPanelState extends State<_TechPanel> {
             Text(tr.radioOverhead, style: ogStyle(11, Og.dim, height: 1.4)),
           ]),
         ),
+        if (b.relays.isNotEmpty)
+          HatchPanel(
+            title: tr.netTitle,
+            child: Text(
+              [for (final (u, st) in b.relays) '${Uri.tryParse(u)?.host ?? u}  ${tr.relayStates[st.index]}'].join('\n'),
+              style: ogStyle(11, Og.mid, height: 1.4),
+            ),
+          ),
         HatchPanel(
           title: tr.logTitle,
           child: Text(b.log.reversed.take(14).join('\n'), style: ogStyle(10, Og.dim, height: 1.35)),

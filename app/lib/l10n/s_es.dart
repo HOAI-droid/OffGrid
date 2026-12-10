@@ -837,6 +837,7 @@ class SEs implements S {
         'OG-Pack': 'La app comprime el texto antes de enviarlo, para que pase más rápido por la radio.',
         'Byte (b)': 'Medida de tamaño. Cuantos menos bytes, más rápido llega un mensaje.',
         'Entrega': '~ Esperando: aún en tu móvil. > En camino: otro aparato lo lleva. >> Entregado: en el móvil del destinatario. >>> Leído: abierto (si lo comparte). x No entregado: abandonado tras 24 h. Toca un mensaje para ver su recorrido.',
+        'Internet': 'Si el móvil tiene wifi o datos, los mensajes van además por relés públicos (intermediarios en internet). Se guardan hasta 24 h por si el destinatario no está conectado. Las llamadas de emergencia llegan también a todos en la zona.',
       };
   @override
   List<String> get strengthWords => const ['débil', 'media', 'fuerte'];
@@ -900,4 +901,26 @@ class SEs implements S {
   String lageSafeDone(String time) => 'A salvo desde $time · cambiar';
   @override
   String get lageConnected => 'Conectado';
+  @override
+  String get netTitle => 'Internet';
+  @override
+  String get netToggle => 'Usar internet';
+  @override
+  String get netMobileToggle => 'Fotos y voz también por datos móviles';
+  @override
+  String get netInfo => 'Si el móvil tiene internet, los mensajes viajan además por relés públicos – cifrados, incluso a contactos lejanos. El relé ve tu dirección IP, pero no quién eres ni qué escribes. Sin internet todo sigue por radio.';
+  @override
+  String get netProtectOff => 'En el modo de protección silencioso e invisible, internet queda apagado.';
+  @override
+  String netLine(int up, int total) => up == 0 ? 'Internet: ningún relé disponible' : 'Internet: $up de $total relés conectados';
+  @override
+  String get netLineOff => 'Internet apagado';
+  @override
+  List<String> get relayStates => const ['apagado', 'conectando', 'conectado', 'con fallos'];
+  @override
+  String get logNetOn => 'Internet encendido';
+  @override
+  String get logNetOff => 'Internet apagado';
+  @override
+  String logNet(int up, int total) => 'Internet: $up/$total relés';
 }

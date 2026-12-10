@@ -200,6 +200,22 @@ class _MeScreenState extends State<MeScreen> {
                     ],
                   ),
                 ),
+              if (widget.store.backend.netState != null)
+                HatchPanel(
+                  title: tr.netTitle,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _Toggle(tr.netToggle, widget.store.netOn, widget.store.setNetOn),
+                      if (widget.store.netOn) _Toggle(tr.netMobileToggle, widget.store.netMobile, widget.store.setNetMobile),
+                      Text(tr.netInfo, style: ogStyle(10, Og.dim)),
+                      if (widget.store.netOn && widget.store.protect != Protect.normal) ...[
+                        const SizedBox(height: 4),
+                        Text(tr.netProtectOff, style: ogStyle(10, Og.amber)),
+                      ],
+                    ],
+                  ),
+                ),
               HatchPanel(
                 title: tr.enduranceTitle,
                 child: Column(

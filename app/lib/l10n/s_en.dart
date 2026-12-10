@@ -837,6 +837,7 @@ class SEn implements S {
         'OG-Pack': 'The app packs text small before sending, so it gets through the radio faster.',
         'Byte (b)': 'A measure of size. The fewer bytes, the faster a message arrives.',
         'Delivery': '~ Waiting: still on your phone. > On the way: another device is carrying it. >> Arrived: on the recipient\'s phone. >>> Read: opened (if they share that). x Not arrived: given up after 24 h. Tap a message to see its history.',
+        'Internet': 'If the phone has Wi-Fi or mobile data, messages also go via public relays (go-betweens on the internet). They stay there up to 24 h in case the recipient is offline. Emergency calls also reach everyone in the area.',
       };
   @override
   List<String> get strengthWords => const ['weak', 'medium', 'strong'];
@@ -900,4 +901,26 @@ class SEn implements S {
   String lageSafeDone(String time) => 'Reported safe $time · change';
   @override
   String get lageConnected => 'Connected';
+  @override
+  String get netTitle => 'Internet';
+  @override
+  String get netToggle => 'Use the internet';
+  @override
+  String get netMobileToggle => 'Photos and voice over mobile data too';
+  @override
+  String get netInfo => 'When the phone has internet, messages also travel via public relays – encrypted, even to contacts far away. The relay sees your IP address, but not who you are or what you write. Without internet everything keeps working over radio.';
+  @override
+  String get netProtectOff => 'In quiet and hidden protection mode the internet stays off.';
+  @override
+  String netLine(int up, int total) => up == 0 ? 'Internet: no relay reachable' : 'Internet: $up of $total relays connected';
+  @override
+  String get netLineOff => 'Internet off';
+  @override
+  List<String> get relayStates => const ['off', 'connecting', 'connected', 'failing'];
+  @override
+  String get logNetOn => 'Internet on';
+  @override
+  String get logNetOff => 'Internet off';
+  @override
+  String logNet(int up, int total) => 'Internet: $up/$total relays';
 }

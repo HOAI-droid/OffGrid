@@ -70,7 +70,8 @@ class _ShellState extends State<Shell> {
         final alert = tab == 4 ? null : s.sos.where((a) => !a.mine && !a.seen && !a.ended).lastOrNull;
         if (alert != null) _locateFor(s);
         final seek = tab == 4 || alert != null ? null : s.seekingMe;
-        final issue = s.backend.radioIssue;
+        // mit Internet gehen Nachrichten trotzdem raus: keine Warnleiste
+        final issue = s.backend.online ? null : s.backend.radioIssue;
         final banners = [
           if (alert != null) SosBanner(alert: alert, store: s, onTap: () => go(4)),
           if (seek != null)

@@ -839,6 +839,7 @@ class SDeLower implements S {
         'og-pack': 'die app packt text vor dem senden klein, damit er schneller durch den funk geht.',
         'byte (b)': 'maß für die größe. je weniger bytes, desto schneller kommt eine nachricht an.',
         'zustellung': '~ wartet: noch auf deinem handy. > unterwegs: ein anderes gerät trägt sie weiter. >> angekommen: auf dem handy des empfängers. >>> gelesen: geöffnet (wenn er das zeigt). x nicht angekommen: nach 24 h aufgegeben. antippen zeigt den verlauf.',
+        'internet': 'hat das handy wlan oder mobilfunk, gehen nachrichten zusätzlich über öffentliche relays (vermittler im internet). sie bleiben dort bis zu 24 h, falls der empfänger offline ist. notrufe gehen auch an alle in der gegend.',
       };
   @override
   List<String> get strengthWords => const ['schwach', 'mittel', 'stark'];
@@ -902,4 +903,26 @@ class SDeLower implements S {
   String lageSafeDone(String time) => 'in sicherheit gemeldet $time · ändern';
   @override
   String get lageConnected => 'verbunden';
+  @override
+  String get netTitle => 'internet';
+  @override
+  String get netToggle => 'internet nutzen';
+  @override
+  String get netMobileToggle => 'fotos und sprache auch über mobilfunk';
+  @override
+  String get netInfo => 'wenn das handy internet hat, gehen nachrichten zusätzlich über öffentliche relays – verschlüsselt, auch zu kontakten weit weg. das relay sieht deine ip-adresse, aber nicht, wer du bist oder was du schreibst. ohne internet läuft alles weiter über funk.';
+  @override
+  String get netProtectOff => 'im schutzmodus leise und unsichtbar bleibt das internet aus.';
+  @override
+  String netLine(int up, int total) => up == 0 ? 'internet: kein relay erreichbar' : 'internet: $up von $total relays verbunden';
+  @override
+  String get netLineOff => 'internet aus';
+  @override
+  List<String> get relayStates => const ['aus', 'verbinde', 'verbunden', 'gestört'];
+  @override
+  String get logNetOn => 'internet an';
+  @override
+  String get logNetOff => 'internet aus';
+  @override
+  String logNet(int up, int total) => 'internet: $up/$total relays';
 }

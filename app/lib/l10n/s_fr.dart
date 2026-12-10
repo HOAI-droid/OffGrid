@@ -837,6 +837,7 @@ class SFr implements S {
         'OG-Pack': 'L\'appli compresse le texte avant l\'envoi, pour qu\'il passe plus vite par la radio.',
         'Octet (o)': 'Mesure de taille. Moins il y a d\'octets, plus le message arrive vite.',
         'Remise': '~ En attente : encore sur ton téléphone. > En route : un autre appareil le transporte. >> Arrivé : sur le téléphone du destinataire. >>> Lu : ouvert (s\'il le partage). x Non arrivé : abandonné après 24 h. Touche un message pour voir son parcours.',
+        'Internet': 'Si le téléphone a le wifi ou les données mobiles, les messages passent aussi par des relais publics (intermédiaires sur internet). Ils y restent jusqu\'à 24 h si le destinataire est hors ligne. Les appels d\'urgence atteignent aussi tout le monde dans la zone.',
       };
   @override
   List<String> get strengthWords => const ['faible', 'moyen', 'fort'];
@@ -900,4 +901,26 @@ class SFr implements S {
   String lageSafeDone(String time) => 'Signalé en sécurité $time · modifier';
   @override
   String get lageConnected => 'Connecté';
+  @override
+  String get netTitle => 'Internet';
+  @override
+  String get netToggle => 'Utiliser internet';
+  @override
+  String get netMobileToggle => 'Photos et voix aussi via les données mobiles';
+  @override
+  String get netInfo => 'Quand le téléphone a internet, les messages passent aussi par des relais publics – chiffrés, même vers des contacts lointains. Le relais voit ton adresse IP, mais pas qui tu es ni ce que tu écris. Sans internet, tout continue par radio.';
+  @override
+  String get netProtectOff => 'En mode de protection discret et invisible, internet reste coupé.';
+  @override
+  String netLine(int up, int total) => up == 0 ? 'Internet : aucun relais joignable' : 'Internet : $up relais sur $total connectés';
+  @override
+  String get netLineOff => 'Internet coupé';
+  @override
+  List<String> get relayStates => const ['coupé', 'connexion', 'connecté', 'en panne'];
+  @override
+  String get logNetOn => 'Internet activé';
+  @override
+  String get logNetOff => 'Internet coupé';
+  @override
+  String logNet(int up, int total) => 'Internet : $up/$total relais';
 }
