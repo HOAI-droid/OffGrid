@@ -815,6 +815,20 @@ class ChatStore extends ChangeNotifier {
   /// Mein Notruf laeuft (keine Entwarnung).
   bool get sosActive => mySos != null && !mySos!.ended;
 
+  /// Fremde Notrufe, die noch laufen.
+  List<SosAlert> get openSos => sos.where((a) => !a.mine && !a.ended).toList();
+
+  /// Ist etwas los? Dann zeigt die Chatliste oben die Lage. Im Alltag nicht.
+  bool get crisis => openSos.isNotEmpty || safes.isNotEmpty || seekingMe != null || sosActive || mySafeKey != null;
+
+  /// Lage-Block aufgeklappt (zugeklappt: eine Zeile).
+  bool lageOpen = true;
+
+  void setLageOpen(bool on) {
+    lageOpen = on;
+    notifyListeners();
+  }
+
   /// Meine "ich komme"-Meldung zu einem Notruf, sonst null.
   SosHelper? myComing(SosAlert a) {
     final me = backend.contacts.first.key;

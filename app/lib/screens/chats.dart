@@ -6,6 +6,7 @@ import '../backend/backend.dart';
 import '../ascii/widgets.dart';
 import 'shell.dart';
 import '../l10n/strings.dart';
+import 'lage.dart';
 
 /// Zeichen fuer den Quittungsstand.
 String receiptMark(Receipt r) => switch (r) {
@@ -17,9 +18,12 @@ String receiptMark(Receipt r) => switch (r) {
     };
 
 class ChatsScreen extends StatelessWidget {
-  const ChatsScreen({super.key, required this.store, this.onFindPeople});
+  const ChatsScreen({super.key, required this.store, this.onFindPeople, this.onNotfall});
   final ChatStore store;
   final VoidCallback? onFindPeople;
+
+  /// Notfall-Seite oeffnen (aus der Lage).
+  final ValueChanged<int>? onNotfall;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +32,8 @@ class ChatsScreen extends StatelessWidget {
     return Column(
       children: [
         OgHeader('> ${tr.tabs[0].substring(2)}', right: Text(tr.contacts(peers.length), style: ogStyle(11, Og.dim))),
+        // nur wenn etwas los ist; im Alltag bleibt die Chatliste wie sie ist
+        if (store.crisis) LagePanel(store: store, onNotfall: onNotfall ?? (_) {}),
         if (peers.isEmpty)
           Expanded(
             child: Padding(

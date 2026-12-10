@@ -878,4 +878,26 @@ class SDe implements S {
   String get receiptTitle => 'Zustellung';
   @override
   String get receiptSentAt => 'Gesendet';
+  @override
+  String get lageTitle => 'Lage';
+  @override
+  String lageLink(int n) => n == 0 ? 'Niemand in Reichweite – Nachrichten warten' : n == 1 ? '1 Handy in der Nähe' : '$n Handys in der Nähe';
+  @override
+  String lageSos(int n) => n == 0 ? 'Kein Notruf in der Nähe' : n == 1 ? '1 Notruf in der Nähe · antippen' : '$n Notrufe in der Nähe · antippen';
+  @override
+  String lageOk(int n) => '$n in Sicherheit';
+  @override
+  String lageHelp(int n) => n == 1 ? '1 braucht Hilfe' : '$n brauchen Hilfe';
+  @override
+  String lageNone(int n) => '$n ohne Meldung';
+  @override
+  String get lagePeople => 'Meine Leute';
+  @override
+  String get lageNoNews => 'Keine Meldung';
+  @override
+  String lageLastHeard(String time) => 'zuletzt gehört $time';
+  @override
+  String lageSafeDone(String time) => 'In Sicherheit gemeldet $time · ändern';
+  @override
+  String get lageConnected => 'Verbunden';
 }

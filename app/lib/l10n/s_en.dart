@@ -878,4 +878,26 @@ class SEn implements S {
   String get receiptTitle => 'Delivery';
   @override
   String get receiptSentAt => 'Sent';
+  @override
+  String get lageTitle => 'Situation';
+  @override
+  String lageLink(int n) => n == 0 ? 'Nobody in range – messages are waiting' : n == 1 ? '1 phone nearby' : '$n phones nearby';
+  @override
+  String lageSos(int n) => n == 0 ? 'No emergency call nearby' : n == 1 ? '1 emergency call nearby · tap' : '$n emergency calls nearby · tap';
+  @override
+  String lageOk(int n) => '$n safe';
+  @override
+  String lageHelp(int n) => n == 1 ? '1 needs help' : '$n need help';
+  @override
+  String lageNone(int n) => '$n no news';
+  @override
+  String get lagePeople => 'My people';
+  @override
+  String get lageNoNews => 'No news';
+  @override
+  String lageLastHeard(String time) => 'last heard $time';
+  @override
+  String lageSafeDone(String time) => 'Reported safe $time · change';
+  @override
+  String get lageConnected => 'Connected';
 }

@@ -80,6 +80,8 @@ void main() {
         x.safeSent('12:40'), x.seekHint, x.seekSend, x.seekSent('anna'), x.seekTooShort, x.safeInNet(3),
         x.seekingYou('anna'), x.seekingYouAct,
         x.receiptLegend, x.waitNoOne, x.longWay('anna'), x.failedInfo('anna'), x.resendBtn, x.receiptTitle, x.receiptSentAt,
+        x.lageTitle, x.lageLink(0), x.lageLink(1), x.lageLink(3), x.lageSos(0), x.lageSos(1), x.lageSos(2), x.lageOk(2), x.lageHelp(1), x.lageHelp(2),
+        x.lageNone(2), x.lagePeople, x.lageNoNews, x.lageLastHeard('11:05'), x.lageSafeDone('12:40'), x.lageConnected,
       ];
       for (final t in all) {
         expect(t.trim(), isNotEmpty, reason: l.name);

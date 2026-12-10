@@ -880,4 +880,26 @@ class SEsLower implements S {
   String get receiptTitle => 'entrega';
   @override
   String get receiptSentAt => 'enviado';
+  @override
+  String get lageTitle => 'situación';
+  @override
+  String lageLink(int n) => n == 0 ? 'nadie al alcance – los mensajes esperan' : n == 1 ? '1 móvil cerca' : '$n móviles cerca';
+  @override
+  String lageSos(int n) => n == 0 ? 'ninguna llamada de emergencia cerca' : n == 1 ? '1 llamada de emergencia cerca · toca' : '$n llamadas de emergencia cerca · toca';
+  @override
+  String lageOk(int n) => '$n a salvo';
+  @override
+  String lageHelp(int n) => n == 1 ? '1 necesita ayuda' : '$n necesitan ayuda';
+  @override
+  String lageNone(int n) => '$n sin noticias';
+  @override
+  String get lagePeople => 'mi gente';
+  @override
+  String get lageNoNews => 'sin noticias';
+  @override
+  String lageLastHeard(String time) => 'última señal $time';
+  @override
+  String lageSafeDone(String time) => 'a salvo desde $time · cambiar';
+  @override
+  String get lageConnected => 'conectado';
 }

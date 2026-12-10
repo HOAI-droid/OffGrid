@@ -878,4 +878,26 @@ class SPt implements S {
   String get receiptTitle => 'Entrega';
   @override
   String get receiptSentAt => 'Enviada';
+  @override
+  String get lageTitle => 'Situação';
+  @override
+  String lageLink(int n) => n == 0 ? 'Ninguém ao alcance – as mensagens aguardam' : n == 1 ? '1 celular por perto' : '$n celulares por perto';
+  @override
+  String lageSos(int n) => n == 0 ? 'Nenhuma chamada de emergência por perto' : n == 1 ? '1 chamada de emergência por perto · toque' : '$n chamadas de emergência por perto · toque';
+  @override
+  String lageOk(int n) => '$n em segurança';
+  @override
+  String lageHelp(int n) => n == 1 ? '1 precisa de ajuda' : '$n precisam de ajuda';
+  @override
+  String lageNone(int n) => '$n sem notícias';
+  @override
+  String get lagePeople => 'Minha gente';
+  @override
+  String get lageNoNews => 'Sem notícias';
+  @override
+  String lageLastHeard(String time) => 'último sinal $time';
+  @override
+  String lageSafeDone(String time) => 'Em segurança desde $time · alterar';
+  @override
+  String get lageConnected => 'Conectado';
 }

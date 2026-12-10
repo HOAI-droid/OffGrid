@@ -882,4 +882,26 @@ class STrLower implements S {
   String get receiptTitle => 'teslimat';
   @override
   String get receiptSentAt => 'gönderildi';
+  @override
+  String get lageTitle => 'durum';
+  @override
+  String lageLink(int n) => n == 0 ? 'menzilde kimse yok – mesajlar bekliyor' : n == 1 ? '1 telefon yakında' : '$n telefon yakında';
+  @override
+  String lageSos(int n) => n == 0 ? 'yakında acil çağrı yok' : n == 1 ? '1 acil çağrı yakında · dokun' : '$n acil çağrı yakında · dokun';
+  @override
+  String lageOk(int n) => '$n güvende';
+  @override
+  String lageHelp(int n) => n == 1 ? '1 kişi yardım istiyor' : '$n kişi yardım istiyor';
+  @override
+  String lageNone(int n) => '$n kişiden haber yok';
+  @override
+  String get lagePeople => 'yakınlarım';
+  @override
+  String get lageNoNews => 'haber yok';
+  @override
+  String lageLastHeard(String time) => 'son sinyal $time';
+  @override
+  String lageSafeDone(String time) => 'güvende bildirildi $time · değiştir';
+  @override
+  String get lageConnected => 'bağlı';
 }

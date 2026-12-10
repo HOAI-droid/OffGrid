@@ -538,4 +538,17 @@ abstract class S {
   /// Verlauf einer eigenen Nachricht (Antippen).
   String get receiptTitle;
   String get receiptSentAt;
+
+  /// Lage (nur in einer Krise sichtbar, oben in der Chatliste).
+  String get lageTitle;
+  String lageLink(int n);
+  String lageSos(int n);
+  String lageOk(int n);
+  String lageHelp(int n);
+  String lageNone(int n);
+  String get lagePeople;
+  String get lageNoNews;
+  String lageLastHeard(String time);
+  String lageSafeDone(String time);
+  String get lageConnected;
 }

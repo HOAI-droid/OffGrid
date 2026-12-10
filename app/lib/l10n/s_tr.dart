@@ -880,4 +880,26 @@ class STr implements S {
   String get receiptTitle => 'Teslimat';
   @override
   String get receiptSentAt => 'Gönderildi';
+  @override
+  String get lageTitle => 'Durum';
+  @override
+  String lageLink(int n) => n == 0 ? 'Menzilde kimse yok – mesajlar bekliyor' : n == 1 ? '1 telefon yakında' : '$n telefon yakında';
+  @override
+  String lageSos(int n) => n == 0 ? 'Yakında acil çağrı yok' : n == 1 ? '1 acil çağrı yakında · dokun' : '$n acil çağrı yakında · dokun';
+  @override
+  String lageOk(int n) => '$n güvende';
+  @override
+  String lageHelp(int n) => n == 1 ? '1 kişi yardım istiyor' : '$n kişi yardım istiyor';
+  @override
+  String lageNone(int n) => '$n kişiden haber yok';
+  @override
+  String get lagePeople => 'Yakınlarım';
+  @override
+  String get lageNoNews => 'Haber yok';
+  @override
+  String lageLastHeard(String time) => 'son sinyal $time';
+  @override
+  String lageSafeDone(String time) => 'Güvende bildirildi $time · değiştir';
+  @override
+  String get lageConnected => 'Bağlı';
 }

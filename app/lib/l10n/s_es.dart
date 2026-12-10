@@ -878,4 +878,26 @@ class SEs implements S {
   String get receiptTitle => 'Entrega';
   @override
   String get receiptSentAt => 'Enviado';
+  @override
+  String get lageTitle => 'Situación';
+  @override
+  String lageLink(int n) => n == 0 ? 'Nadie al alcance – los mensajes esperan' : n == 1 ? '1 móvil cerca' : '$n móviles cerca';
+  @override
+  String lageSos(int n) => n == 0 ? 'Ninguna llamada de emergencia cerca' : n == 1 ? '1 llamada de emergencia cerca · toca' : '$n llamadas de emergencia cerca · toca';
+  @override
+  String lageOk(int n) => '$n a salvo';
+  @override
+  String lageHelp(int n) => n == 1 ? '1 necesita ayuda' : '$n necesitan ayuda';
+  @override
+  String lageNone(int n) => '$n sin noticias';
+  @override
+  String get lagePeople => 'Mi gente';
+  @override
+  String get lageNoNews => 'Sin noticias';
+  @override
+  String lageLastHeard(String time) => 'última señal $time';
+  @override
+  String lageSafeDone(String time) => 'A salvo desde $time · cambiar';
+  @override
+  String get lageConnected => 'Conectado';
 }

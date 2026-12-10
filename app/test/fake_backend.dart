@@ -204,8 +204,11 @@ class FakeBackend extends Backend {
   /// 2026-12-07 12:40 UTC (Uhr der Tests)
   static const _t0 = 1796647200;
 
+  /// Alltag: keine Sicherheitsmeldungen im Netz (keine Lage in der Chatliste).
+  bool calm = false;
+
   @override
-  List<Attach> get safes => List.unmodifiable(_safes);
+  List<Attach> get safes => calm ? const [] : List.unmodifiable(_safes);
 
   @override
   int sendSafe(int status, int people, String name, {({double lat, double lon})? at}) {

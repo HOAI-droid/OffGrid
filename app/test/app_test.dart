@@ -155,7 +155,8 @@ void main() {
   });
 
   testWidgets('chatliste, ich, mesh, sos', (t) async {
-    final store = await pumpApp(t, Stage.app);
+    // Alltag: keine Lage in der Chatliste
+    final store = await pumpApp(t, Stage.app, backend: FakeBackend()..calm = true);
     store.send(2, 'hallo anna');
     store.send(1, 'bin unterwegs');
     store.tick(4000);
@@ -803,7 +804,7 @@ void main() {
   testWidgets('sprachen: tuerkisch und englisch in der app', (t) async {
     addTearDown(() => setLang(Lang.de));
     setLang(Lang.tr);
-    final store = await pumpApp(t, Stage.app);
+    final store = await pumpApp(t, Stage.app, backend: FakeBackend()..calm = true);
     await frames(t, 10);
     store.send(1, 'merhaba, neredesin?');
     for (var i = 0; i < 10; i++) {
@@ -826,7 +827,8 @@ void main() {
   testWidgets('funk aus: warnleiste ueberall, SOS wartet ehrlich, geht raus sobald jemand da ist', (t) async {
     final fake = FakeBackend()
       ..issue = RadioIssue.off
-      ..link = false;
+      ..link = false
+      ..calm = true;
     final store = await pumpApp(t, Stage.app, backend: fake);
     await frames(t, 10);
     expect(find.text(tr.radioIssues[RadioIssue.off.index]), findsOneWidget);

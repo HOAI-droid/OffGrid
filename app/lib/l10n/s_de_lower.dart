@@ -880,4 +880,26 @@ class SDeLower implements S {
   String get receiptTitle => 'zustellung';
   @override
   String get receiptSentAt => 'gesendet';
+  @override
+  String get lageTitle => 'lage';
+  @override
+  String lageLink(int n) => n == 0 ? 'niemand in reichweite – nachrichten warten' : n == 1 ? '1 handy in der nähe' : '$n handys in der nähe';
+  @override
+  String lageSos(int n) => n == 0 ? 'kein notruf in der nähe' : n == 1 ? '1 notruf in der nähe · antippen' : '$n notrufe in der nähe · antippen';
+  @override
+  String lageOk(int n) => '$n in sicherheit';
+  @override
+  String lageHelp(int n) => n == 1 ? '1 braucht hilfe' : '$n brauchen hilfe';
+  @override
+  String lageNone(int n) => '$n ohne meldung';
+  @override
+  String get lagePeople => 'meine leute';
+  @override
+  String get lageNoNews => 'keine meldung';
+  @override
+  String lageLastHeard(String time) => 'zuletzt gehört $time';
+  @override
+  String lageSafeDone(String time) => 'in sicherheit gemeldet $time · ändern';
+  @override
+  String get lageConnected => 'verbunden';
 }

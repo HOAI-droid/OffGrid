@@ -8,6 +8,8 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 - Neue Stände gehen auf den Arbeits-Branch und auf `main`.
 - Sicherung des Stands vor dem Umbau: Branch `sicherung-2026-12-09` (Commit bb93739). Nicht mehr verändern.
 - Kein Demo- und kein Vorführmodus. Nie erfundene Kontakte, Nachrichten oder Notrufe.
+- Zuerst ein Messenger für jeden Tag (auch Festival, Wandern, Funkloch): Nach dem Start kommt der Chat.
+  Die Notfunktionen sind fest verankert, stören im Alltag aber nicht.
 
 ## Erledigt
 
@@ -24,7 +26,8 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 | 11 | Lesbarkeit: vier Schriftstufen (13/16/18/22), Kontrast mindestens 4,5:1, Tippflächen mindestens 48, Systemschrift bis 125 % (Schalter „große schrift“), Schalter „groß- und kleinschreibung“ in allen 6 Sprachen, SOS-Seite scrollt | f314524 |
 | 12 | Sprache: „verschlüsselt“ statt e2e, „fälschungssicher“ statt signiert, Code statt Fingerabdruck, Mesh-Seite in Alltagssprache mit zugeklapptem Block „technik“, Schalter „technische angaben“, „hilfe“ unter ich (Hops, Mesh, LoRa, Sendezeit, OG-Pack …). Hops, Bytes und „mesh“ bleiben | 75cc690 |
 | 12b | Peiler im Suchmodus: einmal im Kreis drehen (Körper schirmt ab), Richtungspfeil über den Kompass, Signalstärke mit dBm direkt darunter, beim Gehen „signal wird schwächer – richtung nochmal prüfen“ | 75cc690 (auf Geräten zu messen) |
-| 13 | Zustellstatus: ~ wartet (nur auf diesem Handy, mit Satz was hilft) → > unterwegs (ein anderes Gerät hat sie, meldet der Kern) → >> angekommen → >>> gelesen; x nicht angekommen nach 24 h mit „nochmal senden“; ab 1 h unterwegs ein Hinweis; Antippen zeigt den Verlauf mit Uhrzeiten; Hilfe-Eintrag „Zustellung“ | (dieser Stand) |
+| 13 | Zustellstatus: ~ wartet (nur auf diesem Handy, mit Satz was hilft) → > unterwegs (ein anderes Gerät hat sie, meldet der Kern) → >> angekommen → >>> gelesen; x nicht angekommen nach 24 h mit „nochmal senden“; ab 1 h unterwegs ein Hinweis; Antippen zeigt den Verlauf mit Uhrzeiten; Hilfe-Eintrag „Zustellung“ | bd55ce4 |
+| 14 | Lage oben in der Chatliste – nur wenn etwas los ist (Notruf, Sicherheitsmeldung, Suche nach mir, eigenes SOS): verbunden?, Notruf in der Nähe, „meine Leute“ (in Sicherheit / braucht Hilfe / ohne Meldung, aufklappbar mit Namen), Knopf „ich bin in sicherheit“; zuklappbar auf eine Zeile. Im Alltag bleibt die Chatliste unverändert | (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -38,12 +41,7 @@ Erledigt (Punkte 6–7). Später: LBT+AFA für mehr Sendezeit (braucht echte Har
 
 ### Stufe 3 – Bedienung und Optik
 
-Erledigt: Punkte 11–13.
-
-**14. Startseite als Lagebild**
-- Vorschlag:
-  - Sofort drei Antworten: Bin ich verbunden? Gibt es ein SOS in der Nähe? Geht es meinen Leuten gut?
-  - Dazu groß „ich bin in sicherheit“ und SOS.
+Erledigt: Punkte 11–14.
 
 **15. Einrichtung in 30 Sekunden**
 - Befund: Am Anfang steht ein großer Kartendownload (~124 MB).
@@ -53,6 +51,13 @@ Erledigt: Punkte 11–13.
   - Eine Liste „Vorbereiten“, solange Internet da ist: Kontakte, Karte, Gruppe, Testnachricht.
 
 ### Stufe 4 – mehr Menschen erreichen
+
+**14b. Internet als zusätzlicher Weg** (vor Punkt 10)
+- Jeder verfügbare Weg gleichzeitig: WLAN, Mobilfunk, Hotspot, Bluetooth, LoRa. Der Kern verwirft Doppelte.
+- Treffpunkt im Internet über mehrere öffentliche Nostr-Relays (kein eigener Server); Inhalt bleibt
+  Ende-zu-Ende verschlüsselt, der Relay sieht weder Inhalt noch Namen.
+- Brücke: Ein Handy mit Internet nimmt Nachrichten aus dem Funknetz mit nach draußen und bringt Antworten zurück.
+- In „leise“ und „unsichtbar“ bleibt der Internet-Weg aus.
 
 **9. Kontakt per Code/QR ohne Nähe**
 - Vorschlag: Den Schlüssel vorher über jeden Messenger teilen können. Aufwand: klein.
@@ -155,6 +160,13 @@ Erledigt: Punkte 11–13.
    mit Uhrzeiten.
 4. Nur LoRa-Modul verbunden, Foto senden: bleibt „~ wartet“ mit dem LoRa-Hinweis.
 
+**Punkt 14 (Lage)**
+1. Alltag: In der Chatliste erscheint kein Lage-Block.
+2. Handy B sendet einen Notruf oder „ich bin in sicherheit“: Auf A erscheint oben „v lage“ mit den
+   drei Zeilen. „meine leute“ antippen: Namen mit Stand und „zuletzt gehört“.
+3. „v lage“ antippen: zugeklappt bleibt eine Zeile mit dem Wichtigsten.
+4. „ich bin in sicherheit“ führt zur Seite „Sicher“; nach dem Senden steht dort „in sicherheit gemeldet … · ändern“.
+
 ## Nächster Schritt
 
-Punkt 14 besprechen.
+Punkt 14b (Internet als zusätzlicher Weg) besprechen, danach Punkt 10 (Gruppen).

@@ -880,4 +880,26 @@ class SFrLower implements S {
   String get receiptTitle => 'remise';
   @override
   String get receiptSentAt => 'envoyé';
+  @override
+  String get lageTitle => 'situation';
+  @override
+  String lageLink(int n) => n == 0 ? 'personne à portée – les messages attendent' : n == 1 ? '1 téléphone à proximité' : '$n téléphones à proximité';
+  @override
+  String lageSos(int n) => n == 0 ? 'aucun appel d\'urgence à proximité' : n == 1 ? '1 appel d\'urgence à proximité · toucher' : '$n appels d\'urgence à proximité · toucher';
+  @override
+  String lageOk(int n) => '$n en sécurité';
+  @override
+  String lageHelp(int n) => n == 1 ? '1 a besoin d\'aide' : '$n ont besoin d\'aide';
+  @override
+  String lageNone(int n) => '$n sans nouvelles';
+  @override
+  String get lagePeople => 'mes proches';
+  @override
+  String get lageNoNews => 'pas de nouvelles';
+  @override
+  String lageLastHeard(String time) => 'dernier signe $time';
+  @override
+  String lageSafeDone(String time) => 'signalé en sécurité $time · modifier';
+  @override
+  String get lageConnected => 'connecté';
 }
