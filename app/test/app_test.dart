@@ -663,7 +663,7 @@ void main() {
       }
     }
 
-    String shown() => (t.widget<Text>(find.byKey(const ValueKey('calc-display')))).data!;
+    String shown() => t.widget<SevenSegment>(find.byKey(const ValueKey('calc-display'))).text;
     await keys('1 9 8 5 =');
     expect(shown(), '1985', reason: 'falscher code: einfach eine zahl');
     expect(ses.calc, isTrue);
