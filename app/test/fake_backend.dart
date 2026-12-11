@@ -271,9 +271,127 @@ class FakeBackend extends Backend {
   @override
   void markRead(int msgId) {}
 
+  // ---------------------------------------------------------------- gruppen
+  // Mitglieder quittieren: nach 0,4 s haben es alle, nach 2 s hat das erste gelesen.
+
+  final _groups = <GroupInfo>[];
+  final _gReceipts = <(String, int), List<GroupReceipt>>{};
+  final _gSeq = <String, int>{};
+  final _later = <(int, void Function())>[];
+  int _gid = 0;
+
+  /// Gelesen-Meldungen (Gruppe, Absender, bis Nummer), fuer Tests.
+  final groupReads = <(String, String, int)>[];
+
+  /// Ich (Schluessel leer wie [contacts].first) oder Kontakt i als Mitglied.
+  GroupMember member(int i, {bool admin = false}) {
+    final c = contacts[i];
+    return GroupMember(
+        key: i == 0 ? '' : 'k$i', name: c.name, handle: c.handle, logoStyle: c.logoStyle, logoVariant: c.logoVariant, admin: admin);
+  }
+
+  /// Gruppe von aussen anlegen (Tests, Vorschau).
+  String addGroup(String name, List<int> members, {bool admin = false}) {
+    final id = (++_gid).toRadixString(16).padLeft(32, '0');
+    _groups.add(GroupInfo(
+        id: id, name: name, founder: members.first == 0 ? '' : 'k${members.first}', admin: admin, members: [
+      for (final (n, i) in members.indexed) member(i, admin: n == 0 || (i == 0 && admin)),
+    ]));
+    return id;
+  }
+
+  void _setGroup(String id, GroupInfo Function(GroupInfo g) f) {
+    final i = _groups.indexWhere((g) => g.id == id);
+    if (i >= 0) _groups[i] = f(_groups[i]);
+    _todo.add((_now, MeshEv(EvKind.group, group: id)));
+  }
+
+  GroupInfo _with(GroupInfo g, List<GroupMember> members) =>
+      GroupInfo(id: g.id, name: g.name, founder: g.founder, admin: g.admin, members: members);
+
+  @override
+  List<GroupInfo> get groups => List.unmodifiable(_groups);
+
+  @override
+  String groupCreate(String name) => addGroup(name, [0], admin: true);
+
+  @override
+  Sent groupInvite(String group, int peer) {
+    final id = _queue(peer, null);
+    // angenommen: kommt als Mitglied dazu
+    if (deliver) {
+      _later.add((_now + 1500, () => _setGroup(group, (g) => _with(g, [...g.members, member(peer)]))));
+    }
+    return Sent(msgId: id, textBytes: 0, packedBytes: 80, wireBytes: 108);
+  }
+
+  @override
+  String groupJoin(Attach invite) {
+    if (_groups.any((g) => g.id == invite.key)) return invite.key;
+    _groups.add(GroupInfo(id: invite.key, name: invite.text, founder: 'k1', members: [member(1, admin: true), member(0)]));
+    return invite.key;
+  }
+
+  Sent _gSend(String group, int bytes) {
+    final seq = (_gSeq[group] ?? 0) + 1;
+    _gSeq[group] = seq;
+    _frames++;
+    final others = [for (final m in _groups.firstWhere((g) => g.id == group).members) if (m.key.isNotEmpty) m.key];
+    _gReceipts[(group, seq)] = [for (final k in others) GroupReceipt(key: k, delivered: false, read: false)];
+    if (deliver) {
+      _later
+        ..add((_now + 400, () {
+          _gReceipts[(group, seq)] = [for (final k in others) GroupReceipt(key: k, delivered: true, read: false)];
+          _todo.add((_now, MeshEv(EvKind.group, group: group)));
+        }))
+        ..add((_now + 2000, () {
+          _gReceipts[(group, seq)] = [
+            for (final (i, k) in others.indexed) GroupReceipt(key: k, delivered: true, read: i == 0)
+          ];
+          _todo.add((_now, MeshEv(EvKind.group, group: group)));
+        }));
+    }
+    return Sent(msgId: seq, textBytes: 0, packedBytes: bytes, wireBytes: 144 + bytes);
+  }
+
+  @override
+  Sent groupSendText(String group, String text) => _gSend(group, packedSize(text) + 1);
+
+  @override
+  Sent groupSendAttach(String group, Attach a) => _gSend(group, 12);
+
+  @override
+  void groupLeave(String group) => _groups.removeWhere((g) => g.id == group);
+
+  @override
+  void groupRemove(String group, String member) =>
+      _setGroup(group, (g) => _with(g, [for (final m in g.members) if (m.key != member) m]));
+
+  @override
+  void groupMakeAdmin(String group, String member) => _setGroup(
+      group,
+      (g) => _with(g, [
+            for (final m in g.members)
+              m.key == member
+                  ? GroupMember(
+                      key: m.key, name: m.name, handle: m.handle, logoStyle: m.logoStyle, logoVariant: m.logoVariant, admin: true)
+                  : m
+          ]));
+
+  @override
+  void groupMarkRead(String group, String from, int seq) => groupReads.add((group, from, seq));
+
+  @override
+  List<GroupReceipt> groupReceipts(String group, int seq) => _gReceipts[(group, seq)] ?? const [];
+
   @override
   List<MeshEv> step(int ms) {
     _now += ms;
+    final run = _later.where((e) => e.$1 <= _now).toList();
+    _later.removeWhere((e) => e.$1 <= _now);
+    for (final r in run) {
+      r.$2();
+    }
     final due = _todo.where((e) => e.$1 <= _now).toList();
     _todo.removeWhere((e) => e.$1 <= _now);
     return [for (final e in due) e.$2];

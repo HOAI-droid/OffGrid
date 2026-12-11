@@ -287,4 +287,8 @@ enum PayloadKind {
 
   /// unbekannt oder (noch) nicht dargestellt; `num` = Typ-Byte
   other,
+
+  /// Einladung in eine Gruppe: `text` = Gruppenname, `num` = Mitglieder,
+  /// `key` = Gruppen-ID (Hex), `data` = Einladung (fuer [crate::api::radio::Radio::group_join])
+  invite,
 }

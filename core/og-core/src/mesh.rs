@@ -140,6 +140,15 @@ pub enum Event {
     SosContact {
         key: PublicId,
     },
+    /// Rahmen an einen abonnierten Kanal (Gruppe, siehe [`Node::set_channels`]).
+    /// `body` ist der (bei grossen Nachrichten wieder zusammengesetzte) Rumpf,
+    /// noch verschluesselt; das Oeffnen ist Sache der Gruppenschicht.
+    Channel {
+        ch: NodeId,
+        msg_id: [u8; 4],
+        body: Vec<u8>,
+        hops: u8,
+    },
 }
 
 /// Gefunden-Meldungen werden so lange gemerkt.
@@ -456,6 +465,12 @@ pub struct Node {
     /// an diese Kontakte geht der eigene Schluessel vor jeder Nachricht mit,
     /// bis sie antworten (Antwort auf einen Notruf ohne Kontakt)
     intro_to: BTreeSet<PublicId>,
+    /// abonnierte Kanaele (Gruppen-Adressen)
+    channels: BTreeSet<NodeId>,
+    /// eigene Kanal-Rahmen: Rahmen-ID -> (ID des Ganzen, gesendet)
+    chan_out: HashMap<[u8; 4], ([u8; 4], u64)>,
+    /// Zustand der Schicht darueber (Gruppen), wird mit dem Abbild gesichert
+    pub extra: Vec<u8>,
     /// Statistik
     pub forwarded: u64,
     /// von der Sendebremse verworfen
@@ -568,6 +583,9 @@ impl Node {
             heard_fwd: HashMap::new(),
             comings: HashMap::new(),
             intro_to: BTreeSet::new(),
+            channels: BTreeSet::new(),
+            chan_out: HashMap::new(),
+            extra: vec![],
             forwarded: 0,
             braked: 0,
         }
@@ -629,10 +647,11 @@ impl Node {
             if !matches!(h.kind, Kind::Data | Kind::Frag) {
                 continue;
             }
-            let Some(o) = self.outbox.get(&h.msg_id) else {
-                continue;
+            let id = match (self.outbox.get(&h.msg_id), self.chan_out.get(&h.msg_id)) {
+                (Some(o), _) => o.group.unwrap_or(h.msg_id),
+                (None, Some((whole, _))) => *whole,
+                _ => continue,
             };
-            let id = o.group.unwrap_or(h.msg_id);
             for l in links {
                 if self.links.contains(&l) && !self.handed.contains(&(id, l)) {
                     new.push((id, l));
@@ -912,6 +931,49 @@ impl Node {
         );
         self.keep(id, &frame, now + h.ttl_ms(), h.prio);
         self.dispatch(h.dst, frame, None, None, now);
+        Ok(id)
+    }
+
+    /// Kanaele (Gruppen-Adressen), deren Rahmen hier als [`Event::Channel`]
+    /// ankommen sollen. Ersetzt die bisherigen.
+    pub fn set_channels(&mut self, ch: impl IntoIterator<Item = NodeId>) {
+        self.channels = ch.into_iter().collect();
+    }
+
+    pub fn channels(&self) -> impl Iterator<Item = &NodeId> {
+        self.channels.iter()
+    }
+
+    /// Fertigen (schon verschluesselten) Rumpf an einen Kanal senden: wie eine
+    /// Nachricht an einen unbekannten Knoten – geflutet, unterwegs gespeichert,
+    /// gross in Fragmenten –, aber ohne Quittung und ohne Wiederholung (das
+    /// regelt die Gruppenschicht mit ihrem Stand). Liefert die ID des Ganzen.
+    pub fn send_channel(
+        &mut self,
+        ch: NodeId,
+        body: &[u8],
+        prio: Prio,
+        now: u64,
+    ) -> Result<[u8; 4]> {
+        let id = self.new_id();
+        if wire::HEADER_LEN + body.len() <= wire::MAX_FRAME {
+            let h = Header::new(Kind::Data, prio, id, ch);
+            let frame = wire::frame(&h, body);
+            self.remember(id, None, &h, now);
+            self.chan_out.insert(id, (id, now));
+            self.keep(id, &frame, now + h.ttl_ms(), h.prio);
+            self.dispatch(ch, frame, None, None, now);
+            return Ok(id);
+        }
+        for part in wire::fragment(id, body, wire::FRAG_ROOM)? {
+            let fid = self.new_id();
+            let fh = Header::new(Kind::Frag, prio, fid, ch);
+            let frame = wire::frame(&fh, &part);
+            self.remember(fid, None, &fh, now);
+            self.chan_out.insert(fid, (id, now));
+            self.keep(fid, &frame, now + fh.ttl_ms(), fh.prio);
+            self.dispatch(ch, frame, None, None, now);
+        }
         Ok(id)
     }
 
@@ -1577,12 +1639,23 @@ impl Node {
                         return Ok(());
                     }
                     // ID-Kollision oder unbekannter absender: wie fremde nachricht behandeln
+                } else if self.channels.contains(&h.dst) {
+                    // Gruppe: hier abgeben und trotzdem weiter fluten (die anderen Mitglieder)
+                    self.events.push(Event::Channel {
+                        ch: h.dst,
+                        msg_id: h.msg_id,
+                        body: body.to_vec(),
+                        hops: h.hops + 1,
+                    });
                 }
                 self.relay(&mut h, body, link, rx, now);
             }
             Kind::Frag => {
                 if h.dst == self.node_id {
                     return self.on_fragment(&h, body, link, now);
+                }
+                if self.channels.contains(&h.dst) {
+                    self.on_channel_fragment(&h, body, link, now)?;
                 }
                 self.relay(&mut h, body, link, rx, now);
             }
@@ -1882,6 +1955,54 @@ impl Node {
                 hops: h.hops + 1,
             });
         }
+        Ok(())
+    }
+
+    /// Fragment an einen Kanal: sammeln, fertig als [`Event::Channel`] abgeben.
+    fn on_channel_fragment(
+        &mut self,
+        h: &Header,
+        body: &[u8],
+        link: LinkId,
+        now: u64,
+    ) -> Result<()> {
+        let (fh, _) = FragHead::decode(body)?;
+        if self.group_last.contains_key(&fh.group) {
+            return Ok(());
+        }
+        if !self.groups_in.contains_key(&fh.group) && self.groups_in.len() >= MAX_GROUPS_IN {
+            if let Some(k) = self
+                .groups_in
+                .iter()
+                .min_by_key(|(_, g)| g.expires)
+                .map(|(k, _)| *k)
+            {
+                self.groups_in.remove(&k);
+            }
+        }
+        let g = self.groups_in.entry(fh.group).or_insert(GroupIn {
+            parts: Reassembly::default(),
+            prio: h.prio,
+            expires: now + h.ttl_ms(),
+        });
+        if g.parts.bytes() + body.len() > MAX_GROUP_BYTES {
+            self.groups_in.remove(&fh.group);
+            return Err(Error::Invalid("zu gross"));
+        }
+        let Some(whole) = g.parts.add(body)? else {
+            return Ok(());
+        };
+        let prio = g.prio;
+        self.groups_in.remove(&fh.group);
+        self.group_last.insert(fh.group, h.msg_id);
+        let vh = Header::new(Kind::Data, prio, fh.group, h.dst);
+        self.remember(fh.group, Some(link), &vh, now);
+        self.events.push(Event::Channel {
+            ch: h.dst,
+            msg_id: fh.group,
+            body: whole,
+            hops: h.hops + 1,
+        });
         Ok(())
     }
 
@@ -2280,9 +2401,13 @@ impl Node {
             return;
         }
         self.gc_at = now + GC_EVERY_MS;
-        let (outbox, groups) = (&self.outbox, &self.groups_out);
-        self.handed
-            .retain(|(id, _)| outbox.contains_key(id) || groups.contains_key(id));
+        self.chan_out.retain(|_, (_, t)| now < *t + 25 * 3_600_000);
+        let (outbox, groups, chan) = (&self.outbox, &self.groups_out, &self.chan_out);
+        self.handed.retain(|(id, _)| {
+            outbox.contains_key(id)
+                || groups.contains_key(id)
+                || chan.values().any(|(w, _)| w == id)
+        });
         self.founds
             .retain(|_, f| now < f.time_s as u64 * 1000 + FOUND_KEEP_MS);
         self.marks.retain(|_, m| m.expires_ms() > now);
@@ -2332,8 +2457,9 @@ fn coming_key(c: &Coming) -> Vec<u8> {
     k
 }
 
-/// 1: bis Punkt 2; 2: dazu eigener und fremde Notrufe, Einfuehrungen.
-const STATE_VERSION: u8 = 2;
+/// 1: bis Punkt 2; 2: dazu eigener und fremde Notrufe, Einfuehrungen;
+/// 3: dazu der Zustand der Schicht darueber (Gruppen, [`Node::extra`]).
+const STATE_VERSION: u8 = 3;
 
 fn put_u64(v: &mut Vec<u8>, x: u64) {
     v.extend_from_slice(&x.to_be_bytes());
@@ -2489,6 +2615,8 @@ impl Node {
         for p in &self.intro_to {
             v.extend_from_slice(&p.0);
         }
+        // ab Version 3
+        put_blob(&mut v, &self.extra);
 
         let mut nonce = [0u8; 12];
         self.rng.fill_bytes(&mut nonce);
@@ -2574,6 +2702,9 @@ impl Node {
             }
         }
         self.intro_to.extend(s.intro_to);
+        if self.extra.is_empty() {
+            self.extra = s.extra;
+        }
         // Speichergrenze wie im Betrieb (falls sie kleiner geworden ist)
         self.trim_store();
         Ok(())
@@ -2597,6 +2728,7 @@ struct SavedState {
     my_sos: Option<MySos>,
     soses: Vec<SosSeen>,
     intro_to: Vec<PublicId>,
+    extra: Vec<u8>,
 }
 
 impl SavedState {
@@ -2772,6 +2904,11 @@ impl SavedState {
                 intro_to.push(PublicId(r.array()?));
             }
         }
+        let extra = if ver >= 3 {
+            get_blob(&mut r)?.to_vec()
+        } else {
+            vec![]
+        };
         r.finish()?;
         Ok(Self {
             store,
@@ -2789,6 +2926,7 @@ impl SavedState {
             my_sos,
             soses,
             intro_to,
+            extra,
         })
     }
 }

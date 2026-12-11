@@ -86,6 +86,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FoundInfo dco_decode_found_info(dynamic raw);
 
   @protected
+  GroupInfo dco_decode_group_info(dynamic raw);
+
+  @protected
+  GroupMember dco_decode_group_member(dynamic raw);
+
+  @protected
+  GroupReceipt dco_decode_group_receipt(dynamic raw);
+
+  @protected
   int dco_decode_i_16(dynamic raw);
 
   @protected
@@ -105,6 +114,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FoundInfo> dco_decode_list_found_info(dynamic raw);
+
+  @protected
+  List<GroupInfo> dco_decode_list_group_info(dynamic raw);
+
+  @protected
+  List<GroupMember> dco_decode_list_group_member(dynamic raw);
+
+  @protected
+  List<GroupReceipt> dco_decode_list_group_receipt(dynamic raw);
 
   @protected
   List<MapMark> dco_decode_list_map_mark(dynamic raw);
@@ -254,6 +272,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FoundInfo sse_decode_found_info(SseDeserializer deserializer);
 
   @protected
+  GroupInfo sse_decode_group_info(SseDeserializer deserializer);
+
+  @protected
+  GroupMember sse_decode_group_member(SseDeserializer deserializer);
+
+  @protected
+  GroupReceipt sse_decode_group_receipt(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_16(SseDeserializer deserializer);
 
   @protected
@@ -273,6 +300,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FoundInfo> sse_decode_list_found_info(SseDeserializer deserializer);
+
+  @protected
+  List<GroupInfo> sse_decode_list_group_info(SseDeserializer deserializer);
+
+  @protected
+  List<GroupMember> sse_decode_list_group_member(SseDeserializer deserializer);
+
+  @protected
+  List<GroupReceipt> sse_decode_list_group_receipt(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<MapMark> sse_decode_list_map_mark(SseDeserializer deserializer);
@@ -429,6 +467,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_found_info(FoundInfo self, SseSerializer serializer);
 
   @protected
+  void sse_encode_group_info(GroupInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_group_member(GroupMember self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_group_receipt(GroupReceipt self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_16(int self, SseSerializer serializer);
 
   @protected
@@ -452,6 +499,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_found_info(
     List<FoundInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_group_info(
+    List<GroupInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_group_member(
+    List<GroupMember> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_group_receipt(
+    List<GroupReceipt> self,
     SseSerializer serializer,
   );
 

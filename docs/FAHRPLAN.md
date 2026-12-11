@@ -28,7 +28,8 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 | 12b | Peiler im Suchmodus: einmal im Kreis drehen (Körper schirmt ab), Richtungspfeil über den Kompass, Signalstärke mit dBm direkt darunter, beim Gehen „signal wird schwächer – richtung nochmal prüfen“ | 75cc690 (auf Geräten zu messen) |
 | 13 | Zustellstatus: ~ wartet (nur auf diesem Handy, mit Satz was hilft) → > unterwegs (ein anderes Gerät hat sie, meldet der Kern) → >> angekommen → >>> gelesen; x nicht angekommen nach 24 h mit „nochmal senden“; ab 1 h unterwegs ein Hinweis; Antippen zeigt den Verlauf mit Uhrzeiten; Hilfe-Eintrag „Zustellung“ | bd55ce4 |
 | 14 | Lage oben in der Chatliste – nur wenn etwas los ist (Notruf, Sicherheitsmeldung, Suche nach mir, eigenes SOS): verbunden?, Notruf in der Nähe, „meine Leute“ (in Sicherheit / braucht Hilfe / ohne Meldung, aufklappbar mit Namen), Knopf „ich bin in sicherheit“. Standardmäßig zugeklappt: eine leise Zeile („> lage !! 1 notruf in der nähe“), erst Antippen klappt auf. Im Alltag bleibt die Chatliste unverändert | 7e20eb4, zugeklappt: 5ce6590 |
-| 14b | Internet als zusätzlicher Weg über 5 öffentliche Nostr-Relays (kein eigener Server), standardmäßig an, in „leise“/„unsichtbar“ immer aus: (1) eigene Chats übers Internet, Relay hält sie bis 24 h; (2) Brücke: ein Handy mit Internet trägt Post für seine Funk-Nachbarn hinaus und holt ihre Antworten; (3) Notruf, „in Sicherheit“, Suche gehen auch an alle in der Gegend (Gebietsmarke ~20 km). Fotos/Sprache auch über Mobilfunk, abschaltbar („nur im WLAN“). Anzeige „internet: 3 von 5 relays verbunden“, Schalter unter ich, Hilfe-Eintrag. Bluetooth-Warnleiste verschwindet, solange Internet trägt | (dieser Stand) |
+| 14b | Internet als zusätzlicher Weg über 5 öffentliche Nostr-Relays (kein eigener Server), standardmäßig an, in „leise“/„unsichtbar“ immer aus: (1) eigene Chats übers Internet, Relay hält sie bis 24 h; (2) Brücke: ein Handy mit Internet trägt Post für seine Funk-Nachbarn hinaus und holt ihre Antworten; (3) Notruf, „in Sicherheit“, Suche gehen auch an alle in der Gegend (Gebietsmarke ~20 km). Fotos/Sprache auch über Mobilfunk, abschaltbar („nur im WLAN“). Anzeige „internet: 3 von 5 relays verbunden“, Schalter unter ich, Hilfe-Eintrag. Bluetooth-Warnleiste verschwindet, solange Internet trägt | 443d911 |
+| 10 | Gruppen bis 16 Leute mit gemeinsamem Schlüssel (ohne Server): gründen unter *chats* („+gruppe“), einladen per Nachricht im 1:1-Chat mit „beitreten“ oder direkt nebeneinander (Code vergleichen, dann einladen). Jedes Mitglied darf einladen, der Gründer und Admins dürfen entfernen und Admins ernennen, jeder darf austreten; beim Entfernen bekommen alle anderen einen neuen Schlüssel. Jede Nachricht ist signiert und trägt eine laufende Nummer je Absender; fehlt etwas, holt das Handy es bis 7 Tage zurück von jedem Mitglied (Funk oder Internet). Fremde Handys und alte LoRa-Module tragen Gruppen-Nachrichten mit, ohne sie lesen zu können. Zustellstand „angekommen bei 3 von 5 · gelesen von 2 von 5“, Antippen zeigt, wer. Namen über den Blasen, Hilfe-Eintrag „Gruppe“ | (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -62,11 +63,16 @@ Erledigt: Punkte 11–14 und 14b.
 **9. Kontakt per Code/QR ohne Nähe**
 - Vorschlag: Den Schlüssel vorher über jeden Messenger teilen können. Aufwand: klein.
 
-**10. Gruppen und offener Lagekanal**
-- Vorschlag:
-  - Kleine Gruppen (Familie, Nachbarschaft) mit einem gemeinsamen Schlüssel, verteilt über die 1:1-Chats.
-  - Ein offener, signierter Kanal für die Umgebung mit Mengenbegrenzung.
-- Aufwand: mittel bis groß.
+**10b. Offener Lagekanal**
+- Vorschlag: Ein offener, signierter Kanal für die Umgebung mit Mengenbegrenzung.
+- Aufwand: mittel.
+
+**10 – Grenzen, später angehen**
+- Ein entferntes Mitglied hat alte Nachrichten noch, bis sein Handy den neuen Schlüssel kennt; es kann
+  sie nicht mehr lesen, sobald es den Schlüsselwechsel bekommt, nur was es vorher schon hatte.
+- Nachholen geht nur bis 7 Tage und höchstens 4 MB je Gruppe; ältere Lücken bleiben.
+- Zwei Admins, die gleichzeitig entfernen, erzeugen zwei Schlüssel; der kleinere gewinnt, das
+  Entfernen beider gilt.
 
 **8. iPhone**
 - Befund:
@@ -167,6 +173,19 @@ Erledigt: Punkte 11–14 und 14b.
 3. „v lage“ antippen: wieder zugeklappt.
 4. „ich bin in sicherheit“ führt zur Seite „Sicher“; nach dem Senden steht dort „in sicherheit gemeldet … · ändern“.
 
+**Punkt 10 (Gruppen)**
+1. A, B, C sind Kontakte. A tippt unter *chats* „+gruppe“, gibt einen Namen ein, wählt B und C:
+   Die Gruppe steht oben in der Chatliste, bei B und C kommt im 1:1-Chat „einladung in eine gruppe“.
+2. B tippt „beitreten“: Die Gruppe öffnet sich. A schreibt: unter der Blase „angekommen bei 1 von 2“,
+   nach dem Öffnen bei B „gelesen von 1 von 2“. Antippen zeigt, wer sie hat.
+3. C erst nach einer Stunde beitreten lassen (B dazwischen aus): C bekommt die älteren Nachrichten
+   nachgeliefert, an der richtigen Stelle einsortiert.
+4. Ein viertes Handy D (kein Mitglied) zwischen A und C: Nachrichten kommen über D an, D sieht nichts.
+5. A (Gründer) macht B zum Admin; B entfernt C: C sieht „du bist nicht mehr in dieser gruppe“,
+   bekommt nichts Neues mehr; A und B schreiben weiter.
+6. Neben jemandem, der noch kein Kontakt ist: Gruppe → einladen → Person in der Nähe → Code vergleichen → Einladung kommt an.
+7. Ein Mitglied ganz ohne Funk, aber mit Internet: Gruppen-Nachrichten kommen trotzdem an.
+
 **Punkt 14b (Internet)**
 1. Zwei Handys treffen sich per Bluetooth, fügen sich als Kontakt hinzu. Dann ein Handy weit weg
    (oder Bluetooth aus): Nachricht geht trotzdem raus, „>> angekommen“ kommt zurück.
@@ -180,4 +199,5 @@ Erledigt: Punkte 11–14 und 14b.
 
 ## Nächster Schritt
 
-Punkt 10 (Gruppen) besprechen.
+Punkt 10 auf Geräten testen (siehe oben). Danach den nächsten Punkt wählen: 10b (offener Lagekanal),
+9 (Kontakt per Code ohne Nähe), 15 (Einrichtung in 30 Sekunden) oder 8 (iPhone).

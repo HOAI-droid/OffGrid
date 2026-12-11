@@ -242,6 +242,8 @@ class AttachBody extends StatelessWidget {
         return _PhotoBubble(x);
       case AttachKind.voice:
         return VoiceView(a: x, store: store, device: device);
+      case AttachKind.invite:
+        return _InviteView(m: m, store: store);
       case AttachKind.vote || AttachKind.sos || AttachKind.safe || AttachKind.seek || AttachKind.other:
         return Text(tr.unknownContent, style: small);
     }
@@ -298,6 +300,37 @@ class _PhotoBubbleState extends State<_PhotoBubble> {
       const SizedBox(height: 3),
       Text(tr.photoInfo(x.charCols, x.charRows, x.levels, x.color), style: ogStyle(10, Og.dim)),
       ViewSwitch(dots: dots, onChange: (d) => setState(() => dots = d)),
+    ]);
+  }
+}
+
+/// Einladung in eine Gruppe: "beitreten" (bzw. "oeffnen", wenn schon dabei).
+class _InviteView extends StatelessWidget {
+  const _InviteView({required this.m, required this.store});
+  final Msg m;
+  final ChatStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    final x = m.attach!;
+    final joined = store.joinedGroup(x);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(tr.groupInvite, style: ogStyle(11, a)),
+      Text(x.text, style: ogStyle(14, m.out ? Og.bright : Og.text, bold: true)),
+      Text(tr.members(x.num), style: ogStyle(11, Og.mid)),
+      if (!m.out) ...[
+        const SizedBox(height: 6),
+        SizedBox(
+          width: 160,
+          child: joined != null
+              ? OgButton(tr.groupOpen, minHeight: 36, onTap: () => store.openChat(joined))
+              : OgButton(tr.groupJoin, filled: true, minHeight: 36, onTap: () {
+                  final p = store.joinGroup(x);
+                  if (p != null) store.openChat(p);
+                }),
+        ),
+      ],
     ]);
   }
 }

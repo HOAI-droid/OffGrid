@@ -253,11 +253,59 @@ mesh-kopf 10 B + absender-hinweis 2 B + poly1305-tag 16 B = 28 B
 
 **Absender-Hinweis:** 2 B, gebildet aus dem Hash von Absender-Schlüssel und Epoche. Der Empfänger probiert damit nur 1–2 Kontakte statt aller. Für Fremde ist das unlesbar, weil es sich täglich ändert.
 
-### 4.3 Kanäle / Gruppen
+### 4.3 Gruppen (umgesetzt in `og-core/src/group.rs`)
 
-- Kanalschlüssel: 32 B zufällig, geteilt per QR-Einladung.
-- Ziel im Kopf ist die Kanal-ID (3 B Hash).
-- Wer den Kanal verlässt, bekommt beim nächsten Schlüsselwechsel keinen neuen Schlüssel.
+Kleine Gruppen bis 16 Mitglieder mit einem gemeinsamen Schlüssel, ohne Server.
+
+**Transport.** Der Kopf hat keine freie Art mehr; Gruppen-Rahmen sind normale `Data`- bzw.
+`Frag`-Rahmen. Ziel ist eine täglich wechselnde Kanal-Adresse (3 B):
+
+    kanal(id, tag) = blake2s("og/g1/ch" | gruppen_id(16) | tag_be(2))[..3]   (nie 000000/ffffff)
+
+`tag` = Tage seit 1970 (UTC). Jedes Mitglied rechnet die Adresse selbst aus; es braucht dafür nur
+Gruppen-ID und Datum, kein Netz. Es hört auf gestern, heute und morgen (Uhren laufen auseinander)
+und nimmt Einträge mit Tag −2 … +1 an. Fremde Handys und LoRa-Module behandeln den Rahmen wie Post
+an ein unbekanntes Ziel: fluten, speichern, weitergeben (3.3, 3.4). Über das Internet geht der
+Rahmen an die Marke der Kanal-Adresse (6.5); Mitglieder abonnieren ihre Kanäle mit.
+
+**Eintrag** (im Rahmen, ggf. fragmentiert):
+
+    eintrag = epoche(1) | nonce(12, zufällig) | ChaCha20-Poly1305(klar, aad = gruppen_id)
+    klar    = absender(32) | nummer u32 | zeit_s u32 | art(1) | daten | ed25519-signatur(64)
+    signiert: "og/g1/sig" | gruppen_id | absender | nummer | zeit | art | daten
+
+Aufschlag etwa 134 B je Eintrag plus 10 B Kopf. Jeder Eintrag ist signiert: Ein Mitglied kann
+Einträge anderer weitergeben (Nachholen), aber keine fälschen.
+
+**Arten:** 0 Text/Inhalt (wie 5., `daten` = Inhalt), 1 Beitritt (Name, Logo), 2 Austritt,
+3 Stand, 4 Admin (Ziel 32), 5 Entfernen (Ziel 32 | neue Epoche | n | n × (Kennung 4 | versiegelt 48)).
+
+**Laufende Nummer.** Jeder Absender zählt seine Einträge 1, 2, 3 … (Stand hat Nummer 0).
+Lücken sind damit sichtbar.
+
+**Stand und Nachholen.** Der Stand ist ein Vektor `n × (Kennung 4, habe u32, gelesen u32)`: je
+Absender die höchste lückenlose Nummer und bis wohin gelesen. Er dient zugleich als Quittung
+(„angekommen bei 3 von 5“, „gelesen von 2 von 5“). Gesendet wird er 3 s nach einer Änderung
+(höchstens alle 10 s), alle 30 min und nach einem Anstoß (neuer Nachbar, Internet da; höchstens
+einmal pro Minute). Wer einen Stand mit Lücken empfängt, schickt die fehlenden Einträge aus seinem
+Verlauf (höchstens 30 je Stand, nach 1–6 s Zufallspause; sieht er vorher die Kopie eines anderen,
+lässt er es). Hat der andere mehr oder kennt Absender, die ich nicht kenne, sende ich meinen Stand.
+Der Verlauf reicht 7 Tage zurück (höchstens 4 MB je Gruppe).
+
+**Mitglieder.** Jedes Mitglied darf einladen. Die Einladung ist ein Inhalt im 1:1-Chat
+(`INVITE` 0x10: Version, ID, Name, Gründer, Epoche, Schlüssel, Mitglieder, Stand des Einladenden als
+Ausgangspunkt) mit dem Knopf „beitreten“. Der Gründer ist Admin; Admins ernennen Admins und
+entfernen. Geht der letzte Admin, wird das erste Mitglied Admin. Absender, die nicht in der Liste
+stehen, werden ohne Namen aufgenommen (Beitritt noch nicht angekommen).
+
+**Entfernen und Schlüsselwechsel.** Der Admin erzeugt einen neuen Schlüssel (Epoche + 1) und
+versiegelt ihn für jedes verbleibende Mitglied einzeln:
+`blake2s("og/g1/rekey" | X25519(admin, mitglied) | id | epoche)` als Schlüssel, Nonce 0. Alte
+Schlüssel bleiben 7 Tage zum Lesen nachgeholter Einträge. Zwei Wechsel in derselben Epoche: Der
+kleinere Schlüssel gewinnt. Einträge eines Entfernten mit einer Nummer über seinem letzten Stand
+werden verworfen.
+
+**Schutzmodus.** In „unsichtbar“ sendet die Gruppe keinen Stand und gibt nichts nach.
 
 ### 4.4 Öffentliche, signierte Meldungen
 
@@ -398,7 +446,8 @@ Erstes Byte: **Inhaltstyp**. Danach folgt das feste Format des Typs. Die Größe
 | 0x0D | SKIZZE | ~100–300 | Striche als Delta-Punktfolgen |
 | 0x0E | PROFIL | ~12 | Name + Logo 2 B + Profil-Version 1 B; **nur bei Kontaktaufnahme oder Änderung** |
 | 0x0F | REAKTION | 3 | Ref 2 B + Sticker/Status 1 B |
-| 0x10–0x7F | — | — | reserviert (Standard) |
+| 0x10 | EINLADUNG | ~110 + 34/Mitglied | Einladung in eine Gruppe, siehe 4.3 |
+| 0x11–0x7F | — | — | reserviert (Standard) |
 | 0x80–0xFF | — | — | experimentell / Erweiterungen |
 
 ### 5.2 Notfallbausteine (STATUS, umgesetzt)

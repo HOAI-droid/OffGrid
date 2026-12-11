@@ -40,6 +40,9 @@ pub enum PayloadKind {
     Seek,
     /// unbekannt oder (noch) nicht dargestellt; `num` = Typ-Byte
     Other,
+    /// Einladung in eine Gruppe: `text` = Gruppenname, `num` = Mitglieder,
+    /// `key` = Gruppen-ID (Hex), `data` = Einladung (fuer [crate::api::radio::Radio::group_join])
+    Invite,
 }
 
 #[derive(Clone, Debug)]
@@ -233,6 +236,7 @@ pub(crate) fn to_content(p: &Payload) -> anyhow::Result<Content> {
             anyhow::ensure!(voice_mode(p.mode).is_some(), "sprach-modus unbekannt");
             Content::Voice { mode: p.mode, frames: p.data.clone() }
         }
+        PayloadKind::Invite => Content::Invite(p.data.clone()),
         PayloadKind::Sos | PayloadKind::Safe | PayloadKind::Seek | PayloadKind::Other => {
             anyhow::bail!("kann so nicht gesendet werden")
         }
@@ -290,6 +294,16 @@ pub(crate) fn from_content(c: Content) -> Payload {
             },
             None => Payload { num: og_core::content::ty::VOICE as u32, ..Payload::empty(PayloadKind::Other) },
         },
+        Content::Invite(b) => match og_core::group::Invite::decode(&b) {
+            Ok(inv) => Payload {
+                text: inv.name,
+                num: inv.members.len() as u32,
+                key: inv.id.iter().map(|x| format!("{x:02x}")).collect(),
+                data: b,
+                ..Payload::empty(PayloadKind::Invite)
+            },
+            Err(_) => Payload { num: og_core::content::ty::INVITE as u32, ..Payload::empty(PayloadKind::Other) },
+        },
         other => Payload { num: other.type_byte() as u32, ..Payload::empty(PayloadKind::Other) },
     }
 }
@@ -344,6 +358,7 @@ pub fn payload_summary(p: &Payload) -> String {
         PayloadKind::Safe => format!("[sicher] {}", p.text),
         PayloadKind::Seek => format!("[suche] {}", p.text),
         PayloadKind::Other => format!("[inhalt 0x{:02x}]", p.num),
+        PayloadKind::Invite => format!("[gruppe] {}", p.text),
     }
 }
 

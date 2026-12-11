@@ -838,6 +838,7 @@ class SEs implements S {
         'Byte (b)': 'Medida de tamaño. Cuantos menos bytes, más rápido llega un mensaje.',
         'Entrega': '~ Esperando: aún en tu móvil. > En camino: otro aparato lo lleva. >> Entregado: en el móvil del destinatario. >>> Leído: abierto (si lo comparte). x No entregado: abandonado tras 24 h. Toca un mensaje para ver su recorrido.',
         'Internet': 'Si el móvil tiene wifi o datos, los mensajes van además por relés públicos (intermediarios en internet). Se guardan hasta 24 h por si el destinatario no está conectado. Las llamadas de emergencia llegan también a todos en la zona.',
+        'Grupo': 'Hasta 16 personas con una clave común. Cualquier miembro puede invitar; los admins pueden quitar. Tu móvil recupera de los demás los mensajes perdidos de los últimos 7 días.',
       };
   @override
   List<String> get strengthWords => const ['débil', 'media', 'fuerte'];
@@ -923,4 +924,60 @@ class SEs implements S {
   String get logNetOff => 'Internet apagado';
   @override
   String logNet(int up, int total) => 'Internet: $up/$total relés';
+  @override
+  String get groupTag => 'grupo';
+  @override
+  String get groupInvite => 'Invitación a un grupo';
+  @override
+  String members(int n) => n == 1 ? '1 miembro' : '$n miembros';
+  @override
+  String get groupOpen => 'Abrir';
+  @override
+  String get groupJoin => 'Unirse';
+  @override
+  String logGroupRemoved(String who) => '$who te ha quitado de un grupo';
+  @override
+  String get newGroup => 'Nuevo grupo';
+  @override
+  String get groupName => 'Nombre del grupo';
+  @override
+  String get groupInviteWho => '¿A quién invitar?';
+  @override
+  String get groupCreate => 'Crear';
+  @override
+  String get groupAdmin => 'Admin';
+  @override
+  String get groupInviteBtn => 'Invitar';
+  @override
+  String get groupLeave => 'Salir';
+  @override
+  String groupLeaveAsk(String name) => '¿Salir de «$name»? El historial se borrará en este móvil.';
+  @override
+  String get makeAdmin => 'Hacer admin';
+  @override
+  String get removeMember => 'Quitar';
+  @override
+  String removeAsk(String who) => '¿Quitar a $who del grupo? Todos los demás reciben una clave nueva.';
+  @override
+  String get groupRemovedNote => 'Ya no estás en este grupo.';
+  @override
+  String get deleteChat => 'Borrar chat';
+  @override
+  String groupDelivered(int d, int n) => 'ha llegado a $d de $n';
+  @override
+  String groupRead(int r, int n) => 'leído por $r de $n';
+  @override
+  String get receiptNotYet => 'todavía no';
+  @override
+  String get groupFull => 'El grupo está lleno (16).';
+  @override
+  String get groupNearbyHint => '¿Aún no es contacto? Aquí puedes añadir a quien esté cerca; antes compara el código.';
+  @override
+  String groupInvited(String who) => 'Invitación enviada a $who';
+  @override
+  String get groupNoContacts => 'Todos los contactos ya están dentro.';
+  @override
+  String get groupCatchUp => 'Tu móvil recupera de los demás miembros los mensajes perdidos de los últimos 7 días.';
+  @override
+  String get groupInfoSem => 'Miembros y ajustes del grupo';
 }

@@ -188,7 +188,53 @@ class Nearby {
 /// [EvKind.safe]: Sicherheitsmeldung ("ich bin in sicherheit", [AttachKind.safe]).
 /// [EvKind.seek]: jemand sucht nach einem Namen ([AttachKind.seek], Suchbegriff in [Attach.text]).
 /// [EvKind.sosHelp]: "gehoert" oder "ich komme" zu einem Notruf ([Backend.sosList] neu lesen).
-enum EvKind { message, delivered, read, typing, changed, sos, safe, seek, found, map, sosHelp, handed }
+/// [EvKind.group]: eine Gruppe hat sich geaendert (Mitglieder, Admins, Zustellstand).
+/// [EvKind.groupRemoved]: ich wurde aus [MeshEv.group] entfernt ([MeshEv.from] = von wem).
+enum EvKind { message, delivered, read, typing, changed, sos, safe, seek, found, map, sosHelp, handed, group, groupRemoved }
+
+/// Mitglied einer Gruppe.
+class GroupMember {
+  const GroupMember({
+    required this.key,
+    required this.name,
+    required this.handle,
+    required this.logoStyle,
+    required this.logoVariant,
+    this.admin = false,
+  });
+
+  /// Schluessel (Hex); Name leer, solange er nicht bekannt ist.
+  final String key, name, handle;
+  final int logoStyle, logoVariant;
+  final bool admin;
+}
+
+/// Gruppe mit gemeinsamem Schluessel (Punkt 10). Hoechstens [maxMembers].
+class GroupInfo {
+  const GroupInfo({required this.id, required this.name, required this.founder, required this.members, this.admin = false});
+
+  /// Gruppen-ID (32 Hex-Zeichen).
+  final String id, name;
+
+  /// Schluessel des Gruenders.
+  final String founder;
+  final List<GroupMember> members;
+
+  /// Ich bin Admin (darf entfernen und Admins ernennen).
+  final bool admin;
+
+  static const maxMembers = 16;
+
+  bool get full => members.length >= maxMembers;
+  GroupMember? member(String key) => members.where((m) => m.key == key).firstOrNull;
+}
+
+/// Zustellstand einer eigenen Gruppen-Nachricht bei einem Mitglied.
+class GroupReceipt {
+  const GroupReceipt({required this.key, required this.delivered, required this.read});
+  final String key;
+  final bool delivered, read;
+}
 
 /// Funksignal eines verschuetteten Handys in der Naehe (Suchmodus fuer Retter).
 ///
@@ -306,8 +352,25 @@ abstract final class Protect {
 }
 
 class MeshEv {
-  const MeshEv(this.kind, {this.peer = 0, this.msgId = 0, this.text = '', this.hops = 0, this.sticker, this.attach, this.module = false});
+  const MeshEv(this.kind,
+      {this.peer = 0,
+      this.msgId = 0,
+      this.text = '',
+      this.hops = 0,
+      this.sticker,
+      this.attach,
+      this.module = false,
+      this.group = '',
+      this.from = '',
+      this.timeS = 0});
   final EvKind kind;
+
+  /// Gruppen-Nachricht: Gruppe (ID) und Absender (Schluessel); [msgId] ist
+  /// seine laufende Nummer. Leer bei 1:1-Nachrichten.
+  final String group, from;
+
+  /// Gruppen-Nachricht: Absendezeit (s); nachgeholte Nachrichten sind aelter.
+  final int timeS;
 
   /// [EvKind.handed]: an ein LoRa-Modul uebergeben (dort gehen Foto und Sprache nicht weiter).
   final bool module;
@@ -500,6 +563,35 @@ abstract class Backend {
   /// Eigenes Profil aendern.
   void setProfile(String name, int logoStyle, int logoVariant) {}
 
+  // ------------------------------------------------------------ gruppen (10)
+
+  /// Meine Gruppen.
+  List<GroupInfo> get groups => const [];
+
+  /// Neue Gruppe (ich bin Gruender und Admin); liefert die ID.
+  String groupCreate(String name) => throw UnsupportedError('gruppen');
+
+  /// Kontakt [peer] einladen (als 1:1-Nachricht mit "beitreten").
+  Sent groupInvite(String group, int peer) => throw UnsupportedError('gruppen');
+
+  /// Einladung ([AttachKind.invite]) annehmen; liefert die ID.
+  String groupJoin(Attach invite) => throw UnsupportedError('gruppen');
+
+  /// An die Gruppe senden; [Sent.msgId] ist meine laufende Nummer.
+  Sent groupSendText(String group, String text) => throw UnsupportedError('gruppen');
+  Sent groupSendSticker(String group, int sticker) => groupSendText(group, '[sticker:$sticker]');
+  Sent groupSendAttach(String group, Attach a) => throw UnsupportedError('gruppen');
+
+  void groupLeave(String group) {}
+  void groupRemove(String group, String member) {}
+  void groupMakeAdmin(String group, String member) {}
+
+  /// Bis Nummer [seq] von [from] gelesen.
+  void groupMarkRead(String group, String from, int seq) {}
+
+  /// Wer hat meine Nachricht [seq] (je anderes Mitglied).
+  List<GroupReceipt> groupReceipts(String group, int seq) => const [];
+
   /// WLAN: eigene Adressen (`ip:port`), leer ohne WLAN.
   List<String> get wlanAddresses => const [];
 
@@ -536,8 +628,11 @@ const msgLongWay = Duration(hours: 1);
 
 /// Eine Chat-Nachricht in der Ansicht.
 class Msg {
-  Msg({required this.out, required this.text, required this.at, this.msgId = 0, this.hops = 0, this.bytes = 0, this.sticker, this.attach});
+  Msg({required this.out, required this.text, required this.at, this.msgId = 0, this.hops = 0, this.bytes = 0, this.sticker, this.attach, this.from = ''});
   final bool out;
+
+  /// Gruppen-Chat: Absender (Schluessel) einer fremden Nachricht; [msgId] ist seine laufende Nummer.
+  final String from;
   final String text;
   final DateTime at;
   final int msgId, hops, bytes;
@@ -588,6 +683,7 @@ class Msg {
         if (votes.isNotEmpty) 'v': {for (final e in votes.entries) '${e.key}': e.value},
         'r': receipt.index,
         'rm': readByMe,
+        if (from.isNotEmpty) 'f': from,
         if (times.isNotEmpty) 'ts': {for (final e in times.entries) '${e.key}': e.value},
       };
 
@@ -600,6 +696,7 @@ class Msg {
         bytes: j['b'] as int,
         sticker: j['s'] as int?,
         attach: j['x'] == null ? null : Attach.fromJson(j['x'] as Map<String, dynamic>),
+        from: j['f'] as String? ?? '',
       )
         ..votes.addAll({for (final e in ((j['v'] as Map<String, dynamic>?) ?? const {}).entries) int.parse(e.key): e.value as int})
         ..receipt = Receipt.values[j['r'] as int]
@@ -620,6 +717,7 @@ class ChatStore extends ChangeNotifier {
     }
     _refreshSafes();
     _refreshMap();
+    _refreshGroups();
   }
 
   final Backend backend;
@@ -692,6 +790,15 @@ class ChatStore extends ChangeNotifier {
       final l = j[c.key] as List<dynamic>?;
       if (l != null) chats[c.index] = [for (final m in l) Msg.fromJson(m as Map<String, dynamic>)];
     }
+    // Gruppen-Chats (auch solche, aus denen ich entfernt wurde: der Verlauf bleibt)
+    _refreshGroups();
+    for (final e in ((j['gnames'] as Map<String, dynamic>?) ?? const {}).entries) {
+      _groupNames.putIfAbsent(e.key, () => e.value as String);
+    }
+    for (final e in j.entries) {
+      if (!e.key.startsWith('g:')) continue;
+      chats[groupPeer(e.key.substring(2))] = [for (final m in e.value as List<dynamic>) Msg.fromJson(m as Map<String, dynamic>)];
+    }
     notifyListeners();
   }
 
@@ -708,6 +815,11 @@ class ChatStore extends ChangeNotifier {
         // die letzten 500 pro Chat behalten
         if (l != null && c.key.isNotEmpty) j[c.key] = [for (final m in l.skip(l.length > 500 ? l.length - 500 : 0)) m.toJson()];
       }
+      for (final e in _slotGroup.entries) {
+        final l = chats[e.key];
+        if (l != null) j['g:${e.value}'] = [for (final m in l.skip(l.length > 500 ? l.length - 500 : 0)) m.toJson()];
+      }
+      if (_groupNames.isNotEmpty) j['gnames'] = {for (final id in _slotGroup.values) if (_groupNames[id] != null) id: _groupNames[id]!};
       store!.write('chats', jsonEncode(j));
     });
   }
@@ -715,7 +827,12 @@ class ChatStore extends ChangeNotifier {
   void send(int peer, String text, {int? sticker}) {
     final Sent s;
     try {
-      s = sticker != null ? backend.sendSticker(peer, sticker) : backend.sendText(peer, text);
+      final g = _group(peer);
+      s = g != null
+          ? (sticker != null ? backend.groupSendSticker(g, sticker) : backend.groupSendText(g, text))
+          : sticker != null
+              ? backend.sendSticker(peer, sticker)
+              : backend.sendText(peer, text);
     } catch (e) {
       debugPrint('senden fehlgeschlagen: $e');
       return;
@@ -723,6 +840,7 @@ class ChatStore extends ChangeNotifier {
     final m = Msg(out: true, text: text, at: clock(), msgId: s.msgId, bytes: s.wireBytes, sticker: sticker)
       ..times[Receipt.waiting.index] = clock().millisecondsSinceEpoch;
     of(peer).add(m);
+    _sentToGroup(peer, m);
     _changed();
   }
 
@@ -730,7 +848,8 @@ class ChatStore extends ChangeNotifier {
   Msg? sendAttach(int peer, Attach a) {
     final Sent s;
     try {
-      s = backend.sendAttach(peer, a);
+      final g = _group(peer);
+      s = g != null ? backend.groupSendAttach(g, a) : backend.sendAttach(peer, a);
     } catch (e) {
       debugPrint('senden fehlgeschlagen: $e');
       return null;
@@ -738,6 +857,7 @@ class ChatStore extends ChangeNotifier {
     final m = Msg(out: true, text: '', at: clock(), msgId: s.msgId, bytes: s.wireBytes, attach: a)
       ..times[Receipt.waiting.index] = clock().millisecondsSinceEpoch;
     of(peer).add(m);
+    _sentToGroup(peer, m);
     _changed();
     return m;
   }
@@ -767,7 +887,8 @@ class ChatStore extends ChangeNotifier {
   void _expire() {
     final now = clock();
     var any = false, show = false;
-    for (final l in chats.values) {
+    // Gruppen-Nachrichten verfallen nicht: Mitglieder holen sie bis zu 7 Tage nach
+    for (final l in [for (final e in chats.entries) if (e.key > 0) e.value]) {
       for (final m in l) {
         if (!m.out) continue;
         if ((m.receipt == Receipt.waiting || m.receipt == Receipt.inMesh) && now.difference(m.at) >= msgLife) {
@@ -792,7 +913,8 @@ class ChatStore extends ChangeNotifier {
     if (poll.votes[0] == choice) return;
     poll.votes[0] = choice;
     try {
-      backend.sendAttach(peer, Attach.vote(a.num, choice));
+      final g = _group(peer);
+      g != null ? backend.groupSendAttach(g, Attach.vote(a.num, choice)) : backend.sendAttach(peer, Attach.vote(a.num, choice));
     } catch (e) {
       debugPrint('stimme fehlgeschlagen: $e');
     }
@@ -1189,10 +1311,278 @@ class ChatStore extends ChangeNotifier {
   }
 
   void _readAll(int peer) {
+    final g = _group(peer);
+    final upTo = <String, int>{};
     for (final m in of(peer)) {
       if (!m.out && !m.readByMe) {
         m.readByMe = true;
-        backend.markRead(m.msgId);
+        if (g == null) {
+          backend.markRead(m.msgId);
+        } else if (m.msgId > (upTo[m.from] ?? 0)) {
+          upTo[m.from] = m.msgId;
+        }
+      }
+    }
+    for (final e in upTo.entries) {
+      try {
+        backend.groupMarkRead(g!, e.key, e.value);
+      } catch (_) {}
+    }
+  }
+
+  // ---------------------------------------------------------------- gruppen
+
+  /// Gruppen-Chats haben negative Nummern (-1, -2 ...), Kontakte positive.
+  final _groupSlot = <String, int>{};
+  final _slotGroup = <int, String>{};
+  int _nextSlot = -1;
+
+  /// Meine Gruppen (Quelle: Kern).
+  List<GroupInfo> groups = const [];
+
+  /// Aus diesen Gruppen wurde ich entfernt (Gruppen-Chat → von wem).
+  final removedBy = <int, String>{};
+
+  static bool isGroup(int peer) => peer < 0;
+
+  /// Chat-Nummer einer Gruppe (wird beim ersten Mal vergeben).
+  int groupPeer(String id) {
+    final p = _groupSlot[id];
+    if (p != null) return p;
+    _groupSlot[id] = _nextSlot;
+    _slotGroup[_nextSlot] = id;
+    return _nextSlot--;
+  }
+
+  String? _group(int peer) => peer < 0 ? _slotGroup[peer] : null;
+
+  /// Gruppe eines Gruppen-Chats; null, wenn ich (nicht mehr) Mitglied bin.
+  GroupInfo? groupOf(int peer) {
+    final id = _group(peer);
+    return id == null ? null : groups.where((g) => g.id == id).firstOrNull;
+  }
+
+  /// Alle Gruppen-Chats, die aelteste Gruppe zuerst (auch verlassene mit Verlauf).
+  List<int> get groupChats => [
+        for (final p in _slotGroup.keys.toList()..sort((a, b) => b.compareTo(a)))
+          if (groupOf(p) != null || of(p).isNotEmpty) p
+      ];
+
+  void _refreshGroups() {
+    try {
+      groups = backend.groups;
+    } catch (_) {
+      return;
+    }
+    for (final g in groups) {
+      groupPeer(g.id);
+      _groupNames[g.id] = g.name;
+    }
+  }
+
+  /// Namen der Gruppen (bleiben fuer den Verlauf, auch nach dem Entfernen).
+  final _groupNames = <String, String>{};
+
+  String groupName(int peer) {
+    final id = _group(peer);
+    return groupOf(peer)?.name ?? (id == null ? null : _groupNames[id]) ?? tr.groupTag;
+  }
+
+  /// Neue Gruppe gruenden und Kontakte einladen; liefert den Gruppen-Chat.
+  int? createGroup(String name, Iterable<int> invite) {
+    final n = name.trim();
+    if (n.isEmpty) return null;
+    final String id;
+    try {
+      id = backend.groupCreate(n);
+    } catch (e) {
+      debugPrint('gruppe fehlgeschlagen: $e');
+      return null;
+    }
+    _refreshGroups();
+    final p = groupPeer(id);
+    for (final c in invite) {
+      inviteToGroup(p, c);
+    }
+    _changed();
+    return p;
+  }
+
+  /// Kontakt in eine Gruppe einladen: als Nachricht im 1:1-Chat.
+  bool inviteToGroup(int group, int peer) {
+    final id = _group(group), g = groupOf(group);
+    if (id == null || g == null || g.full || peer <= 0) return false;
+    final Sent s;
+    try {
+      s = backend.groupInvite(id, peer);
+    } catch (e) {
+      debugPrint('einladung fehlgeschlagen: $e');
+      return false;
+    }
+    of(peer).add(Msg(
+        out: true,
+        text: '',
+        at: clock(),
+        msgId: s.msgId,
+        bytes: s.wireBytes,
+        attach: Attach(AttachKind.invite, text: g.name, num: g.members.length, key: id))
+      ..times[Receipt.waiting.index] = clock().millisecondsSinceEpoch);
+    _changed();
+    return true;
+  }
+
+  /// Einladung annehmen; liefert den Gruppen-Chat oder null.
+  int? joinGroup(Attach invite) {
+    if (invite.kind != AttachKind.invite) return null;
+    try {
+      final id = backend.groupJoin(invite);
+      _refreshGroups();
+      final p = groupPeer(id);
+      removedBy.remove(p);
+      _changed();
+      return p;
+    } catch (e) {
+      debugPrint('beitreten fehlgeschlagen: $e');
+      return null;
+    }
+  }
+
+  /// Schon Mitglied der Gruppe dieser Einladung? Dann ihr Chat.
+  int? joinedGroup(Attach invite) {
+    final p = _groupSlot[invite.key];
+    return p != null && groupOf(p) != null ? p : null;
+  }
+
+  /// Austreten: die Gruppe und ihr Verlauf verschwinden hier.
+  void leaveGroup(int peer) {
+    final id = _group(peer);
+    if (id == null) return;
+    try {
+      if (groupOf(peer) != null) backend.groupLeave(id);
+    } catch (e) {
+      debugPrint('austreten fehlgeschlagen: $e');
+    }
+    _refreshGroups();
+    chats.remove(peer);
+    removedBy.remove(peer);
+    _slotGroup.remove(peer);
+    _groupSlot.remove(id);
+    if (open == peer) open = null;
+    _changed();
+  }
+
+  /// Mitglied entfernen (nur Admins).
+  void removeMember(int peer, String key) {
+    final id = _group(peer);
+    if (id == null) return;
+    try {
+      backend.groupRemove(id, key);
+    } catch (e) {
+      debugPrint('entfernen fehlgeschlagen: $e');
+    }
+    _refreshGroups();
+    _changed();
+  }
+
+  /// Mitglied zum Admin machen (nur Admins).
+  void makeAdmin(int peer, String key) {
+    final id = _group(peer);
+    if (id == null) return;
+    try {
+      backend.groupMakeAdmin(id, key);
+    } catch (e) {
+      debugPrint('admin fehlgeschlagen: $e');
+    }
+    _refreshGroups();
+    _changed();
+  }
+
+  /// Zustellstand meiner Gruppen-Nachricht [m]: bei wem angekommen, wer hat gelesen.
+  List<GroupReceipt> groupReceipts(int peer, Msg m) {
+    final id = _group(peer);
+    if (id == null || !m.out) return const [];
+    try {
+      return backend.groupReceipts(id, m.msgId);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Name eines Gruppenmitglieds: Kontakt, Name aus der Gruppe oder unbekannt#xxxx.
+  String memberName(int peer, String key) {
+    final c = backend.contacts;
+    if (c.isNotEmpty && c.first.key == key) return tr.you;
+    final k = c.where((x) => x.key.isNotEmpty && x.key == key).firstOrNull;
+    if (k != null) return k.handle;
+    final m = groupOf(peer)?.member(key);
+    if (m != null && m.handle.isNotEmpty) return m.handle;
+    return '${tr.unknown}#${key.length >= 4 ? key.substring(0, 4) : '????'}';
+  }
+
+  /// Eine eigene Gruppen-Nachricht ist sofort bei allen in Reichweite.
+  void _sentToGroup(int peer, Msg m) {
+    if (peer < 0 && backend.connected) m.advance(Receipt.inMesh, clock());
+  }
+
+  /// Stimme in einer Gruppen-Umfrage: Kontakt-Index, sonst eine Zahl aus dem Schluessel.
+  int _voter(String key) {
+    final i = backend.contacts.indexWhere((c) => c.key.isNotEmpty && c.key == key);
+    return i > 0 ? i : 1000 + (key.hashCode & 0xffffff);
+  }
+
+  void _groupMessage(MeshEv e) {
+    final p = groupPeer(e.group);
+    final l = of(p);
+    final v = e.attach;
+    if (v?.kind == AttachKind.vote) {
+      for (final m in l.reversed) {
+        if (m.attach?.kind == AttachKind.poll && m.attach!.num == v!.num && v.choice < m.attach!.options.length) {
+          m.votes[_voter(e.from)] = v.choice;
+          break;
+        }
+      }
+      return;
+    }
+    final st = e.attach == null ? (e.sticker ?? int.tryParse(RegExp(_stickerRe).firstMatch(e.text)?.group(1) ?? '')) : null;
+    // nachgeholte Nachrichten an ihrer Zeit einsortieren (hoechstens bis jetzt)
+    final now = clock();
+    var at = e.timeS > 0 ? DateTime.fromMillisecondsSinceEpoch(e.timeS * 1000) : now;
+    if (at.isAfter(now)) at = now;
+    final m = Msg(
+        out: false,
+        text: e.attach != null || st != null ? '' : e.text,
+        sticker: st,
+        attach: e.attach,
+        at: at,
+        msgId: e.msgId,
+        hops: e.hops,
+        from: e.from);
+    var i = l.length;
+    while (i > 0 && l[i - 1].at.isAfter(at)) {
+      i--;
+    }
+    l.insert(i, m);
+    if (open == p) _readAll(p);
+  }
+
+  /// Zustellstand eigener Gruppen-Nachrichten aus dem Kern: angekommen,
+  /// sobald es einer hat; gelesen, wenn alle gelesen haben.
+  void _syncGroupReceipts() {
+    for (final p in _slotGroup.keys) {
+      if (groupOf(p) == null) continue;
+      final l = of(p);
+      var n = 0;
+      for (final m in l.reversed) {
+        if (!m.out) continue;
+        if (++n > 100) break;
+        if (m.receipt == Receipt.read) continue;
+        final r = groupReceipts(p, m);
+        if (r.isEmpty) continue;
+        if (r.every((x) => x.read)) {
+          m.advance(Receipt.read, clock());
+        } else if (r.any((x) => x.delivered)) {
+          m.advance(Receipt.delivered, clock());
+        }
       }
     }
   }
@@ -1358,10 +1748,17 @@ class ChatStore extends ChangeNotifier {
     }
     final ev = backend.step(ms);
     if (ev.isEmpty) return;
-    var sync = false;
+    var sync = false, groupsChanged = false;
     for (final e in ev) {
       if (e.kind == EvKind.sos || e.kind == EvKind.safe || e.kind == EvKind.sosHelp) sync = true;
       switch (e.kind) {
+        case EvKind.message when e.group.isNotEmpty:
+          _groupMessage(e);
+        case EvKind.group:
+          groupsChanged = true;
+        case EvKind.groupRemoved:
+          groupsChanged = true;
+          removedBy[groupPeer(e.group)] = e.from;
         case EvKind.message when e.attach?.kind == AttachKind.vote:
           typing.remove(e.peer);
           final v = e.attach!;
@@ -1401,13 +1798,13 @@ class ChatStore extends ChangeNotifier {
           typing.add(e.peer);
         case EvKind.delivered || EvKind.read:
           final r = e.kind == EvKind.read ? Receipt.read : Receipt.delivered;
-          for (final l in chats.values) {
+          for (final l in [for (final e in chats.entries) if (e.key > 0) e.value]) {
             for (final m in l) {
               if (m.out && m.msgId == e.msgId) m.advance(r, clock());
             }
           }
         case EvKind.handed:
-          for (final l in chats.values) {
+          for (final l in [for (final e in chats.entries) if (e.key > 0) e.value]) {
             for (final m in l) {
               // Foto und Sprache an ein LoRa-Modul: dort geht es nicht weiter, also noch nicht unterwegs
               final bulk = m.attach?.kind == AttachKind.image || m.attach?.kind == AttachKind.voice;
@@ -1421,6 +1818,10 @@ class ChatStore extends ChangeNotifier {
       }
     }
     if (sync) _syncSos();
+    if (groupsChanged) {
+      _refreshGroups();
+      _syncGroupReceipts();
+    }
     _changed();
   }
 

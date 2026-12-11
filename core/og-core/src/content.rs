@@ -25,6 +25,8 @@ pub mod ty {
     pub const SKETCH: u8 = 0x0D;
     pub const PROFILE: u8 = 0x0E;
     pub const REACTION: u8 = 0x0F;
+    /// Einladung in eine Gruppe ([`crate::group::Invite`], enthaelt den Schluessel)
+    pub const INVITE: u8 = 0x10;
 }
 
 /// Position, 11 B: lat/lon in 1e-7 Grad, Genauigkeit (log), Alter in Sekunden.
@@ -172,6 +174,8 @@ pub enum Content {
     Sketch(Vec<u8>),
     Profile { name: String, logo: Logo, version: u8 },
     Reaction { reference: u16, code: u8 },
+    /// Gruppen-Einladung, kodiert wie [`crate::group::Invite::encode`]
+    Invite(Vec<u8>),
 }
 
 fn put_packed(v: &mut Vec<u8>, s: &str) {
@@ -203,6 +207,7 @@ impl Content {
             Content::Sketch(_) => ty::SKETCH,
             Content::Profile { .. } => ty::PROFILE,
             Content::Reaction { .. } => ty::REACTION,
+            Content::Invite(_) => ty::INVITE,
         }
     }
 
@@ -287,6 +292,7 @@ impl Content {
                 v.extend_from_slice(&reference.to_be_bytes());
                 v.push(*code);
             }
+            Content::Invite(b) => v.extend_from_slice(b),
         }
         v
     }
@@ -382,6 +388,7 @@ impl Content {
                 name: r.short_str()?,
             },
             ty::REACTION => Content::Reaction { reference: r.u16()?, code: r.u8()? },
+            ty::INVITE => Content::Invite(r.rest().to_vec()),
             x => return Err(Error::Unknown(x)),
         };
         r.finish()?;

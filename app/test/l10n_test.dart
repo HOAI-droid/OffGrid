@@ -46,7 +46,7 @@ void main() {
       expect(x.logoNames.length, logoStyles.length, reason: why);
       expect(x.accentNames.length, 5, reason: why);
       expect(x.strengthWords.length, 3, reason: why);
-      expect(x.help.length, 10, reason: why);
+      expect(x.help.length, 11, reason: why);
       expect(x.bleStates.length, 5, reason: why);
       expect(x.profileNames.keys, ['eco', 'normal', 'detail'], reason: why);
       expect(x.profileInfo.keys, ['eco', 'normal', 'detail'], reason: why);
@@ -82,6 +82,11 @@ void main() {
         x.receiptLegend, x.waitNoOne, x.longWay('anna'), x.failedInfo('anna'), x.resendBtn, x.receiptTitle, x.receiptSentAt,
         x.lageTitle, x.lageLink(0), x.lageLink(1), x.lageLink(3), x.lageSos(0), x.lageSos(1), x.lageSos(2), x.lageOk(2), x.lageHelp(1), x.lageHelp(2),
         x.lageNone(2), x.lagePeople, x.lageNoNews, x.lageLastHeard('11:05'), x.lageSafeDone('12:40'), x.lageConnected,
+        x.groupTag, x.groupInvite, x.members(1), x.members(5), x.groupOpen, x.groupJoin, x.logGroupRemoved('ben'),
+        x.newGroup, x.groupName, x.groupInviteWho, x.groupCreate, x.groupAdmin, x.groupInviteBtn, x.groupLeave,
+        x.groupLeaveAsk('festival'), x.makeAdmin, x.removeMember, x.removeAsk('cara'), x.groupRemovedNote, x.deleteChat,
+        x.groupDelivered(3, 5), x.groupRead(2, 5), x.receiptNotYet, x.groupFull, x.groupNearbyHint, x.groupInvited('ben'),
+        x.groupNoContacts, x.groupCatchUp, x.groupInfoSem,
       ];
       for (final t in all) {
         expect(t.trim(), isNotEmpty, reason: l.name);
@@ -95,6 +100,10 @@ void main() {
       expect(x.myAddress('192.168.1.5:47474'), contains('192.168.1.5:47474'));
       expect(x.longWay('anna'), contains('anna'));
       expect(x.failedInfo('anna'), contains('anna'));
+      expect(x.groupDelivered(3, 5), allOf(contains('3'), contains('5')));
+      expect(x.groupRead(2, 5), allOf(contains('2'), contains('5')));
+      expect(x.groupLeaveAsk('festival'), contains('festival'));
+      expect(x.removeAsk('cara'), contains('cara'));
     }
   });
 

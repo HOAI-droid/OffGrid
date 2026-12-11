@@ -565,4 +565,33 @@ abstract class S {
   String get logNetOn;
   String get logNetOff;
   String logNet(int up, int total);
+  /// Gruppen (Punkt 10).
+  String get groupTag;
+  String get groupInvite;
+  String members(int n);
+  String get groupOpen;
+  String get groupJoin;
+  String logGroupRemoved(String who);
+  String get newGroup;
+  String get groupName;
+  String get groupInviteWho;
+  String get groupCreate;
+  String get groupAdmin;
+  String get groupInviteBtn;
+  String get groupLeave;
+  String groupLeaveAsk(String name);
+  String get makeAdmin;
+  String get removeMember;
+  String removeAsk(String who);
+  String get groupRemovedNote;
+  String get deleteChat;
+  String groupDelivered(int d, int n);
+  String groupRead(int r, int n);
+  String get receiptNotYet;
+  String get groupFull;
+  String get groupNearbyHint;
+  String groupInvited(String who);
+  String get groupNoContacts;
+  String get groupCatchUp;
+  String get groupInfoSem;
 }

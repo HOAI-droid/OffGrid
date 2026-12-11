@@ -7,7 +7,9 @@ import 'dart:typed_data';
 import '../l10n/strings.dart';
 import 'phrases.dart';
 
-enum AttachKind { phrases, position, meet, poll, vote, sensor, image, voice, sos, safe, seek, other }
+/// [invite]: Einladung in eine Gruppe (Name in [Attach.text], Mitglieder in
+/// [Attach.num], Gruppen-ID in [Attach.key], Einladung in [Attach.data]).
+enum AttachKind { phrases, position, meet, poll, vote, sensor, image, voice, sos, safe, seek, other, invite }
 
 class Attach {
   const Attach(
@@ -114,6 +116,7 @@ class Attach {
         AttachKind.safe => '[${tr.safeTag}] $text',
         AttachKind.seek => '[${tr.seekTag}] $text',
         AttachKind.other => tr.sumContent,
+        AttachKind.invite => '[${tr.groupTag}] $text',
       };
 
   Map<String, Object?> toJson() => {

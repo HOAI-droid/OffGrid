@@ -8,9 +8,9 @@ import 'content.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `emit`, `hex`, `map_mark`, `max_write`, `net_emit`, `net_peer`, `new`, `new`, `peer_key`, `pump`, `unhex32`
+// These functions are ignored because they are not marked as `pub`: `emit`, `group_content`, `group_id`, `hex`, `map_mark`, `max_write`, `net_emit`, `net_peer`, `new`, `new`, `peer_key`, `pump_node`, `pump`, `sync_channels`, `unhex32`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `LinkState`, `NetDest`, `Net`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 
 /// Kurzname (`name#abcd`) zu einem Schluessel (Hex).
@@ -49,6 +49,68 @@ abstract class Radio implements RustOpaqueInterface {
 
   /// Alle Gefunden-Meldungen, neueste zuerst.
   List<FoundInfo> founds();
+
+  /// Neue Gruppe, ich bin Gruender und Admin. Liefert die ID (Hex).
+  String groupCreate({required String name, required BigInt nowMs});
+
+  /// Einladung als 1:1-Nachricht an einen Kontakt (jedes Mitglied darf einladen).
+  SendInfo groupInvite({
+    required String group,
+    required String to,
+    required BigInt nowMs,
+  });
+
+  /// Einladung annehmen (`data` aus [PayloadKind::Invite]). Liefert die ID.
+  String groupJoin({required List<int> data, required BigInt nowMs});
+
+  /// Austreten; die Gruppe ist danach hier weg.
+  void groupLeave({required String group, required BigInt nowMs});
+
+  /// Mitglied zum Admin machen (nur Admins).
+  void groupMakeAdmin({
+    required String group,
+    required String member,
+    required BigInt nowMs,
+  });
+
+  /// Bis Nummer `seq` von `from` gelesen (geht mit dem naechsten Stand raus).
+  void groupMarkRead({
+    required String group,
+    required String from,
+    required int seq,
+    required BigInt nowMs,
+  });
+
+  /// Zustellstatus meiner Gruppen-Nachricht `seq` bei jedem anderen Mitglied.
+  List<GroupReceipt> groupReceipts({required String group, required int seq});
+
+  /// Mitglied entfernen (nur Admins); die anderen bekommen einen neuen Schluessel.
+  void groupRemove({
+    required String group,
+    required String member,
+    required BigInt nowMs,
+  });
+
+  /// Inhalt an die Gruppe. `msg_id` der Antwort = eigene laufende Nummer.
+  SendInfo groupSend({
+    required String group,
+    required Payload payload,
+    required BigInt nowMs,
+  });
+
+  SendInfo groupSendSticker({
+    required String group,
+    required int sticker,
+    required BigInt nowMs,
+  });
+
+  SendInfo groupSendText({
+    required String group,
+    required String text,
+    required BigInt nowMs,
+  });
+
+  List<GroupInfo> groups();
 
   String handle();
 
@@ -326,6 +388,110 @@ class FoundInfo {
           timeS == other.timeS;
 }
 
+/// Gruppe fuer die App.
+class GroupInfo {
+  /// Gruppen-ID (32 Hex-Zeichen)
+  final String id;
+  final String name;
+  final String founder;
+  final List<GroupMember> members;
+
+  /// ich bin Admin
+  final bool admin;
+
+  const GroupInfo({
+    required this.id,
+    required this.name,
+    required this.founder,
+    required this.members,
+    required this.admin,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      founder.hashCode ^
+      members.hashCode ^
+      admin.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GroupInfo &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          founder == other.founder &&
+          members == other.members &&
+          admin == other.admin;
+}
+
+/// Mitglied einer Gruppe fuer die App.
+class GroupMember {
+  final String key;
+  final String name;
+  final String handle;
+  final int logoStyle;
+  final int logoVariant;
+  final bool admin;
+
+  const GroupMember({
+    required this.key,
+    required this.name,
+    required this.handle,
+    required this.logoStyle,
+    required this.logoVariant,
+    required this.admin,
+  });
+
+  @override
+  int get hashCode =>
+      key.hashCode ^
+      name.hashCode ^
+      handle.hashCode ^
+      logoStyle.hashCode ^
+      logoVariant.hashCode ^
+      admin.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GroupMember &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          name == other.name &&
+          handle == other.handle &&
+          logoStyle == other.logoStyle &&
+          logoVariant == other.logoVariant &&
+          admin == other.admin;
+}
+
+/// Zustellstatus einer eigenen Gruppen-Nachricht bei einem Mitglied.
+class GroupReceipt {
+  final String key;
+  final bool delivered;
+  final bool read;
+
+  const GroupReceipt({
+    required this.key,
+    required this.delivered,
+    required this.read,
+  });
+
+  @override
+  int get hashCode => key.hashCode ^ delivered.hashCode ^ read.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GroupReceipt &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          delivered == other.delivered &&
+          read == other.read;
+}
+
 /// Punkt der Lagekarte fuer die App.
 class MapMark {
   final int id;
@@ -401,6 +567,12 @@ class RadioEvent {
   /// Bei `Message` und `Sos`: der volle Inhalt.
   final Payload? payload;
 
+  /// Bei Gruppen-Ereignissen: Gruppen-ID (Hex).
+  final String group;
+
+  /// Bei `GroupMessage`: Absendezeit (s).
+  final BigInt timeS;
+
   const RadioEvent({
     required this.kind,
     required this.link,
@@ -414,6 +586,8 @@ class RadioEvent {
     required this.text,
     required this.hops,
     this.payload,
+    required this.group,
+    required this.timeS,
   });
 
   @override
@@ -429,7 +603,9 @@ class RadioEvent {
       msgId.hashCode ^
       text.hashCode ^
       hops.hashCode ^
-      payload.hashCode;
+      payload.hashCode ^
+      group.hashCode ^
+      timeS.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -447,7 +623,9 @@ class RadioEvent {
           msgId == other.msgId &&
           text == other.text &&
           hops == other.hops &&
-          payload == other.payload;
+          payload == other.payload &&
+          group == other.group &&
+          timeS == other.timeS;
 }
 
 enum RadioEventKind {
@@ -493,6 +671,16 @@ enum RadioEventKind {
 
   /// Eigene Nachricht `msg_id` erstmals an Verbindung `link` uebergeben.
   handed,
+
+  /// Gruppen-Nachricht: `group`, `key` = Absender, `msg_id` = seine laufende
+  /// Nummer, `time_s` = Absendezeit, `payload`, `hops`.
+  groupMessage,
+
+  /// Gruppe geaendert (Mitglieder, Admins, Zustellstatus): [Radio::groups] neu lesen.
+  groupChanged,
+
+  /// Ich wurde aus `group` entfernt, `key` = von wem.
+  groupRemoved,
 }
 
 /// Groessen einer gesendeten Nachricht.

@@ -10,6 +10,7 @@ import '../backend/backend.dart';
 import '../backend/device.dart';
 import 'attach_ui.dart';
 import 'chats.dart';
+import 'group.dart';
 import 'shell.dart';
 import '../l10n/strings.dart';
 
@@ -115,7 +116,14 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     final a = OgScope.of(context).accent;
     final s = widget.store;
-    final p = s.backend.contacts[widget.peer];
+    if (ChatStore.isGroup(widget.peer)) return _build(context, a, s, null);
+    return _build(context, a, s, s.backend.contacts[widget.peer]);
+  }
+
+  /// [p] = Kontakt, null im Gruppen-Chat.
+  Widget _build(BuildContext context, Color a, ChatStore s, Contact? p) {
+    final g = p == null ? s.groupOf(widget.peer) : null;
+    final gone = p == null && g == null;
     final msgs = s.of(widget.peer);
     if (msgs.length != _lastCount) {
       _lastCount = msgs.length;
@@ -126,7 +134,7 @@ class _ChatScreenState extends State<ChatScreen> {
     return Column(
       children: [
         OgHeader(
-          p.handle,
+          p?.handle ?? s.groupName(widget.peer),
           leading: Semantics(
             button: true,
             label: tr.back,
@@ -139,17 +147,50 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
           ),
-          right: Row(children: [
-            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(s.typing.contains(p.index) ? tr.typing : '${tr.hops(p.hops)} · ${tr.encrypted}', style: ogStyle(10, Og.dim)),
-              Text(p.fingerprint.substring(0, 9), style: ogStyle(10, Og.faint)),
-            ]),
-            const SizedBox(width: 8),
-            LogoView(style: p.logoStyle, variant: p.logoVariant, cols: 17, rows: 10, fontSize: 4),
-          ]),
+          right: p == null
+              ? Semantics(
+                  button: true,
+                  label: tr.groupInfoSem,
+                  child: InkWell(
+                    onTap: () => groupInfoDialog(context, s, widget.peer),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      alignment: Alignment.centerRight,
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+                        Text(g == null ? tr.groupRemovedNote : '${tr.members(g.members.length)} · ${tr.encrypted}',
+                            style: ogStyle(10, g == null ? Og.amber : Og.dim)),
+                        Text('[${tr.groupTag}]', style: ogStyle(10, a)),
+                      ]),
+                    ),
+                  ),
+                )
+              : Row(children: [
+                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text(s.typing.contains(p.index) ? tr.typing : '${tr.hops(p.hops)} · ${tr.encrypted}', style: ogStyle(10, Og.dim)),
+                    Text(p.fingerprint.substring(0, 9), style: ogStyle(10, Og.faint)),
+                  ]),
+                  const SizedBox(width: 8),
+                  LogoView(style: p.logoStyle, variant: p.logoVariant, cols: 17, rows: 10, fontSize: 4),
+                ]),
         ),
+        // aus der Gruppe entfernt: Verlauf bleibt, schreiben geht nicht mehr
+        if (gone)
+          Container(
+            margin: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(border: Border.all(color: Og.amber.o(.6))),
+            child: Row(children: [
+              Expanded(child: Text(tr.groupRemovedNote, style: ogStyle(10, Og.amber))),
+              const SizedBox(width: 6),
+              SizedBox(
+                width: 110,
+                child: OgButton(tr.deleteChat,
+                    color: Og.amber, minHeight: 30, fontSize: 11, onTap: () => s.leaveGroup(widget.peer)),
+              ),
+            ]),
+          ),
         // vorlaeufiger Kontakt aus einem Notruf: noch nicht geprueft
-        if (p.fromSos)
+        if (p != null && p.fromSos)
           Container(
             margin: const EdgeInsets.fromLTRB(10, 6, 10, 0),
             padding: const EdgeInsets.all(6),
@@ -169,9 +210,15 @@ class _ChatScreenState extends State<ChatScreen> {
             controller: _scroll,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             itemCount: msgs.length,
-            itemBuilder: (context, i) => _Bubble(m: msgs[i], name: p.name, store: s, peer: widget.peer, device: widget.device),
+            itemBuilder: (context, i) => _Bubble(
+                m: msgs[i],
+                name: p?.name ?? s.memberName(widget.peer, msgs[i].from),
+                store: s,
+                peer: widget.peer,
+                device: widget.device),
           ),
         ),
+        if (gone) const SizedBox(height: 8) else ...[
         if (_menu) AttachMenu(onPick: _attach),
         if (_stickers) _StickerPicker(onPick: (id) {
           s.send(widget.peer, '', sticker: id);
@@ -241,13 +288,14 @@ class _ChatScreenState extends State<ChatScreen> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    tr.draftInfo(draft.length, packed, packed + 31),
+                    tr.draftInfo(draft.length, packed, packed + (p == null ? 144 : 31)),
                     style: ogStyle(10, Og.dim),
                   ),
                 ),
             ],
           ),
         ),
+        ],
       ],
     );
   }
@@ -264,8 +312,9 @@ class _Bubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = OgScope.of(context).accent;
+    final group = ChatStore.isGroup(peer);
     final meta = m.out
-        ? '${hhmm(m.at)} · ${m.bytes} b · ${receiptMark(m.receipt)} ${tr.receipts[m.receipt.index]}'
+        ? '${hhmm(m.at)} · ${m.bytes} b · ${group ? _groupMeta() : '${receiptMark(m.receipt)} ${tr.receipts[m.receipt.index]}'}'
         : '${hhmm(m.at)} · ${tr.hops(m.hops)}';
     final metaColor = !m.out
         ? Og.dim
@@ -324,8 +373,19 @@ class _Bubble extends StatelessWidget {
       ),
     );
     if (!m.out) return bubble;
-    // eigene Nachricht antippen: Verlauf der Zustellung
-    return GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _history(context), child: bubble);
+    // eigene Nachricht antippen: Verlauf der Zustellung (Gruppe: wer hat sie)
+    return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => group ? groupReceiptDialog(context, store, peer, m) : _history(context),
+        child: bubble);
+  }
+
+  /// "angekommen bei 3 von 5 · gelesen von 2 von 5" (ohne Antwort: wie 1:1).
+  String _groupMeta() {
+    final r = store.groupReceipts(peer, m);
+    if (r.isEmpty || !r.any((x) => x.delivered)) return '${receiptMark(m.receipt)} ${tr.receipts[m.receipt.index]}';
+    final d = r.where((x) => x.delivered).length, rd = r.where((x) => x.read).length;
+    return rd == 0 ? tr.groupDelivered(d, r.length) : '${tr.groupDelivered(d, r.length)} · ${tr.groupRead(rd, r.length)}';
   }
 
   /// Ein Satz zur Lage einer eigenen Nachricht, oder null.
@@ -338,6 +398,8 @@ class _Bubble extends StatelessWidget {
         final issue = b.radioIssue;
         if (issue != null && !b.online) return tr.radioIssues[issue.index];
         if (!b.connected) return tr.waitNoOne;
+        return null;
+      case Receipt.inMesh when ChatStore.isGroup(peer):
         return null;
       case Receipt.inMesh:
         final since = m.timeOf(Receipt.inMesh) ?? m.at;

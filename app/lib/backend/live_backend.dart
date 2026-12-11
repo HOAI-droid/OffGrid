@@ -342,6 +342,96 @@ class LiveBackend extends Backend with RustMedia {
     return id;
   }
 
+  // ------------------------------------------------------------ gruppen (10)
+
+  @override
+  List<GroupInfo> get groups => [
+        for (final g in radio.groups())
+          GroupInfo(id: g.id, name: g.name, founder: g.founder, admin: g.admin, members: [
+            for (final m in g.members)
+              GroupMember(
+                  key: m.key,
+                  name: m.name,
+                  handle: m.handle,
+                  logoStyle: m.logoStyle,
+                  logoVariant: m.logoVariant,
+                  admin: m.admin),
+          ]),
+      ];
+
+  @override
+  String groupCreate(String name) {
+    final id = radio.groupCreate(name: name, nowMs: _now);
+    _netTagsAt = DateTime(2000);
+    _flush();
+    return id;
+  }
+
+  @override
+  Sent groupInvite(String group, int peer) {
+    final s = radio.groupInvite(group: group, to: _contacts[peer].key, nowMs: _now);
+    _flush();
+    return _sent(s);
+  }
+
+  @override
+  String groupJoin(Attach invite) {
+    final id = radio.groupJoin(data: invite.data, nowMs: _now);
+    _netTagsAt = DateTime(2000);
+    _flush();
+    return id;
+  }
+
+  @override
+  Sent groupSendText(String group, String text) {
+    final s = radio.groupSendText(group: group, text: text, nowMs: _now);
+    _flush();
+    return _sent(s);
+  }
+
+  @override
+  Sent groupSendSticker(String group, int sticker) {
+    final s = radio.groupSendSticker(group: group, sticker: sticker, nowMs: _now);
+    _flush();
+    return _sent(s);
+  }
+
+  @override
+  Sent groupSendAttach(String group, Attach a) {
+    final s = radio.groupSend(group: group, payload: toPayload(a), nowMs: _now);
+    _flush();
+    return _sent(s);
+  }
+
+  @override
+  void groupLeave(String group) {
+    radio.groupLeave(group: group, nowMs: _now);
+    _flush();
+  }
+
+  @override
+  void groupRemove(String group, String member) {
+    radio.groupRemove(group: group, member: member, nowMs: _now);
+    _flush();
+  }
+
+  @override
+  void groupMakeAdmin(String group, String member) {
+    radio.groupMakeAdmin(group: group, member: member, nowMs: _now);
+    _flush();
+  }
+
+  @override
+  void groupMarkRead(String group, String from, int seq) {
+    radio.groupMarkRead(group: group, from: from, seq: seq, nowMs: _now);
+    _dirty = true;
+  }
+
+  @override
+  List<GroupReceipt> groupReceipts(String group, int seq) => [
+        for (final r in radio.groupReceipts(group: group, seq: seq)) GroupReceipt(key: r.key, delivered: r.delivered, read: r.read)
+      ];
+
   @override
   List<Attach> get safes => [for (final p in radio.safes()) fromPayload(p)!];
 
@@ -779,6 +869,24 @@ class LiveBackend extends Backend with RustMedia {
           _nearby[e.link] = n.withLora(LoraState.packed(e.msgId));
           _pending.add(const MeshEv(EvKind.changed));
         }
+      case rs.RadioEventKind.groupMessage:
+        _pending.add(MeshEv(EvKind.message,
+            group: e.group,
+            from: e.key,
+            msgId: e.msgId,
+            text: e.text,
+            hops: e.hops,
+            timeS: e.timeS.toInt(),
+            attach: fromPayload(e.payload)));
+      case rs.RadioEventKind.groupChanged:
+        _pending.add(MeshEv(EvKind.group, group: e.group));
+        // Mitglieder oder Schluessel neu: Internet-Marken der Gruppe neu abonnieren
+        _netTagsAt = DateTime(2000);
+      case rs.RadioEventKind.groupRemoved:
+        final i = _peerIndex(e.key);
+        _say(tr.logGroupRemoved(i > 0 ? _contacts[i].handle : e.key.substring(0, 8)));
+        _pending.add(MeshEv(EvKind.groupRemoved, group: e.group, from: e.key));
+        _netTagsAt = DateTime(2000);
       case rs.RadioEventKind.linkRate:
         final n = _nearby[e.link];
         if (n != null) {

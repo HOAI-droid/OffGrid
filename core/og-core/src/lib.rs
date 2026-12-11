@@ -17,6 +17,7 @@
 
 pub mod content;
 pub mod crypto;
+pub mod group;
 pub mod identity;
 pub mod link;
 pub mod media;

@@ -826,3 +826,84 @@ fn handed_for_a_big_message_names_the_whole() {
         .collect();
     assert_eq!(ids, vec![id]);
 }
+
+// ------------------------------------------------------------ kanaele (gruppen, punkt 10)
+
+fn channel_events(s: &Sim, node: usize) -> Vec<(og_core::identity::NodeId, Vec<u8>, u8)> {
+    s.events[node]
+        .iter()
+        .filter_map(|e| match e {
+            Event::Channel { ch, body, hops, .. } => Some((*ch, body.clone(), *hops)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn channel_reaches_all_listeners_through_strangers() {
+    use og_core::identity::NodeId;
+    let ch = NodeId([0x12, 0x34, 0x56]);
+    // 0 - 1 - 2 - 3 - 4: 0, 2 und 4 sind in der Gruppe, 1 und 3 nicht
+    let mut s = Sim::chain(5, 41, lora());
+    for i in [0, 2, 4] {
+        s.nodes[i].set_channels([ch]);
+    }
+    let body = b"verschluesselt, nur fuer die gruppe".to_vec();
+    let now = s.now;
+    let id = s.nodes[0]
+        .send_channel(ch, &body, Prio::MESSAGE, now)
+        .unwrap();
+    s.pump(0);
+    s.run(20_000);
+    for i in [2, 4] {
+        let got = channel_events(&s, i);
+        assert_eq!(got.len(), 1, "knoten {i}: {got:?}");
+        assert_eq!(got[0].0, ch);
+        assert_eq!(got[0].1, body);
+    }
+    assert_eq!(channel_events(&s, 4)[0].2, 4);
+    // fremde und der absender selbst bekommen nichts
+    for i in [0, 1, 3] {
+        assert!(channel_events(&s, i).is_empty(), "knoten {i}");
+    }
+    // unterwegs: genau ein Handed fuer das Ganze
+    assert_eq!(
+        s.events[0]
+            .iter()
+            .filter(|e| matches!(e, Event::Handed { msg_id, .. } if *msg_id == id))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn channel_big_message_is_reassembled_and_carried_later() {
+    use og_core::identity::NodeId;
+    let ch = NodeId([0xab, 0xcd, 0x01]);
+    let mut s = Sim::new(3, 42);
+    s.nodes[2].set_channels([ch]);
+    let body: Vec<u8> = (0..1500u32).map(|i| (i * 7) as u8).collect();
+    let now = s.now;
+    s.nodes[0]
+        .send_channel(ch, &body, Prio::BACKGROUND, now)
+        .unwrap();
+    s.pump(0);
+    s.run(5_000);
+    // 0 trifft 1, spaeter trifft 1 die 2: gespeichert und weitergetragen
+    s.connect(0, 1, lora());
+    s.run(60_000);
+    s.disconnect(0, 1);
+    s.connect(1, 2, lora());
+    s.run(120_000);
+    let got = channel_events(&s, 2);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(got[0].1, body);
+}
+
+#[test]
+fn extra_state_survives_restart() {
+    let mut s = Sim::new(1, 43);
+    s.nodes[0].extra = vec![1, 2, 3, 4];
+    s.restart(0);
+    assert_eq!(s.nodes[0].extra, vec![1, 2, 3, 4]);
+}

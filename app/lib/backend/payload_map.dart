@@ -19,6 +19,7 @@ c.PayloadKind _kind(AttachKind k) => switch (k) {
       AttachKind.safe => c.PayloadKind.safe,
       AttachKind.seek => c.PayloadKind.seek,
       AttachKind.other => c.PayloadKind.other,
+      AttachKind.invite => c.PayloadKind.invite,
     };
 
 c.Payload toPayload(Attach a) => c.Payload(
@@ -65,6 +66,7 @@ Attach? fromPayload(c.Payload? p) {
     c.PayloadKind.safe => AttachKind.safe,
     c.PayloadKind.seek => AttachKind.seek,
     c.PayloadKind.other => AttachKind.other,
+    c.PayloadKind.invite => AttachKind.invite,
   };
   if (k == null) return null;
   return Attach(

@@ -14,6 +14,7 @@ use og_core::identity::{Identity, Logo, PublicId};
 use og_core::link::{self, Hello, LinkCodec, Packet};
 use og_core::mesh::{Action, Config, Event, LinkId, Node, RxInfo};
 use rand_core::{OsRng, RngCore};
+use og_core::group::{GroupBook, GroupEvent, GroupId, Invite};
 use og_core::identity::NodeId;
 use og_core::wire::{Header, Kind, Prio};
 use crate::nostr;
@@ -59,6 +60,44 @@ pub enum RadioEventKind {
     LoraStatus,
     /// Eigene Nachricht `msg_id` erstmals an Verbindung `link` uebergeben.
     Handed,
+    /// Gruppen-Nachricht: `group`, `key` = Absender, `msg_id` = seine laufende
+    /// Nummer, `time_s` = Absendezeit, `payload`, `hops`.
+    GroupMessage,
+    /// Gruppe geaendert (Mitglieder, Admins, Zustellstatus): [Radio::groups] neu lesen.
+    GroupChanged,
+    /// Ich wurde aus `group` entfernt, `key` = von wem.
+    GroupRemoved,
+}
+
+/// Mitglied einer Gruppe fuer die App.
+#[derive(Clone, Debug)]
+pub struct GroupMember {
+    pub key: String,
+    pub name: String,
+    pub handle: String,
+    pub logo_style: u8,
+    pub logo_variant: u16,
+    pub admin: bool,
+}
+
+/// Gruppe fuer die App.
+#[derive(Clone, Debug)]
+pub struct GroupInfo {
+    /// Gruppen-ID (32 Hex-Zeichen)
+    pub id: String,
+    pub name: String,
+    pub founder: String,
+    pub members: Vec<GroupMember>,
+    /// ich bin Admin
+    pub admin: bool,
+}
+
+/// Zustellstatus einer eigenen Gruppen-Nachricht bei einem Mitglied.
+#[derive(Clone, Debug)]
+pub struct GroupReceipt {
+    pub key: String,
+    pub delivered: bool,
+    pub read: bool,
 }
 
 /// "Ich komme" fuer die App.
@@ -159,6 +198,10 @@ pub struct RadioEvent {
     pub hops: u8,
     /// Bei `Message` und `Sos`: der volle Inhalt.
     pub payload: Option<Payload>,
+    /// Bei Gruppen-Ereignissen: Gruppen-ID (Hex).
+    pub group: String,
+    /// Bei `GroupMessage`: Absendezeit (s).
+    pub time_s: u64,
 }
 
 impl RadioEvent {
@@ -176,6 +219,8 @@ impl RadioEvent {
             text: String::new(),
             hops: 0,
             payload: None,
+            group: String::new(),
+            time_s: 0,
         }
     }
 }
@@ -226,6 +271,12 @@ pub struct Radio {
     name: String,
     /// Internet-Weg ueber Relays (Punkt 14b)
     net: Net,
+    /// Gruppen (Punkt 10)
+    groups: GroupBook,
+    /// Zeit des letzten Aufrufs mit Zeitangabe (fuer Gruppen-Rahmen aus dem Kern)
+    now: u64,
+    /// Kanal-Adressen beim Kern angemeldet fuer diesen Tag
+    chan_day: u16,
 }
 
 /// Verbindungen ab hier sind der Internet-Weg (keine BLE-Stuecke).
@@ -302,6 +353,17 @@ fn unhex32(s: &str) -> Option<[u8; 32]> {
     Some(o)
 }
 
+fn group_id(s: &str) -> anyhow::Result<GroupId> {
+    if s.len() != 32 || !s.is_ascii() {
+        anyhow::bail!("gruppe ungueltig");
+    }
+    let mut o = [0u8; 16];
+    for (i, b) in o.iter_mut().enumerate() {
+        *b = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16)?;
+    }
+    Ok(o)
+}
+
 fn peer_key(s: &str) -> anyhow::Result<PublicId> {
     let k = PublicId(unhex32(s).ok_or_else(|| anyhow::anyhow!("schluessel ungueltig"))?);
     k.verifying_key().map_err(|e| anyhow::anyhow!("schluessel ungueltig: {e:?}"))?;
@@ -324,6 +386,7 @@ impl Radio {
         let logo = Logo::new(logo_style, logo_variant & 0x0fff).map_err(|e| anyhow::anyhow!("{e:?}"))?;
         let hello_name = name.clone();
         let hello = Hello { key: id.public(), logo, profile_version: 1, name, max_write: 0 };
+        let groups = GroupBook::new(Identity::from_secret(s), Box::new(OsRng));
         Ok(Radio {
             node: Node::new(id, Box::new(OsRng), Config::default()),
             hello,
@@ -334,6 +397,9 @@ impl Radio {
             protect: 0,
             name: hello_name,
             net: Net::default(),
+            groups,
+            now: 0,
+            chan_day: 0,
         })
     }
 
@@ -393,7 +459,9 @@ impl Radio {
             return;
         }
         self.net.up = true;
+        self.now = now_ms;
         self.node.link_up(NET_BASE, now_ms);
+        self.groups.nudge(now_ms);
         self.pump();
     }
 
@@ -434,6 +502,8 @@ impl Radio {
     pub fn net_tags(&self, now_s: u64) -> Vec<String> {
         let day = nostr::day_of(now_s);
         let mut nodes = vec![self.node.node_id().0];
+        // Gruppen: ihre Kanal-Adressen wie eigene
+        nodes.extend(self.node.channels().map(|c| c.0));
         for l in self.links.values() {
             if let Some(h) = &l.peer {
                 nodes.push(h.key.node_id().0);
@@ -492,6 +562,7 @@ impl Radio {
         if !self.net.up {
             return;
         }
+        self.now = now_ms;
         let Some(raw) = nostr::unb64(&content) else { return };
         let link = self.net_peer(reply, now_ms);
         let rx = RxInfo { rssi: 0, snr_q: 20, transport: 4 };
@@ -616,7 +687,10 @@ impl Radio {
             self.out.push((0, Chunk { link, data }));
         }
         self.links.insert(link, LinkState::new(codec));
+        self.now = now_ms;
         self.node.link_up(link, now_ms);
+        // neuer Nachbar: Gruppen-Stand bald senden (Fehlendes kommt so nach)
+        self.groups.nudge(now_ms);
         self.pump();
     }
 
@@ -659,6 +733,7 @@ impl Radio {
     /// Bytes von der BLE-Schicht.
     #[frb(sync)]
     pub fn on_chunk(&mut self, link: u32, data: Vec<u8>, now_ms: u64) {
+        self.now = now_ms;
         let Some(l) = self.links.get_mut(&link) else { return };
         let rssi = l.rssi;
         if now_ms.saturating_sub(l.rx_last) > RATE_GAP_MS {
@@ -704,7 +779,7 @@ impl Radio {
     /// darf die App schlafen, solange keine Daten kommen.
     #[frb(sync)]
     pub fn next_due(&self, now_ms: u64) -> u64 {
-        let mut due = self.node.next_due(now_ms);
+        let mut due = self.node.next_due(now_ms).min(self.groups.next_due());
         // Empfangsrate melden, sobald der Schub vorbei ist
         for l in self.links.values() {
             if l.rx_bytes >= RATE_MIN_BYTES {
@@ -727,7 +802,13 @@ impl Radio {
                 l.rx_bytes = 0;
             }
         }
+        self.now = now_ms;
         self.node.tick(now_ms);
+        // unsichtbar: kein Stand (er waere eine Lesebestaetigung), kein Nachreichen
+        if self.protect < 2 {
+            self.groups.tick(now_ms);
+        }
+        self.sync_channels(false);
         self.pump();
     }
 
@@ -969,6 +1050,7 @@ impl Radio {
     /// Neustart der App: getragene Nachrichten, Warteschlange, Lagekarte ...).
     #[frb(sync)]
     pub fn save_state(&mut self, now_ms: u64) -> Vec<u8> {
+        self.node.extra = self.groups.encode();
         self.node.save_state(now_ms)
     }
 
@@ -976,7 +1058,14 @@ impl Radio {
     /// beschaedigten oder fremden Datei; der Zustand bleibt dann leer.
     #[frb(sync)]
     pub fn load_state(&mut self, data: Vec<u8>, now_ms: u64) -> bool {
-        self.node.load_state(&data, now_ms).is_ok()
+        if self.node.load_state(&data, now_ms).is_err() {
+            return false;
+        }
+        let extra = std::mem::take(&mut self.node.extra);
+        let ok = self.groups.decode(&extra, now_ms).is_ok();
+        self.now = now_ms;
+        self.sync_channels(true);
+        ok
     }
 
     /// Hoechstens so viele Bytes getragene Nachrichten (Browser: wenig Platz).
@@ -991,6 +1080,160 @@ impl Radio {
         self.node.stored() as u32
     }
 
+    // --------------------------------------------------------------- gruppen
+
+    /// Neue Gruppe, ich bin Gruender und Admin. Liefert die ID (Hex).
+    #[frb(sync)]
+    pub fn group_create(&mut self, name: String, now_ms: u64) -> String {
+        self.now = now_ms;
+        let id = self.groups.create(&name, &self.name, self.hello.logo.to_bytes(), now_ms);
+        self.pump();
+        hex(&id)
+    }
+
+    /// Einladung als 1:1-Nachricht an einen Kontakt (jedes Mitglied darf einladen).
+    #[frb(sync)]
+    pub fn group_invite(&mut self, group: String, to: String, now_ms: u64) -> anyhow::Result<SendInfo> {
+        let k = peer_key(&to)?;
+        let inv = self.groups.invite(&group_id(&group)?).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        let c = Content::Invite(inv.encode());
+        let body = c.encode().len();
+        let id = self.node.send(&k, &c, now_ms).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        self.pump();
+        Ok(SendInfo { msg_id: u32::from_be_bytes(id), text_bytes: 0, packed_bytes: body as u32, wire_bytes: (28 + body) as u32 })
+    }
+
+    /// Einladung annehmen (`data` aus [PayloadKind::Invite]). Liefert die ID.
+    #[frb(sync)]
+    pub fn group_join(&mut self, data: Vec<u8>, now_ms: u64) -> anyhow::Result<String> {
+        self.now = now_ms;
+        let inv = Invite::decode(&data).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        let id = self
+            .groups
+            .join(&inv, &self.name, self.hello.logo.to_bytes(), now_ms)
+            .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        self.sync_channels(true);
+        self.pump();
+        Ok(hex(&id))
+    }
+
+    /// Inhalt an die Gruppe. `msg_id` der Antwort = eigene laufende Nummer.
+    #[frb(sync)]
+    pub fn group_send(&mut self, group: String, payload: Payload, now_ms: u64) -> anyhow::Result<SendInfo> {
+        let c = ct::to_content(&payload)?;
+        self.group_content(&group, c, now_ms)
+    }
+
+    #[frb(sync)]
+    pub fn group_send_text(&mut self, group: String, text: String, now_ms: u64) -> anyhow::Result<SendInfo> {
+        self.group_content(&group, Content::Text(text), now_ms)
+    }
+
+    #[frb(sync)]
+    pub fn group_send_sticker(&mut self, group: String, sticker: u8, now_ms: u64) -> anyhow::Result<SendInfo> {
+        self.group_content(&group, Content::Sticker(sticker), now_ms)
+    }
+
+    fn group_content(&mut self, group: &str, c: Content, now_ms: u64) -> anyhow::Result<SendInfo> {
+        self.now = now_ms;
+        let prio = match c {
+            Content::Image(_) | Content::Voice { .. } | Content::Sketch(_) => Prio::BACKGROUND,
+            Content::Sticker(_) | Content::Reaction { .. } => Prio::STATUS,
+            _ => Prio::MESSAGE,
+        };
+        let data = c.encode();
+        let seq = self
+            .groups
+            .send(&group_id(group)?, &data, prio, now_ms)
+            .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        self.pump();
+        // Kopf 10 + Eintrag: Epoche, Nonce, Absender, Nummer, Zeit, Art, Signatur, Tag
+        let wire = 10 + 134 + data.len();
+        Ok(SendInfo {
+            msg_id: seq,
+            text_bytes: 0,
+            packed_bytes: data.len() as u32,
+            wire_bytes: wire as u32,
+        })
+    }
+
+    /// Austreten; die Gruppe ist danach hier weg.
+    #[frb(sync)]
+    pub fn group_leave(&mut self, group: String, now_ms: u64) -> anyhow::Result<()> {
+        self.now = now_ms;
+        self.groups.leave(&group_id(&group)?, now_ms).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        self.sync_channels(true);
+        self.pump();
+        Ok(())
+    }
+
+    /// Mitglied entfernen (nur Admins); die anderen bekommen einen neuen Schluessel.
+    #[frb(sync)]
+    pub fn group_remove(&mut self, group: String, member: String, now_ms: u64) -> anyhow::Result<()> {
+        self.now = now_ms;
+        let k = peer_key(&member)?;
+        self.groups.remove(&group_id(&group)?, &k, now_ms).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        self.pump();
+        Ok(())
+    }
+
+    /// Mitglied zum Admin machen (nur Admins).
+    #[frb(sync)]
+    pub fn group_make_admin(&mut self, group: String, member: String, now_ms: u64) -> anyhow::Result<()> {
+        self.now = now_ms;
+        let k = peer_key(&member)?;
+        self.groups.make_admin(&group_id(&group)?, &k, now_ms).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        self.pump();
+        Ok(())
+    }
+
+    /// Bis Nummer `seq` von `from` gelesen (geht mit dem naechsten Stand raus).
+    #[frb(sync)]
+    pub fn group_mark_read(&mut self, group: String, from: String, seq: u32, now_ms: u64) {
+        if let (Ok(id), Ok(k)) = (group_id(&group), peer_key(&from)) {
+            self.groups.mark_read(&id, &k, seq, now_ms);
+        }
+    }
+
+    #[frb(sync)]
+    pub fn groups(&self) -> Vec<GroupInfo> {
+        self.groups
+            .groups()
+            .map(|g| GroupInfo {
+                id: hex(&g.id),
+                name: g.name.clone(),
+                founder: hex(&g.founder.0),
+                admin: g.is_admin(&self.node.public()),
+                members: g
+                    .members
+                    .iter()
+                    .map(|m| {
+                        let logo = Logo::from_bytes(m.logo);
+                        GroupMember {
+                            key: hex(&m.key.0),
+                            name: m.name.clone(),
+                            handle: m.key.handle(&m.name),
+                            logo_style: logo.style,
+                            logo_variant: logo.variant,
+                            admin: m.admin,
+                        }
+                    })
+                    .collect(),
+            })
+            .collect()
+    }
+
+    /// Zustellstatus meiner Gruppen-Nachricht `seq` bei jedem anderen Mitglied.
+    #[frb(sync)]
+    pub fn group_receipts(&self, group: String, seq: u32) -> Vec<GroupReceipt> {
+        let Ok(id) = group_id(&group) else { return vec![] };
+        self.groups
+            .receipts(&id, seq)
+            .into_iter()
+            .map(|r| GroupReceipt { key: hex(&r.member.0), delivered: r.delivered, read: r.read })
+            .collect()
+    }
+
     fn emit(&mut self, link: LinkId, frame: &[u8]) {
         if let Some(l) = self.links.get_mut(&link) {
             for data in l.codec.split(&Packet::Frame(frame.to_vec())) {
@@ -1000,6 +1243,64 @@ impl Radio {
     }
 
     fn pump(&mut self) {
+        // Gruppen-Rahmen erzeugen neue Rahmen (Stand, Nachreichen): bis nichts mehr kommt
+        for _ in 0..8 {
+            self.pump_node();
+            let outs = self.groups.take_out();
+            if outs.is_empty() {
+                break;
+            }
+            for o in outs {
+                let _ = self.node.send_channel(o.ch, &o.body, o.prio, self.now);
+            }
+        }
+        let mut changed = false;
+        for ev in self.groups.take_events() {
+            let e = match ev {
+                GroupEvent::Message { group, from, seq, time_s, data, hops } => {
+                    let Ok(c) = Content::decode(&data) else { continue };
+                    let mut e = RadioEvent::new(RadioEventKind::GroupMessage);
+                    e.group = hex(&group);
+                    e.key = hex(&from.0);
+                    e.msg_id = seq;
+                    e.time_s = time_s as u64;
+                    e.hops = hops;
+                    let p = ct::from_content(c);
+                    e.text = ct::payload_summary(&p);
+                    e.payload = Some(p);
+                    e
+                }
+                GroupEvent::Changed { group } => {
+                    let mut e = RadioEvent::new(RadioEventKind::GroupChanged);
+                    e.group = hex(&group);
+                    changed = true;
+                    e
+                }
+                GroupEvent::Removed { group, by } => {
+                    let mut e = RadioEvent::new(RadioEventKind::GroupRemoved);
+                    e.group = hex(&group);
+                    e.key = hex(&by.0);
+                    changed = true;
+                    e
+                }
+            };
+            self.events.push(e);
+        }
+        if changed {
+            self.sync_channels(true);
+        }
+    }
+
+    /// Kanal-Adressen der Gruppen beim Kern anmelden (bei Aenderung, Tageswechsel).
+    fn sync_channels(&mut self, force: bool) {
+        let day = og_core::crypto::epoch_day(self.now);
+        if force || day != self.chan_day {
+            self.chan_day = day;
+            self.node.set_channels(self.groups.channels(self.now));
+        }
+    }
+
+    fn pump_node(&mut self) {
         for a in self.node.take_actions() {
             match a {
                 Action::Send { link, frame } if link >= NET_BASE => self.net_emit(link, &frame),
@@ -1107,6 +1408,10 @@ impl Radio {
                     e.key = hex(&key.0);
                     e
                 }
+                Event::Channel { ch, body, hops, .. } => {
+                    self.groups.on_channel(ch, &body, hops, self.now);
+                    continue;
+                }
                 _ => continue,
             };
             self.events.push(e);
@@ -1210,6 +1515,143 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Gruppe: anna gruendet, laedt ben (Kontakt) ein, ben laedt cara ein.
+    fn join_via_invite(air: &mut Air, group: &str, from: usize, to: usize) -> Vec<Vec<RadioEvent>> {
+        let k = air.r[to].key();
+        let now = air.now;
+        air.r[from].group_invite(group.into(), k, now).unwrap();
+        let ev = air.run(4000);
+        let inv = ev[to]
+            .iter()
+            .filter_map(|e| e.payload.as_ref())
+            .find(|p| p.kind == PayloadKind::Invite)
+            .expect("einladung angekommen")
+            .clone();
+        assert_eq!(inv.key, group);
+        let now = air.now;
+        assert_eq!(air.r[to].group_join(inv.data, now).unwrap(), group);
+        air.run(4000)
+    }
+
+    fn contacts(air: &mut Air, pairs: &[(usize, usize)]) {
+        for &(a, b) in pairs {
+            let (ka, kb) = (air.r[a].key(), air.r[b].key());
+            air.r[a].add_contact(kb).unwrap();
+            air.r[b].add_contact(ka).unwrap();
+        }
+    }
+
+    #[test]
+    fn group_chat_over_bluetooth_with_a_stranger_between() {
+        // anna -- ben -- dora -- cara; dora ist nicht in der Gruppe, traegt aber weiter
+        let mut air = Air::new(&["anna", "ben", "cara", "dora"], 244);
+        air.connect(0, 1);
+        air.connect(1, 3);
+        air.connect(3, 2);
+        air.run(2000);
+        contacts(&mut air, &[(0, 1), (1, 2)]);
+        let now = air.now;
+        let g = air.r[0].group_create("festival".into(), now);
+        join_via_invite(&mut air, &g, 0, 1);
+        join_via_invite(&mut air, &g, 1, 2);
+        for i in 0..3 {
+            let gs = air.r[i].groups();
+            assert_eq!(gs.len(), 1, "radio {i}");
+            assert_eq!(gs[0].members.len(), 3, "radio {i}");
+        }
+        assert!(air.r[3].groups().is_empty());
+        let now = air.now;
+        let info = air.r[2].group_send_text(g.clone(), "bin an der buehne".into(), now).unwrap();
+        let ev = air.run(6000);
+        for i in [0, 1] {
+            let m = ev[i].iter().find(|e| e.kind == RadioEventKind::GroupMessage).expect("angekommen");
+            assert_eq!(m.text, "bin an der buehne");
+            assert_eq!(m.group, g);
+            assert_eq!(m.key, air.r[2].key());
+            assert_eq!(m.msg_id, info.msg_id);
+        }
+        assert!(ev[3].iter().all(|e| e.kind != RadioEventKind::GroupMessage));
+        // Stand kommt zurueck: angekommen bei beiden
+        let ev = air.run(20_000);
+        let _ = ev;
+        let r = air.r[2].group_receipts(g.clone(), info.msg_id);
+        assert_eq!(r.len(), 2);
+        assert!(r.iter().all(|x| x.delivered), "{r:?}");
+        // anna liest
+        let (now, kc) = (air.now, air.r[2].key());
+        air.r[0].group_mark_read(g.clone(), kc, info.msg_id, now);
+        air.run(20_000);
+        let r = air.r[2].group_receipts(g.clone(), info.msg_id);
+        assert_eq!(r.iter().filter(|x| x.read).count(), 1);
+    }
+
+    #[test]
+    fn group_over_the_internet_and_state_survives_restart() {
+        let mut air = Air::new(&["anna", "ben"], 244);
+        air.connect(0, 1);
+        air.run(2000);
+        contacts(&mut air, &[(0, 1)]);
+        let now = air.now;
+        let g = air.r[0].group_create("familie".into(), now);
+        join_via_invite(&mut air, &g, 0, 1);
+        // getrennt, beide im Internet
+        air.wires.clear();
+        let now = air.now;
+        air.r[0].link_down(101);
+        air.r[1].link_down(100);
+        air.r[0].net_up(now);
+        air.r[1].net_up(now);
+        let now = air.now;
+        air.r[1].group_send_text(g.clone(), "zug hat verspaetung".into(), now).unwrap();
+        let ev = air.run(4000);
+        assert!(ev[0].iter().any(|e| e.kind == RadioEventKind::GroupMessage && e.text == "zug hat verspaetung"));
+        // Neustart: Gruppe und Schluessel sind noch da
+        let blob = air.r[0].save_state(air.now);
+        let mut fresh = radio(1, "anna");
+        assert!(fresh.load_state(blob, air.now));
+        assert_eq!(fresh.groups().len(), 1);
+        assert_eq!(fresh.groups()[0].members.len(), 2);
+        assert!(fresh.groups()[0].admin);
+        air.r[0] = fresh;
+        let now = air.now;
+        air.r[0].net_up(now);
+        air.r[1].group_send_text(g.clone(), "nach dem neustart".into(), now).unwrap();
+        let ev = air.run(4000);
+        assert!(ev[0].iter().any(|e| e.kind == RadioEventKind::GroupMessage && e.text == "nach dem neustart"));
+    }
+
+    #[test]
+    fn group_remove_member_and_leave() {
+        let mut air = Air::new(&["anna", "ben", "cara"], 244);
+        air.connect(0, 1);
+        air.connect(1, 2);
+        air.run(2000);
+        contacts(&mut air, &[(0, 1), (0, 2)]);
+        let now = air.now;
+        let g = air.r[0].group_create("nachbarn".into(), now);
+        join_via_invite(&mut air, &g, 0, 1);
+        join_via_invite(&mut air, &g, 0, 2);
+        let (now, kc) = (air.now, air.r[2].key());
+        // ben ist kein Admin
+        assert!(air.r[1].group_remove(g.clone(), kc.clone(), now).is_err());
+        air.r[0].group_remove(g.clone(), kc, now).unwrap();
+        let ev = air.run(6000);
+        assert!(ev[2].iter().any(|e| e.kind == RadioEventKind::GroupRemoved && e.group == g));
+        assert!(air.r[2].groups().is_empty());
+        assert_eq!(air.r[1].groups()[0].members.len(), 2);
+        let now = air.now;
+        air.r[0].group_send_text(g.clone(), "ohne cara".into(), now).unwrap();
+        let ev = air.run(6000);
+        assert!(ev[1].iter().any(|e| e.kind == RadioEventKind::GroupMessage && e.text == "ohne cara"));
+        assert!(ev[2].iter().all(|e| e.kind != RadioEventKind::GroupMessage));
+        // ben tritt aus
+        let now = air.now;
+        air.r[1].group_leave(g.clone(), now).unwrap();
+        air.run(6000);
+        assert!(air.r[1].groups().is_empty());
+        assert_eq!(air.r[0].groups()[0].members.len(), 1);
     }
 
     #[test]

@@ -840,6 +840,7 @@ class STr implements S {
         'Bayt (b)': 'Boyut ölçüsü. Bayt ne kadar azsa mesaj o kadar hızlı ulaşır.',
         'Teslimat': '~ Bekliyor: hâlâ telefonunda. > Yolda: başka bir cihaz taşıyor. >> Ulaştı: alıcının telefonunda. >>> Okundu: açıldı (paylaşıyorsa). x Ulaşmadı: 24 saat sonra bırakıldı. Geçmişi görmek için mesaja dokun.',
         'İnternet': 'Telefonda wifi ya da mobil veri varsa mesajlar ayrıca herkese açık aktarıcılar (internetteki aracılar) üzerinden gider. Alıcı çevrimdışıysa orada 24 saate kadar kalır. Acil çağrılar bölgedeki herkese de ulaşır.',
+        'Grup': 'Ortak bir anahtarla en fazla 16 kişi. Her üye davet edebilir; yöneticiler çıkarabilir. Telefonun son 7 günde kaçırılan mesajları diğerlerinden alır.',
       };
   @override
   List<String> get strengthWords => const ['zayıf', 'orta', 'güçlü'];
@@ -925,4 +926,60 @@ class STr implements S {
   String get logNetOff => 'İnternet kapalı';
   @override
   String logNet(int up, int total) => 'İnternet: $up/$total aktarıcı';
+  @override
+  String get groupTag => 'grup';
+  @override
+  String get groupInvite => 'Gruba davet';
+  @override
+  String members(int n) => '$n üye';
+  @override
+  String get groupOpen => 'Aç';
+  @override
+  String get groupJoin => 'Katıl';
+  @override
+  String logGroupRemoved(String who) => '$who seni bir gruptan çıkardı';
+  @override
+  String get newGroup => 'Yeni grup';
+  @override
+  String get groupName => 'Grup adı';
+  @override
+  String get groupInviteWho => 'Kimi davet edelim?';
+  @override
+  String get groupCreate => 'Kur';
+  @override
+  String get groupAdmin => 'Yönetici';
+  @override
+  String get groupInviteBtn => 'Davet et';
+  @override
+  String get groupLeave => 'Ayrıl';
+  @override
+  String groupLeaveAsk(String name) => '„$name“ grubundan ayrılsın mı? Geçmiş bu telefonda silinir.';
+  @override
+  String get makeAdmin => 'Yönetici yap';
+  @override
+  String get removeMember => 'Çıkar';
+  @override
+  String removeAsk(String who) => '$who gruptan çıkarılsın mı? Diğer herkes yeni bir anahtar alır.';
+  @override
+  String get groupRemovedNote => 'Artık bu grupta değilsin.';
+  @override
+  String get deleteChat => 'Sohbeti sil';
+  @override
+  String groupDelivered(int d, int n) => '$n kişiden $d kişiye ulaştı';
+  @override
+  String groupRead(int r, int n) => '$n kişiden $r kişi okudu';
+  @override
+  String get receiptNotYet => 'henüz değil';
+  @override
+  String get groupFull => 'Grup dolu (16).';
+  @override
+  String get groupNearbyHint => 'Henüz kişi değil mi? Yakındakileri buradan ekleyebilirsin – önce kodu karşılaştır.';
+  @override
+  String groupInvited(String who) => 'Davet $who kişisine gönderildi';
+  @override
+  String get groupNoContacts => 'Tüm kişiler zaten grupta.';
+  @override
+  String get groupCatchUp => 'Telefonun son 7 günde kaçırılan mesajları diğer üyelerden alır.';
+  @override
+  String get groupInfoSem => 'Grup üyeleri ve ayarları';
 }

@@ -482,4 +482,50 @@ void main() {
     await go(ChatStore.sosRepeat.inMilliseconds + 2000, step: 500);
     expect(sb.sos.single.count, 2);
   }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+
+  test('gruppe: einladen, beitreten, ben traegt mit ohne mitzulesen, x von n, entfernen', () async {
+    final air = LoopbackAir();
+    final anna = await phone(air, 'anna');
+    final ben = await phone(air, 'ben');
+    final cara = await phone(air, 'cara');
+    await run(air, [anna, ben, cara], 1500);
+    // anna und cara kennen sich (Code verglichen), dann nur noch ueber ben
+    anna.addContact(anna.nearby.firstWhere((n) => n.name == 'cara').key);
+    cara.addContact(cara.nearby.firstWhere((n) => n.name == 'anna').key);
+    air.separate(anna, cara);
+    await run(air, [anna, ben, cara], 500);
+
+    final g = anna.groupCreate('festival');
+    expect(anna.groups.single.admin, isTrue);
+    anna.groupInvite(g, 1);
+    var ev = await run(air, [anna, ben, cara], 3000);
+    final inv = ev[2].where((e) => e.kind == EvKind.message && e.attach?.kind == AttachKind.invite).single;
+    expect(inv.attach!.text, 'festival');
+    expect(inv.attach!.key, g);
+    expect(cara.groupJoin(inv.attach!), g);
+    ev = await run(air, [anna, ben, cara], 6000);
+    expect(anna.groups.single.members.length, 2, reason: 'caras beitritt kommt bei anna an');
+
+    final s = anna.groupSendText(g, 'wer bringt das zelt mit?');
+    expect(s.msgId, 1);
+    ev = await run(air, [anna, ben, cara], 6000);
+    final m = ev[2].where((e) => e.kind == EvKind.message && e.group == g).single;
+    expect(m.text, 'wer bringt das zelt mit?');
+    expect(m.from, anna.contacts.first.key);
+    expect(m.hops, 2);
+    expect(ev[1].where((e) => e.kind == EvKind.message), isEmpty, reason: 'ben ist nicht in der gruppe');
+    expect(anna.groupReceipts(g, 1).single.delivered, isTrue);
+    cara.groupMarkRead(g, m.from, m.msgId);
+    await run(air, [anna, ben, cara], 12000);
+    expect(anna.groupReceipts(g, 1).single.read, isTrue);
+
+    // anna entfernt cara: cara bekommt nichts mehr
+    anna.groupRemove(g, cara.contacts.first.key);
+    ev = await run(air, [anna, ben, cara], 6000);
+    expect(ev[2].any((e) => e.kind == EvKind.groupRemoved && e.group == g), isTrue);
+    expect(cara.groups, isEmpty);
+    anna.groupSendText(g, 'ohne cara');
+    ev = await run(air, [anna, ben, cara], 4000);
+    expect(ev[2].where((e) => e.kind == EvKind.message && e.group == g), isEmpty);
+  }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
 }

@@ -840,6 +840,7 @@ class SEnLower implements S {
         'byte (b)': 'a measure of size. the fewer bytes, the faster a message arrives.',
         'delivery': '~ waiting: still on your phone. > on the way: another device is carrying it. >> arrived: on the recipient\'s phone. >>> read: opened (if they share that). x not arrived: given up after 24 h. tap a message to see its history.',
         'internet': 'if the phone has wi-fi or mobile data, messages also go via public relays (go-betweens on the internet). they stay there up to 24 h in case the recipient is offline. emergency calls also reach everyone in the area.',
+        'group': 'up to 16 people sharing one key. every member can invite; admins can remove. your phone fetches missed messages from the last 7 days from the others.',
       };
   @override
   List<String> get strengthWords => const ['weak', 'medium', 'strong'];
@@ -925,4 +926,60 @@ class SEnLower implements S {
   String get logNetOff => 'internet off';
   @override
   String logNet(int up, int total) => 'internet: $up/$total relays';
+  @override
+  String get groupTag => 'group';
+  @override
+  String get groupInvite => 'invitation to a group';
+  @override
+  String members(int n) => n == 1 ? '1 member' : '$n members';
+  @override
+  String get groupOpen => 'open';
+  @override
+  String get groupJoin => 'join';
+  @override
+  String logGroupRemoved(String who) => 'removed from a group by $who';
+  @override
+  String get newGroup => 'new group';
+  @override
+  String get groupName => 'group name';
+  @override
+  String get groupInviteWho => 'who to invite?';
+  @override
+  String get groupCreate => 'create';
+  @override
+  String get groupAdmin => 'admin';
+  @override
+  String get groupInviteBtn => 'invite';
+  @override
+  String get groupLeave => 'leave';
+  @override
+  String groupLeaveAsk(String name) => 'leave "$name"? the history will be deleted on this phone.';
+  @override
+  String get makeAdmin => 'make admin';
+  @override
+  String get removeMember => 'remove';
+  @override
+  String removeAsk(String who) => 'remove $who from the group? everyone else gets a new key.';
+  @override
+  String get groupRemovedNote => 'you are no longer in this group.';
+  @override
+  String get deleteChat => 'delete chat';
+  @override
+  String groupDelivered(int d, int n) => 'arrived at $d of $n';
+  @override
+  String groupRead(int r, int n) => 'read by $r of $n';
+  @override
+  String get receiptNotYet => 'not yet';
+  @override
+  String get groupFull => 'the group is full (16).';
+  @override
+  String get groupNearbyHint => 'not a contact yet? you can add people nearby here – compare the code first.';
+  @override
+  String groupInvited(String who) => 'invitation sent to $who';
+  @override
+  String get groupNoContacts => 'all contacts are already in.';
+  @override
+  String get groupCatchUp => 'your phone fetches missed messages from the last 7 days from the other members.';
+  @override
+  String get groupInfoSem => 'group members and settings';
 }

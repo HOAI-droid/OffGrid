@@ -167,7 +167,7 @@ impl Sim {
     }
 
     /// Aktionen und Ereignisse eines Knotens abholen.
-    fn pump(&mut self, i: usize) {
+    pub fn pump(&mut self, i: usize) {
         for a in self.nodes[i].take_actions() {
             match a {
                 Action::Send { link, frame } => {
