@@ -89,55 +89,61 @@ class _SosScreenState extends State<SosScreen> {
     const colors = [Og.red, safeGreen, Og.amber, Og.amber];
     final alerts = widget.store.sos.where((a) => !a.mine && !a.ended).toList();
     final first = alerts.lastOrNull;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      OgHeader('! ${tr.notfallTitle}',
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OgHeader(
+          '! ${tr.notfallTitle}',
           color: Og.red,
           sub: Text(
-              ogUpper(tr.sosInNet(alerts.length)) +
-                  (first == null
-                      ? ''
-                      : ' · ${sosWho(first, widget.store)} · ${tr.sosCodes[first.attach.num.clamp(0, tr.sosCodes.length - 1)]} · ${sosWhere(first, widget.store)}'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis)),
-      Expanded(
-        child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+            ogUpper(tr.sosInNet(alerts.length)) +
+                (first == null
+                    ? ''
+                    : ' · ${sosWho(first, widget.store)} · ${tr.sosCodes[first.attach.num.clamp(0, tr.sosCodes.length - 1)]} · ${sosWhere(first, widget.store)}'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (var i = 0; i < colors.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: OgButton(
-                      tr.notfallTabs[i],
-                      color: page == i ? colors[i] : Og.text,
-                      selected: page == i,
-                      minHeight: 32,
-                      fontSize: 11,
-                      onTap: () => setState(() => page = i),
-                    ),
-                  ),
-                ],
+                Row(
+                  children: [
+                    for (var i = 0; i < colors.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      Expanded(
+                        child: OgButton(
+                          tr.notfallTabs[i],
+                          color: page == i ? colors[i] : Og.text,
+                          selected: page == i,
+                          minHeight: 32,
+                          fontSize: 11,
+                          onTap: () => setState(() => page = i),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: switch (page) {
+                    1 => SafePage(store: widget.store, device: widget.device),
+                    2 => PeoplePage(store: widget.store),
+                    3 => SearchPage(store: widget.store, device: widget.device),
+                    _ => _alarm(context),
+                  },
+                ),
+                const SizedBox(height: 8),
+                OgButton(tr.backBtn, onTap: widget.onCancel, color: Og.text, minHeight: 32, fontSize: 11),
               ],
             ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: switch (page) {
-                1 => SafePage(store: widget.store, device: widget.device),
-                2 => PeoplePage(store: widget.store),
-                3 => SearchPage(store: widget.store, device: widget.device),
-                _ => _alarm(context),
-              },
-            ),
-            const SizedBox(height: 8),
-            OgButton(tr.backBtn, onTap: widget.onCancel, color: Og.text, minHeight: 32, fontSize: 11),
-          ],
+          ),
         ),
-      ),
-      ),
-    ]);
+      ],
+    );
   }
 
   Widget _alarm(BuildContext context) {
@@ -147,7 +153,8 @@ class _SosScreenState extends State<SosScreen> {
     final sent = s.sosActive;
     // gesendet heisst: mindestens ein Geraet in Reichweite; sonst wartet das SOS
     final waiting = sent && !s.backend.connected;
-    final shown = note ??
+    final shown =
+        note ??
         (!_sentNow
             ? null
             : waiting
@@ -188,13 +195,15 @@ class _SosScreenState extends State<SosScreen> {
               builder: (context, f) {
                 final r = sent ? 1.0 : .55 + .45 * ((f % 10) / 10);
                 final c = waiting ? Og.amber : Og.red;
-                final (head, rest) = sosLines(busy
-                    ? '...'
-                    : waiting
-                    ? tr.sosWaiting
-                    : sent
-                    ? tr.sosSent
-                    : tr.sosIdle);
+                final (head, rest) = sosLines(
+                  busy
+                      ? '...'
+                      : waiting
+                      ? tr.sosWaiting
+                      : sent
+                      ? tr.sosSent
+                      : tr.sosIdle,
+                );
                 return SosBlock(color: c, alpha: r, filled: sent, head: head, rest: rest, hint: '[ ${ogUpper(tr.sosSendSem)} ]');
               },
             ),
@@ -202,7 +211,11 @@ class _SosScreenState extends State<SosScreen> {
         ),
         if (shown != null) ...[
           const SizedBox(height: 8),
-          Text(shown, textAlign: TextAlign.center, style: ogStyle(waiting ? 13 : 11, Og.amber, bold: waiting)),
+          Text(
+            shown,
+            textAlign: TextAlign.center,
+            style: ogStyle(waiting ? 13 : 11, Og.amber, bold: waiting),
+          ),
         ],
         const SizedBox(height: 10),
         OgButton(tr.buriedBtn, color: Og.text, minHeight: 32, fontSize: 11, onTap: busy ? null : _buried),
@@ -245,23 +258,40 @@ class SosTile extends StatelessWidget {
     final eta = await ogDialog<int>(
       context,
       tr.sosComeBtn,
-      (context, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(tr.sosComeTitle, style: ogStyle(12, Og.mid)),
-        const SizedBox(height: 10),
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final m in const [5, 15, 30, 60, 0])
-            SizedBox(
-              width: 92,
-              child: OgButton(m == 0 ? tr.sosEtaNone : tr.sosEta(m),
-                  color: a, minHeight: 34, fontSize: 11, onTap: () => Navigator.of(context).pop(m)),
-            ),
-        ]),
-        if (here != null) ...[
+      (context, set) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr.sosComeTitle, style: ogStyle(12, Og.mid)),
           const SizedBox(height: 10),
-          OgButton('${withPos ? '[x]' : '[ ]'} ${tr.sosComeWithPos}',
-              color: Og.mid, minHeight: 32, fontSize: 11, onTap: () => set(() => withPos = !withPos)),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final m in const [5, 15, 30, 60, 0])
+                SizedBox(
+                  width: 92,
+                  child: OgButton(
+                    m == 0 ? tr.sosEtaNone : tr.sosEta(m),
+                    color: a,
+                    minHeight: 34,
+                    fontSize: 11,
+                    onTap: () => Navigator.of(context).pop(m),
+                  ),
+                ),
+            ],
+          ),
+          if (here != null) ...[
+            const SizedBox(height: 10),
+            OgButton(
+              '${withPos ? '[x]' : '[ ]'} ${tr.sosComeWithPos}',
+              color: Og.mid,
+              minHeight: 32,
+              fontSize: 11,
+              onTap: () => set(() => withPos = !withPos),
+            ),
+          ],
         ],
-      ]),
+      ),
     );
     if (eta == null) return;
     store.comeTo(alert, eta, at: withPos && here != null ? (lat: here.lat, lon: here.lon) : null);
@@ -289,11 +319,12 @@ class SosTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('${ended ? 'ok' : '!!'} ${sosWho(alert, store)} · $what', style: ogStyle(13, col, bold: true)),
-          if (ended)
-            Text(tr.sosEnded(hhmm(DateTime.fromMillisecondsSinceEpoch(alert.endedS! * 1000))), style: ogStyle(11, safeGreen)),
+          if (ended) Text(tr.sosEnded(hhmm(DateTime.fromMillisecondsSinceEpoch(alert.endedS! * 1000))), style: ogStyle(11, safeGreen)),
           if (store.foundOf(x.key) case final f? when x.key.isNotEmpty)
-            Text(tr.searchFoundBy(store.whoKey(f.finder), hhmm(DateTime.fromMillisecondsSinceEpoch(f.timeS * 1000))),
-                style: ogStyle(11, safeGreen)),
+            Text(
+              tr.searchFoundBy(store.whoKey(f.finder), hhmm(DateTime.fromMillisecondsSinceEpoch(f.timeS * 1000))),
+              style: ogStyle(11, safeGreen),
+            ),
           Text(sosWhere(alert, store), style: ogStyle(12, Og.text)),
           Text(
             '${hhmm(alert.at)} · ${inMinutes(alert.at, now)}'
@@ -323,21 +354,30 @@ class SosTile extends StatelessWidget {
           if (!alert.mine && !ended && x.key.isNotEmpty) ...[
             if (mine != null) Text(tr.sosYouComing(_eta(mine)), style: ogStyle(11, safeGreen)),
             const SizedBox(height: 6),
-            Row(children: [
-              Expanded(
-                child: OgButton(mine == null ? tr.sosComeBtn : tr.sosComeChange,
-                    color: safeGreen, filled: mine == null, minHeight: 34, fontSize: 11, onTap: () => _come(context)),
-              ),
-              const SizedBox(width: 6),
-              Expanded(child: OgButton(tr.sosReplyBtn, color: Og.red, minHeight: 34, fontSize: 11, onTap: _reply)),
-              if (x.accM < sosNoFixAcc * .9) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: OgButton(
+                    mine == null ? tr.sosComeBtn : tr.sosComeChange,
+                    color: safeGreen,
+                    filled: mine == null,
+                    minHeight: 34,
+                    fontSize: 11,
+                    onTap: () => _come(context),
+                  ),
+                ),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: OgButton(tr.sosMapBtn,
-                      color: Og.mid, minHeight: 34, fontSize: 11, onTap: () => store.showOnMap(x.lat, x.lon)),
+                  child: OgButton(tr.sosReplyBtn, color: Og.red, minHeight: 34, fontSize: 11, onTap: _reply),
                 ),
+                if (x.accM < sosNoFixAcc * .9) ...[
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: OgButton(tr.sosMapBtn, color: Og.mid, minHeight: 34, fontSize: 11, onTap: () => store.showOnMap(x.lat, x.lon)),
+                  ),
+                ],
               ],
-            ]),
+            ),
           ],
         ],
       ),
@@ -388,81 +428,102 @@ class _SafePageState extends State<SafePage> {
     final s = widget.store;
     final mine = s.mySafe;
     final seeking = s.seekingMe;
-    final w = (MediaQuery.sizeOf(context).width - 32 - 6) / 2;
-    return ListView(children: [
-      Text(tr.safeTitle, style: ogStyle(OgType.big, safeGreen, bold: true)),
-      const SizedBox(height: 6),
-      Text(tr.safeInfo, style: ogStyle(11, Og.mid)),
-      if (seeking != null) ...[
-        const SizedBox(height: 8),
-        Text('?? ${tr.seekingYou(seeking.query)}', style: ogStyle(12, Og.amber, bold: true)),
-      ],
-      const SizedBox(height: 10),
-      Wrap(spacing: 6, runSpacing: 6, children: [
-        for (var i = 0; i < tr.safeStatus.length; i++)
-          SizedBox(
-            width: i == tr.safeStatus.length - 1 ? w * 2 + 6 : w,
-            child: OgButton(tr.safeStatus[i],
-                color: safeGreen, filled: status == i, minHeight: 34, fontSize: 11, onTap: () => setState(() => status = i)),
+    // Seite 16 + Block 12 + Rahmen 1, je Seite
+    final w = (MediaQuery.sizeOf(context).width - 32 - 26 - 6) / 2;
+    return ListView(
+      children: [
+        HatchPanel(
+          title: tr.safeTitle,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(tr.safeInfo, style: ogStyle(11, Og.mid)),
+              if (seeking != null) ...[
+                const SizedBox(height: 8),
+                Text('?? ${tr.seekingYou(seeking.query)}', style: ogStyle(12, Og.amber, bold: true)),
+              ],
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (var i = 0; i < tr.safeStatus.length; i++)
+                    SizedBox(
+                      width: i == tr.safeStatus.length - 1 ? w * 2 + 6 : w,
+                      child: OgButton(
+                        tr.safeStatus[i],
+                        color: status == i ? safeGreen : Og.text,
+                        selected: status == i,
+                        minHeight: 34,
+                        fontSize: 11,
+                        onTap: () => setState(() => status = i),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(child: Text('${tr.safePeople}: ${tr.safePeopleN(people)}', style: ogStyle(12, Og.text))),
+                  _step('-', () => setState(() => people = (people - 1).clamp(0, 255))),
+                  const SizedBox(width: 6),
+                  _step('+', () => setState(() => people = (people + 1).clamp(0, 255))),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(tr.safeName, style: ogStyle(11, Og.dim)),
+              TextField(
+                controller: name,
+                maxLength: 24,
+                style: ogStyle(13, Og.bright),
+                cursorColor: safeGreen,
+                decoration: InputDecoration(
+                  isDense: true,
+                  prefixText: '> ',
+                  prefixStyle: ogStyle(13, safeGreen),
+                  border: InputBorder.none,
+                  counterText: '',
+                ),
+              ),
+              const SizedBox(height: 4),
+              Semantics(
+                toggled: withPos,
+                child: InkWell(
+                  onTap: () => setState(() => withPos = !withPos),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text('[${withPos ? 'x' : ' '}] ${tr.safeWithPos}', style: ogStyle(12, withPos ? safeGreen : Og.mid)),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              OgButton(busy ? '...' : tr.safeSend, color: safeGreen, onTap: _send),
+            ],
           ),
-      ]),
-      const SizedBox(height: 10),
-      Row(children: [
-        Expanded(child: Text('${tr.safePeople}: ${tr.safePeopleN(people)}', style: ogStyle(12, Og.text))),
-        _step('-', () => setState(() => people = (people - 1).clamp(0, 255))),
-        const SizedBox(width: 6),
-        _step('+', () => setState(() => people = (people + 1).clamp(0, 255))),
-      ]),
-      const SizedBox(height: 8),
-      Text(tr.safeName, style: ogStyle(11, Og.dim)),
-      TextField(
-        controller: name,
-        maxLength: 24,
-        style: ogStyle(13, Og.bright),
-        cursorColor: safeGreen,
-        decoration: InputDecoration(
-          isDense: true,
-          prefixText: '> ',
-          prefixStyle: ogStyle(13, safeGreen),
-          border: InputBorder.none,
-          counterText: '',
         ),
-      ),
-      const SizedBox(height: 4),
-      Semantics(
-        toggled: withPos,
-        child: InkWell(
-          onTap: () => setState(() => withPos = !withPos),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text('[${withPos ? 'x' : ' '}] ${tr.safeWithPos}', style: ogStyle(12, withPos ? safeGreen : Og.mid)),
-          ),
-        ),
-      ),
-      const SizedBox(height: 6),
-      OgButton(busy ? '...' : tr.safeSend, color: safeGreen, filled: true, onTap: _send),
-      if (mine != null) ...[
-        const SizedBox(height: 8),
-        Text(tr.safeSent(hhmm(mine.time)), style: ogStyle(11, Og.dim)),
-        SafeTile(safe: mine, store: s),
+        if (mine != null) ...[
+          const SizedBox(height: 8),
+          Text(tr.safeSent(hhmm(mine.time)), style: ogStyle(11, Og.dim)),
+          SafeTile(safe: mine, store: s),
+        ],
       ],
-    ]);
+    );
   }
 
   Widget _step(String t, VoidCallback onTap) => Semantics(
-        button: true,
-        label: '${tr.safePeople} $t',
-        child: InkWell(
-          onTap: onTap,
-          child: Container(
-            width: 40,
-            height: 34,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(border: Border.all(color: safeGreen.o(.4))),
-            child: Text(t, style: ogStyle(14, safeGreen, bold: true)),
-          ),
-        ),
-      );
+    button: true,
+    label: '${tr.safePeople} $t',
+    child: InkWell(
+      onTap: onTap,
+      child: Container(
+        width: 40,
+        height: 34,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(border: Border.all(color: safeGreen.o(.4))),
+        child: Text(t, style: ogStyle(14, safeGreen, bold: true)),
+      ),
+    ),
+  );
 }
 
 /// Sicherheitsmeldungen im Netz; Suche filtert hier und fragt das Netz.
@@ -493,40 +554,47 @@ class _PeoplePageState extends State<PeoplePage> {
   Widget build(BuildContext context) {
     final s = widget.store;
     final t = q.text.trim();
-    final list = t.length < 2 ? s.safes : [for (final a in s.safes) if (ChatStore.nameMatches(a.text, t)) a];
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      TextField(
-        controller: q,
-        maxLength: 24,
-        style: ogStyle(13, Og.bright),
-        cursorColor: Og.amber,
-        onChanged: (_) => setState(() => note = null),
-        onSubmitted: (_) => _seek(),
-        decoration: InputDecoration(
-          isDense: true,
-          hintText: tr.seekHint,
-          hintStyle: ogStyle(13, Og.faint),
-          prefixText: '? ',
-          prefixStyle: ogStyle(13, Og.amber),
-          border: InputBorder.none,
-          counterText: '',
+    final list = t.length < 2
+        ? s.safes
+        : [
+            for (final a in s.safes)
+              if (ChatStore.nameMatches(a.text, t)) a,
+          ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: q,
+          maxLength: 24,
+          style: ogStyle(13, Og.bright),
+          cursorColor: Og.amber,
+          onChanged: (_) => setState(() => note = null),
+          onSubmitted: (_) => _seek(),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: tr.seekHint,
+            hintStyle: ogStyle(13, Og.faint),
+            prefixText: '? ',
+            prefixStyle: ogStyle(13, Og.amber),
+            border: InputBorder.none,
+            counterText: '',
+          ),
         ),
-      ),
-      const SizedBox(height: 6),
-      OgButton(tr.seekSend, color: Og.amber, minHeight: 36, onTap: _seek),
-      if (note != null) ...[
         const SizedBox(height: 6),
-        Text(note!, style: ogStyle(11, Og.amber)),
+        OgButton(tr.seekSend, color: Og.amber, minHeight: 36, onTap: _seek),
+        if (note != null) ...[const SizedBox(height: 6), Text(note!, style: ogStyle(11, Og.amber))],
+        const SizedBox(height: 10),
+        Text(tr.safeInNet(list.length), style: ogStyle(11, Og.dim)),
+        Expanded(
+          child: ListView(
+            children: [
+              if (list.isEmpty) Text(tr.none, style: ogStyle(12, Og.faint)),
+              for (final a in list) SafeTile(safe: a, store: s),
+            ],
+          ),
+        ),
       ],
-      const SizedBox(height: 10),
-      Text(tr.safeInNet(list.length), style: ogStyle(11, Og.dim)),
-      Expanded(
-        child: ListView(children: [
-          if (list.isEmpty) Text(tr.none, style: ogStyle(12, Og.faint)),
-          for (final a in list) SafeTile(safe: a, store: s),
-        ]),
-      ),
-    ]);
+    );
   }
 }
 
@@ -541,7 +609,11 @@ class SafeTile extends StatelessWidget {
     final a = safe;
     final peer = store.safePeer[a.key] ?? 0;
     final mine = a.key == store.mySafeKey;
-    final who = mine ? tr.you : peer > 0 ? store.backend.contacts[peer].handle : '';
+    final who = mine
+        ? tr.you
+        : peer > 0
+        ? store.backend.contacts[peer].handle
+        : '';
     final st = tr.safeStatus[a.num.clamp(0, tr.safeStatus.length - 1)];
     final where = a.accM > 0 ? distanceFrom(store, a.lat, a.lon) : '';
     final c = a.num == 4 ? Og.amber : safeGreen;
@@ -549,17 +621,17 @@ class SafeTile extends StatelessWidget {
       margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(border: Border.all(color: c.o(mine ? .3 : .6))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('ok ${a.text} · $st', style: ogStyle(13, c, bold: true)),
-        Text(
-            [
-              tr.safePeopleN(a.choice),
-              if (where.isNotEmpty) '~$where',
-              if (who.isNotEmpty) who,
-            ].join(' · '),
-            style: ogStyle(12, Og.text)),
-        Text('${hhmm(a.time)} · ${inMinutes(a.time, store.clock())}', style: ogStyle(10, Og.dim)),
-      ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('ok ${a.text} · $st', style: ogStyle(13, c, bold: true)),
+          Text(
+            [tr.safePeopleN(a.choice), if (where.isNotEmpty) '~$where', if (who.isNotEmpty) who].join(' · '),
+            style: ogStyle(12, Og.text),
+          ),
+          Text('${hhmm(a.time)} · ${inMinutes(a.time, store.clock())}', style: ogStyle(10, Og.dim)),
+        ],
+      ),
     );
   }
 }
@@ -601,15 +673,15 @@ class SosBlock extends StatelessWidget {
       child: CustomPaint(
         painter: _CornerFrame(fg.o(.7)),
         child: Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(head, textAlign: TextAlign.center, style: ogStyle(OgType.big, fg, bold: true)),
-            if (rest.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(rest, textAlign: TextAlign.center, style: ogStyle(12, fg)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(head, textAlign: TextAlign.center, style: ogStyle(OgType.big, fg, bold: true)),
+              if (rest.isNotEmpty) ...[const SizedBox(height: 6), Text(rest, textAlign: TextAlign.center, style: ogStyle(12, fg))],
+              const SizedBox(height: 4),
+              Text(hint, textAlign: TextAlign.center, style: ogStyle(11, fg.o(.85))),
             ],
-            const SizedBox(height: 4),
-            Text(hint, textAlign: TextAlign.center, style: ogStyle(11, fg.o(.85))),
-          ]),
+          ),
         ),
       ),
     );

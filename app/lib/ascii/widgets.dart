@@ -154,15 +154,22 @@ class HatchPanel extends StatelessWidget {
     this.title,
     this.color,
     this.padding,
+    this.decode = true,
   });
   final Widget child;
   final String? title;
   final Color? color;
   final EdgeInsets? padding;
 
+  /// Titel einblenden (aus, wo nichts animiert werden soll: Verschuettet-Modus).
+  final bool decode;
+
   @override
   Widget build(BuildContext context) {
     final c = color;
+    // wie in der Vorlage: kein graues Feld, nur der duenne Rahmen; farbige
+    // Bloecke (Peilen, Hinweise) leicht getoent
+    final fill = c == null ? Og.bg : Color.alphaBlend(c.o(.08), Og.bg);
     return Padding(
       padding: const EdgeInsets.only(top: 9, bottom: 4),
       child: Stack(
@@ -171,28 +178,30 @@ class HatchPanel extends StatelessWidget {
           Container(
             width: double.infinity,
             decoration: BoxDecoration(
-              color: c == null ? Og.panel : Color.alphaBlend(c.o(.05), Og.panel),
-              border: Border.all(color: c?.o(.7) ?? Og.frame),
+              color: c == null ? null : fill,
+              border: Border.all(color: c?.o(.8) ?? Og.frame),
             ),
-            padding: padding ?? const EdgeInsets.fromLTRB(12, 16, 12, 10),
+            padding: padding ?? const EdgeInsets.fromLTRB(12, 14, 12, 10),
             child: child,
           ),
           if (title != null)
             Positioned(
-              left: 10,
-              top: -9,
+              left: 12,
+              top: -8,
               child: Container(
                 // oben Grund, unten Flaeche: der Rahmen laeuft "durch" den Titel
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Og.bg, Og.bg, c == null ? Og.panel : Color.alphaBlend(c.o(.05), Og.panel), c == null ? Og.panel : Color.alphaBlend(c.o(.05), Og.panel)],
+                    colors: [Og.bg, Og.bg, fill, fill],
                     stops: const [0, .5, .5, 1],
                   ),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: DecodeText(ogUpper(title!), style: ogStyle(12, c ?? Og.bright), speed: 2),
+                child: decode
+                    ? DecodeText(ogUpper(title!), style: ogStyle(12, c ?? Og.bright), speed: 2)
+                    : Text(ogUpper(title!), style: ogStyle(12, c ?? Og.bright)),
               ),
             ),
         ],
@@ -241,7 +250,7 @@ class OgButton extends StatelessWidget {
           constraints: BoxConstraints(minHeight: minHeight < 48 ? 48 : minHeight),
           alignment: Alignment.center,
           child: Container(
-            constraints: BoxConstraints(minHeight: minHeight < 30 ? 30 : minHeight),
+            constraints: BoxConstraints(minHeight: minHeight.clamp(30, 36).toDouble()),
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(

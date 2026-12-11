@@ -22,8 +22,10 @@ const _mesh = r'''
 void main() {
   testWidgets('banner', (t) async {
     final l = FontLoader(Og.font)
-      ..addFont(rootBundle.load('assets/fonts/JetBrainsMonoNL-Regular.ttf'))
-      ..addFont(rootBundle.load('assets/fonts/JetBrainsMonoNL-Bold.ttf'));
+      ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-Regular.ttf'))
+    ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-Light.ttf'))
+    ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-ExtraBold.ttf'))
+      ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-Bold.ttf'));
     await l.load();
     t.view.physicalSize = const Size(1280, 640);
     t.view.devicePixelRatio = 1;

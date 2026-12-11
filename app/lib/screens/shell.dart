@@ -139,7 +139,7 @@ class NavBar extends StatelessWidget {
             alignment: Alignment.center,
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(text, maxLines: 1, softWrap: false, style: ogStyle(12, on || i == 4 ? color : Og.mid, bold: on)),
+              child: Text(text, maxLines: 1, softWrap: false, style: ogStyle(11, on || i == 4 ? color : Og.text)),
             ),
           ),
         ),
@@ -318,12 +318,15 @@ class SosBanner extends StatelessWidget {
           child: Frames(
             builder: (context, f) => Container(
               width: double.infinity,
-              color: f % 10 < 5 ? Og.red : Og.red.o(.8),
+              decoration: BoxDecoration(
+                color: Color.alphaBlend(Og.red.o(f % 10 < 5 ? .22 : .16), Og.bg),
+                border: Border(bottom: BorderSide(color: Og.red.o(.6))),
+              ),
               padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 6, 12, 6),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('!! SOS  ${sosWho(alert, store)} · ${tr.sosCodes[alert.attach.num.clamp(0, tr.sosCodes.length - 1)]}',
-                    style: ogStyle(13, Og.bg, bold: true)),
-                Text('${sosWhere(alert, store)} · ${tr.hops(alert.hops)} · ${tr.tap}', style: ogStyle(11, Og.bg)),
+                    style: ogStyle(12, Og.red, bold: true)),
+                Text('${sosWhere(alert, store)} · ${tr.hops(alert.hops)} · ${tr.tap}', style: ogStyle(11, Og.red.o(.85))),
               ]),
             ),
           ),
@@ -347,10 +350,15 @@ class RadioBar extends StatelessWidget {
       child: Container(
         width: double.infinity,
         // Fehler rot; im Browser "bitte waehlen" gelb (kein Fehler, ein Schritt)
-        color: issue == RadioIssue.pick ? Og.amber : Og.red,
+        decoration: BoxDecoration(
+          color: Color.alphaBlend((issue == RadioIssue.pick ? Og.amber : Og.red).o(.18), Og.bg),
+          border: Border(bottom: BorderSide(color: (issue == RadioIssue.pick ? Og.amber : Og.red).o(.6))),
+        ),
         padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 8, 8, 8),
         child: Row(children: [
-          Expanded(child: Text(tr.radioIssues[issue.index], style: ogStyle(13, Og.bg, bold: true, height: 1.3))),
+          Expanded(
+              child: Text(tr.radioIssues[issue.index],
+                  style: ogStyle(12, issue == RadioIssue.pick ? Og.amber : Og.red, bold: true, height: 1.3))),
           if (fix.isNotEmpty) ...[
             const SizedBox(width: 8),
             Semantics(
@@ -361,8 +369,8 @@ class RadioBar extends StatelessWidget {
                   constraints: const BoxConstraints(minHeight: 44, minWidth: 64),
                   alignment: Alignment.center,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(color: Og.bg, border: Border.all(color: Og.bg)),
-                  child: Text(fix, style: ogStyle(13, issue == RadioIssue.pick ? Og.amber : Og.red, bold: true)),
+                  decoration: BoxDecoration(border: Border.all(color: issue == RadioIssue.pick ? Og.amber : Og.red)),
+                  child: Text(ogUpper(fix), style: ogStyle(12, issue == RadioIssue.pick ? Og.amber : Og.red)),
                 ),
               ),
             ),
@@ -400,10 +408,13 @@ class EnduranceHintBanner extends StatelessWidget {
         container: true,
         child: Container(
           width: double.infinity,
-          color: Og.amber,
+          decoration: BoxDecoration(
+            color: Color.alphaBlend(Og.amber.o(.16), Og.bg),
+            border: Border(bottom: BorderSide(color: Og.amber.o(.6))),
+          ),
           padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 8, 4, 8),
           child: Row(children: [
-            Expanded(child: Text(tr.enduranceHint, style: ogStyle(13, Og.bg, bold: true, height: 1.3))),
+            Expanded(child: Text(tr.enduranceHint, style: ogStyle(12, Og.amber, height: 1.3))),
             const SizedBox(width: 8),
             Semantics(
               button: true,
@@ -413,8 +424,8 @@ class EnduranceHintBanner extends StatelessWidget {
                   constraints: const BoxConstraints(minHeight: 44, minWidth: 64),
                   alignment: Alignment.center,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
-                  color: Og.bg,
-                  child: Text(tr.switchOn, style: ogStyle(13, Og.amber, bold: true)),
+                  decoration: BoxDecoration(border: Border.all(color: Og.amber)),
+                  child: Text(ogUpper(tr.switchOn), style: ogStyle(12, Og.amber)),
                 ),
               ),
             ),
@@ -426,7 +437,7 @@ class EnduranceHintBanner extends StatelessWidget {
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
                   alignment: Alignment.center,
-                  child: Text('x', style: ogStyle(14, Og.bg, bold: true)),
+                  child: Text('x', style: ogStyle(14, Og.amber, bold: true)),
                 ),
               ),
             ),
@@ -450,11 +461,14 @@ class SeekBanner extends StatelessWidget {
           onTap: onTap,
           child: Container(
             width: double.infinity,
-            color: Og.amber,
+            decoration: BoxDecoration(
+              color: Color.alphaBlend(Og.amber.o(.16), Og.bg),
+              border: Border(bottom: BorderSide(color: Og.amber.o(.6))),
+            ),
             padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 6, 12, 6),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('?? ${tr.seekingYou(query)}', style: ogStyle(13, Og.bg, bold: true)),
-              Text(tr.seekingYouAct, style: ogStyle(11, Og.bg)),
+              Text('?? ${tr.seekingYou(query)}', style: ogStyle(12, Og.amber, bold: true)),
+              Text(tr.seekingYouAct, style: ogStyle(11, Og.amber.o(.85))),
             ]),
           ),
         ),

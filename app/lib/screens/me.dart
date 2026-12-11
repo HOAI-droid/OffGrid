@@ -284,7 +284,7 @@ class ProtectPanel extends StatelessWidget {
               if (i > 0) const SizedBox(width: 6),
               Expanded(
                 child: OgButton(tr.protectModes[i],
-                    color: colors[i] ?? a, filled: mode == i, minHeight: 34, fontSize: 11, onTap: () => store.setProtect(i)),
+                    color: mode == i ? colors[i] ?? a : Og.text, selected: mode == i, minHeight: 34, fontSize: 11, onTap: () => store.setProtect(i)),
               ),
             ],
           ],
@@ -344,7 +344,7 @@ class _CalcStartState extends State<CalcStart> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        OgButton(tr.calcBtn, color: a, minHeight: 38, filled: open, onTap: () => setState(() => open = !open)),
+        OgButton(tr.calcBtn, color: a, minHeight: 38, selected: open, onTap: () => setState(() => open = !open)),
         if (open) ...[
           const SizedBox(height: 6),
           Text(tr.calcInfo, style: ogStyle(10, Og.dim)),

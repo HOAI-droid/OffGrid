@@ -21,7 +21,7 @@ class Og {
   static const line = Color(0xFF3A423D);
   static const red = Color(0xFFFF5F56);
   static const amber = Color(0xFFFFB347);
-  static const font = 'JetBrainsMonoNL';
+  static const font = 'JetBrainsMono';
 
   /// Akzentfarben zum Umschalten (wie im Prototyp).
   static const accents = <String, Color>{

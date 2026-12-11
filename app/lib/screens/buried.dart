@@ -7,6 +7,7 @@ import '../ascii/widgets.dart';
 import '../backend/backend.dart';
 import '../backend/device.dart';
 import '../l10n/strings.dart';
+import 'shell.dart' show OgHeader;
 
 /// Verschuettet-Modus: fast schwarzer Bildschirm ohne Animationen (OLED
 /// verbraucht fuer Schwarz kaum Strom), nur das Noetigste in gedaempften
@@ -56,40 +57,61 @@ class _BuriedScreenState extends State<BuriedScreen> {
         : tr.buriedBattery(b.level!, tr.duration(left.inHours ~/ 24, left.inHours % 24), b.measuredDrain != null);
     return ColoredBox(
       color: const Color(0xFF000000),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(tr.buriedTitle, style: ogStyle(18, red, bold: true)),
-              const SizedBox(height: 14),
-              Text(tr.buriedBeacon, style: ogStyle(12, text)),
-              const SizedBox(height: 4),
-              Text(tr.buriedSent(b.sent, b.last == null ? '--:--' : hhmm(b.last!)), style: ogStyle(12, text)),
-              Text(tr.buriedNext(hhmm(b.next)), style: ogStyle(12, dim)),
-              const SizedBox(height: 4),
-              Text(bat, style: ogStyle(12, text)),
-              const SizedBox(height: 18),
-              for (final t in tr.buriedTips)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text('· $t', style: ogStyle(11, dim)),
-                ),
-              const Spacer(),
-              OgButton(tr.buriedSendNow, color: red, minHeight: 40, onTap: s.buriedSendNow),
-              const SizedBox(height: 10),
-              Semantics(
-                button: true,
-                label: tr.buriedStop,
-                child: GestureDetector(
-                  onLongPress: s.stopBuried,
-                  child: OgButton(tr.buriedStop, color: dim, minHeight: 40, onTap: () {}),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          OgHeader('> ${tr.buriedTitle}', color: red),
+          Expanded(
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                      decoration: BoxDecoration(
+                        color: red.o(.12),
+                        border: Border.all(color: red, width: 1.5),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text('!! ${ogUpper(tr.buriedTitle)} !!', style: ogStyle(14, red, bold: true)),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(tr.buriedBeacon, style: ogStyle(12, text)),
+                    const SizedBox(height: 6),
+                    Text(tr.buriedSent(b.sent, b.last == null ? '--:--' : hhmm(b.last!)), style: ogStyle(12, text)),
+                    Text(tr.buriedNext(hhmm(b.next)), style: ogStyle(12, dim)),
+                    const SizedBox(height: 10),
+                    HatchPanel(
+                      title: tr.enduranceTitle,
+                      decode: false,
+                      child: Text(bat, style: ogStyle(12, text)),
+                    ),
+                    const SizedBox(height: 12),
+                    for (final t in tr.buriedTips)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text('- $t', style: ogStyle(11, dim)),
+                      ),
+                    const Spacer(),
+                    OgButton(tr.buriedSendNow, color: red, minHeight: 40, onTap: s.buriedSendNow),
+                    const SizedBox(height: 10),
+                    Semantics(
+                      button: true,
+                      label: tr.buriedStop,
+                      child: GestureDetector(
+                        onLongPress: s.stopBuried,
+                        child: OgButton(tr.buriedStop, color: dim, minHeight: 40, onTap: () {}),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

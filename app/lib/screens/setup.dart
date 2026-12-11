@@ -113,7 +113,8 @@ class LangPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = OgScope.of(context).accent;
-    Widget chip(Lang? l, String label) {
+    // wie in der Vorlage: Ankreuzliste, zweispaltig, die Wahl mit "> [x]"
+    Widget row(Lang? l, String label) {
       final sel = l == lang;
       return Semantics(
         button: true,
@@ -121,17 +122,31 @@ class LangPicker extends StatelessWidget {
         child: InkWell(
           onTap: () => onPick(l),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-            decoration: BoxDecoration(
-              color: sel ? a.o(.14) : null,
-              border: Border.all(color: sel ? a : a.o(.25)),
+            constraints: const BoxConstraints(minHeight: 48),
+            alignment: Alignment.centerLeft,
+            child: Text(
+              '${sel ? '>' : ' '} [${sel ? 'x' : ' '}] $label',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: ogStyle(12, sel ? a : Og.text),
             ),
-            child: Text(sel ? '> $label' : label, style: ogStyle(12, sel ? Og.bright : Og.mid)),
           ),
         ),
       );
     }
 
-    return Wrap(spacing: 6, runSpacing: 6, children: [chip(null, tr.languageAuto), for (final l in Lang.values) chip(l, l.label)]);
+    final items = [row(null, tr.languageAuto), for (final l in Lang.values) row(l, l.label)];
+    final half = (items.length + 1) ~/ 2;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: items.sublist(0, half)),
+        ),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: items.sublist(half)),
+        ),
+      ],
+    );
   }
 }

@@ -246,9 +246,12 @@ class _MapScreenState extends State<MapScreen> {
         else if (sel != null)
           _Info(m: sel, store: s, onClose: () => ctl.select(null))
         else
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Text(tr.markHint, style: ogStyle(10, Og.dim)),
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(10, 4, 10, 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(color: Og.panel, border: Border.all(color: Og.frame)),
+            child: Text(tr.markHint, textAlign: TextAlign.center, style: ogStyle(11, Og.text)),
           ),
       ],
     );

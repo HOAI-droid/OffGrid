@@ -29,8 +29,10 @@ import 'fake_backend.dart';
 
 Future<void> loadFonts() async {
   final l = FontLoader(Og.font)
-    ..addFont(rootBundle.load('assets/fonts/JetBrainsMonoNL-Regular.ttf'))
-    ..addFont(rootBundle.load('assets/fonts/JetBrainsMonoNL-Bold.ttf'));
+    ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-Regular.ttf'))
+    ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-Light.ttf'))
+    ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-ExtraBold.ttf'))
+    ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-Bold.ttf'));
   await l.load();
 }
 

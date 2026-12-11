@@ -426,7 +426,7 @@ class _SharePanelState extends State<SharePanel> {
           Text(tr.shareInfo, style: ogStyle(11, Og.mid, height: 1.35)),
           const SizedBox(height: 8),
           if (s == null)
-            OgButton(busy ? '...' : '[ ${tr.shareTitle} ]', filled: true, onTap: busy ? null : _start)
+            OgButton(busy ? '...' : '[ ${tr.shareTitle} ]', onTap: busy ? null : _start)
           else ...[
             if (ShareNative.android && hs == null)
               OgButton(busy ? '...' : tr.shareHotspot, onTap: busy ? null : _hotspot),

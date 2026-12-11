@@ -7,6 +7,7 @@ import 'finders.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:offgrid/ascii/theme.dart';
+import 'package:offgrid/ascii/widgets.dart' show DecodeText;
 import 'package:offgrid/backend/backend.dart';
 import 'package:offgrid/backend/device.dart';
 import 'package:offgrid/backend/direction.dart';
@@ -143,7 +144,8 @@ void main() {
     device.compass.add(0);
     await t.pump(const Duration(milliseconds: 300));
     expect(findText(tr.peilStart), findsOneWidget);
-    expect(findText('peilen: OG5A2101'), findsOneWidget);
+    // Blocktitel (wird eingeblendet): Zieltext pruefen
+    expect(find.byWidgetPredicate((w) => w is DecodeText && w.text.toLowerCase() == 'peilen: og5a2101'), findsOneWidget);
     expect(findTextContaining('signal mittel · -74 dBm'), findsOneWidget, reason: 'staerke direkt unter dem pfeil');
     await t.tap(findText(tr.peilStartBtn));
     await t.pump();
