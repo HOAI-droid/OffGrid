@@ -87,6 +87,7 @@ class _BuriedScreenState extends State<BuriedScreen> {
                     HatchPanel(
                       title: tr.enduranceTitle,
                       decode: false,
+                      variant: OgBox.neutral,
                       child: Text(bat, style: ogStyle(12, text)),
                     ),
                     const SizedBox(height: 12),

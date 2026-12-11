@@ -283,7 +283,7 @@ void main() {
     await t.pumpAndSettle(const Duration(milliseconds: 100));
     final poll = store.of(2).last;
     expect(poll.attach!.options, ['ja', 'nein', 'spaeter']);
-    await t.tap(findTextContaining('a) ja'));
+    await t.tap(findTextContaining('[a] ja'));
     await t.pump();
     expect(poll.votes[0], 0);
     store.tick(4000); // anna stimmt ab (fake: antwort 2 % 3)
@@ -336,13 +336,13 @@ void main() {
     await t.tap(inDialog(findText('+')).first);
     await t.tap(inDialog(findText('+')).first);
     await t.pump();
-    expect(inDialog(findText('#####.......')), findsOneWidget);
+    expect(inDialog(findText('■■■■■·······')), findsOneWidget);
     final hard = b2s(store.backend.photo(fakePhotoPixels(), 320, 240, cols: 64, contrast: 1.5).shades);
     expect(hard, isNot(soft));
-    await t.tap(inDialog(findText('#####.......')));
+    await t.tap(inDialog(findText('■■■■■·······')));
     await t.pump();
-    expect(inDialog(findText('##..........')), findsNWidgets(1));
-    expect(inDialog(findText('######......')), findsOneWidget, reason: 'helligkeit in der mitte');
+    expect(inDialog(findText('■■··········')), findsNWidgets(1));
+    expect(inDialog(findText('■■■■■■······')), findsOneWidget, reason: 'helligkeit in der mitte');
     // ansicht: punkte (standard) oder ascii; das punktbild ist kleiner
     expect(inDialog(findText('[punkte]')), findsOneWidget);
     final dotBytes = findTextContaining(' b auf dem funk').evaluate().single.widget as Text;

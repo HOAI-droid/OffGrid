@@ -57,7 +57,7 @@ class _SetupScreenState extends State<SetupScreen> {
         Expanded(
           child: SafeArea(
             top: false,
-            child: ListView(padding: const EdgeInsets.all(14), children: children),
+            child: ListView(padding: OgSp.page, children: children),
           ),
         ),
       ],

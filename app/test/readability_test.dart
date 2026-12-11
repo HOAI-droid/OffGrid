@@ -44,12 +44,16 @@ void main() {
     expect(ogStyle(12, Og.faint).color, Og.dim, reason: 'text in faint wird dim');
   });
 
-  test('vier schriftstufen, nichts unter 13', () {
+  test('schriftskala des design-systems, nichts unter 10', () {
     for (final s in <double>[9, 10, 11, 12, 13, 14, 15, 18, 22]) {
       final got = ogStyle(s, Og.text).fontSize!;
-      expect(got, greaterThanOrEqualTo(OgType.small), reason: '$s');
-      expect([OgType.small, OgType.body, OgType.title, OgType.big], contains(got), reason: '$s');
+      expect(got, greaterThanOrEqualTo(OgType.micro), reason: '$s');
+      expect(OgType.all, contains(got), reason: '$s');
     }
+    expect(ogTitle(Og.text).fontSize, 13.5);
+    expect(ogButton(Og.text).fontWeight, FontWeight.w600);
+    expect(ogMicro(Og.text).letterSpacing, .4);
+    expect(ogStyle(13, Og.text).fontFeatures, contains(const FontFeature.tabularFigures()), reason: 'zahlen fluchten');
     expect(ogStyle(5, Og.text).fontSize, 5, reason: 'kleine ascii-grafik bleibt');
   });
 
@@ -118,7 +122,8 @@ void main() {
   testWidgets('unter ich: schreibung und grosse schrift umschalten, beides gespeichert', (t) async {
     final kv = MemStore();
     final ses = await app(t, kv: kv);
-    expect(find.text('[1:chats]'), findsOneWidget, reason: 'standard: alles klein');
+    expect(find.text('[1:CHATS]'), findsOneWidget, reason: 'aktiver reiter gross');
+    expect(find.text('[2:karte]'), findsOneWidget, reason: 'standard: inaktive klein');
     await t.tap(find.text('[4:ich]'));
     await frames(t, 6);
     final toggle = find.textContaining(tr.normalCaseToggle);

@@ -234,84 +234,100 @@ class _ChatScreenState extends State<ChatScreen> {
             decoration: const BoxDecoration(
               border: Border(top: BorderSide(color: Og.frame, width: .5)),
             ),
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-            child: Container(
-              decoration: BoxDecoration(border: Border.all(color: Og.frame)),
-              padding: const EdgeInsets.fromLTRB(2, 0, 2, 0),
-              child: Column(
-                children: [
-                  Row(
+            padding: const EdgeInsets.fromLTRB(OgSp.lg, 0, OgSp.lg, OgSp.sm),
+            child: Stack(
+              children: [
+                Container(
+                  margin: const EdgeInsets.only(top: 14),
+                  decoration: BoxDecoration(border: Border.all(color: Og.borderOf(a))),
+                  padding: const EdgeInsets.fromLTRB(2, 2, 2, 0),
+                  child: Column(
                     children: [
-                      Semantics(
-                        button: true,
-                        label: tr.stickerSem,
-                        child: InkWell(
-                          onTap: () => setState(() {
-                            _stickers = !_stickers;
-                            _menu = false;
-                          }),
-                          child: Container(width: 44, height: 44, alignment: Alignment.center, child: _chip(_stickers ? 'x' : ':)', a)),
-                        ),
-                      ),
-                      Semantics(
-                        button: true,
-                        label: tr.attachSem,
-                        child: InkWell(
-                          onTap: () => setState(() {
-                            _menu = !_menu;
-                            _stickers = false;
-                          }),
-                          child: Container(width: 36, height: 44, alignment: Alignment.center, child: _chip(_menu ? 'x' : '+', a)),
-                        ),
-                      ),
-                      Expanded(
-                        child: TextField(
-                          controller: _ctl,
-                          onSubmitted: (_) => _send(),
-                          cursorColor: a,
-                          style: ogStyle(13, Og.bright),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            hintText: tr.messageHint,
-                            hintStyle: ogStyle(13, Og.faint),
-                            border: InputBorder.none,
-                          ),
-                        ),
-                      ),
-                      Semantics(
-                        button: true,
-                        enabled: draft.trim().isNotEmpty,
-                        child: InkWell(
-                          onTap: draft.trim().isEmpty ? null : _send,
-                          child: Container(
-                            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-                            alignment: Alignment.center,
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text('[', style: ogStyle(12, draft.trim().isEmpty ? Og.dim : a)),
-                                Text(ogUpper(tr.send), style: ogStyle(12, draft.trim().isEmpty ? Og.dim : a, bold: true)),
-                                Text(']', style: ogStyle(12, draft.trim().isEmpty ? Og.dim : a)),
-                              ],
+                      Row(
+                        children: [
+                          Semantics(
+                            button: true,
+                            label: tr.stickerSem,
+                            child: InkWell(
+                              onTap: () => setState(() {
+                                _stickers = !_stickers;
+                                _menu = false;
+                              }),
+                              child: Container(width: 44, height: 44, alignment: Alignment.center, child: _chip(_stickers ? 'x' : ':)', a)),
                             ),
                           ),
-                        ),
+                          Semantics(
+                            button: true,
+                            label: tr.attachSem,
+                            child: InkWell(
+                              onTap: () => setState(() {
+                                _menu = !_menu;
+                                _stickers = false;
+                              }),
+                              child: Container(width: 36, height: 44, alignment: Alignment.center, child: _chip(_menu ? 'x' : '+', a)),
+                            ),
+                          ),
+                          Expanded(
+                            child: TextField(
+                              controller: _ctl,
+                              onSubmitted: (_) => _send(),
+                              cursorColor: a,
+                              style: ogStyle(13, Og.bright),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                hintText: tr.messageHint,
+                                hintStyle: ogStyle(13, Og.faint),
+                                border: InputBorder.none,
+                              ),
+                            ),
+                          ),
+                          // Platz fuer [SENDEN] auf der Rahmenlinie
+                          const SizedBox(width: 64),
+                        ],
                       ),
+                      if (_note != null)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(_note!, style: ogStyle(10, Og.amber)),
+                        ),
+                      if (draft.isNotEmpty)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(tr.draftInfo(draft.length, packed, packed + (p == null ? 144 : 31)), style: ogStyle(10, Og.dim)),
+                        ),
                     ],
                   ),
-                  if (_note != null)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(_note!, style: ogStyle(10, Og.amber)),
+                ),
+                Positioned(
+                  right: 10,
+                  top: 0,
+                  child: Semantics(
+                    button: true,
+                    enabled: draft.trim().isNotEmpty,
+                    child: InkWell(
+                      onTap: draft.trim().isEmpty ? null : _send,
+                      child: Container(
+                        height: 48,
+                        constraints: const BoxConstraints(minWidth: 48),
+                        // Mitte des Labels auf der Rahmenlinie (14 von oben)
+                        alignment: const Alignment(0, -.42),
+                        child: Container(
+                          color: Og.bg,
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text('[', style: ogButton(draft.trim().isEmpty ? Og.faint : a)),
+                              Text(ogUpper(tr.send), style: ogButton(draft.trim().isEmpty ? Og.faint : a)),
+                              Text(']', style: ogButton(draft.trim().isEmpty ? Og.faint : a)),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                  if (draft.isNotEmpty)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(tr.draftInfo(draft.length, packed, packed + (p == null ? 144 : 31)), style: ogStyle(10, Og.dim)),
-                    ),
-                ],
-              ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -374,9 +390,9 @@ class _Bubble extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
                 decoration: BoxDecoration(
-                  color: m.out ? Color.alphaBlend(a.o(.10), Og.panel) : Og.panel,
-                  border: Border.all(color: m.out ? a.o(.30) : Og.frame),
-                  borderRadius: BorderRadius.circular(3),
+                  // eigene: bgSurfaceActive + borderPhosphor; eingehende: bgSurface + borderNeutral
+                  color: m.out ? Og.panelActive : Og.panel,
+                  border: Border.all(color: m.out ? Og.borderOf(a) : Og.line),
                 ),
                 child: Column(
                   crossAxisAlignment: m.out ? CrossAxisAlignment.end : CrossAxisAlignment.start,

@@ -3,7 +3,13 @@ import 'package:material_ui/material_ui.dart' show Text, Widget;
 
 /// Bedienelemente stehen in Grossbuchstaben (Knoepfe, Blocktitel): Texte
 /// unabhaengig von der Schreibung finden.
-String _norm(String s) => s.replaceAll('İ', 'i').toLowerCase();
+String _norm(String s) {
+  var t = s.replaceAll('İ', 'i').toLowerCase().trim();
+  // Knoepfe stehen in Klammern ("[ ■ senden ]"): Klammern und Wahlzeichen ignorieren
+  final m = RegExp(r'^\[\s*(?:■\s*)?(.*?)\s*\]$').firstMatch(t);
+  if (m != null) t = m.group(1)!;
+  return t;
+}
 
 String? _textOf(Widget w) => w is Text ? (w.data ?? w.textSpan?.toPlainText()) : null;
 

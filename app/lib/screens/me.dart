@@ -61,7 +61,7 @@ class _MeScreenState extends State<MeScreen> {
         OgHeader('${tr.meTitle}: ${me.handle}'),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.all(12),
+            padding: OgSp.page,
             children: [
               Center(child: LogoView(style: style, variant: variant, fontSize: 7)),
               const SizedBox(height: 6),

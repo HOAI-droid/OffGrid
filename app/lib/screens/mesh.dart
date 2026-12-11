@@ -29,7 +29,7 @@ class MeshScreen extends StatelessWidget {
         OgHeader('> ${tr.tabs[2].substring(2)}', sub: Text(b.engine)),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.all(12),
+            padding: OgSp.page,
             children: [
               HatchPanel(
                 title: tr.statusTitle,
@@ -161,7 +161,7 @@ class _NearbyRow extends StatelessWidget {
   /// Signalstaerke als Balken.
   static String bars(int rssi) {
     final k = ((rssi + 100) / 12).clamp(0, 5).round();
-    return '${'|' * k}${'.' * (5 - k)}';
+    return '${'■' * k}${'·' * (5 - k)}';
   }
 
   @override

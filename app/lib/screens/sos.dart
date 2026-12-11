@@ -106,7 +106,7 @@ class _SosScreenState extends State<SosScreen> {
         ),
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            padding: const EdgeInsets.fromLTRB(OgSp.lg, OgSp.sm, OgSp.lg, OgSp.sm),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

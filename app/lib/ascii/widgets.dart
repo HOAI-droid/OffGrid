@@ -144,9 +144,21 @@ List<String> splitLayers(
   return out.map((b) => b.toString()).toList();
 }
 
-/// Block mit duennem Rahmen, Titel im Rahmen (wie `── TITEL ──`) und
-/// gedaempft dunkelgrauer Flaeche. [color] faerbt Rahmen und Titel nach
-/// Funktion (z. B. amber fuer Suche, rot fuer SOS); ohne: neutral grau.
+/// Rangordnung der Sektionsboxen.
+enum OgBox {
+  /// Standard: Rahmen borderPhosphor, Titel im Akzent.
+  normal,
+
+  /// Neutral/sekundaer: Rahmen borderNeutral, Titel textSecondary.
+  neutral,
+
+  /// Notfall/SOS: doppelte rote Linie auf dunkelrotem Grund.
+  danger,
+}
+
+/// Sektionsbox: Rahmen mit eingelassenem Titel (`┌── TITEL ────┐`).
+/// [variant] gibt die Rangordnung; [color] (z. B. Amber beim Peilen) toent
+/// Rahmen, Titel und Grund in einer Funktionsfarbe.
 class HatchPanel extends StatelessWidget {
   const HatchPanel({
     super.key,
@@ -155,6 +167,8 @@ class HatchPanel extends StatelessWidget {
     this.color,
     this.padding,
     this.decode = true,
+    this.variant = OgBox.normal,
+    this.action,
   });
   final Widget child;
   final String? title;
@@ -163,57 +177,74 @@ class HatchPanel extends StatelessWidget {
 
   /// Titel einblenden (aus, wo nichts animiert werden soll: Verschuettet-Modus).
   final bool decode;
+  final OgBox variant;
+
+  /// Eingelassenes Aktions-Label oben rechts auf der Rahmenlinie.
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
-    final c = color;
-    // wie in der Vorlage: kein graues Feld, nur der duenne Rahmen; farbige
-    // Bloecke (Peilen, Hinweise) leicht getoent
-    final fill = c == null ? Og.bg : Color.alphaBlend(c.o(.08), Og.bg);
+    final a = OgScope.of(context).accent;
+    final danger = variant == OgBox.danger || color == Og.red;
+    final (Color border, Color head, Color fill) = danger
+        ? (Og.red, Og.red, Og.redBg)
+        : color != null
+            ? (color!.o(.7), color!, Color.alphaBlend(color!.o(.08), Og.bg))
+            : variant == OgBox.neutral
+                ? (Og.line, Og.mid, Og.bg)
+                : (Og.borderOf(a), a, Og.bg);
+    Widget box = Container(
+      width: double.infinity,
+      decoration: BoxDecoration(color: fill == Og.bg ? null : fill, border: Border.all(color: border)),
+      padding: padding ?? const EdgeInsets.fromLTRB(OgSp.md, OgSp.md + 2, OgSp.md, OgSp.md),
+      child: child,
+    );
+    // Notfall: doppelte Linie (╔═══╗)
+    if (danger) {
+      box = Container(
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(color: fill, border: Border.all(color: border)),
+        child: box,
+      );
+    }
+    Widget cut(Widget w) => Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Og.bg, Og.bg, fill, fill],
+              stops: const [0, .5, .5, 1],
+            ),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: w,
+        );
+    final t = title == null ? null : ogUpper(title!);
     return Padding(
-      padding: const EdgeInsets.only(top: 9, bottom: 4),
+      // Abstand zwischen Sektionen: 12
+      padding: const EdgeInsets.only(top: OgSp.md),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: c == null ? null : fill,
-              border: Border.all(color: c?.o(.8) ?? Og.frame),
-            ),
-            padding: padding ?? const EdgeInsets.fromLTRB(12, 14, 12, 10),
-            child: child,
-          ),
-          if (title != null)
+          box,
+          if (t != null)
             Positioned(
-              left: 12,
-              top: -8,
-              child: Container(
-                // oben Grund, unten Flaeche: der Rahmen laeuft "durch" den Titel
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Og.bg, Og.bg, fill, fill],
-                    stops: const [0, .5, .5, 1],
-                  ),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: decode
-                    ? DecodeText(ogUpper(title!), style: ogStyle(12, c ?? Og.bright), speed: 2)
-                    : Text(ogUpper(title!), style: ogStyle(12, c ?? Og.bright)),
-              ),
+              left: 10,
+              top: -9,
+              child: cut(decode ? DecodeText(t, style: ogTitle(head), speed: 2) : Text(t, style: ogTitle(head))),
             ),
+          if (action != null) Positioned(right: 10, top: -9, child: cut(action!)),
         ],
       ),
     );
   }
 }
 
-/// Knopf im Terminal-Stil: duenner Rahmen, Beschriftung in Grossbuchstaben.
-/// [selected]: Rahmen und Schrift in der Farbe, leicht getoent (Reiter,
-/// Auswahl); [filled]: volle Flaeche (Hauptaktion). Die Tippflaeche ist immer
-/// mindestens 48 hoch, der sichtbare Kasten so hoch wie [minHeight].
+/// Knopf in eckigen Klammern: `[ AKTION ]`, Grossbuchstaben.
+/// Neutral (ohne [color]): Flaeche bgSurface, Rahmen borderNeutral.
+/// [selected]: `[ ■ WAHL ]` auf bgSurfaceActive mit farbigem Rahmen;
+/// [filled]: volle Flaeche (nur die Hauptaktion einer Seite).
+/// Die Tippflaeche ist immer mindestens 48 hoch.
 class OgButton extends StatelessWidget {
   const OgButton(
     this.label, {
@@ -234,12 +265,46 @@ class OgButton extends StatelessWidget {
   final double fontSize;
   final String? semantic;
 
+  /// "senden" -> "[ SENDEN ]"; schon geklammerte Texte bleiben.
+  /// [tight]: ohne Innenabstand (`[■ PERSONEN]`) fuer schmale Knoepfe.
+  static String bracket(String label, {bool selected = false, bool tight = false}) {
+    final t = label.trim();
+    if (t.isEmpty || t == '...' || t.length <= 2) return t;
+    final inner = t.startsWith('[') && t.endsWith(']') ? t.substring(1, t.length - 1).trim() : t;
+    final pad = tight ? '' : ' ';
+    return '[$pad${selected ? '■ ' : ''}$inner$pad]';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final a = color ?? OgScope.of(context).accent;
-    final text = ogUpper(label);
-    final fg = filled ? Og.bg : a;
-    final style = ogStyle(fontSize, fg, bold: filled);
+    final accent = OgScope.of(context).accent;
+    final neutral = color == null ? false : color == Og.text || color == Og.mid || color == Og.dim;
+    final a = color ?? accent;
+    final wide = ogUpper(bracket(label, selected: selected));
+    final words = wide.trim().split(' ').where((w) => w.length > 1 && w != '■').length;
+    // schmale Reiter (klein, ein Wort): "[■ PERSONEN]" statt "[ ■ PERSONEN ]"
+    final text = words <= 1 && fontSize <= 11 ? ogUpper(bracket(label, selected: selected, tight: true)) : wide;
+    final fg = filled
+        ? Og.bg
+        : neutral
+            ? (selected ? Og.text : Og.text)
+            : a;
+    final size = fontSize >= 15 ? OgType.body : OgType.button;
+    final style = ogButton(fg, size: size);
+    final border = filled
+        ? a
+        : neutral
+            ? (selected ? Og.mid : Og.line)
+            : selected
+                ? a
+                : (a == accent ? Og.borderOf(a) : a.o(.55));
+    final fill = filled
+        ? a
+        : selected
+            ? (neutral ? Og.panelActive : Color.alphaBlend(a.o(.10), Og.panelActive))
+            : a == Og.red
+                ? Og.redBg
+                : Og.panel;
     return Semantics(
       button: true,
       label: semantic,
@@ -252,13 +317,10 @@ class OgButton extends StatelessWidget {
           child: Container(
             constraints: BoxConstraints(minHeight: minHeight.clamp(30, 36).toDouble()),
             alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: filled ? a : (selected ? a.o(.14) : Colors.transparent),
-              border: Border.all(color: filled || selected ? a : a.o(.5)),
-            ),
-            // ein einzelnes Wort nie mitten im Wort umbrechen: lieber etwas kleiner
-            child: text.trim().contains(' ')
+            padding: const EdgeInsets.symmetric(horizontal: OgSp.sm, vertical: OgSp.xs),
+            decoration: BoxDecoration(color: fill, border: Border.all(color: border)),
+            // nie mitten im Wort umbrechen: lieber etwas kleiner
+            child: words > 1
                 ? Text(text, textAlign: TextAlign.center, style: style)
                 : FittedBox(
                     fit: BoxFit.scaleDown,
@@ -271,9 +333,61 @@ class OgButton extends StatelessWidget {
   }
 }
 
+/// Balken aus Bloecken und Punkten: `[■■■■■■■■··]`. Gefuellt in [color],
+/// leer in textMuted.
+class OgMeter extends StatelessWidget {
+  const OgMeter({super.key, required this.value, this.cells = 10, this.color, this.size = 12, this.brackets = true});
+
+  /// 0..1
+  final double value;
+  final int cells;
+  final Color? color;
+  final double size;
+  final bool brackets;
+
+  /// Anzahl gefuellter Zellen (ein Rest ueber 0 zeigt mindestens eine).
+  static int filledOf(double v, int cells) {
+    final x = v.clamp(0.0, 1.0);
+    if (x <= 0) return 0;
+    return (x * cells).round().clamp(1, cells);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? OgScope.of(context).accent;
+    final n = filledOf(value, cells);
+    final st = ogStyle(size, Og.mid);
+    return Text.rich(
+      TextSpan(children: [
+        if (brackets) TextSpan(text: '[', style: st),
+        TextSpan(text: '■' * n, style: st.copyWith(color: c)),
+        TextSpan(text: '·' * (cells - n), style: st.copyWith(color: Og.faint)),
+        if (brackets) TextSpan(text: ']', style: st),
+      ]),
+      maxLines: 1,
+      softWrap: false,
+    );
+  }
+}
+
 /// Grossbuchstaben fuer Bedienelemente (Knoepfe, Blocktitel, Kopfzeilen,
-/// Statuszeile); Tuerkisch mit punktiertem I.
-String ogUpper(String t) => (tr.lang == Lang.tr ? t.replaceAll('i', 'İ') : t).toUpperCase();
+/// Statuszeile); Tuerkisch mit punktiertem I. Namen mit Kennung
+/// (`ich#5a21`) bleiben klein.
+String ogUpper(String t) {
+  String up(String x) => (tr.lang == Lang.tr ? x.replaceAll('i', 'İ') : x).toUpperCase();
+  final out = StringBuffer();
+  var at = 0;
+  for (final m in _handle.allMatches(t)) {
+    out
+      ..write(up(t.substring(at, m.start)))
+      ..write(m.group(0));
+    at = m.end;
+  }
+  out.write(up(t.substring(at)));
+  return out.toString();
+}
+
+final _handle = RegExp(r'[^\s#\[\]():·]+#[0-9a-fA-F]{4}\b');
 
 /// Uhr-Stempel hh:mm.
 String hhmm(DateTime t) =>

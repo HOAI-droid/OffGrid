@@ -102,7 +102,7 @@ class ChatsScreen extends StatelessWidget {
                 child: InkWell(
                   onTap: () => store.openChat(p.index),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: OgSp.lg, vertical: 10),
                     child: Row(
                       children: [
                         LogoView(style: p.logoStyle, variant: p.logoVariant, cols: 13, rows: 8, fontSize: 4.6),
@@ -171,7 +171,7 @@ class _GroupRow extends StatelessWidget {
       child: InkWell(
         onTap: () => store.openChat(peer),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: OgSp.lg, vertical: 10),
           child: Row(
             children: [
               // Gruppenbild: bis zu vier Mitglieder-Logos uebereinander

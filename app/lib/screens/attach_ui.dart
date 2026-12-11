@@ -354,7 +354,6 @@ class _PollView extends StatelessWidget {
         Builder(builder: (context) {
           final n = m.votes.values.where((v) => v == i).length;
           final mine = m.votes[0] == i;
-          final bar = '#' * (n * 8 ~/ total) + '.' * (8 - n * 8 ~/ total);
           return Semantics(
             button: true,
             selected: mine,
@@ -363,8 +362,15 @@ class _PollView extends StatelessWidget {
               onTap: () => store.vote(peer, m, i),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Text('${mine ? '>' : ' '} ${String.fromCharCode(97 + i)}) ${x.options[i].padRight(12)} [$bar] $n',
-                    style: ogStyle(12, mine ? a : Og.text, bold: mine)),
+                child: Row(children: [
+                  Expanded(
+                    child: Text('${mine ? '>' : ' '} [${String.fromCharCode(97 + i)}] ${x.options[i]}',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: ogStyle(12, mine ? a : Og.text, bold: mine)),
+                  ),
+                  const SizedBox(width: OgSp.sm),
+                  OgMeter(value: n / total, cells: 8, color: a),
+                  SizedBox(width: 28, child: Text(' $n', textAlign: TextAlign.right, style: ogMeta(Og.mid))),
+                ]),
               ),
             ),
           );
@@ -805,7 +811,7 @@ class AsciiStepper extends StatelessWidget {
         Expanded(
           child: InkWell(
             onTap: onReset,
-            child: Center(child: Text('${'#' * n}${'.' * (12 - n)}', style: ogStyle(12, a))),
+            child: Center(child: OgMeter(value: n / 12, cells: 12, color: a, brackets: false)),
           ),
         ),
         btn('+', 1),

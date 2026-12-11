@@ -48,7 +48,7 @@ List<MapMarker> markersOf(ChatStore s) {
       lat: p.lat,
       lon: p.lon,
       kind: MarkerKind.point,
-      label: tr.markKinds[p.kind.clamp(0, MarkKinds.count - 1)],
+      label: ogUpper(tr.markKinds[p.kind.clamp(0, MarkKinds.count - 1)]),
       id: 'p${p.id}',
       sym: MarkKinds.symbols[p.kind.clamp(0, MarkKinds.count - 1)],
       color: pointColor(p.kind),

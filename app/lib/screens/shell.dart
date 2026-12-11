@@ -139,7 +139,9 @@ class NavBar extends StatelessWidget {
             alignment: Alignment.center,
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(text, maxLines: 1, softWrap: false, style: ogStyle(11, on || i == 4 ? color : Og.text)),
+              // aktiv: GROSS in der Farbe; inaktiv klein
+              child: Text(on ? ogUpper(text) : text,
+                  maxLines: 1, softWrap: false, style: ogMicro(on || i == 4 ? color : Og.mid, bold: on)),
             ),
           ),
         ),
@@ -147,8 +149,8 @@ class NavBar extends StatelessWidget {
     }
 
     return Container(
-      decoration: const BoxDecoration(color: Og.bg, border: Border(top: BorderSide(color: Og.frame))),
-      padding: EdgeInsets.fromLTRB(8, 0, 8, MediaQuery.paddingOf(context).bottom),
+      decoration: const BoxDecoration(color: Og.bg, border: Border(top: BorderSide(color: Og.line))),
+      padding: EdgeInsets.fromLTRB(OgSp.sm, 0, OgSp.sm, MediaQuery.paddingOf(context).bottom),
       child: Row(
         children: [
           for (var i = 0; i < items.length; i++) Expanded(flex: 9, child: item(i, label(items[i]), a)),
@@ -198,27 +200,30 @@ class _StatusLineState extends State<StatusLine> {
   @override
   Widget build(BuildContext context) {
     final b = widget.session.store.backend;
+    final a = OgScope.of(context).accent;
     final ok = b.radioIssue == null;
     final wlan = b.wlanAddresses.isNotEmpty;
     final parts = <(String, Color)>[
       ('OFFGRID', Og.mid),
-      ('BLE:${ok ? 'OK' : '!'}', ok ? Og.mid : Og.red),
-      if (wlan) ('WLAN:OK', Og.mid),
+      ('BLE:${ok ? 'OK' : '!'}', ok ? a : Og.red),
+      if (wlan) ('WLAN:OK', a),
       if (b.live) (tr.statusPeers(b.nearby.length), Og.mid),
       if (battery case final p?) (tr.statusBattery(p), p <= 15 ? Og.amber : Og.mid),
     ];
     return Container(
       width: double.infinity,
-      decoration: const BoxDecoration(color: Og.bg, border: Border(bottom: BorderSide(color: Og.frame, width: .5))),
-      padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 6, 12, 6),
+      height: MediaQuery.paddingOf(context).top + 32,
+      decoration: const BoxDecoration(color: Og.bg, border: Border(bottom: BorderSide(color: Og.line))),
+      padding: EdgeInsets.fromLTRB(OgSp.lg, MediaQuery.paddingOf(context).top, OgSp.lg, 0),
+      alignment: Alignment.center,
       child: FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.center,
         child: Text.rich(
           TextSpan(children: [
             for (var i = 0; i < parts.length; i++) ...[
-              if (i > 0) TextSpan(text: ' · ', style: ogStyle(11, Og.dim)),
-              TextSpan(text: ogUpper(parts[i].$1), style: ogStyle(11, parts[i].$2)),
+              if (i > 0) TextSpan(text: ' · ', style: ogMicro(Og.faint)),
+              TextSpan(text: ogUpper(parts[i].$1), style: ogMicro(parts[i].$2)),
             ],
           ]),
           maxLines: 1,
@@ -242,13 +247,15 @@ class OgHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = color ?? OgScope.of(context).accent;
+    final danger = a == Og.red;
     Widget cut(Widget w) => Container(color: Og.bg, padding: const EdgeInsets.symmetric(horizontal: 6), child: w);
     return Container(
-      padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 10, 12, 10),
-      decoration: const BoxDecoration(color: Og.bg, border: Border(bottom: BorderSide(color: Og.frame, width: .5))),
+      padding: EdgeInsets.fromLTRB(OgSp.lg, MediaQuery.paddingOf(context).top + 10, OgSp.lg, 10),
+      decoration: const BoxDecoration(color: Og.bg, border: Border(bottom: BorderSide(color: Og.line))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         CustomPaint(
-          painter: _FramePainter(a.o(.8)),
+          // Notfall: doppelte Linie (╔══ ! NOTFALL & SOS ══╗)
+          painter: _FramePainter(danger ? Og.red : Og.borderOf(a), twice: danger),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Row(
@@ -258,7 +265,7 @@ class OgHeader extends StatelessWidget {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: cut(Text(ogUpper(title.startsWith('> ') ? title.substring(2) : title),
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: ogStyle(14, a))),
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: ogTitle(a))),
                   ),
                 ),
                 if (right != null) cut(right!),
@@ -269,7 +276,7 @@ class OgHeader extends StatelessWidget {
         if (sub != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 0, 0),
-            child: DefaultTextStyle(style: ogStyle(11, Og.mid), child: sub!),
+            child: DefaultTextStyle(style: ogMeta(Og.mid), child: sub!),
           ),
       ]),
     );
@@ -278,27 +285,34 @@ class OgHeader extends StatelessWidget {
 
 /// Linie mitten durch die Kopfzeile, an den Enden kurz nach unten (┌ ┐).
 class _FramePainter extends CustomPainter {
-  _FramePainter(this.color);
+  _FramePainter(this.color, {this.twice = false});
   final Color color;
+  final bool twice;
 
   @override
   void paint(Canvas c, Size s) {
     final p = Paint()
       ..color = color
-      ..strokeWidth = 1.5
+      ..strokeWidth = 1
       ..style = PaintingStyle.stroke;
     final y = s.height / 2;
-    c.drawPath(
+    void frame(double d) => c.drawPath(
         Path()
-          ..moveTo(.75, y + 7)
-          ..lineTo(.75, y)
-          ..lineTo(s.width - .75, y)
-          ..lineTo(s.width - .75, y + 7),
+          ..moveTo(.5 + d, y + 8)
+          ..lineTo(.5 + d, y + d)
+          ..lineTo(s.width - .5 - d, y + d)
+          ..lineTo(s.width - .5 - d, y + 8),
         p);
+    if (twice) {
+      frame(-1.5);
+      frame(1.5);
+    } else {
+      frame(0);
+    }
   }
 
   @override
-  bool shouldRepaint(_FramePainter o) => o.color != color;
+  bool shouldRepaint(_FramePainter o) => o.color != color || o.twice != twice;
 }
 
 /// Roter Balken oben bei einem neuen Notruf.

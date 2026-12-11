@@ -279,7 +279,7 @@ class MapsScreen extends StatelessWidget {
               ),
             )),
         Expanded(
-          child: ListView(padding: const EdgeInsets.all(12), children: [
+          child: ListView(padding: OgSp.page, children: [
             Text(tr.mapsInfo, style: ogStyle(11, Og.dim)),
             const SizedBox(height: 10),
             if (maps.jobs.isNotEmpty)
@@ -325,7 +325,7 @@ class _JobRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(jobLabel(j), style: ogStyle(12, Og.text)),
-        Text('[${'#' * bar}${'.' * (24 - bar)}] $pct%', style: ogStyle(11, color)),
+        Row(children: [OgMeter(value: bar / 24, cells: 24, color: color, size: 11), Text(' $pct%', style: ogMeta(color))]),
         Text('${tr.jobStates[j.state.name.toLowerCase()]} · ${j.done.length}/${j.tiles.length} · ${(j.bytes / (1 << 20)).toStringAsFixed(1)} $_unit',
             style: ogStyle(10, Og.dim)),
         const SizedBox(height: 4),
