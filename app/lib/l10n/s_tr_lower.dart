@@ -412,54 +412,15 @@ class STrLower implements S {
 
   // ------------------------------------------------------------ einrichtung
   @override
-  String get setupTitle => '> kurulum / çevrimdışı haritalar';
+  String get setupTitle => '> kurulum';
   @override
-  String get setupInfo => 'dünya her zaman dahil. sana ne kadar yakınsa o kadar ayrıntılı.';
+  String get setupInfo => 'başkaları seni nasıl görsün? temel harita (ülkeler, kıyılar, bölgeler) zaten dahil.';
   @override
-  String get yourName => '0 ismin';
+  String get yourName => 'ismin';
   @override
   String get nameHint => 'örn. ayşe (benzersiz olması gerekmez)';
   @override
-  String get gpsBtn => '[ gps: konumumu bul ]';
-  @override
-  String get gpsSem => 'konumu gps ile bul';
-  @override
-  String get continent => '1 kıta';
-  @override
-  String get country => '2 ülke';
-  @override
-  String get region => '3 bölge';
-  @override
-  String get profile => '4 profil';
-  @override
-  String get world => 'dünya';
-  @override
-  Map<String, String> get profileNames => const {'eco': 'tasarruflu', 'normal': 'normal', 'detail': 'ayrıntılı'};
-  @override
-  Map<String, String> get profileInfo => const {
-        'eco': 'sınırlar, şehirler, ana yollar',
-        'normal': 'artı tüm yollar, patikalar, sular',
-        'detail': 'artı binalar, eş yükselti eğrileri, yerler (dükkânlar, doktorlar …)',
-      };
-  @override
-  String total(int mb) => 'toplam ~$mb mb · sonra daha fazlası yüklenebilir, telefondan telefona wifi ile de';
-  @override
-  String download(int mb) => '[ indir · $mb mb ]';
-  @override
   String get done => '[ bitti ]';
-  @override
-  String get skip => 'atla';
-  @override
-  Map<String, String> get places => const {
-        'europe': 'avrupa', 'africa': 'afrika', 'asia': 'asya', 'north-america': 'kuzey amerika',
-        'south-america': 'güney amerika', 'oceania': 'okyanusya', //
-        'germany': 'almanya', 'austria': 'avusturya', 'switzerland': 'isviçre', 'france': 'fransa',
-        'spain': 'ispanya', 'portugal': 'portekiz', 'turkey': 'türkiye', 'kenya': 'kenya', 'morocco': 'fas',
-        'south-africa': 'güney afrika', 'mozambique': 'mozambik', 'japan': 'japonya', 'india': 'hindistan',
-        'philippines': 'filipinler', 'usa': 'abd', 'canada': 'kanada', 'mexico': 'meksika', 'haiti': 'haiti',
-        'brazil': 'brezilya', 'chile': 'şili', 'australia': 'avustralya', 'new-zealand': 'yeni zelanda',
-      };
-
   @override
   String get viewDots => 'noktalar';
   @override

@@ -131,7 +131,7 @@ Telas reais do app (geradas automaticamente pelos testes; o app estava em alemã
 
 **App (Flutter, iOS e Android)**
 - ✅ Motor ASCII: camadas de texto animadas, efeito de decodificação, scanlines, cores de destaque
-- ✅ Configuração: nome, região (continente → país → região), perfil no mapa
+- ✅ Configuração: idioma e nome, pronto. O mapa base vem incluído; mapas offline para baixar virão depois
 - ✅ Conversas com confirmações `~ > >> >>>`, contador de bytes ao digitar, confirmações de leitura desligáveis
 - ✅ 36 figurinhas animadas, 12 logos de perfil animados
 - ✅ **Bluetooth de celular para celular:** encontrar aparelhos próximos, adicionar contato pela impressão

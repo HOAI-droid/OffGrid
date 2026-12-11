@@ -129,7 +129,7 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
 
 **Uygulama (Flutter, iOS ve Android)**
 - ✅ ASCII motoru: hareketli metin katmanları, şifre çözme efekti, tarama çizgileri, vurgu renkleri
-- ✅ Kurulum: ad, bölge (kıta → ülke → bölge), harita profili
+- ✅ Kurulum: dil ve ad, bitti. Temel harita dahil; indirilebilir çevrimdışı haritalar daha sonra gelecek
 - ✅ `~ > >> >>>` onaylı sohbetler, yazarken bayt sayacı, kapatılabilir okundu bilgisi
 - ✅ 36 hareketli çıkartma, 12 hareketli profil logosu
 - ✅ **Telefondan telefona Bluetooth:** yakındaki cihazları bulma, parmak iziyle kişi ekleme,

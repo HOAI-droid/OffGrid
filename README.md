@@ -134,7 +134,7 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 
 **App (Flutter, iOS und Android)**
 - ✅ ASCII-Engine: animierte Text-Ebenen, Entschlüsselungs-Effekt, Scanlines, Akzentfarben
-- ✅ Einrichtung: Name, Region (Kontinent → Land → Bundesland), Kartenprofil
+- ✅ Einrichtung: Sprache und Name, fertig. Die Grundkarte ist eingebaut; Offline-Karten zum Nachladen folgen
 - ✅ Chats mit Quittungen `~ > >> >>>`, Byte-Anzeige beim Tippen, Lesebestätigungen abschaltbar
 - ✅ 36 animierte Sticker, 12 animierte Profil-Logos
 - ✅ **Bluetooth Handy zu Handy:** Geräte in der Nähe finden, Kontakt per Fingerabdruck

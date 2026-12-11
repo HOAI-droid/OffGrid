@@ -108,12 +108,11 @@ void main() {
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/boot.png'));
     await t.tap(find.text('[ enter ]'));
     await t.pump();
-    await t.tap(find.text('[ gps: standort bestimmen ]'));
     await frames(t, 12);
-    expect(find.text('> hessen'), findsOneWidget);
+    // keine Kartenauswahl mehr: nur Sprache und Name
+    expect(find.textContaining('herunterladen'), findsNothing);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/setup.png'));
-    await t.scrollUntilVisible(find.text('überspringen'), 300, scrollable: find.byType(Scrollable).first);
-    await t.tap(find.text('überspringen'));
+    await t.tap(find.text('[ fertig ]'));
     await t.pump();
     expect(find.text('[1 chats]'), findsOneWidget);
     done();

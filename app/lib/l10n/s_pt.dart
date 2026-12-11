@@ -408,54 +408,15 @@ class SPt implements S {
 
   // ------------------------------------------------------------ einrichtung
   @override
-  String get setupTitle => '> Configuração / mapas offline';
+  String get setupTitle => '> Configuração';
   @override
-  String get setupInfo => 'O mundo sempre está incluído. Quanto mais perto de você, mais detalhe.';
+  String get setupInfo => 'Como os outros devem te ver? O mapa base (países, costas, regiões) já está incluído.';
   @override
-  String get yourName => '0 Seu nome';
+  String get yourName => 'Seu nome';
   @override
   String get nameHint => 'P. ex. Ana (não precisa ser único)';
   @override
-  String get gpsBtn => '[ GPS: achar minha posição ]';
-  @override
-  String get gpsSem => 'Achar a posição por GPS';
-  @override
-  String get continent => '1 Continente';
-  @override
-  String get country => '2 País';
-  @override
-  String get region => '3 Região';
-  @override
-  String get profile => '4 Perfil';
-  @override
-  String get world => 'Mundo';
-  @override
-  Map<String, String> get profileNames => const {'eco': 'Econômico', 'normal': 'Normal', 'detail': 'Detalhado'};
-  @override
-  Map<String, String> get profileInfo => const {
-        'eco': 'Fronteiras, cidades, estradas principais',
-        'normal': 'Mais todas as ruas, caminhos, águas',
-        'detail': 'Mais edifícios, curvas de nível, lugares (lojas, médicos …)',
-      };
-  @override
-  String total(int mb) => 'Total ~$mb MB · Depois dá para baixar mais, também por Wi-Fi de celular para celular';
-  @override
-  String download(int mb) => '[ Baixar · $mb MB ]';
-  @override
   String get done => '[ Pronto ]';
-  @override
-  String get skip => 'Pular';
-  @override
-  Map<String, String> get places => const {
-        'europe': 'Europa', 'africa': 'África', 'asia': 'Ásia', 'north-america': 'América do norte',
-        'south-america': 'América do sul', 'oceania': 'Oceania', //
-        'germany': 'Alemanha', 'austria': 'Áustria', 'switzerland': 'Suíça', 'france': 'França',
-        'spain': 'Espanha', 'portugal': 'Portugal', 'turkey': 'Turquia', 'kenya': 'Quênia', 'morocco': 'Marrocos',
-        'south-africa': 'África do sul', 'mozambique': 'Moçambique', 'japan': 'Japão', 'india': 'Índia',
-        'philippines': 'Filipinas', 'usa': 'Eua', 'canada': 'Canadá', 'mexico': 'México', 'haiti': 'Haiti',
-        'brazil': 'Brasil', 'chile': 'Chile', 'australia': 'Austrália', 'new-zealand': 'Nova zelândia',
-      };
-
   @override
   String get viewDots => 'Pontos';
   @override

@@ -50,11 +50,15 @@ Erledigt (Punkte 6–7). Später: LBT+AFA für mehr Sendezeit (braucht echte Har
 Erledigt: Punkte 11–14 und 14b.
 
 **15. Einrichtung in 30 Sekunden**
-- Befund: Am Anfang steht ein großer Kartendownload (~124 MB).
-- Vorschlag:
-  - Name eingeben, fertig.
-  - Die Karte später und kleiner, nur für die Umgebung.
-  - Eine Liste „Vorbereiten“, solange Internet da ist: Kontakte, Karte, Gruppe, Testnachricht.
+- Erledigt (Teil): Die vorgetäuschte Kartenauswahl mit Download (es wurde nie etwas geladen, „GPS“ wählte fest
+  Hessen) ist entfernt. Die Einrichtung ist jetzt Sprache, Name, fertig.
+- Offen: Eine Liste „Vorbereiten“, solange Internet da ist: Kontakte, Karte, Gruppe, Testnachricht.
+
+**Offline-Karten (noch zu besprechen)**
+- Wunsch: Beim Start erkennt die App den Ort (z. B. Darmstadt, Hessen, Deutschland) und bietet gestaffelt an:
+  nur die Stadt, das Bundesland, das ganze Land, ganz Europa oder einzelne Länder zum Anklicken. Für andere
+  Länder genauso (Stadt/Kreis → Region → Land → Kontinent).
+- Kartenpakete später auch ohne Internet von Handy zu Handy weitergeben.
 
 ### Stufe 4 – mehr Menschen erreichen
 

@@ -134,7 +134,7 @@ Vrais écrans de l'app (générés automatiquement par les tests ; l'app était 
 
 **App (Flutter, iOS et Android)**
 - ✅ Moteur ASCII : couches de texte animées, effet de déchiffrement, scanlines, couleurs d'accent
-- ✅ Configuration : nom, région (continent → pays → région), profil de carte
+- ✅ Configuration : langue et nom, c’est tout. La carte de base est intégrée ; les cartes hors ligne à télécharger suivront
 - ✅ Discussions avec accusés `~ > >> >>>`, compteur d'octets pendant la saisie, accusés de lecture désactivables
 - ✅ 36 stickers animés, 12 logos de profil animés
 - ✅ **Bluetooth de téléphone à téléphone :** trouver les appareils proches, ajouter un contact par

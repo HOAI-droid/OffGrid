@@ -410,54 +410,15 @@ class SEnLower implements S {
 
   // ------------------------------------------------------------ einrichtung
   @override
-  String get setupTitle => '> setup / offline maps';
+  String get setupTitle => '> setup';
   @override
-  String get setupInfo => 'the world is always included. the closer to you, the more detail.';
+  String get setupInfo => 'how should others see you? the base map (countries, coasts, regions) is already included.';
   @override
-  String get yourName => '0 your name';
+  String get yourName => 'your name';
   @override
   String get nameHint => 'e.g. anna (not unique, that is ok)';
   @override
-  String get gpsBtn => '[ gps: find my location ]';
-  @override
-  String get gpsSem => 'find location by gps';
-  @override
-  String get continent => '1 continent';
-  @override
-  String get country => '2 country';
-  @override
-  String get region => '3 region';
-  @override
-  String get profile => '4 profile';
-  @override
-  String get world => 'world';
-  @override
-  Map<String, String> get profileNames => const {'eco': 'thrifty', 'normal': 'normal', 'detail': 'detailed'};
-  @override
-  Map<String, String> get profileInfo => const {
-        'eco': 'borders, cities, main roads',
-        'normal': 'plus all roads, paths, waters',
-        'detail': 'plus buildings, contour lines, places (shops, doctors …)',
-      };
-  @override
-  String total(int mb) => 'total ~$mb mb · load more later, also via wifi from phone to phone';
-  @override
-  String download(int mb) => '[ download · $mb mb ]';
-  @override
   String get done => '[ done ]';
-  @override
-  String get skip => 'skip';
-  @override
-  Map<String, String> get places => const {
-        'europe': 'europe', 'africa': 'africa', 'asia': 'asia', 'north-america': 'north america',
-        'south-america': 'south america', 'oceania': 'oceania', //
-        'germany': 'germany', 'austria': 'austria', 'switzerland': 'switzerland', 'france': 'france',
-        'spain': 'spain', 'portugal': 'portugal', 'turkey': 'turkey', 'kenya': 'kenya', 'morocco': 'morocco',
-        'south-africa': 'south africa', 'mozambique': 'mozambique', 'japan': 'japan', 'india': 'india',
-        'philippines': 'philippines', 'usa': 'usa', 'canada': 'canada', 'mexico': 'mexico', 'haiti': 'haiti',
-        'brazil': 'brazil', 'chile': 'chile', 'australia': 'australia', 'new-zealand': 'new zealand',
-      };
-
   @override
   String get viewDots => 'dots';
   @override

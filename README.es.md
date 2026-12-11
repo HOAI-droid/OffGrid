@@ -133,7 +133,7 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
 
 **App (Flutter, iOS y Android)**
 - ✅ Motor ASCII: capas de texto animadas, efecto de descifrado, scanlines, colores de acento
-- ✅ Configuración: nombre, región (continente → país → región), perfil de mapa
+- ✅ Configuración: idioma y nombre, listo. El mapa base viene incluido; los mapas sin conexión para descargar llegarán más adelante
 - ✅ Chats con confirmaciones `~ > >> >>>`, contador de bytes al escribir, confirmaciones de lectura desactivables
 - ✅ 36 stickers animados, 12 logos de perfil animados
 - ✅ **Bluetooth de móvil a móvil:** encontrar dispositivos cercanos, añadir contactos por huella,

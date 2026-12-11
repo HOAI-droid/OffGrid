@@ -134,7 +134,7 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
 
 **App (Flutter, iOS and Android)**
 - ✅ ASCII engine: animated text layers, decryption effect, scanlines, accent colours
-- ✅ Setup: name, region (continent → country → state), map profile
+- ✅ Setup: language and name, done. The base map is built in; downloadable offline maps will follow
 - ✅ Chats with receipts `~ > >> >>>`, byte counter while typing, read receipts can be turned off
 - ✅ 36 animated stickers, 12 animated profile logos
 - ✅ **Bluetooth phone to phone:** find devices nearby, add contacts by fingerprint,

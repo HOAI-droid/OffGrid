@@ -320,20 +320,7 @@ abstract class S {
   String get setupInfo;
   String get yourName;
   String get nameHint;
-  String get gpsBtn;
-  String get gpsSem;
-  String get continent;
-  String get country;
-  String get region;
-  String get profile;
-  String get world;
-  Map<String, String> get profileNames;
-  Map<String, String> get profileInfo;
-  String total(int mb);
-  String download(int mb);
   String get done;
-  String get skip;
-  Map<String, String> get places;
 
   String get contrast;
   String get viewDots;

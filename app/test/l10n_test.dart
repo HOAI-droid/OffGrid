@@ -48,9 +48,6 @@ void main() {
       expect(x.strengthWords.length, 3, reason: why);
       expect(x.help.length, 11, reason: why);
       expect(x.bleStates.length, 5, reason: why);
-      expect(x.profileNames.keys, ['eco', 'normal', 'detail'], reason: why);
-      expect(x.profileInfo.keys, ['eco', 'normal', 'detail'], reason: why);
-      expect(x.places.keys.toSet(), of(Lang.en).places.keys.toSet(), reason: why);
     }
   });
 
@@ -71,10 +68,10 @@ void main() {
         x.peilNear, x.peilNoCompass, x.peilPick, x.peilSem, x.nearbyTitle(2), x.nearbyHint, x.contactHint, x.addTitle('ben#b31c'),
         x.addBody('b31c 0e4a', 'ben', '5a21 77c0'), x.myAddress('192.168.1.5:47474'),
         x.status('on', ' · wifi 10.0.0.2', 1), x.sosQueued(null), x.sosQueued('8 m'), x.sosWaiting, x.statusTitle, x.startFailed, ...x.radioIssues, ...x.radioFixes.where((f) => f.isNotEmpty), x.logLink(3, true, 182),
-        x.total(80), x.download(80), x.sumVoice(3), x.chatWith('ben', 0),
+        x.sumVoice(3), x.chatWith('ben', 0),
         ...x.tabs, ...x.receipts, ...x.sosCodes, ...x.attachMenu, ...x.stickerNames, ...x.logoNames,
         ...x.accentNames, ...x.phraseCats, ...x.phrases.values, x.phrasesTitle, x.phraseHint, x.phrasePicked(3, 33),
-        ...x.profileNames.values, ...x.profileInfo.values, ...x.places.values,
+        
         ...x.notfallTabs, ...x.protectModes, ...x.protectInfo, ...x.markKinds, x.searchTitle, x.searchInfo, x.protectTitle, x.protectWarn, x.wipeBtn, x.wipeInfo, x.markHint, x.markAddTitle, ...x.safeStatus, x.safeTag, x.seekTag, x.safeTitle, x.safeInfo, x.safePeople,
         x.safePeopleN(0), x.safePeopleN(1), x.safePeopleN(4), x.safeName, x.safeWithPos, x.safeSend,
         x.safeSent('12:40'), x.seekHint, x.seekSend, x.seekSent('anna'), x.seekTooShort, x.safeInNet(3),

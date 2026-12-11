@@ -408,54 +408,15 @@ class SFr implements S {
 
   // ------------------------------------------------------------ einrichtung
   @override
-  String get setupTitle => '> Configuration / cartes hors ligne';
+  String get setupTitle => '> Configuration';
   @override
-  String get setupInfo => 'Le monde est toujours inclus. Plus c\'est près de toi, plus c\'est détaillé.';
+  String get setupInfo => 'Comment les autres doivent-ils te voir ? La carte de base (pays, côtes, régions) est déjà incluse.';
   @override
-  String get yourName => '0 Ton nom';
+  String get yourName => 'Ton nom';
   @override
   String get nameHint => 'P. ex. Anna (pas forcément unique)';
   @override
-  String get gpsBtn => '[ GPS : trouver ma position ]';
-  @override
-  String get gpsSem => 'Trouver la position par GPS';
-  @override
-  String get continent => '1 Continent';
-  @override
-  String get country => '2 Pays';
-  @override
-  String get region => '3 Région';
-  @override
-  String get profile => '4 Profil';
-  @override
-  String get world => 'Monde';
-  @override
-  Map<String, String> get profileNames => const {'eco': 'Léger', 'normal': 'Normal', 'detail': 'Détaillé'};
-  @override
-  Map<String, String> get profileInfo => const {
-        'eco': 'Frontières, villes, routes principales',
-        'normal': 'Plus toutes les rues, chemins, eaux',
-        'detail': 'Plus bâtiments, courbes de niveau, lieux (magasins, médecins …)',
-      };
-  @override
-  String total(int mb) => 'Total ~$mb Mo · Plus tard en charger plus, aussi par WiFi de téléphone à téléphone';
-  @override
-  String download(int mb) => '[ Télécharger · $mb Mo ]';
-  @override
   String get done => '[ Terminé ]';
-  @override
-  String get skip => 'Passer';
-  @override
-  Map<String, String> get places => const {
-        'europe': 'Europe', 'africa': 'Afrique', 'asia': 'Asie', 'north-america': 'Amérique du nord',
-        'south-america': 'Amérique du sud', 'oceania': 'Océanie', //
-        'germany': 'Allemagne', 'austria': 'Autriche', 'switzerland': 'Suisse', 'france': 'France',
-        'spain': 'Espagne', 'portugal': 'Portugal', 'turkey': 'Turquie', 'kenya': 'Kenya', 'morocco': 'Maroc',
-        'south-africa': 'Afrique du sud', 'mozambique': 'Mozambique', 'japan': 'Japon', 'india': 'Inde',
-        'philippines': 'Philippines', 'usa': 'États-unis', 'canada': 'Canada', 'mexico': 'Mexique', 'haiti': 'Haïti',
-        'brazil': 'Brésil', 'chile': 'Chili', 'australia': 'Australie', 'new-zealand': 'Nouvelle-zélande',
-      };
-
   @override
   String get viewDots => 'Points';
   @override
