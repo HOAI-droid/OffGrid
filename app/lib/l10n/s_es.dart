@@ -1028,4 +1028,8 @@ class SEs implements S {
   String get setupMapInfo => 'Para cuando no hay red. Puedes hacerlo más tarde en cualquier momento en Mapa > Mapas.';
   @override
   String get mapsSkip => 'Omitir';
+  @override
+  String statusPeers(int n) => '$n vecinos';
+  @override
+  String statusBattery(int p) => 'Batería $p %';
 }

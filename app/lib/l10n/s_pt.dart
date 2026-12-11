@@ -1028,4 +1028,8 @@ class SPt implements S {
   String get setupMapInfo => 'Para quando não há rede. Você pode fazer isso depois a qualquer momento em Mapa > Mapas.';
   @override
   String get mapsSkip => 'Pular';
+  @override
+  String statusPeers(int n) => '$n vizinhos';
+  @override
+  String statusBattery(int p) => 'Bateria $p %';
 }

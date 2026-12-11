@@ -1030,4 +1030,8 @@ class SEnLower implements S {
   String get setupMapInfo => 'for when there is no network. you can do this later at any time under map > maps.';
   @override
   String get mapsSkip => 'skip';
+  @override
+  String statusPeers(int n) => '$n peers';
+  @override
+  String statusBattery(int p) => 'battery $p %';
 }

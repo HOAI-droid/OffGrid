@@ -1032,4 +1032,8 @@ class STrLower implements S {
   String get setupMapInfo => 'şebeke yokken kullanmak için. bunu daha sonra istediğin zaman harita > haritalar altında yapabilirsin.';
   @override
   String get mapsSkip => 'atla';
+  @override
+  String statusPeers(int n) => '$n komşu';
+  @override
+  String statusBattery(int p) => 'pil %$p';
 }

@@ -95,7 +95,7 @@ void main() {
         x.mapsNewHead, x.mapsMobileToggle, ...x.jobStates.values, x.mapsPause, x.mapsResume, x.mapsCancel,
         x.mapsStand('22.11.2026'), x.mapsSend, x.mapsRefresh, x.mapsDelete, x.mapsNearbyHead, x.mapsNearbyInfo,
         x.mapsSearch, x.mapsSearching, x.mapsNoneNearby, x.mapsGet, x.mapsGot, x.mapsSendTitle, x.mapsSendInfo,
-        x.mapsStop, x.setupMapTitle, x.setupMapInfo, x.mapsSkip,
+        x.mapsStop, x.setupMapTitle, x.setupMapInfo, x.mapsSkip, x.statusPeers(3), x.statusBattery(82),
       ];
       for (final t in all) {
         expect(t.trim(), isNotEmpty, reason: l.name);

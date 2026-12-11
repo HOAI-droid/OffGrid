@@ -2,9 +2,17 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-/// Farben und Schrift von OffGrid. Alles ist Monospace-Text auf fast schwarzem Grund.
+/// Farben und Schrift von OffGrid: Monospace-Text auf tiefschwarzem Grund,
+/// Bloecke in gedaempftem Dunkelgrau, Akzent nach Funktion (gruen = aktiv/
+/// sicher, amber = Suche/Hinweis, rot = SOS/Gefahr).
 class Og {
-  static const bg = Color(0xFF050605);
+  static const bg = Color(0xFF090B0A);
+
+  /// Flaeche von Bloecken (Panels, Leisten).
+  static const panel = Color(0xFF141816);
+
+  /// Rahmen von Bloecken und Knoepfen ohne Funktion.
+  static const frame = Color(0xFF4A524D);
   static const text = Color(0xFFD8DCD6);
   static const bright = Color(0xFFEEF2EE);
   static const mid = Color(0xFF9AA59C);

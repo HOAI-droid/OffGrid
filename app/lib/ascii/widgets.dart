@@ -143,7 +143,9 @@ List<String> splitLayers(
   return out.map((b) => b.toString()).toList();
 }
 
-/// Panel mit Rahmen, Titel im Rahmen und schraffiertem "/"-Schatten fuer Tiefe.
+/// Block mit duennem Rahmen, Titel im Rahmen (wie `── TITEL ──`) und
+/// gedaempft dunkelgrauer Flaeche. [color] faerbt Rahmen und Titel nach
+/// Funktion (z. B. amber fuer Suche, rot fuer SOS); ohne: neutral grau.
 class HatchPanel extends StatelessWidget {
   const HatchPanel({
     super.key,
@@ -151,69 +153,51 @@ class HatchPanel extends StatelessWidget {
     this.title,
     this.color,
     this.padding,
-    this.shadowAlpha = .15,
   });
   final Widget child;
   final String? title;
   final Color? color;
   final EdgeInsets? padding;
-  final double shadowAlpha;
 
   @override
   Widget build(BuildContext context) {
-    final a = color ?? OgScope.of(context).accent;
+    final c = color;
     return Padding(
-      padding: const EdgeInsets.only(right: 6, bottom: 6, top: 9),
+      padding: const EdgeInsets.only(top: 9, bottom: 4),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          Positioned(
-            left: 6,
-            top: 6,
-            right: -6,
-            bottom: -6,
-            child: ClipRect(child: Hatch(color: a.o(shadowAlpha))),
-          ),
           Container(
             width: double.infinity,
             decoration: BoxDecoration(
-              color: Og.bg,
-              border: Border.all(color: a.o(.33)),
+              color: c == null ? Og.panel : Color.alphaBlend(c.o(.05), Og.panel),
+              border: Border.all(color: c?.o(.6) ?? Og.frame),
             ),
-            padding: padding ?? const EdgeInsets.fromLTRB(10, 14, 10, 8),
+            padding: padding ?? const EdgeInsets.fromLTRB(12, 16, 12, 10),
             child: child,
           ),
           if (title != null)
             Positioned(
-              left: 8,
+              left: 10,
               top: -9,
               child: Container(
-                color: Og.bg,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: DecodeText(title!, style: ogStyle(11, a), speed: 2),
+                // oben Grund, unten Flaeche: der Rahmen laeuft "durch" den Titel
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Og.bg, Og.bg, c == null ? Og.panel : Color.alphaBlend(c.o(.05), Og.panel), c == null ? Og.panel : Color.alphaBlend(c.o(.05), Og.panel)],
+                    stops: const [0, .5, .5, 1],
+                  ),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: DecodeText(title!, style: ogStyle(11, c ?? Og.bright, bold: true), speed: 2),
               ),
             ),
         ],
       ),
     );
   }
-}
-
-/// Flaeche voller "/" – der Schatten der Panels.
-class Hatch extends StatelessWidget {
-  const Hatch({super.key, required this.color});
-  final Color color;
-  static final _text = List.filled(60, '/' * 80).join('\n');
-
-  @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    child: OverflowBox(
-      alignment: Alignment.topLeft,
-      maxWidth: double.infinity,
-      maxHeight: double.infinity,
-      child: Text(_text, softWrap: false, style: ogStyle(8, color, height: 1)),
-    ),
-  );
 }
 
 /// Knopf im Terminal-Stil: Rahmen, optional gefuellt.
@@ -250,8 +234,8 @@ class OgButton extends StatelessWidget {
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
-            color: filled ? a : Colors.transparent,
-            border: Border.all(color: filled ? a : a.o(.33)),
+            color: filled ? a : a.o(.06),
+            border: Border.all(color: filled ? a : a.o(.55)),
           ),
           // ein einzelnes Wort nie mitten im Wort umbrechen: lieber etwas kleiner
           child: label.trim().contains(' ')

@@ -31,7 +31,7 @@ class _QrPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final n = img.moduleCount, c = size.width / n;
-    final p = Paint()..color = const Color(0xFF050605);
+    final p = Paint()..color = const Color(0xFF090B0A);
     for (var y = 0; y < n; y++) {
       for (var x = 0; x < n; x++) {
         if (img.isDark(y, x)) canvas.drawRect(Rect.fromLTWH(x * c, y * c, c + .5, c + .5), p);

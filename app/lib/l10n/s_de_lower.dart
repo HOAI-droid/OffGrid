@@ -1030,4 +1030,8 @@ class SDeLower implements S {
   String get setupMapInfo => 'für unterwegs ohne netz. du kannst das jederzeit später unter karte > karten machen.';
   @override
   String get mapsSkip => 'überspringen';
+  @override
+  String statusPeers(int n) => '$n nachbarn';
+  @override
+  String statusBattery(int p) => 'akku $p %';
 }

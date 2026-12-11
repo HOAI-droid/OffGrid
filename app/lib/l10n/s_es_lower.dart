@@ -1030,4 +1030,8 @@ class SEsLower implements S {
   String get setupMapInfo => 'para cuando no hay red. puedes hacerlo más tarde en cualquier momento en mapa > mapas.';
   @override
   String get mapsSkip => 'omitir';
+  @override
+  String statusPeers(int n) => '$n vecinos';
+  @override
+  String statusBattery(int p) => 'batería $p %';
 }

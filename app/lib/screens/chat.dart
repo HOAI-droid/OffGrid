@@ -141,8 +141,8 @@ class _ChatScreenState extends State<ChatScreen> {
             child: InkWell(
               onTap: widget.onBack,
               child: Container(
-                constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
-                alignment: Alignment.centerLeft,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 48),
+                alignment: Alignment.center,
                 child: Text('<', style: ogStyle(18, a, bold: true)),
               ),
             ),
@@ -155,23 +155,20 @@ class _ChatScreenState extends State<ChatScreen> {
                     onTap: () => groupInfoDialog(context, s, widget.peer),
                     child: Container(
                       constraints: const BoxConstraints(minHeight: 48),
-                      alignment: Alignment.centerRight,
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-                        Text(g == null ? tr.groupRemovedNote : '${tr.members(g.members.length)} · ${tr.encrypted}',
-                            style: ogStyle(10, g == null ? Og.amber : Og.dim)),
-                        Text('[${tr.groupTag}]', style: ogStyle(10, a)),
-                      ]),
+                      alignment: Alignment.center,
+                      child: Text('[${tr.groupTag}]', style: ogStyle(11, a)),
                     ),
                   ),
                 )
-              : Row(children: [
-                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text(s.typing.contains(p.index) ? tr.typing : '${tr.hops(p.hops)} · ${tr.encrypted}', style: ogStyle(10, Og.dim)),
-                    Text(p.fingerprint.substring(0, 9), style: ogStyle(10, Og.faint)),
-                  ]),
-                  const SizedBox(width: 8),
-                  LogoView(style: p.logoStyle, variant: p.logoVariant, cols: 17, rows: 10, fontSize: 4),
-                ]),
+              : LogoView(style: p.logoStyle, variant: p.logoVariant, cols: 17, rows: 10, fontSize: 4),
+          sub: p == null
+              ? Text(g == null ? tr.groupRemovedNote : '${tr.members(g.members.length)} · ${tr.encrypted}',
+                  style: ogStyle(10, g == null ? Og.amber : Og.dim))
+              : Text(
+                  s.typing.contains(p.index)
+                      ? tr.typing
+                      : '${tr.hops(p.hops)} · ${tr.encrypted} · ${p.fingerprint.substring(0, 9)}',
+                  style: ogStyle(10, Og.dim)),
         ),
         // aus der Gruppe entfernt: Verlauf bleibt, schreiben geht nicht mehr
         if (gone)

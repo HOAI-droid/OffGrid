@@ -1030,4 +1030,8 @@ class SFrLower implements S {
   String get setupMapInfo => 'pour quand il n\'y a pas de réseau. tu peux le faire plus tard à tout moment dans carte > cartes.';
   @override
   String get mapsSkip => 'passer';
+  @override
+  String statusPeers(int n) => '$n voisins';
+  @override
+  String statusBattery(int p) => 'batterie $p %';
 }

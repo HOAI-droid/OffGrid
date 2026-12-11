@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../ascii/theme.dart';
@@ -88,16 +90,19 @@ class _ShellState extends State<Shell> {
         ];
         return Column(
           children: [
-            if (issue != null) RadioBar(issue: issue, onFix: s.backend.fixRadio),
-            // nur der oberste Balken haelt Abstand zur Statusleiste
-            if (issue != null && banners.isNotEmpty)
-              MediaQuery.removePadding(context: context, removeTop: true, child: Column(children: banners))
-            else
-              ...banners,
+            // oben die Statuszeile; alles darunter ohne Abstand zur Systemleiste
+            StatusLine(session: widget.session),
             Expanded(
-                child: issue == null && banners.isEmpty
-                    ? body
-                    : MediaQuery.removePadding(context: context, removeTop: true, child: body)),
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: true,
+                child: Column(children: [
+                  if (issue != null) RadioBar(issue: issue, onFix: s.backend.fixRadio),
+                  ...banners,
+                  Expanded(child: body),
+                ]),
+              ),
+            ),
             NavBar(tab: tab, onTap: go),
           ],
         );
@@ -106,79 +111,200 @@ class _ShellState extends State<Shell> {
   }
 }
 
+/// Navigation als eine Zeile: `[1:chats] [2:karte] [3:mesh] [4:ich] [!sos]`.
 class NavBar extends StatelessWidget {
   const NavBar({super.key, required this.tab, required this.onTap});
   final int tab;
   final ValueChanged<int> onTap;
 
+  /// "1 chats" -> "[1:chats]".
+  static String label(String tab) => '[${tab.replaceFirst(' ', ':')}]';
 
   @override
   Widget build(BuildContext context) {
     final a = OgScope.of(context).accent;
     final items = tr.tabs;
-    return Container(
-      decoration: BoxDecoration(color: Og.bg, border: Border(top: BorderSide(color: a.o(.33)))),
-      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-      child: Row(
-        children: [
-          for (var i = 0; i < items.length; i++)
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: tab == i,
-                child: InkWell(
-                  onTap: () => onTap(i),
-                  child: Container(
-                    height: 56,
-                    alignment: Alignment.center,
-                    color: tab == i ? a.o(.08) : null,
-                    child: Text(tab == i ? '[${items[i]}]' : items[i],
-                        style: ogStyle(11, tab == i ? a : Og.mid, bold: tab == i)),
-                  ),
-                ),
-              ),
+    Widget item(int i, String text, Color color, {String? sem}) {
+      final on = tab == i;
+      return Semantics(
+        button: true,
+        selected: on,
+        label: sem,
+        child: InkWell(
+          onTap: () => onTap(i),
+          child: Container(
+            height: 52,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            decoration: BoxDecoration(
+              color: on ? color.o(.12) : null,
+              border: Border(top: BorderSide(color: on ? color : Colors.transparent, width: 2)),
             ),
-          Semantics(
-            button: true,
-            label: tr.sosSemantic,
-            child: InkWell(
-              onTap: () => onTap(4),
-              child: Container(
-                width: 58,
-                height: 56,
-                alignment: Alignment.center,
-                color: tab == 4 ? Og.red : Og.red.o(.12),
-                child: Text(normalCase ? '!SOS' : '!sos', style: ogStyle(12, tab == 4 ? Og.bg : Og.red, bold: true)),
-              ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(text, maxLines: 1, softWrap: false, style: ogStyle(12, on || i == 4 ? color : Og.mid, bold: on)),
             ),
           ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: const BoxDecoration(color: Og.bg, border: Border(top: BorderSide(color: Og.frame))),
+      padding: EdgeInsets.fromLTRB(4, 0, 4, MediaQuery.paddingOf(context).bottom),
+      child: Row(
+        children: [
+          for (var i = 0; i < items.length; i++) Expanded(flex: 5, child: item(i, label(items[i]), a)),
+          Expanded(flex: 4, child: item(4, normalCase ? '[!SOS]' : '[!sos]', Og.red, sem: tr.sosSemantic)),
         ],
       ),
     );
   }
 }
 
-/// Kopfzeile eines Bildschirms im Terminal-Stil.
-class OgHeader extends StatelessWidget {
-  const OgHeader(this.title, {super.key, this.right, this.leading});
-  final String title;
-  final Widget? right, leading;
+/// Statuszeile ganz oben: `OFFGRID · BLE:OK · WLAN:OK · 3 NACHBARN · AKKU 82%`.
+/// Nur echte Werte; was nicht bekannt ist, fehlt.
+class StatusLine extends StatefulWidget {
+  const StatusLine({super.key, required this.session});
+  final Session session;
+
+  @override
+  State<StatusLine> createState() => _StatusLineState();
+}
+
+class _StatusLineState extends State<StatusLine> {
+  int? battery;
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    _read();
+    _t = Timer.periodic(const Duration(minutes: 1), (_) => _read());
+  }
+
+  Future<void> _read() async {
+    try {
+      final r = await widget.session.device.sensors();
+      if (mounted && r.battery != battery) setState(() => battery = r.battery);
+    } catch (_) {
+      // kein Akkuwert: Feld fehlt
+    }
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final a = OgScope.of(context).accent;
+    final b = widget.session.store.backend;
+    final ok = b.radioIssue == null;
+    final wlan = b.wlanAddresses.isNotEmpty;
+    final parts = <(String, Color)>[
+      ('OFFGRID', Og.mid),
+      ('BLE:${ok ? 'OK' : '!'}', ok ? a : Og.red),
+      if (wlan) ('WLAN:OK', a),
+      if (b.live) (tr.statusPeers(b.nearby.length), Og.mid),
+      if (battery case final p?) (tr.statusBattery(p), p <= 15 ? Og.amber : Og.mid),
+    ];
+    // Tuerkisch: i -> İ (sonst "PIL" statt "PİL")
+    String upper(String t) => (tr.lang == Lang.tr ? t.replaceAll('i', 'İ') : t).toUpperCase();
+    final up = normalCase;
     return Container(
-      padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 10, 12, 8),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: a.o(.2)))),
-      child: Row(
-        children: [
-          ?leading,
-          Expanded(child: Text(title, style: ogStyle(14, a, bold: true))),
-          ?right,
-        ],
+      width: double.infinity,
+      color: Og.bg,
+      padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 4, 12, 4),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text.rich(
+          TextSpan(children: [
+            for (var i = 0; i < parts.length; i++) ...[
+              if (i > 0) TextSpan(text: ' · ', style: ogStyle(11, Og.dim)),
+              TextSpan(text: up ? upper(parts[i].$1) : parts[i].$1.toLowerCase(), style: ogStyle(11, parts[i].$2)),
+            ],
+          ]),
+          maxLines: 1,
+          softWrap: false,
+        ),
       ),
     );
   }
+}
+
+/// Kopfzeile eines Bildschirms als ASCII-Rahmen: `┌─ > titel ─────── rechts ─┐`,
+/// darunter optional eine Zeile [sub] (Koordinaten, Zustand ...).
+class OgHeader extends StatelessWidget {
+  const OgHeader(this.title, {super.key, this.right, this.leading, this.sub, this.color});
+  final String title;
+  final Widget? right, leading, sub;
+
+  /// Farbe nach Funktion (z. B. rot auf der Notruf-Seite); sonst Akzent.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = color ?? OgScope.of(context).accent;
+    Widget cut(Widget w) => Container(color: Og.bg, padding: const EdgeInsets.symmetric(horizontal: 6), child: w);
+    return Container(
+      padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 8, 12, 8),
+      decoration: const BoxDecoration(color: Og.bg, border: Border(bottom: BorderSide(color: Og.frame, width: .5))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        CustomPaint(
+          painter: _FramePainter(a.o(.8)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(
+              children: [
+                if (leading != null) cut(leading!),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: cut(Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: ogStyle(14, a, bold: true))),
+                  ),
+                ),
+                if (right != null) cut(right!),
+              ],
+            ),
+          ),
+        ),
+        if (sub != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 0, 0),
+            child: DefaultTextStyle(style: ogStyle(11, Og.dim), child: sub!),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Linie mitten durch die Kopfzeile, an den Enden kurz nach unten (┌ ┐).
+class _FramePainter extends CustomPainter {
+  _FramePainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas c, Size s) {
+    final p = Paint()
+      ..color = color
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+    final y = s.height / 2;
+    c.drawPath(
+        Path()
+          ..moveTo(.75, y + 7)
+          ..lineTo(.75, y)
+          ..lineTo(s.width - .75, y)
+          ..lineTo(s.width - .75, y + 7),
+        p);
+  }
+
+  @override
+  bool shouldRepaint(_FramePainter o) => o.color != color;
 }
 
 /// Roter Balken oben bei einem neuen Notruf.

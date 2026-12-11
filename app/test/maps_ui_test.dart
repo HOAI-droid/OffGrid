@@ -61,7 +61,7 @@ void main() {
     await t.tap(find.text('überspringen'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await frames(t, 3);
-    expect(find.text('[1 chats]'), findsOneWidget);
+    expect(find.text('[1:chats]'), findsOneWidget);
     expect(maps.jobs, isEmpty);
     done();
   });
@@ -78,7 +78,7 @@ void main() {
     await t.pump();
     // mapFocus oeffnet die Karte von selbst
     await frames(t, 4);
-    expect(find.text('[2 karte]'), findsOneWidget);
+    expect(find.text('[2:karte]'), findsOneWidget);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/map_pack.png'));
 
     await t.tap(find.text('[ karten ]'));

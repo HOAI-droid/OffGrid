@@ -1028,4 +1028,8 @@ class SEn implements S {
   String get setupMapInfo => 'For when there is no network. You can do this later at any time under Map > Maps.';
   @override
   String get mapsSkip => 'Skip';
+  @override
+  String statusPeers(int n) => '$n peers';
+  @override
+  String statusBattery(int p) => 'Battery $p %';
 }

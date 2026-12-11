@@ -1030,4 +1030,8 @@ class STr implements S {
   String get setupMapInfo => 'Şebeke yokken kullanmak için. Bunu daha sonra istediğin zaman Harita > Haritalar altında yapabilirsin.';
   @override
   String get mapsSkip => 'Atla';
+  @override
+  String statusPeers(int n) => '$n komşu';
+  @override
+  String statusBattery(int p) => 'Pil %$p';
 }

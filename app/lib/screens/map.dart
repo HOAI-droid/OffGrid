@@ -178,10 +178,10 @@ class _MapScreenState extends State<MapScreen> {
     return Column(
       children: [
         OgHeader(tr.mapTitle,
-            right: Text(
-                'z ${ctl.zoom.toStringAsFixed(0)} · ${ctl.lat.abs().toStringAsFixed(3)}${ctl.lat >= 0 ? tr.compass[0] : tr.compass[4]} '
-                '${ctl.lon.abs().toStringAsFixed(3)}${ctl.lon >= 0 ? tr.compass[2] : tr.compass[6]}',
-                style: ogStyle(10, Og.dim))),
+            right: Text('z ${ctl.zoom.toStringAsFixed(0)}', style: ogStyle(12, a, bold: true)),
+            sub: Text(
+                '${ctl.lat.abs().toStringAsFixed(4)} ${ctl.lat >= 0 ? tr.compass[0] : tr.compass[4]}  '
+                '${ctl.lon.abs().toStringAsFixed(4)} ${ctl.lon >= 0 ? tr.compass[2] : tr.compass[6]}')),
         Expanded(
           child: Stack(children: [
             Positioned.fill(

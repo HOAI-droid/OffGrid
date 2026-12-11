@@ -1030,4 +1030,8 @@ class SPtLower implements S {
   String get setupMapInfo => 'para quando não há rede. você pode fazer isso depois a qualquer momento em mapa > mapas.';
   @override
   String get mapsSkip => 'pular';
+  @override
+  String statusPeers(int n) => '$n vizinhos';
+  @override
+  String statusBattery(int p) => 'bateria $p %';
 }

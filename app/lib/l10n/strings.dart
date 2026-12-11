@@ -628,4 +628,7 @@ abstract class S {
   String get setupMapTitle;
   String get setupMapInfo;
   String get mapsSkip;
+  // Statuszeile oben
+  String statusPeers(int n);
+  String statusBattery(int p);
 }

@@ -26,7 +26,7 @@ class MeshScreen extends StatelessWidget {
     final b = store.backend;
     return Column(
       children: [
-        OgHeader('> ${tr.tabs[2].substring(2)}', right: Text(b.engine, style: ogStyle(11, Og.dim))),
+        OgHeader('> ${tr.tabs[2].substring(2)}', sub: Text(b.engine)),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.all(12),

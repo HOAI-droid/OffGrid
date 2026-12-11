@@ -1028,4 +1028,8 @@ class SDe implements S {
   String get setupMapInfo => 'Für unterwegs ohne Netz. Du kannst das jederzeit später unter Karte > Karten machen.';
   @override
   String get mapsSkip => 'Überspringen';
+  @override
+  String statusPeers(int n) => '$n Nachbarn';
+  @override
+  String statusBattery(int p) => 'Akku $p %';
 }

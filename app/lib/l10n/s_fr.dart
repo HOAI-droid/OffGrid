@@ -1028,4 +1028,8 @@ class SFr implements S {
   String get setupMapInfo => 'Pour quand il n\'y a pas de réseau. Tu peux le faire plus tard à tout moment dans Carte > Cartes.';
   @override
   String get mapsSkip => 'Passer';
+  @override
+  String statusPeers(int n) => '$n voisins';
+  @override
+  String statusBattery(int p) => 'Batterie $p %';
 }

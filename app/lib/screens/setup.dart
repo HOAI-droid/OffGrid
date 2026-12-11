@@ -6,11 +6,13 @@ import '../backend/device.dart';
 import '../l10n/strings.dart';
 import '../map/maps.dart';
 import 'maps.dart';
+import 'shell.dart' show OgHeader;
 
 /// Einrichtung beim ersten Start: Sprache und Name, danach (ueberspringbar)
 /// eine Offline-Karte fuer die eigene Gegend.
 class SetupScreen extends StatefulWidget {
   const SetupScreen({super.key, required this.onDone, this.lang, this.onLang, this.maps, this.device});
+
   /// Mit dem gewaehlten Namen.
   final ValueChanged<String> onDone;
 
@@ -49,55 +51,56 @@ class _SetupScreenState extends State<SetupScreen> {
   @override
   Widget build(BuildContext context) {
     final a = OgScope.of(context).accent;
-    if (_mapStep) {
-      return SafeArea(
-        child: ListView(padding: const EdgeInsets.all(14), children: [
-          DecodeText(tr.setupMapTitle, style: ogStyle(14, a, bold: true)),
-          const SizedBox(height: 4),
-          Text(tr.setupMapInfo, style: ogStyle(11, Og.dim)),
-          const SizedBox(height: 10),
-          MapChooser(maps: widget.maps!, device: widget.device!, onStarted: _done),
-          const SizedBox(height: 8),
-          OgButton(tr.mapsSkip, onTap: _done),
-        ]),
-      );
-    }
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          if (widget.onLang != null) ...[
-            LangPicker(lang: widget.lang, onPick: widget.onLang!),
-            const SizedBox(height: 10),
-          ],
-          DecodeText(tr.setupTitle, style: ogStyle(14, a, bold: true)),
-          const SizedBox(height: 4),
-          Text(tr.setupInfo, style: ogStyle(11, Og.dim)),
-          const SizedBox(height: 10),
-          HatchPanel(
-            title: tr.yourName,
-            child: TextField(
-              controller: _name,
-              onSubmitted: (_) => _done(),
-              maxLength: 24,
-              style: ogStyle(14, Og.bright),
-              cursorColor: a,
-              decoration: InputDecoration(
-                isDense: true,
-                counterText: '',
-                hintText: tr.nameHint,
-                hintStyle: ogStyle(12, Og.faint),
-                prefixText: '> ',
-                prefixStyle: ogStyle(14, a),
-                border: InputBorder.none,
-              ),
-            ),
+    Widget page(String title, List<Widget> children) => Column(
+      children: [
+        OgHeader(title),
+        Expanded(
+          child: SafeArea(
+            top: false,
+            child: ListView(padding: const EdgeInsets.all(14), children: children),
           ),
-          const SizedBox(height: 8),
-          OgButton(tr.done, onTap: _done, filled: true),
-        ],
-      ),
+        ),
+      ],
     );
+    if (_mapStep) {
+      return page(tr.setupMapTitle, [
+        Text(tr.setupMapInfo, style: ogStyle(11, Og.dim)),
+        const SizedBox(height: 10),
+        MapChooser(maps: widget.maps!, device: widget.device!, onStarted: _done),
+        const SizedBox(height: 8),
+        OgButton(tr.mapsSkip, onTap: _done),
+      ]);
+    }
+    return page(tr.setupTitle, [
+      Text(tr.setupInfo, style: ogStyle(11, Og.dim)),
+      if (widget.onLang != null)
+        HatchPanel(
+          title: tr.language,
+          child: LangPicker(lang: widget.lang, onPick: widget.onLang!),
+        ),
+      const SizedBox(height: 10),
+      HatchPanel(
+        title: tr.yourName,
+        child: TextField(
+          controller: _name,
+          onSubmitted: (_) => _done(),
+          maxLength: 24,
+          style: ogStyle(14, Og.bright),
+          cursorColor: a,
+          decoration: InputDecoration(
+            isDense: true,
+            counterText: '',
+            hintText: tr.nameHint,
+            hintStyle: ogStyle(12, Og.faint),
+            prefixText: '> ',
+            prefixStyle: ogStyle(14, a),
+            border: InputBorder.none,
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
+      OgButton(tr.done, onTap: _done, filled: true),
+    ]);
   }
 }
 
@@ -119,16 +122,16 @@ class LangPicker extends StatelessWidget {
           onTap: () => onPick(l),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-            decoration: BoxDecoration(color: sel ? a.o(.14) : null, border: Border.all(color: sel ? a : a.o(.25))),
+            decoration: BoxDecoration(
+              color: sel ? a.o(.14) : null,
+              border: Border.all(color: sel ? a : a.o(.25)),
+            ),
             child: Text(sel ? '> $label' : label, style: ogStyle(12, sel ? Og.bright : Og.mid)),
           ),
         ),
       );
     }
 
-    return Wrap(spacing: 6, runSpacing: 6, children: [
-      chip(null, tr.languageAuto),
-      for (final l in Lang.values) chip(l, l.label),
-    ]);
+    return Wrap(spacing: 6, runSpacing: 6, children: [chip(null, tr.languageAuto), for (final l in Lang.values) chip(l, l.label)]);
   }
 }

@@ -114,7 +114,7 @@ void main() {
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/setup.png'));
     await t.tap(find.text('[ fertig ]'));
     await t.pump();
-    expect(find.text('[1 chats]'), findsOneWidget);
+    expect(find.text('[1:chats]'), findsOneWidget);
     done();
   });
 
@@ -147,8 +147,8 @@ void main() {
     await t.tap(find.text(tr.stickerNames[0]));
     await frames(t, 8);
     // nav bleibt sichtbar
-    expect(find.text('2 karte'), findsOneWidget);
-    expect(find.text('!sos'), findsOneWidget);
+    expect(find.text('[2:karte]'), findsOneWidget);
+    expect(find.text('[!sos]'), findsOneWidget);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/chat.png'));
     done();
   });
@@ -163,12 +163,12 @@ void main() {
     await frames(t, 20);
     expect(find.text('ok, verstanden'), findsNWidgets(2));
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/chats.png'));
-    await t.tap(find.text('4 ich'));
+    await t.tap(find.text('[4:ich]'));
     await frames(t, 20);
     await t.tap(find.text('kristall'));
     await frames(t, 4);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/me.png'));
-    await t.tap(find.text('3 mesh'));
+    await t.tap(find.text('[3:mesh]'));
     await frames(t, 10);
     expect(find.textContaining('gesendet:'), findsNothing, reason: 'technik ist zugeklappt');
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/mesh.png'));
@@ -177,7 +177,7 @@ void main() {
     await frames(t, 2);
     expect(find.textContaining('gesendet:'), findsOneWidget);
     expect(find.textContaining('aufwachen:'), findsOneWidget);
-    await t.tap(find.text('!sos'));
+    await t.tap(find.text('[!sos]'));
     await frames(t, 10);
     expect(find.textContaining('S O S'), findsOneWidget);
     await t.longPress(find.textContaining('S O S'));
@@ -186,14 +186,14 @@ void main() {
     expect(find.textContaining('gesendet an alle'), findsOneWidget);
     await t.tap(find.text('[ zurück ]'));
     await t.pump();
-    expect(find.text('[1 chats]'), findsOneWidget);
+    expect(find.text('[1:chats]'), findsOneWidget);
     done();
   });
 
   testWidgets('verschuettet-modus: dunkler bildschirm, notruf, akku, beenden', (t) async {
     final fake = FakeBackend();
     final store = await pumpApp(t, Stage.app, backend: fake);
-    await t.tap(find.text('!sos'));
+    await t.tap(find.text('[!sos]'));
     await frames(t, 10);
     await t.tap(find.text('[ verschüttet-modus ]'));
     await frames(t, 3);
@@ -503,7 +503,7 @@ void main() {
       far.add(t0, r);
     }
     fake.signals.addAll([far, near]);
-    await t.tap(find.text('!sos'));
+    await t.tap(find.text('[!sos]'));
     await frames(t, 4);
     await t.tap(find.text('orten'));
     await frames(t, 20);
@@ -541,7 +541,7 @@ void main() {
     final store = ChatStore(fake, autoTick: false, clock: () => DateTime(2026, 12, 7, 12, 40));
     final ses = Session.fixed(store, kv: kv, secret: secret);
     await t.pumpWidget(OffGridApp(session: ses, stage: Stage.app));
-    await t.tap(find.text('4 ich'));
+    await t.tap(find.text('[4:ich]'));
     await frames(t, 10);
     await t.dragUntilVisible(find.text(tr.wipeBtn), find.byType(ListView).first, const Offset(0, -300));
     await t.pump();
@@ -625,7 +625,7 @@ void main() {
     final store = ChatStore(FakeBackend(), autoTick: false, clock: () => DateTime(2026, 12, 8, 9, 15));
     final ses = Session.fixed(store, kv: kv);
     await t.pumpWidget(OffGridApp(session: ses, stage: Stage.app));
-    await t.tap(find.text('4 ich'));
+    await t.tap(find.text('[4:ich]'));
     await frames(t, 10);
     await t.dragUntilVisible(find.text(tr.calcBtn), find.byType(ListView).first, const Offset(0, -300));
     await t.ensureVisible(find.text(tr.calcBtn));
@@ -642,7 +642,7 @@ void main() {
     await t.tap(find.text(tr.calcStart));
     await frames(t, 3);
     expect(find.byType(CalculatorScreen), findsOneWidget);
-    expect(find.text('4 ich'), findsNothing, reason: 'nichts von offgrid zu sehen');
+    expect(find.text('[4:ich]'), findsNothing, reason: 'nichts von offgrid zu sehen');
     expect(await kv.read('calc'), '1');
 
     Future<void> keys(String ks) async {
@@ -771,13 +771,13 @@ void main() {
       ..inject(const MeshEv(EvKind.sos, peer: 3, hops: 1, attach: Attach(AttachKind.sos, lat: 50.0950, lon: 8.6650, accM: 20, num: 3)));
     store.tick(100);
     await t.pump();
-    await t.tap(find.text('2 karte'));
+    await t.tap(find.text('[2:karte]'));
     await frames(t, 4);
     expect(find.textContaining('z 1'), findsOneWidget); // eingepasst auf die Marker
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/map.png'));
 
     // Antippen der Mitte waehlt den naechsten Marker; Europa-Ansicht
-    for (var i = 0; i < 12 && find.textContaining('z 5 ').evaluate().isEmpty; i++) {
+    for (var i = 0; i < 12 && find.text('z 5').evaluate().isEmpty; i++) {
       await t.tap(find.text('-'));
       await t.pump();
     }
@@ -786,7 +786,7 @@ void main() {
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/map_europe.png'));
 
     // aus der Chat-Blase auf die Karte
-    await t.tap(find.text('1 chats'));
+    await t.tap(find.text('[1:chats]'));
     await t.pump();
     await t.tap(find.text('anna#9b6e'));
     await t.pump();
@@ -810,15 +810,15 @@ void main() {
       store.tick(500);
       await frames(t, 2);
     }
-    expect(find.text('[1 sohbet]'), findsOneWidget);
-    expect(find.text('2 harita'), findsOneWidget);
+    expect(find.text('[1:sohbet]'), findsOneWidget);
+    expect(find.text('[2:harita]'), findsOneWidget);
     expect(find.text('ok, verstanden'), findsOneWidget, reason: 'antwort des test-ersatzes');
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/chats_tr.png'));
 
     setLang(Lang.en);
-    await t.tap(find.text('3 ağ'));
+    await t.tap(find.text('[3:ağ]'));
     await frames(t, 10);
-    expect(find.text('[3 mesh]'), findsOneWidget);
+    expect(find.text('[3:mesh]'), findsOneWidget);
     expect(find.textContaining(tr.statusTitle), findsWidgets);
     done();
   });
@@ -837,11 +837,11 @@ void main() {
     await t.pump();
     expect(fake.fixes, 1, reason: 'knopf fuehrt zur abhilfe');
 
-    await t.tap(find.text('3 mesh'));
+    await t.tap(find.text('[3:mesh]'));
     await frames(t, 5);
     expect(find.text(tr.radioIssues[RadioIssue.off.index]), findsNWidgets(2), reason: 'leiste und zustand');
 
-    await t.tap(find.text('!sos'));
+    await t.tap(find.text('[!sos]'));
     await frames(t, 10);
     await t.longPress(find.textContaining('S O S'));
     await frames(t, 5);
@@ -921,7 +921,7 @@ void main() {
         hops: 3, attach: Attach(AttachKind.sos, lat: 50.1201, lon: 8.6950, accM: 12, num: 1, key: key, timeS: t0 - 300)));
     store.tick(100);
     await frames(t, 2);
-    await t.tap(find.text('!sos'));
+    await t.tap(find.text('[!sos]'));
     await frames(t, 10);
     expect(find.text(tr.sosOnTheWay(1)), findsOneWidget);
     expect(find.textContaining('cara · ${tr.sosEta(10)}'), findsOneWidget);

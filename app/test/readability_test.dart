@@ -91,14 +91,14 @@ void main() {
       expect(t.takeException(), isNull, reason: tap);
     }
 
-    await visit('2 karte');
-    await visit('3 mesh');
-    await visit('4 ich');
-    await visit('1 chats');
+    await visit('[2:karte]');
+    await visit('[3:mesh]');
+    await visit('[4:ich]');
+    await visit('[1:chats]');
     await visit('anna#9b6e');
     await t.tap(find.text('<'));
     await frames(t, 4);
-    await visit('!sos');
+    await visit('[!sos]');
     for (final tab in ['sicher', 'personen', 'orten', 'notruf']) {
       await visit(tab);
     }
@@ -117,8 +117,8 @@ void main() {
   testWidgets('unter ich: schreibung und grosse schrift umschalten, beides gespeichert', (t) async {
     final kv = MemStore();
     final ses = await app(t, kv: kv);
-    expect(find.textContaining('1 chats'), findsOneWidget, reason: 'standard: alles klein');
-    await t.tap(find.text('4 ich'));
+    expect(find.text('[1:chats]'), findsOneWidget, reason: 'standard: alles klein');
+    await t.tap(find.text('[4:ich]'));
     await frames(t, 6);
     final toggle = find.textContaining(tr.normalCaseToggle);
     await t.dragUntilVisible(toggle, find.byType(ListView).first, const Offset(0, -300));
@@ -126,8 +126,8 @@ void main() {
     await t.pump();
     await t.tap(toggle);
     await frames(t, 2);
-    expect(find.textContaining('1 Chats'), findsOneWidget);
-    expect(find.text('!SOS'), findsOneWidget);
+    expect(find.text('[1:Chats]'), findsOneWidget);
+    expect(find.text('[!SOS]'), findsOneWidget);
     expect(await kv.read('cased'), '1');
     await t.ensureVisible(find.textContaining(tr.bigText));
     await t.pump();
