@@ -39,6 +39,8 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
           child: Column(
             children: [
+              // wie ein Tischrechner: Anzeige direkt ueber den Tasten, freier Platz oben
+              const Spacer(),
               // Anzeige: 7-Segment-Ziffern, nicht leuchtende Segmente als blasse 8
               Container(
                 height: 116,
@@ -50,7 +52,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
                 ),
                 child: SevenSegment(calc.display, key: const ValueKey('calc-display')),
               ),
-              const Spacer(),
+              const SizedBox(height: 4),
               for (final row in keys)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
@@ -81,7 +83,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   Widget _key(String k) {
     final eq = k == '=', op = '÷×−+'.contains(k);
     return Container(
-      height: 64,
+      height: 72,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: eq ? _Calc.amber : _Calc.keyFill,
