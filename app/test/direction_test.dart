@@ -2,6 +2,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
+
+import 'finders.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:offgrid/ascii/theme.dart';
 import 'package:offgrid/backend/backend.dart';
@@ -119,25 +122,30 @@ void main() {
     final device = FakeDevice();
     final x = BuriedSignal('OG5A2101')..add(now, -74);
     fake.signals.add(x);
-    await t.pumpWidget(MaterialApp(
-      home: OgScope(
-        settings: OgSettings(),
-        child: Scaffold(
-          backgroundColor: Og.bg,
-          body: Padding(padding: const EdgeInsets.all(12), child: SearchPage(store: store, device: device)),
+    await t.pumpWidget(
+      MaterialApp(
+        home: OgScope(
+          settings: OgSettings(),
+          child: Scaffold(
+            backgroundColor: Og.bg,
+            body: Padding(
+              padding: const EdgeInsets.all(12),
+              child: SearchPage(store: store, device: device),
+            ),
+          ),
         ),
       ),
-    ));
+    );
     await t.pump(const Duration(milliseconds: 300));
-    expect(find.text(tr.peilNoCompass), findsOneWidget, reason: 'ohne kompass: ehrlich sagen');
+    expect(findText(tr.peilNoCompass), findsOneWidget, reason: 'ohne kompass: ehrlich sagen');
 
     // Kompass meldet sich: erst drehen
     device.compass.add(0);
     await t.pump(const Duration(milliseconds: 300));
-    expect(find.text(tr.peilStart), findsOneWidget);
-    expect(find.text('peilen: OG5A2101'), findsOneWidget);
-    expect(find.textContaining('signal mittel · -74 dBm'), findsOneWidget, reason: 'staerke direkt unter dem pfeil');
-    await t.tap(find.text(tr.peilStartBtn));
+    expect(findText(tr.peilStart), findsOneWidget);
+    expect(findText('peilen: OG5A2101'), findsOneWidget);
+    expect(findTextContaining('signal mittel · -74 dBm'), findsOneWidget, reason: 'staerke direkt unter dem pfeil');
+    await t.tap(findText(tr.peilStartBtn));
     await t.pump();
 
     // langsam einmal herum; das Signal kommt von rechts (90°)
@@ -149,9 +157,9 @@ void main() {
       now = now.add(const Duration(milliseconds: 300));
       x.add(now, dbmAt(a, 90, rnd: rnd));
       await t.pump(const Duration(milliseconds: 260));
-      if (find.text(tr.peilGo).evaluate().isNotEmpty) break;
+      if (findText(tr.peilGo).evaluate().isNotEmpty) break;
     }
-    expect(find.text(tr.peilGo), findsOneWidget, reason: 'richtung gefunden');
+    expect(findText(tr.peilGo), findsOneWidget, reason: 'richtung gefunden');
     // nach rechts drehen: der pfeil zeigt nach vorn
     for (var k = 0; k < 20; k++) {
       device.compass.add(90);
@@ -172,11 +180,11 @@ void main() {
       x.add(now, -80);
       await t.pump(const Duration(milliseconds: 260));
     }
-    expect(find.text(tr.peilRecheck), findsOneWidget, reason: 'schwaecher: richtung pruefen');
-    expect(find.text(tr.peilAgainBtn), findsOneWidget);
-    await t.tap(find.text(tr.peilAgainBtn));
+    expect(findText(tr.peilRecheck), findsOneWidget, reason: 'schwaecher: richtung pruefen');
+    expect(findText(tr.peilAgainBtn), findsOneWidget);
+    await t.tap(findText(tr.peilAgainBtn));
     await t.pump(const Duration(milliseconds: 300));
-    expect(find.textContaining(tr.peilTurning(0).substring(0, 10)), findsOneWidget, reason: 'nochmal drehen');
+    expect(findTextContaining(tr.peilTurning(0).substring(0, 10)), findsOneWidget, reason: 'nochmal drehen');
     await t.pumpWidget(const SizedBox());
     done();
   });

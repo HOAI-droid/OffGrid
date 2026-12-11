@@ -1,6 +1,9 @@
 // Gruppen (Punkt 10): gruenden, einladen, beitreten, Gruppen-Chat mit Namen
 // ueber den Blasen, "angekommen bei x von n", wer hat es, Admins, austreten.
 import 'package:flutter_test/flutter_test.dart';
+
+import 'finders.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:offgrid/backend/backend.dart';
 import 'package:offgrid/backend/session.dart';
@@ -115,13 +118,13 @@ void main() {
     final s = ChatStore(b, autoTick: false, clock: () => now);
     await t.pumpWidget(OffGridApp(session: Session.fixed(s), stage: Stage.app));
     // gruenden ueber die Chatliste
-    await t.tap(find.text('+gruppe'));
+    await t.tap(findText('+gruppe'));
     await t.pump();
     await t.enterText(find.byType(TextField).last, 'festival');
-    await t.tap(find.text('[ ] ben#b31c'));
-    await t.tap(find.text('[ ] cara#2e77'));
+    await t.tap(findText('[ ] ben#b31c'));
+    await t.tap(findText('[ ] cara#2e77'));
     await t.pump();
-    await t.tap(find.text('gründen'));
+    await t.tap(findText('gründen'));
     await frames(t, 3);
     s.tick(2000);
     final g = s.groupChats.single;
@@ -130,53 +133,53 @@ void main() {
     b.inject(MeshEv(EvKind.message, group: id, from: 'k1', msgId: 1, text: 'wer bringt das zelt mit?', hops: 1, timeS: t0));
     s.tick(10);
     await frames(t, 3);
-    expect(find.text('festival'), findsOneWidget);
-    expect(find.text('ben#b31c'), findsOneWidget, reason: 'name ueber der blase');
+    expect(findText('festival'), findsOneWidget);
+    expect(findText('ben#b31c'), findsOneWidget, reason: 'name ueber der blase');
     await t.enterText(find.byType(TextField), 'ich, und cara die lampen');
     await t.pump();
-    await t.tap(find.text('senden'));
+    await t.tap(findText('senden'));
     s.tick(500);
     await t.pump();
     printOnFailure([for (final w in t.widgetList<Text>(find.byType(Text))) w.data].join(' | '));
-    expect(find.textContaining('angekommen bei 2 von 2'), findsOneWidget);
+    expect(findTextContaining('angekommen bei 2 von 2'), findsOneWidget);
     s.tick(2000);
     await frames(t, 4);
-    expect(find.textContaining('gelesen von 1 von 2'), findsOneWidget);
+    expect(findTextContaining('gelesen von 1 von 2'), findsOneWidget);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/group_chat.png'));
     // antippen: wer hat sie
-    await t.tap(find.text('ich, und cara die lampen'));
+    await t.tap(findText('ich, und cara die lampen'));
     await frames(t, 3);
-    expect(find.text('ben#b31c'), findsWidgets);
-    expect(find.textContaining('>>> gelesen'), findsOneWidget);
-    expect(find.textContaining('>> angekommen'), findsOneWidget);
+    expect(findText('ben#b31c'), findsWidgets);
+    expect(findTextContaining('>>> gelesen'), findsOneWidget);
+    expect(findTextContaining('>> angekommen'), findsOneWidget);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/group_receipts.png'));
-    await t.tap(find.text('schließen'));
+    await t.tap(findText('schließen'));
     await frames(t, 3);
     // Mitglieder: ich bin Admin, ben zum Admin machen, cara entfernen
-    await t.tap(find.text('[gruppe]'));
+    await t.tap(findText('[gruppe]'));
     await frames(t, 3);
-    expect(find.text('du'), findsOneWidget);
-    expect(find.text('[admin]'), findsOneWidget);
+    expect(findText('du'), findsOneWidget);
+    expect(findText('[admin]'), findsOneWidget);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/group_info.png'));
-    await t.tap(find.text('ben#b31c').last);
+    await t.tap(findText('ben#b31c').last);
     await frames(t, 2);
-    await t.tap(find.text('zum admin machen'));
+    await t.tap(findText('zum admin machen'));
     s.tick(10);
     await frames(t, 3);
     expect(s.groupOf(g)!.member('k1')!.admin, isTrue);
-    expect(find.text('[admin]'), findsNWidgets(2));
-    await t.tap(find.text('cara#2e77').last);
+    expect(findText('[admin]'), findsNWidgets(2));
+    await t.tap(findText('cara#2e77').last);
     await frames(t, 2);
-    await t.tap(find.text('entfernen'));
+    await t.tap(findText('entfernen'));
     await frames(t, 2);
-    await t.tap(find.text('entfernen').last);
+    await t.tap(findText('entfernen').last);
     s.tick(10);
     await frames(t, 3);
     expect(s.groupOf(g)!.members.length, 2);
     // austreten
-    await t.tap(find.text('austreten'));
+    await t.tap(findText('austreten'));
     await frames(t, 2);
-    await t.tap(find.text('austreten').last);
+    await t.tap(findText('austreten').last);
     await frames(t, 3);
     expect(s.groupChats, isEmpty);
     expect(s.open, isNull);
@@ -188,20 +191,26 @@ void main() {
     final b = FakeBackend()..calm = true;
     final s = ChatStore(b, autoTick: false, clock: () => now);
     await t.pumpWidget(OffGridApp(session: Session.fixed(s), stage: Stage.app));
-    b.inject(const MeshEv(EvKind.message,
-        peer: 1, msgId: 0x9001, attach: Attach(AttachKind.invite, text: 'kletterclub', num: 4, key: 'abcdef0123456789abcdef0123456789')));
+    b.inject(
+      const MeshEv(
+        EvKind.message,
+        peer: 1,
+        msgId: 0x9001,
+        attach: Attach(AttachKind.invite, text: 'kletterclub', num: 4, key: 'abcdef0123456789abcdef0123456789'),
+      ),
+    );
     s.tick(10);
     await t.pump();
-    expect(find.text('ben: [gruppe] kletterclub'), findsNothing);
-    await t.tap(find.text('ben#b31c'));
+    expect(findText('ben: [gruppe] kletterclub'), findsNothing);
+    await t.tap(findText('ben#b31c'));
     await frames(t, 3);
-    expect(find.text('einladung in eine gruppe'), findsOneWidget);
-    expect(find.text('4 mitglieder'), findsOneWidget);
+    expect(findText('einladung in eine gruppe'), findsOneWidget);
+    expect(findText('4 mitglieder'), findsOneWidget);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/group_invite.png'));
-    await t.tap(find.text('beitreten'));
+    await t.tap(findText('beitreten'));
     await frames(t, 3);
     expect(ChatStore.isGroup(s.open!), isTrue);
-    expect(find.text('kletterclub'), findsOneWidget);
+    expect(findText('kletterclub'), findsOneWidget);
     done();
   });
 
@@ -218,9 +227,9 @@ void main() {
     s.send(2, 'hallo anna');
     s.tick(4000);
     await frames(t, 6);
-    expect(find.text('festival'), findsOneWidget);
-    expect(find.text('cara#2e77: ich hab die lampen'), findsOneWidget);
-    expect(find.text('[gruppe] 4 mitglieder'), findsOneWidget);
+    expect(findText('festival'), findsOneWidget);
+    expect(findText('cara#2e77: ich hab die lampen'), findsOneWidget);
+    expect(findText('[gruppe] 4 mitglieder'), findsOneWidget);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/group_list.png'));
     done();
   });

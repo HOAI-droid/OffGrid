@@ -25,11 +25,13 @@ void main() {
       final js = jsonEncode(all).replaceAll('</', '<\\/');
       File(out)
         ..createSync(recursive: true)
-        ..writeAsStringSync('// erzeugt von app/test/guest_strings_test.dart\n'
-            'window.OG = (() => { const a = $js;\n'
-            '  for (const l of navigator.languages || [navigator.language || \'en\']) {\n'
-            '    const k = String(l).slice(0, 2).toLowerCase(); if (a[k]) return a[k]; }\n'
-            '  return a.en; })();\n');
+        ..writeAsStringSync(
+          '// erzeugt von app/test/guest_strings_test.dart\n'
+          'window.OG = (() => { const a = $js;\n'
+          '  for (const l of navigator.languages || [navigator.language || \'en\']) {\n'
+          '    const k = String(l).slice(0, 2).toLowerCase(); if (a[k]) return a[k]; }\n'
+          '  return a.en; })();\n',
+        );
     }
   });
 }

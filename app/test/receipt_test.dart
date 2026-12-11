@@ -1,6 +1,9 @@
 // Zustellstatus (Punkt 13): wartet → unterwegs → angekommen → gelesen,
 // nicht angekommen nach 24 h mit "nochmal senden", Hinweise, Verlauf.
 import 'package:flutter_test/flutter_test.dart';
+
+import 'finders.dart';
+
 import 'package:offgrid/backend/backend.dart';
 import 'package:offgrid/backend/session.dart';
 import 'package:offgrid/l10n/strings.dart';
@@ -23,7 +26,7 @@ void main() {
     final b = FakeBackend();
     final s = ChatStore(b, autoTick: false, clock: () => now);
     await t.pumpWidget(OffGridApp(session: Session.fixed(s), stage: Stage.app));
-    await t.tap(find.text('anna#9b6e'));
+    await t.tap(findText('anna#9b6e'));
     await t.pump();
     return (s, b);
   }
@@ -55,19 +58,19 @@ void main() {
     s.send(2, 'hallo anna');
     b.deliver = false;
     await t.pump();
-    expect(find.textContaining('~ wartet'), findsOneWidget);
-    expect(find.text(tr.waitNoOne), findsOneWidget);
+    expect(findTextContaining('~ wartet'), findsOneWidget);
+    expect(findText(tr.waitNoOne), findsOneWidget);
     // Bluetooth aus: das sagt der Hinweis
     b.setRadio(issue: RadioIssue.off, link: false);
     s.tick(10);
     await t.pump();
-    expect(find.text(tr.radioIssues[RadioIssue.off.index]), findsWidgets);
-    expect(find.text(tr.waitNoOne), findsNothing);
+    expect(findText(tr.radioIssues[RadioIssue.off.index]), findsWidgets);
+    expect(findText(tr.waitNoOne), findsNothing);
     b.setRadio(link: true);
     s.send(2, 'jetzt');
     s.tick(200);
     await t.pump();
-    expect(find.textContaining('> unterwegs'), findsOneWidget);
+    expect(findTextContaining('> unterwegs'), findsOneWidget);
     done();
   });
 
@@ -77,36 +80,36 @@ void main() {
     s.send(2, 'bist du da?');
     s.tick(200);
     await t.pump();
-    expect(find.textContaining('> unterwegs'), findsOneWidget);
-    expect(find.text(tr.longWay('anna')), findsNothing);
+    expect(findTextContaining('> unterwegs'), findsOneWidget);
+    expect(findText(tr.longWay('anna')), findsNothing);
     now = now.add(const Duration(hours: 2));
     s.tick(10);
     await t.pump();
-    expect(find.text(tr.longWay('anna')), findsOneWidget);
+    expect(findText(tr.longWay('anna')), findsOneWidget);
     now = now.add(const Duration(hours: 23));
     s.tick(10);
     await t.pump();
-    expect(find.textContaining('x nicht angekommen'), findsOneWidget);
-    expect(find.text(tr.failedInfo('anna')), findsOneWidget);
+    expect(findTextContaining('x nicht angekommen'), findsOneWidget);
+    expect(findText(tr.failedInfo('anna')), findsOneWidget);
     // Verlauf beim Antippen
-    await t.tap(find.text('bist du da?'));
+    await t.tap(findText('bist du da?'));
     await frames(t, 3);
-    expect(find.text('> zustellung'), findsOneWidget);
-    expect(find.text('12:40  gesendet'), findsOneWidget);
-    expect(find.text('12:40  unterwegs'), findsOneWidget);
-    expect(find.text('13:40  nicht angekommen'), findsOneWidget);
-    await t.tap(find.text(tr.close));
+    expect(findText('> zustellung'), findsOneWidget);
+    expect(findText('12:40  gesendet'), findsOneWidget);
+    expect(findText('12:40  unterwegs'), findsOneWidget);
+    expect(findText('13:40  nicht angekommen'), findsOneWidget);
+    await t.tap(findText(tr.close));
     await frames(t, 3);
     // nochmal senden: neue Nachricht, die alte ist weg
     b.deliver = true;
-    await t.tap(find.text(tr.resendBtn));
+    await t.tap(findText(tr.resendBtn));
     await t.pump();
-    expect(find.text('bist du da?'), findsOneWidget);
-    expect(find.textContaining('x nicht angekommen'), findsNothing);
+    expect(findText('bist du da?'), findsOneWidget);
+    expect(findTextContaining('x nicht angekommen'), findsNothing);
     expect(s.of(2).where((m) => m.out).single.receipt, Receipt.waiting);
     s.tick(1000);
     await t.pump();
-    expect(find.textContaining('>> angekommen'), findsOneWidget);
+    expect(findTextContaining('>> angekommen'), findsOneWidget);
     done();
   });
 
@@ -117,12 +120,12 @@ void main() {
     now = now.add(const Duration(minutes: 3));
     s.tick(3000);
     await t.pump();
-    expect(find.textContaining('>>> gelesen'), findsOneWidget);
-    await t.tap(find.text('treffpunkt nordtor'));
+    expect(findTextContaining('>>> gelesen'), findsOneWidget);
+    await t.tap(findText('treffpunkt nordtor'));
     await frames(t, 3);
-    expect(find.text('12:40  unterwegs'), findsOneWidget);
-    expect(find.text('12:43  angekommen'), findsOneWidget);
-    expect(find.text('12:43  gelesen'), findsOneWidget);
+    expect(findText('12:40  unterwegs'), findsOneWidget);
+    expect(findText('12:43  angekommen'), findsOneWidget);
+    expect(findText('12:43  gelesen'), findsOneWidget);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/receipt_history.png'));
     done();
   });

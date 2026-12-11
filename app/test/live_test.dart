@@ -27,8 +27,8 @@ void main() {
   var now = DateTime(2026, 12, 7, 12);
   DateTime clock() => now;
 
-  Future<LiveBackend> phone(LoopbackAir air, String name, {KeyValueStore? kv, SecretStore? secret}) => LiveBackend.open(
-      ble: air.device(), kv: kv ?? MemStore(), secret: secret ?? MemSecret(), defaultName: name, clock: clock);
+  Future<LiveBackend> phone(LoopbackAir air, String name, {KeyValueStore? kv, SecretStore? secret}) =>
+      LiveBackend.open(ble: air.device(), kv: kv ?? MemStore(), secret: secret ?? MemSecret(), defaultName: name, clock: clock);
 
   /// Simulation laufen lassen, Ereignisse je Handy sammeln.
   Future<List<List<MeshEv>>> run(LoopbackAir air, List<LiveBackend> ps, int ms) async {
@@ -123,7 +123,9 @@ void main() {
 
     sb.openChat(1);
     final poll = sa.sendAttach(1, Attach.poll(77, 'grillen heute?', ['ja', 'nein', 'spaeter']))!;
-    final rgba = Uint8List.fromList([for (var i = 0; i < 320 * 240; i++) ...[i % 320, i ~/ 320, 80, 255]]);
+    final rgba = Uint8List.fromList([
+      for (var i = 0; i < 320 * 240; i++) ...[i % 320, i ~/ 320, 80, 255],
+    ]);
     final foto = anna.photo(rgba, 320, 240, cols: 64);
     expect(foto.width, 64);
     sa.sendAttach(1, foto);
@@ -220,7 +222,9 @@ void main() {
     final anna = await phone(air, 'anna'); // dev0, verschuettet
     final ben = await phone(air, 'ben'); // dev1, retter
     final carla = await phone(air, 'carla'); // dev2
-    final st = [for (final p in [anna, ben, carla]) ChatStore(p, autoTick: false, clock: clock)];
+    final st = [
+      for (final p in [anna, ben, carla]) ChatStore(p, autoTick: false, clock: clock),
+    ];
     final sa = st[0], sb = st[1], sc = st[2];
     var dbm = -90;
     air.rssiOf = (from, to) => from == 'dev1' && to == 'dev0' ? dbm : -60;

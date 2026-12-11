@@ -86,14 +86,16 @@ class _FakeRadio implements MeshtasticRadio {
             ..bytes(2, c.psk)
             ..string(3, c.name);
         }
-        _from(Pb()
-          ..bytes(
-              10,
-              (Pb()
-                    ..varint(1, i)
-                    ..bytes(2, s.take())
-                    ..varint(3, c?.role ?? 0))
-                  .take()));
+        _from(
+          Pb()..bytes(
+            10,
+            (Pb()
+                  ..varint(1, i)
+                  ..bytes(2, s.take())
+                  ..varint(3, c?.role ?? 0))
+                .take(),
+          ),
+        );
       }
       _from(Pb()..varint(7, cfg));
       return;
@@ -107,8 +109,7 @@ class _FakeRadio implements MeshtasticRadio {
     if (port == Mt.portAdmin) {
       final ch = pbRead(_b(pbRead(payload), 33)!);
       final st = pbRead(_b(ch, 2)!);
-      channels[_n(ch, 1)!] =
-          (name: String.fromCharCodes(_b(st, 3)!), psk: Uint8List.fromList(_b(st, 2)!), role: _n(ch, 3)!);
+      channels[_n(ch, 1)!] = (name: String.fromCharCodes(_b(st, 3)!), psk: Uint8List.fromList(_b(st, 2)!), role: _n(ch, 3)!);
       return;
     }
     if (port != Mt.portPrivate) return;
@@ -119,19 +120,22 @@ class _FakeRadio implements MeshtasticRadio {
       if (r == this || !r.connected) continue;
       for (final e in r.channels.entries) {
         if (e.value.name == mine.name && e.value.psk.join() == mine.psk.join()) {
-          r._from(Pb()
-            ..bytes(
-                2,
-                (Pb()
-                      ..fixed32(1, node)
-                      ..varint(3, e.key)
-                      ..bytes(
-                          4,
-                          (Pb()
-                                ..varint(1, Mt.portPrivate)
-                                ..bytes(2, payload))
-                              .take()))
-                    .take()));
+          r._from(
+            Pb()..bytes(
+              2,
+              (Pb()
+                    ..fixed32(1, node)
+                    ..varint(3, e.key)
+                    ..bytes(
+                      4,
+                      (Pb()
+                            ..varint(1, Mt.portPrivate)
+                            ..bytes(2, payload))
+                          .take(),
+                    ))
+                  .take(),
+            ),
+          );
         }
       }
     }
@@ -187,12 +191,9 @@ void main() {
     expect(MeshtasticTransport.pickSlot({0: MtChannel(0, 1, '', e)}), 1);
     expect(MeshtasticTransport.pickSlot({0: MtChannel(0, 1, '', e), 1: MtChannel(1, 2, 'Familie', e)}), 2);
     expect(
-        MeshtasticTransport.pickSlot({
-          0: MtChannel(0, 1, '', e),
-          1: MtChannel(1, 2, 'Familie', e),
-          5: MtChannel(5, 2, 'OffGrid', e),
-        }),
-        5);
+      MeshtasticTransport.pickSlot({0: MtChannel(0, 1, '', e), 1: MtChannel(1, 2, 'Familie', e), 5: MtChannel(5, 2, 'OffGrid', e)}),
+      5,
+    );
     expect(MeshtasticTransport.pickSlot({for (var i = 0; i < 8; i++) i: MtChannel(i, i == 0 ? 1 : 2, 'x$i', e)}), isNull);
   });
 
@@ -270,12 +271,13 @@ void main() {
 
     // jetzt weit auseinander: jeder hat sein eigenes "Bluetooth", nur Meshtastic verbindet
     Future<LiveBackend> phone(String name, _FakeRadio r, KeyValueStore kv, SecretStore sk) => LiveBackend.open(
-        ble: LoopbackAir().device(),
-        mt: MeshtasticTransport(r, clock: clock),
-        kv: kv,
-        secret: sk,
-        defaultName: name,
-        clock: clock);
+      ble: LoopbackAir().device(),
+      mt: MeshtasticTransport(r, clock: clock),
+      kv: kv,
+      secret: sk,
+      defaultName: name,
+      clock: clock,
+    );
     final anna = await phone('anna', net.radio('Meshtastic_aaaa'), kvA, skA);
     final ben = await phone('ben', net.radio('Meshtastic_bbbb', used: {0: 'LongFast', 1: 'Familie'}), kvB, skB);
     await anna.meshtasticConnect('dev1');

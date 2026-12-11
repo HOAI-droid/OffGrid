@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/strings.dart' show tr, Lang;
 import 'theme.dart';
 
 const _glyphs = '#%&@*+=:;/<>01';
@@ -171,7 +172,7 @@ class HatchPanel extends StatelessWidget {
             width: double.infinity,
             decoration: BoxDecoration(
               color: c == null ? Og.panel : Color.alphaBlend(c.o(.05), Og.panel),
-              border: Border.all(color: c?.o(.6) ?? Og.frame),
+              border: Border.all(color: c?.o(.7) ?? Og.frame),
             ),
             padding: padding ?? const EdgeInsets.fromLTRB(12, 16, 12, 10),
             child: child,
@@ -191,7 +192,7 @@ class HatchPanel extends StatelessWidget {
                   ),
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: DecodeText(title!, style: ogStyle(11, c ?? Og.bright, bold: true), speed: 2),
+                child: DecodeText(ogUpper(title!), style: ogStyle(12, c ?? Og.bright), speed: 2),
               ),
             ),
         ],
@@ -200,13 +201,17 @@ class HatchPanel extends StatelessWidget {
   }
 }
 
-/// Knopf im Terminal-Stil: Rahmen, optional gefuellt.
+/// Knopf im Terminal-Stil: duenner Rahmen, Beschriftung in Grossbuchstaben.
+/// [selected]: Rahmen und Schrift in der Farbe, leicht getoent (Reiter,
+/// Auswahl); [filled]: volle Flaeche (Hauptaktion). Die Tippflaeche ist immer
+/// mindestens 48 hoch, der sichtbare Kasten so hoch wie [minHeight].
 class OgButton extends StatelessWidget {
   const OgButton(
     this.label, {
     super.key,
     required this.onTap,
     this.filled = false,
+    this.selected = false,
     this.color,
     this.minHeight = 44,
     this.fontSize = 12,
@@ -214,7 +219,7 @@ class OgButton extends StatelessWidget {
   });
   final String label;
   final VoidCallback? onTap;
-  final bool filled;
+  final bool filled, selected;
   final Color? color;
   final double minHeight;
   final double fontSize;
@@ -223,33 +228,43 @@ class OgButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = color ?? OgScope.of(context).accent;
+    final text = ogUpper(label);
+    final fg = filled ? Og.bg : a;
+    final style = ogStyle(fontSize, fg, bold: filled);
     return Semantics(
       button: true,
       label: semantic,
       child: InkWell(
         onTap: onTap,
         child: Container(
-          // Tippflaeche mindestens 48 (Punkt 11)
+          // Tippflaeche mindestens 48 (Punkt 11), Kasten darin so hoch wie gewuenscht
           constraints: BoxConstraints(minHeight: minHeight < 48 ? 48 : minHeight),
           alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: filled ? a : a.o(.06),
-            border: Border.all(color: filled ? a : a.o(.55)),
+          child: Container(
+            constraints: BoxConstraints(minHeight: minHeight < 30 ? 30 : minHeight),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: filled ? a : (selected ? a.o(.14) : Colors.transparent),
+              border: Border.all(color: filled || selected ? a : a.o(.5)),
+            ),
+            // ein einzelnes Wort nie mitten im Wort umbrechen: lieber etwas kleiner
+            child: text.trim().contains(' ')
+                ? Text(text, textAlign: TextAlign.center, style: style)
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(text, maxLines: 1, softWrap: false, style: style),
+                  ),
           ),
-          // ein einzelnes Wort nie mitten im Wort umbrechen: lieber etwas kleiner
-          child: label.trim().contains(' ')
-              ? Text(label, style: ogStyle(fontSize, filled ? Og.bg : a, bold: filled))
-              : FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(label,
-                      maxLines: 1, softWrap: false, style: ogStyle(fontSize, filled ? Og.bg : a, bold: filled)),
-                ),
         ),
       ),
     );
   }
 }
+
+/// Grossbuchstaben fuer Bedienelemente (Knoepfe, Blocktitel, Kopfzeilen,
+/// Statuszeile); Tuerkisch mit punktiertem I.
+String ogUpper(String t) => (tr.lang == Lang.tr ? t.replaceAll('i', 'İ') : t).toUpperCase();
 
 /// Uhr-Stempel hh:mm.
 String hhmm(DateTime t) =>

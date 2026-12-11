@@ -1031,5 +1031,7 @@ class SPt implements S {
   @override
   String statusPeers(int n) => '$n vizinhos';
   @override
-  String statusBattery(int p) => 'Bateria $p %';
+  String statusBattery(int p) => 'Bateria: $p%';
+  @override
+  String get notfallTitle => 'Emergência e SOS';
 }

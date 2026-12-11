@@ -58,7 +58,7 @@ class _MeScreenState extends State<MeScreen> {
     final a = set.accent;
     return Column(
       children: [
-        OgHeader(tr.meTitle),
+        OgHeader('${tr.meTitle}: ${me.handle}'),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.all(12),

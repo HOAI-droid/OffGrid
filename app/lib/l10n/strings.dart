@@ -631,4 +631,5 @@ abstract class S {
   // Statuszeile oben
   String statusPeers(int n);
   String statusBattery(int p);
+  String get notfallTitle;
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../ascii/theme.dart';
+import '../ascii/widgets.dart' show ogUpper;
 import '../backend/backend.dart';
 import '../backend/session.dart';
 import 'buried.dart';
@@ -111,7 +112,8 @@ class _ShellState extends State<Shell> {
   }
 }
 
-/// Navigation als eine Zeile: `[1:chats] [2:karte] [3:mesh] [4:ich] [!sos]`.
+/// Navigation als eine Textzeile: `[1:chats] [2:karte] [3:mesh] [4:ich] [!sos]`;
+/// die aktive Seite in der Akzentfarbe, SOS immer rot.
 class NavBar extends StatelessWidget {
   const NavBar({super.key, required this.tab, required this.onTap});
   final int tab;
@@ -133,13 +135,8 @@ class NavBar extends StatelessWidget {
         child: InkWell(
           onTap: () => onTap(i),
           child: Container(
-            height: 52,
+            height: 48,
             alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            decoration: BoxDecoration(
-              color: on ? color.o(.12) : null,
-              border: Border(top: BorderSide(color: on ? color : Colors.transparent, width: 2)),
-            ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(text, maxLines: 1, softWrap: false, style: ogStyle(12, on || i == 4 ? color : Og.mid, bold: on)),
@@ -151,11 +148,11 @@ class NavBar extends StatelessWidget {
 
     return Container(
       decoration: const BoxDecoration(color: Og.bg, border: Border(top: BorderSide(color: Og.frame))),
-      padding: EdgeInsets.fromLTRB(4, 0, 4, MediaQuery.paddingOf(context).bottom),
+      padding: EdgeInsets.fromLTRB(8, 0, 8, MediaQuery.paddingOf(context).bottom),
       child: Row(
         children: [
-          for (var i = 0; i < items.length; i++) Expanded(flex: 5, child: item(i, label(items[i]), a)),
-          Expanded(flex: 4, child: item(4, normalCase ? '[!SOS]' : '[!sos]', Og.red, sem: tr.sosSemantic)),
+          for (var i = 0; i < items.length; i++) Expanded(flex: 9, child: item(i, label(items[i]), a)),
+          Expanded(flex: 7, child: item(4, normalCase ? '[!SOS]' : '[!sos]', Og.red, sem: tr.sosSemantic)),
         ],
       ),
     );
@@ -200,32 +197,28 @@ class _StatusLineState extends State<StatusLine> {
 
   @override
   Widget build(BuildContext context) {
-    final a = OgScope.of(context).accent;
     final b = widget.session.store.backend;
     final ok = b.radioIssue == null;
     final wlan = b.wlanAddresses.isNotEmpty;
     final parts = <(String, Color)>[
       ('OFFGRID', Og.mid),
-      ('BLE:${ok ? 'OK' : '!'}', ok ? a : Og.red),
-      if (wlan) ('WLAN:OK', a),
+      ('BLE:${ok ? 'OK' : '!'}', ok ? Og.mid : Og.red),
+      if (wlan) ('WLAN:OK', Og.mid),
       if (b.live) (tr.statusPeers(b.nearby.length), Og.mid),
       if (battery case final p?) (tr.statusBattery(p), p <= 15 ? Og.amber : Og.mid),
     ];
-    // Tuerkisch: i -> İ (sonst "PIL" statt "PİL")
-    String upper(String t) => (tr.lang == Lang.tr ? t.replaceAll('i', 'İ') : t).toUpperCase();
-    final up = normalCase;
     return Container(
       width: double.infinity,
-      color: Og.bg,
-      padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 4, 12, 4),
+      decoration: const BoxDecoration(color: Og.bg, border: Border(bottom: BorderSide(color: Og.frame, width: .5))),
+      padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 6, 12, 6),
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
+        alignment: Alignment.center,
         child: Text.rich(
           TextSpan(children: [
             for (var i = 0; i < parts.length; i++) ...[
               if (i > 0) TextSpan(text: ' · ', style: ogStyle(11, Og.dim)),
-              TextSpan(text: up ? upper(parts[i].$1) : parts[i].$1.toLowerCase(), style: ogStyle(11, parts[i].$2)),
+              TextSpan(text: ogUpper(parts[i].$1), style: ogStyle(11, parts[i].$2)),
             ],
           ]),
           maxLines: 1,
@@ -251,7 +244,7 @@ class OgHeader extends StatelessWidget {
     final a = color ?? OgScope.of(context).accent;
     Widget cut(Widget w) => Container(color: Og.bg, padding: const EdgeInsets.symmetric(horizontal: 6), child: w);
     return Container(
-      padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 8, 12, 8),
+      padding: EdgeInsets.fromLTRB(12, MediaQuery.paddingOf(context).top + 10, 12, 10),
       decoration: const BoxDecoration(color: Og.bg, border: Border(bottom: BorderSide(color: Og.frame, width: .5))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         CustomPaint(
@@ -264,7 +257,8 @@ class OgHeader extends StatelessWidget {
                 Expanded(
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: cut(Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: ogStyle(14, a, bold: true))),
+                    child: cut(Text(ogUpper(title.startsWith('> ') ? title.substring(2) : title),
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: ogStyle(14, a))),
                   ),
                 ),
                 if (right != null) cut(right!),
@@ -274,8 +268,8 @@ class OgHeader extends StatelessWidget {
         ),
         if (sub != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 0, 0),
-            child: DefaultTextStyle(style: ogStyle(11, Og.dim), child: sub!),
+            padding: const EdgeInsets.fromLTRB(16, 4, 0, 0),
+            child: DefaultTextStyle(style: ogStyle(11, Og.mid), child: sub!),
           ),
       ]),
     );

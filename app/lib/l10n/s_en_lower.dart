@@ -1033,5 +1033,7 @@ class SEnLower implements S {
   @override
   String statusPeers(int n) => '$n peers';
   @override
-  String statusBattery(int p) => 'battery $p %';
+  String statusBattery(int p) => 'battery: $p%';
+  @override
+  String get notfallTitle => 'emergency & sos';
 }

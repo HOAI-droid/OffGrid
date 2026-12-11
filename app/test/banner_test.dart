@@ -45,9 +45,10 @@ void main() {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(_title,
-                          style: ogStyle(22, a, bold: true, height: 1.1)
-                              .copyWith(shadows: [Shadow(color: a, blurRadius: 14)])),
+                      Text(
+                        _title,
+                        style: ogStyle(22, a, bold: true, height: 1.1).copyWith(shadows: [Shadow(color: a, blurRadius: 14)]),
+                      ),
                       const SizedBox(height: 22),
                       Text('> messenger ohne netz_', style: ogStyle(30, Og.bright, bold: true)),
                       const SizedBox(height: 14),
@@ -59,8 +60,7 @@ void main() {
                       ),
                       const Spacer(),
                       Text(_mesh, style: ogStyle(17, a.o(.75), height: 1.3)),
-                      Text('ios · android · oberfläche komplett in ascii',
-                          style: ogStyle(15, Og.dim)),
+                      Text('ios · android · oberfläche komplett in ascii', style: ogStyle(15, Og.dim)),
                     ],
                   ),
                 ),
@@ -70,7 +70,10 @@ void main() {
                     const LogoView(style: 6, variant: 0xb6e, cols: 45, rows: 27, fontSize: 12.5),
                     const SizedBox(height: 10),
                     Text('anna#9b6e', style: ogStyle(16, Og.bright, bold: true)),
-                    Text('>>> gelesen', style: ogStyle(14, a).copyWith(shadows: [Shadow(color: a, blurRadius: 8)])),
+                    Text(
+                      '>>> gelesen',
+                      style: ogStyle(14, a).copyWith(shadows: [Shadow(color: a, blurRadius: 8)]),
+                    ),
                   ],
                 ),
               ],

@@ -3,6 +3,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
+
+import 'finders.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:offgrid/ascii/theme.dart';
 import 'package:offgrid/ascii/widgets.dart';
@@ -34,10 +36,7 @@ void main() {
   tearDown(() => setNormalCase(false));
 
   test('jede textfarbe hat auf dem hintergrund mindestens 4,5:1', () {
-    final colors = {
-      'text': Og.text, 'bright': Og.bright, 'mid': Og.mid, 'dim': Og.dim, 'red': Og.red, 'amber': Og.amber,
-      ...Og.accents,
-    };
+    final colors = {'text': Og.text, 'bright': Og.bright, 'mid': Og.mid, 'dim': Og.dim, 'red': Og.red, 'amber': Og.amber, ...Og.accents};
     for (final e in colors.entries) {
       expect(contrast(e.value, Og.bg), greaterThanOrEqualTo(4.5), reason: e.key);
     }
@@ -55,16 +54,18 @@ void main() {
   });
 
   testWidgets('knoepfe mindestens 48 hoch, ein wort bricht nicht um', (t) async {
-    await t.pumpWidget(MaterialApp(
-      home: OgScope(
-        settings: OgSettings(),
-        child: Scaffold(
-          body: Row(children: [
-            SizedBox(width: 90, child: OgButton('wasser/essen', minHeight: 34, onTap: () {})),
-          ]),
+    await t.pumpWidget(
+      MaterialApp(
+        home: OgScope(
+          settings: OgSettings(),
+          child: Scaffold(
+            body: Row(
+              children: [SizedBox(width: 90, child: OgButton('wasser/essen', minHeight: 34, onTap: () {}))],
+            ),
+          ),
         ),
       ),
-    ));
+    );
     expect(t.getSize(find.byType(OgButton)).height, greaterThanOrEqualTo(48));
     expect(t.takeException(), isNull);
   });
@@ -86,7 +87,7 @@ void main() {
     await app(t, system: 2);
     expect(scale(t), 1.25);
     Future<void> visit(String tap) async {
-      await t.tap(find.text(tap).first);
+      await t.tap(findText(tap).first);
       await frames(t, 8);
       expect(t.takeException(), isNull, reason: tap);
     }

@@ -1034,4 +1034,6 @@ class STr implements S {
   String statusPeers(int n) => '$n komşu';
   @override
   String statusBattery(int p) => 'Pil %$p';
+  @override
+  String get notfallTitle => 'Acil durum & SOS';
 }

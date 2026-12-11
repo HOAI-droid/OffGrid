@@ -1031,5 +1031,7 @@ class SEn implements S {
   @override
   String statusPeers(int n) => '$n peers';
   @override
-  String statusBattery(int p) => 'Battery $p %';
+  String statusBattery(int p) => 'Battery: $p%';
+  @override
+  String get notfallTitle => 'Emergency & SOS';
 }

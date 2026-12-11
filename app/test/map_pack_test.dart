@@ -44,10 +44,7 @@ void main() {
   });
 
   test('paket schreiben und lesen', () {
-    final chunks = [
-      (8585, 5565, convertTile(tile('14_8585_5565'), PackStage.area)),
-      (8586, 5565, Uint8List(0)),
-    ];
+    final chunks = [(8585, 5565, convertTile(tile('14_8585_5565'), PackStage.area)), (8586, 5565, Uint8List(0))];
     final b = writePack(
       stage: PackStage.area,
       created: DateTime.utc(2026, 12, 11),

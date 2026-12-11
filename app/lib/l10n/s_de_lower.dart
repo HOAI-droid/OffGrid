@@ -1033,5 +1033,7 @@ class SDeLower implements S {
   @override
   String statusPeers(int n) => '$n nachbarn';
   @override
-  String statusBattery(int p) => 'akku $p %';
+  String statusBattery(int p) => 'akku: $p%';
+  @override
+  String get notfallTitle => 'notfall & sos';
 }

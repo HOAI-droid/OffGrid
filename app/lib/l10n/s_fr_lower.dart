@@ -1034,4 +1034,6 @@ class SFrLower implements S {
   String statusPeers(int n) => '$n voisins';
   @override
   String statusBattery(int p) => 'batterie $p %';
+  @override
+  String get notfallTitle => 'urgence & sos';
 }

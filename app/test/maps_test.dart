@@ -65,7 +65,11 @@ void main() {
     final links = StreamController<NetLink>();
     await m.init(links: links.stream);
     final req = MapRequest(
-        stage: PackStage.area, key: 'a:49.872,8.651', names: List.filled(6, 'Darmstadt'), box: (49.85, 8.62, 49.89, 8.68));
+      stage: PackStage.area,
+      key: 'a:49.872,8.651',
+      names: List.filled(6, 'Darmstadt'),
+      box: (49.85, 8.62, 49.89, 8.68),
+    );
     await m.start(req);
     await until(() => m.jobs.isEmpty);
     expect(m.packs, hasLength(1));
@@ -125,7 +129,14 @@ void main() {
     await m.init();
     expect(await m.import(Uint8List.fromList([1, 2, 3])), isNull);
     final b = writePack(
-        stage: PackStage.state, key: 's:1', created: DateTime.utc(2026), source: 'x', names: List.filled(6, 'Hessen'), box: (49, 7, 51, 10), chunks: []);
+      stage: PackStage.state,
+      key: 's:1',
+      created: DateTime.utc(2026),
+      source: 'x',
+      names: List.filled(6, 'Hessen'),
+      box: (49, 7, 51, 10),
+      chunks: [],
+    );
     final p = await m.import(b);
     expect(p!.name, 'hessen');
     expect(st.packs, hasLength(1));

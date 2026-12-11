@@ -9,7 +9,7 @@ class FakeTiles implements TileSource {
   int failFrom = 1 << 30;
   final tiles = {
     for (final f in ['14_8585_5565', '11_1073_695', '9_268_173'])
-      int.parse(f.split('_').first): File('test/fixtures/tiles/$f.pbf').readAsBytesSync()
+      int.parse(f.split('_').first): File('test/fixtures/tiles/$f.pbf').readAsBytesSync(),
   };
 
   @override
@@ -28,4 +28,3 @@ Future<void> until(bool Function() f) async {
     await Future<void>.delayed(const Duration(milliseconds: 2));
   }
 }
-

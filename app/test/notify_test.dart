@@ -36,8 +36,9 @@ void main() {
     expect(notes.last.$3, 'cara#2e77: zelt steht');
 
     // Notruf
-    b.inject(const MeshEv(EvKind.sos,
-        peer: 3, msgId: 9, hops: 1, attach: Attach(AttachKind.sos, lat: 50.1, lon: 8.6, accM: 10, key: 'c4a1')));
+    b.inject(
+      const MeshEv(EvKind.sos, peer: 3, msgId: 9, hops: 1, attach: Attach(AttachKind.sos, lat: 50.1, lon: 8.6, accM: 10, key: 'c4a1')),
+    );
     s.tick(10);
     expect(notes.last.$2, 'S O S');
     expect(notes.last.$3, contains('cara#2e77'));

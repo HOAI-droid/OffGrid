@@ -174,8 +174,16 @@ class FakeBackend extends Backend {
 
   @override
   List<(String, RelayState)> get relays => [
-        for (final (i, u) in defaultRelays.indexed) (u, !_net ? RelayState.off : i < 3 ? RelayState.up : RelayState.failed)
-      ];
+    for (final (i, u) in defaultRelays.indexed)
+      (
+        u,
+        !_net
+            ? RelayState.off
+            : i < 3
+            ? RelayState.up
+            : RelayState.failed,
+      ),
+  ];
 
   bool _blink = false;
 
@@ -217,8 +225,16 @@ class FakeBackend extends Backend {
       n++;
     }
     _points[i] = MapPoint(
-        id: p.id, kind: p.kind, lat: p.lat, lon: p.lon, timeS: p.timeS, yes: y, no: n, mine: yes ? 1 : 0,
-        lastYesS: yes ? _t0 + _now ~/ 1000 : p.lastYesS);
+      id: p.id,
+      kind: p.kind,
+      lat: p.lat,
+      lon: p.lon,
+      timeS: p.timeS,
+      yes: y,
+      no: n,
+      mine: yes ? 1 : 0,
+      lastYesS: yes ? _t0 + _now ~/ 1000 : p.lastYesS,
+    );
     _frames++;
   }
 
@@ -242,10 +258,19 @@ class FakeBackend extends Backend {
     _safes
       ..removeWhere((a) => a.key == 'me')
       ..insert(
-          0,
-          Attach(AttachKind.safe,
-              text: name, num: status, choice: people, lat: at?.lat ?? 0, lon: at?.lon ?? 0, accM: at == null ? 0 : 1000,
-              timeS: _t0 + _now ~/ 1000, key: 'me'));
+        0,
+        Attach(
+          AttachKind.safe,
+          text: name,
+          num: status,
+          choice: people,
+          lat: at?.lat ?? 0,
+          lon: at?.lon ?? 0,
+          accM: at == null ? 0 : 1000,
+          timeS: _t0 + _now ~/ 1000,
+          key: 'me',
+        ),
+      );
     _frames++;
     return ++_id;
   }
@@ -287,16 +312,27 @@ class FakeBackend extends Backend {
   GroupMember member(int i, {bool admin = false}) {
     final c = contacts[i];
     return GroupMember(
-        key: i == 0 ? '' : 'k$i', name: c.name, handle: c.handle, logoStyle: c.logoStyle, logoVariant: c.logoVariant, admin: admin);
+      key: i == 0 ? '' : 'k$i',
+      name: c.name,
+      handle: c.handle,
+      logoStyle: c.logoStyle,
+      logoVariant: c.logoVariant,
+      admin: admin,
+    );
   }
 
   /// Gruppe von aussen anlegen (Tests, Vorschau).
   String addGroup(String name, List<int> members, {bool admin = false}) {
     final id = (++_gid).toRadixString(16).padLeft(32, '0');
-    _groups.add(GroupInfo(
-        id: id, name: name, founder: members.first == 0 ? '' : 'k${members.first}', admin: admin, members: [
-      for (final (n, i) in members.indexed) member(i, admin: n == 0 || (i == 0 && admin)),
-    ]));
+    _groups.add(
+      GroupInfo(
+        id: id,
+        name: name,
+        founder: members.first == 0 ? '' : 'k${members.first}',
+        admin: admin,
+        members: [for (final (n, i) in members.indexed) member(i, admin: n == 0 || (i == 0 && admin))],
+      ),
+    );
     return id;
   }
 
@@ -336,20 +372,27 @@ class FakeBackend extends Backend {
     final seq = (_gSeq[group] ?? 0) + 1;
     _gSeq[group] = seq;
     _frames++;
-    final others = [for (final m in _groups.firstWhere((g) => g.id == group).members) if (m.key.isNotEmpty) m.key];
+    final others = [
+      for (final m in _groups.firstWhere((g) => g.id == group).members)
+        if (m.key.isNotEmpty) m.key,
+    ];
     _gReceipts[(group, seq)] = [for (final k in others) GroupReceipt(key: k, delivered: false, read: false)];
     if (deliver) {
       _later
-        ..add((_now + 400, () {
-          _gReceipts[(group, seq)] = [for (final k in others) GroupReceipt(key: k, delivered: true, read: false)];
-          _todo.add((_now, MeshEv(EvKind.group, group: group)));
-        }))
-        ..add((_now + 2000, () {
-          _gReceipts[(group, seq)] = [
-            for (final (i, k) in others.indexed) GroupReceipt(key: k, delivered: true, read: i == 0)
-          ];
-          _todo.add((_now, MeshEv(EvKind.group, group: group)));
-        }));
+        ..add((
+          _now + 400,
+          () {
+            _gReceipts[(group, seq)] = [for (final k in others) GroupReceipt(key: k, delivered: true, read: false)];
+            _todo.add((_now, MeshEv(EvKind.group, group: group)));
+          },
+        ))
+        ..add((
+          _now + 2000,
+          () {
+            _gReceipts[(group, seq)] = [for (final (i, k) in others.indexed) GroupReceipt(key: k, delivered: true, read: i == 0)];
+            _todo.add((_now, MeshEv(EvKind.group, group: group)));
+          },
+        ));
     }
     return Sent(msgId: seq, textBytes: 0, packedBytes: bytes, wireBytes: 144 + bytes);
   }
@@ -364,19 +407,24 @@ class FakeBackend extends Backend {
   void groupLeave(String group) => _groups.removeWhere((g) => g.id == group);
 
   @override
-  void groupRemove(String group, String member) =>
-      _setGroup(group, (g) => _with(g, [for (final m in g.members) if (m.key != member) m]));
+  void groupRemove(String group, String member) => _setGroup(
+    group,
+    (g) => _with(g, [
+      for (final m in g.members)
+        if (m.key != member) m,
+    ]),
+  );
 
   @override
   void groupMakeAdmin(String group, String member) => _setGroup(
-      group,
-      (g) => _with(g, [
-            for (final m in g.members)
-              m.key == member
-                  ? GroupMember(
-                      key: m.key, name: m.name, handle: m.handle, logoStyle: m.logoStyle, logoVariant: m.logoVariant, admin: true)
-                  : m
-          ]));
+    group,
+    (g) => _with(g, [
+      for (final m in g.members)
+        m.key == member
+            ? GroupMember(key: m.key, name: m.name, handle: m.handle, logoStyle: m.logoStyle, logoVariant: m.logoVariant, admin: true)
+            : m,
+    ]),
+  );
 
   @override
   void groupMarkRead(String group, String from, int seq) => groupReads.add((group, from, seq));
@@ -400,4 +448,3 @@ class FakeBackend extends Backend {
   @override
   Stats get stats => Stats(txFrames: _frames, txBytes: _frames * 60);
 }
-

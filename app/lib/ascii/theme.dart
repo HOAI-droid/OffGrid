@@ -12,7 +12,7 @@ class Og {
   static const panel = Color(0xFF141816);
 
   /// Rahmen von Bloecken und Knoepfen ohne Funktion.
-  static const frame = Color(0xFF4A524D);
+  static const frame = Color(0xFF59615C);
   static const text = Color(0xFFD8DCD6);
   static const bright = Color(0xFFEEF2EE);
   static const mid = Color(0xFF9AA59C);
@@ -46,10 +46,11 @@ class Og {
   static const charWidth = 0.6;
 }
 
-/// Schriftstufen (Punkt 11): klein fuer Zeiten und Technik, Text fuer alles
-/// zum Lesen, Titel, gross fuer SOS und Sicherheit.
+/// Schriftstufen: klein fuer Status, Zeiten und Technik, Text fuer alles zum
+/// Lesen, Titel, gross fuer SOS. Dichtes Terminal-Raster wie in der
+/// Stilvorlage; "grosse Schrift" (unter ich) hebt alles auf 125 %.
 class OgType {
-  static const small = 13.0, body = 16.0, title = 18.0, big = 22.0;
+  static const small = 11.0, body = 13.0, title = 15.0, big = 22.0;
 
   /// Alte Einzelgroessen auf die Stufen heben (ASCII-Grafik unter 8 bleibt).
   static double stage(double s) => s < 8

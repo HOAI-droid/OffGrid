@@ -1031,5 +1031,7 @@ class SEs implements S {
   @override
   String statusPeers(int n) => '$n vecinos';
   @override
-  String statusBattery(int p) => 'Batería $p %';
+  String statusBattery(int p) => 'Batería: $p%';
+  @override
+  String get notfallTitle => 'Emergencia y SOS';
 }

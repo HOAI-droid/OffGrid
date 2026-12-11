@@ -84,7 +84,10 @@ class MeshScreen extends StatelessWidget {
       ),
       if (session.wlan != null) _WlanPanel(backend: b),
       if (b.meshtastic != null) _MeshtasticPanel(backend: b),
-      Text(tr.contactHint, style: ogStyle(10, Og.dim, height: 1.35)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+        child: Text(tr.contactHint, style: ogStyle(11, Og.mid, height: 1.35)),
+      ),
     ];
   }
 }

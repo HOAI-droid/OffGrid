@@ -1,6 +1,9 @@
 // Lage (Punkt 14): nur sichtbar, wenn etwas los ist; verbunden, Notruf,
 // meine Leute, "ich bin in sicherheit"; zuklappbar.
 import 'package:flutter_test/flutter_test.dart';
+
+import 'finders.dart';
+
 import 'package:offgrid/backend/backend.dart';
 import 'package:offgrid/backend/session.dart';
 import 'package:offgrid/l10n/strings.dart';
@@ -27,8 +30,8 @@ void main() {
   testWidgets('alltag: keine lage, die chatliste bleibt wie sie ist', (t) async {
     final s = await open(t, FakeBackend()..calm = true);
     expect(s.crisis, isFalse);
-    expect(find.textContaining(tr.lageTitle), findsNothing);
-    expect(find.textContaining(tr.safeTitle), findsNothing);
+    expect(findTextContaining(tr.lageTitle), findsNothing);
+    expect(findTextContaining(tr.safeTitle), findsNothing);
     done();
   });
 
@@ -37,8 +40,14 @@ void main() {
     final s = await open(t, b);
     s.safePeer['9b6e4c1a'] = 2; // anna hat sich gemeldet
     s.of(1).add(Msg(out: false, text: 'bin am bahnhof', at: DateTime(2026, 12, 7, 11, 5)));
-    b.inject(MeshEv(EvKind.sos,
-        peer: 3, hops: 1, attach: const Attach(AttachKind.sos, lat: 50.1201, lon: 8.6950, accM: 30, num: 1, key: '2e77a0b9')));
+    b.inject(
+      MeshEv(
+        EvKind.sos,
+        peer: 3,
+        hops: 1,
+        attach: const Attach(AttachKind.sos, lat: 50.1201, lon: 8.6950, accM: 30, num: 1, key: '2e77a0b9'),
+      ),
+    );
     s.tick(100);
     await frames(t, 3);
     // Notruf-Banner gesehen, zurueck in die Chatliste
@@ -47,29 +56,29 @@ void main() {
     await frames(t, 3);
     expect(s.crisis, isTrue);
     // standardmaessig zugeklappt: eine leise Zeile
-    expect(find.text('> lage'), findsOneWidget);
-    expect(find.text('!! '), findsOneWidget);
-    expect(find.text('1 notruf in der nähe'), findsOneWidget);
-    expect(find.textContaining('meine leute'), findsNothing);
-    expect(find.textContaining(tr.safeTitle), findsNothing);
+    expect(findText('> lage'), findsOneWidget);
+    expect(findText('!! '), findsOneWidget);
+    expect(findText('1 notruf in der nähe'), findsOneWidget);
+    expect(findTextContaining('meine leute'), findsNothing);
+    expect(findTextContaining(tr.safeTitle), findsNothing);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/lage_closed.png'));
 
     // aufklappen
-    await t.tap(find.text('> lage'));
+    await t.tap(findText('> lage'));
     await frames(t, 2);
-    expect(find.text('v lage'), findsOneWidget);
-    expect(find.text('1 notruf in der nähe · antippen'), findsOneWidget);
-    expect(find.text('meine leute: 1 in sicherheit · 1 braucht hilfe · 2 ohne meldung'), findsOneWidget);
-    await t.tap(find.textContaining('meine leute'));
+    expect(findText('v lage'), findsOneWidget);
+    expect(findText('1 notruf in der nähe · antippen'), findsOneWidget);
+    expect(findText('meine leute: 1 in sicherheit · 1 braucht hilfe · 2 ohne meldung'), findsOneWidget);
+    await t.tap(findTextContaining('meine leute'));
     await frames(t, 2);
-    expect(find.text('ben · keine meldung · zuletzt gehört 11:05'), findsOneWidget);
-    expect(find.text('anna · in sicherheit · 12:10'), findsOneWidget);
-    expect(find.text('cara · notruf · verletzt'), findsOneWidget);
-    expect(find.text('verbunden'), findsOneWidget);
+    expect(findText('ben · keine meldung · zuletzt gehört 11:05'), findsOneWidget);
+    expect(findText('anna · in sicherheit · 12:10'), findsOneWidget);
+    expect(findText('cara · notruf · verletzt'), findsOneWidget);
+    expect(findText('verbunden'), findsOneWidget);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/lage.png'));
 
     // sicher melden: fuehrt auf die Seite "sicher"
-    await t.tap(find.text('[ ich bin in sicherheit ]'));
+    await t.tap(findText('[ ich bin in sicherheit ]'));
     await frames(t, 5);
     expect(find.byType(SafePage), findsOneWidget);
     done();

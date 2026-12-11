@@ -1036,4 +1036,6 @@ class STrLower implements S {
   String statusPeers(int n) => '$n komşu';
   @override
   String statusBattery(int p) => 'pil %$p';
+  @override
+  String get notfallTitle => 'acil durum & sos';
 }

@@ -1031,5 +1031,7 @@ class SDe implements S {
   @override
   String statusPeers(int n) => '$n Nachbarn';
   @override
-  String statusBattery(int p) => 'Akku $p %';
+  String statusBattery(int p) => 'Akku: $p%';
+  @override
+  String get notfallTitle => 'Notfall & SOS';
 }

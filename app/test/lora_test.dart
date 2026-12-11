@@ -6,15 +6,8 @@ import 'package:offgrid/l10n/strings.dart';
 
 import 'fake_backend.dart';
 
-Nearby _n(int link, String name, {LoraState? lora}) => Nearby(
-    link: link,
-    key: 'k$link',
-    name: name,
-    handle: '$name#0001',
-    fingerprint: '0000',
-    logoStyle: 0,
-    logoVariant: 0,
-    lora: lora);
+Nearby _n(int link, String name, {LoraState? lora}) =>
+    Nearby(link: link, key: 'k$link', name: name, handle: '$name#0001', fingerprint: '0000', logoStyle: 0, logoVariant: 0, lora: lora);
 
 class _Air extends FakeBackend {
   List<Nearby> around = const [];

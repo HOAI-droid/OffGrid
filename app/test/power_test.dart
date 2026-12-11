@@ -22,8 +22,7 @@ class _Counting extends FakeBackend {
   DateTime? nextDue() => due;
 
   @override
-  void setPower({required bool foreground, required bool endurance}) =>
-      power = (foreground: foreground, endurance: endurance);
+  void setPower({required bool foreground, required bool endurance}) => power = (foreground: foreground, endurance: endurance);
 }
 
 Future<void> _wait(int ms) => Future<void>.delayed(Duration(milliseconds: ms));

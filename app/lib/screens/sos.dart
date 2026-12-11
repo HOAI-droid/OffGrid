@@ -7,6 +7,7 @@ import '../backend/device.dart';
 import 'attach_ui.dart';
 import 'search.dart';
 import '../l10n/strings.dart';
+import 'shell.dart' show OgHeader;
 
 /// Farbe fuer "in sicherheit".
 const safeGreen = Color(0xFF39FF88);
@@ -86,22 +87,34 @@ class _SosScreenState extends State<SosScreen> {
   @override
   Widget build(BuildContext context) {
     const colors = [Og.red, safeGreen, Og.amber, Og.amber];
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+    final alerts = widget.store.sos.where((a) => !a.mine && !a.ended).toList();
+    final first = alerts.lastOrNull;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      OgHeader('! ${tr.notfallTitle}',
+          color: Og.red,
+          sub: Text(
+              ogUpper(tr.sosInNet(alerts.length)) +
+                  (first == null
+                      ? ''
+                      : ' · ${sosWho(first, widget.store)} · ${tr.sosCodes[first.attach.num.clamp(0, tr.sosCodes.length - 1)]} · ${sosWhere(first, widget.store)}'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis)),
+      Expanded(
+        child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
                 for (var i = 0; i < colors.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 6),
+                  if (i > 0) const SizedBox(width: 8),
                   Expanded(
                     child: OgButton(
                       tr.notfallTabs[i],
-                      color: colors[i],
-                      filled: page == i,
-                      minHeight: 34,
+                      color: page == i ? colors[i] : Og.text,
+                      selected: page == i,
+                      minHeight: 32,
                       fontSize: 11,
                       onTap: () => setState(() => page = i),
                     ),
@@ -119,11 +132,12 @@ class _SosScreenState extends State<SosScreen> {
               },
             ),
             const SizedBox(height: 8),
-            OgButton(tr.backBtn, onTap: widget.onCancel, color: colors[page]),
+            OgButton(tr.backBtn, onTap: widget.onCancel, color: Og.text, minHeight: 32, fontSize: 11),
           ],
         ),
       ),
-    );
+      ),
+    ]);
   }
 
   Widget _alarm(BuildContext context) {
@@ -144,8 +158,6 @@ class _SosScreenState extends State<SosScreen> {
     // eine Liste: bei grosser Schrift laesst sich alles erreichen
     return ListView(
       children: [
-        Text(tr.sosTitle, style: ogStyle(OgType.big, Og.red, bold: true)),
-        const SizedBox(height: 6),
         Text(tr.sosInfo, style: ogStyle(11, Og.mid)),
         const SizedBox(height: 10),
         Wrap(
@@ -157,9 +169,9 @@ class _SosScreenState extends State<SosScreen> {
                 width: (MediaQuery.sizeOf(context).width - 32 - 12) / 3,
                 child: OgButton(
                   tr.sosCodes[i],
-                  color: Og.red,
-                  filled: code == i,
-                  minHeight: 34,
+                  color: code == i ? Og.red : Og.text,
+                  selected: code == i,
+                  minHeight: 32,
                   fontSize: 11,
                   onTap: () => setState(() => code = i),
                 ),
@@ -167,39 +179,24 @@ class _SosScreenState extends State<SosScreen> {
           ],
         ),
         const SizedBox(height: 14),
-        Center(
-          child: Semantics(
-            button: true,
-            label: tr.sosSendSem,
-            child: GestureDetector(
-              onLongPress: _send,
-              child: Frames(
-                builder: (context, f) {
-                  final r = sent ? 1.0 : .55 + .45 * ((f % 10) / 10);
-                  final fill = waiting ? Og.amber : Og.red;
-                  return Container(
-                    width: 170,
-                    height: 170,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Og.red.o(r), width: 2),
-                      color: sent ? fill : Og.red.o(.08),
-                    ),
-                    child: Text(
-                      busy
-                          ? '...'
-                          : waiting
-                          ? tr.sosWaiting
-                          : sent
-                          ? tr.sosSent
-                          : tr.sosIdle,
-                      textAlign: TextAlign.center,
-                      style: ogStyle(15, sent ? Og.bg : Og.red, bold: true),
-                    ),
-                  );
-                },
-              ),
+        Semantics(
+          button: true,
+          label: tr.sosSendSem,
+          child: GestureDetector(
+            onLongPress: _send,
+            child: Frames(
+              builder: (context, f) {
+                final r = sent ? 1.0 : .55 + .45 * ((f % 10) / 10);
+                final c = waiting ? Og.amber : Og.red;
+                final (head, rest) = sosLines(busy
+                    ? '...'
+                    : waiting
+                    ? tr.sosWaiting
+                    : sent
+                    ? tr.sosSent
+                    : tr.sosIdle);
+                return SosBlock(color: c, alpha: r, filled: sent, head: head, rest: rest, hint: '[ ${ogUpper(tr.sosSendSem)} ]');
+              },
             ),
           ),
         ),
@@ -208,7 +205,7 @@ class _SosScreenState extends State<SosScreen> {
           Text(shown, textAlign: TextAlign.center, style: ogStyle(waiting ? 13 : 11, Og.amber, bold: waiting)),
         ],
         const SizedBox(height: 10),
-        OgButton(tr.buriedBtn, color: Og.red, minHeight: 34, fontSize: 12, onTap: busy ? null : _buried),
+        OgButton(tr.buriedBtn, color: Og.text, minHeight: 32, fontSize: 11, onTap: busy ? null : _buried),
         Text(tr.buriedHint, textAlign: TextAlign.center, style: ogStyle(10, Og.dim)),
         const SizedBox(height: 10),
         Text(tr.sosInNet(alerts.length), style: ogStyle(11, Og.dim)),
@@ -565,4 +562,81 @@ class SafeTile extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// "S O S\n\nLange\ndruecken" -> ("!! S O S !!", "LANGE DRUECKEN").
+(String, String) sosLines(String t) {
+  final parts = t.split('\n\n');
+  final head = ogUpper(parts.first.replaceAll('\n', ' '));
+  final rest = ogUpper(parts.skip(1).join(' ').replaceAll('\n', ' '));
+  return (head.startsWith('S O S') ? '!! $head !!' : head, rest);
+}
+
+/// Grosser Notruf-Block: doppelter Rahmen mit Ecken, Text in der Mitte.
+class SosBlock extends StatelessWidget {
+  const SosBlock({
+    super.key,
+    required this.color,
+    required this.alpha,
+    required this.filled,
+    required this.head,
+    required this.rest,
+    required this.hint,
+  });
+  final Color color;
+  final double alpha;
+  final bool filled;
+  final String head, rest, hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = filled ? Og.bg : color;
+    return Container(
+      height: 150,
+      decoration: BoxDecoration(
+        color: filled ? color : color.o(.10),
+        border: Border.all(color: color.o(alpha), width: 1.5),
+      ),
+      padding: const EdgeInsets.all(8),
+      child: CustomPaint(
+        painter: _CornerFrame(fg.o(.7)),
+        child: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(head, textAlign: TextAlign.center, style: ogStyle(OgType.big, fg, bold: true)),
+            if (rest.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(rest, textAlign: TextAlign.center, style: ogStyle(12, fg)),
+            ],
+            const SizedBox(height: 4),
+            Text(hint, textAlign: TextAlign.center, style: ogStyle(11, fg.o(.85))),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Innerer Rahmen: oben und unten eine Linie, an den Seiten nur Ecken.
+class _CornerFrame extends CustomPainter {
+  _CornerFrame(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas c, Size s) {
+    final p = Paint()
+      ..color = color
+      ..strokeWidth = 1
+      ..style = PaintingStyle.stroke;
+    const k = 14.0;
+    c.drawLine(Offset.zero, Offset(s.width, 0), p);
+    c.drawLine(Offset(0, s.height), Offset(s.width, s.height), p);
+    for (final x in [0.0, s.width]) {
+      c.drawLine(Offset(x, 0), Offset(x, k), p);
+      c.drawLine(Offset(x, s.height - k), Offset(x, s.height), p);
+      c.drawLine(Offset(x, s.height / 2 - 6), Offset(x, s.height / 2 + 6), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CornerFrame o) => o.color != color;
 }

@@ -1033,5 +1033,7 @@ class SPtLower implements S {
   @override
   String statusPeers(int n) => '$n vizinhos';
   @override
-  String statusBattery(int p) => 'bateria $p %';
+  String statusBattery(int p) => 'bateria: $p%';
+  @override
+  String get notfallTitle => 'emergência e sos';
 }

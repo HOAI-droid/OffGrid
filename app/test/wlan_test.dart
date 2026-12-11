@@ -162,12 +162,13 @@ void main() {
     final air = LoopbackAir(); // Bluetooth-Ersatz, aber niemand wirbt: nur WLAN
     final hub = LocalDiscovery();
     Future<LiveBackend> phone(String name) => LiveBackend.open(
-        ble: air.device(),
-        wlan: WlanTransport(port: 0, loopback: true, discovery: hub.member()),
-        kv: MemStore(),
-        secret: MemSecret(),
-        defaultName: name,
-        clock: clock);
+      ble: air.device(),
+      wlan: WlanTransport(port: 0, loopback: true, discovery: hub.member()),
+      kv: MemStore(),
+      secret: MemSecret(),
+      defaultName: name,
+      clock: clock,
+    );
     final anna = await phone('anna');
     final ben = await phone('ben');
     expect(anna.engine, 'og-core · ble+wlan');
@@ -194,7 +195,9 @@ void main() {
     anna.addContact(anna.nearby.single.key);
     ben.addContact(ben.nearby.single.key);
 
-    final rgba = Uint8List.fromList([for (var i = 0; i < 320 * 240; i++) ...[i % 320, i ~/ 320, 80, 255]]);
+    final rgba = Uint8List.fromList([
+      for (var i = 0; i < 320 * 240; i++) ...[i % 320, i ~/ 320, 80, 255],
+    ]);
     final foto = anna.photo(rgba, 320, 240, cols: 96);
     sa.sendAttach(1, foto);
     final pcm = Int16List.fromList([for (var i = 0; i < 8000 * 5; i++) (9000 * ((i % 57) / 57 - .5)).round()]);
@@ -209,12 +212,13 @@ void main() {
 
     // von Hand verbinden (ohne Suche): drittes Handy kennt nur die Adresse
     final cara = await LiveBackend.open(
-        ble: air.device(),
-        wlan: WlanTransport(port: 0, loopback: true),
-        kv: MemStore(),
-        secret: MemSecret(),
-        defaultName: 'cara',
-        clock: clock);
+      ble: air.device(),
+      wlan: WlanTransport(port: 0, loopback: true),
+      kv: MemStore(),
+      secret: MemSecret(),
+      defaultName: 'cara',
+      clock: clock,
+    );
     expect(await cara.wlanConnect(anna.wlanAddresses.single), isTrue);
     for (var t = 0; t < 2000 && cara.nearby.isEmpty; t += 50) {
       now = now.add(const Duration(milliseconds: 50));
@@ -237,12 +241,13 @@ void main() {
     final air = LoopbackAir(); // kein Bluetooth-Fund, keine WLAN-Suche: nur der Direktweg
     final hub = _DirectHub();
     Future<LiveBackend> phone(String name) => LiveBackend.open(
-        ble: air.device(),
-        wlan: WlanTransport(port: 0, loopback: true, direct: hub.member()),
-        kv: MemStore(),
-        secret: MemSecret(),
-        defaultName: name,
-        clock: clock);
+      ble: air.device(),
+      wlan: WlanTransport(port: 0, loopback: true, direct: hub.member()),
+      kv: MemStore(),
+      secret: MemSecret(),
+      defaultName: name,
+      clock: clock,
+    );
     final anna = await phone('anna');
     final ben = await phone('ben');
     expect(anna.engine, 'og-core · ble+wlan+aware');

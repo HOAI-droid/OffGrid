@@ -1033,5 +1033,7 @@ class SEsLower implements S {
   @override
   String statusPeers(int n) => '$n vecinos';
   @override
-  String statusBattery(int p) => 'batería $p %';
+  String statusBattery(int p) => 'batería: $p%';
+  @override
+  String get notfallTitle => 'emergencia y sos';
 }

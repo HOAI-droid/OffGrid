@@ -1032,4 +1032,6 @@ class SFr implements S {
   String statusPeers(int n) => '$n voisins';
   @override
   String statusBattery(int p) => 'Batterie $p %';
+  @override
+  String get notfallTitle => 'Urgence & SOS';
 }

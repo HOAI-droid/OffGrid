@@ -44,9 +44,10 @@ void main() {
   });
 
   test('adressen: mobilfunk weg, hotspot zuerst', () {
-    expect(
-        sortAddresses([('rmnet_data0', '10.12.0.7'), ('wlan0', '192.168.1.23'), ('swlan0', '192.168.43.1'), ('tun0', '10.8.0.2')]),
-        ['192.168.43.1', '192.168.1.23']);
+    expect(sortAddresses([('rmnet_data0', '10.12.0.7'), ('wlan0', '192.168.1.23'), ('swlan0', '192.168.43.1'), ('tun0', '10.8.0.2')]), [
+      '192.168.43.1',
+      '192.168.1.23',
+    ]);
   });
 
   test('startseite, apk, gast-seite mit texten, gzip, 404', () async {
@@ -106,63 +107,77 @@ void main() {
     await bare.stop();
   });
 
-  test('browser-gast kommt ueber websocket ins mesh: chat, gelesen, sicher', () async {
-    // echte uhrzeit: der gast im browser verschluesselt mit dem tagesschluessel von heute
-    var now = DateTime.now();
-    DateTime clock() => now;
-    final wlan = WlanTransport(port: 0, loopback: true);
-    final anna = await LiveBackend.open(
-        ble: LoopbackAir().device(), wlan: wlan, kv: MemStore(), secret: MemSecret(), defaultName: 'anna', clock: clock);
-    final store = ChatStore(anna, autoTick: false, clock: clock);
-    final s = ShareServer(asset: diskAsset, port: 0, loopback: true, onGuest: (ws, from) => wlan.attachWebSocket(ws, from: from));
-    await s.start();
+  test(
+    'browser-gast kommt ueber websocket ins mesh: chat, gelesen, sicher',
+    () async {
+      // echte uhrzeit: der gast im browser verschluesselt mit dem tagesschluessel von heute
+      var now = DateTime.now();
+      DateTime clock() => now;
+      final wlan = WlanTransport(port: 0, loopback: true);
+      final anna = await LiveBackend.open(
+        ble: LoopbackAir().device(),
+        wlan: wlan,
+        kv: MemStore(),
+        secret: MemSecret(),
+        defaultName: 'anna',
+        clock: clock,
+      );
+      final store = ChatStore(anna, autoTick: false, clock: clock);
+      final s = ShareServer(
+        asset: diskAsset,
+        port: 0,
+        loopback: true,
+        onGuest: (ws, from) => wlan.attachWebSocket(ws, from: from),
+      );
+      await s.start();
 
-    final out = Directory('test/failures')..createSync(recursive: true);
-    final p = await Process.start('node', ['test/guest_e2e.js', 'http://127.0.0.1:${s.boundPort}/guest/', out.path]);
-    final stdout = p.stdout.transform(utf8.decoder).join();
-    final stderr = p.stderr.transform(utf8.decoder).join();
-    var exit = -1;
-    unawaited(p.exitCode.then((c) => exit = c));
-    var replied = false;
-    final end = DateTime.now().add(const Duration(seconds: 60));
-    while (exit < 0 && DateTime.now().isBefore(end)) {
-      now = now.add(const Duration(milliseconds: 50));
-      store.tick(50);
-      if (!replied && anna.contacts.length == 2 && store.of(1).any((m) => !m.out)) {
-        store.openChat(1); // gelesen
-        store.send(1, 'hallo gast');
-        replied = true;
+      final out = Directory('test/failures')..createSync(recursive: true);
+      final p = await Process.start('node', ['test/guest_e2e.js', 'http://127.0.0.1:${s.boundPort}/guest/', out.path]);
+      final stdout = p.stdout.transform(utf8.decoder).join();
+      final stderr = p.stderr.transform(utf8.decoder).join();
+      var exit = -1;
+      unawaited(p.exitCode.then((c) => exit = c));
+      var replied = false;
+      final end = DateTime.now().add(const Duration(seconds: 60));
+      while (exit < 0 && DateTime.now().isBefore(end)) {
+        now = now.add(const Duration(milliseconds: 50));
+        store.tick(50);
+        if (!replied && anna.contacts.length == 2 && store.of(1).any((m) => !m.out)) {
+          store.openChat(1); // gelesen
+          store.send(1, 'hallo gast');
+          replied = true;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 10));
       }
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
-    final res = await stdout;
-    printOnFailure('browser: $res\n${await stderr}\nanna: ${anna.log.join('\n')}');
-    expect(exit, 0);
-    final j = jsonDecode(res.trim().split('\n').last) as Map<String, dynamic>;
-    expect(j['ok'], isTrue);
-    expect(j['errors'], isEmpty);
-    expect(j['status'], 'verbunden über anna#${anna.contacts.first.handle.split('#').last}');
-    expect(anna.contacts[1].name, 'gast', reason: 'gast automatisch als kontakt');
-    expect(store.of(1).first.text, 'hallo vom browser');
-    // nach der meldung des gasts: noch kurz laufen lassen
-    for (var i = 0; i < 40 && store.safes.isEmpty; i++) {
-      now = now.add(const Duration(milliseconds: 50));
-      store.tick(50);
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
-    expect(store.safes.single.text, 'gast');
-    expect(s.guests, 1);
-    printOnFailure('bereit nach ${j['ready']} ms');
-    store.dispose();
-    await s.stop();
-    await anna.dispose();
-  },
-      timeout: const Timeout(Duration(seconds: 90)),
-      skip: !haveRust
-          ? 'rust-bibliothek fehlt ($_lib)'
-          : !haveWasm
-              ? 'gast-kern fehlt (tools/build_guest.sh)'
-              : Process.runSync('node', ['-e', 'require("playwright")']).exitCode != 0
-                  ? 'node/playwright fehlt'
-                  : false);
+      final res = await stdout;
+      printOnFailure('browser: $res\n${await stderr}\nanna: ${anna.log.join('\n')}');
+      expect(exit, 0);
+      final j = jsonDecode(res.trim().split('\n').last) as Map<String, dynamic>;
+      expect(j['ok'], isTrue);
+      expect(j['errors'], isEmpty);
+      expect(j['status'], 'verbunden über anna#${anna.contacts.first.handle.split('#').last}');
+      expect(anna.contacts[1].name, 'gast', reason: 'gast automatisch als kontakt');
+      expect(store.of(1).first.text, 'hallo vom browser');
+      // nach der meldung des gasts: noch kurz laufen lassen
+      for (var i = 0; i < 40 && store.safes.isEmpty; i++) {
+        now = now.add(const Duration(milliseconds: 50));
+        store.tick(50);
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(store.safes.single.text, 'gast');
+      expect(s.guests, 1);
+      printOnFailure('bereit nach ${j['ready']} ms');
+      store.dispose();
+      await s.stop();
+      await anna.dispose();
+    },
+    timeout: const Timeout(Duration(seconds: 90)),
+    skip: !haveRust
+        ? 'rust-bibliothek fehlt ($_lib)'
+        : !haveWasm
+        ? 'gast-kern fehlt (tools/build_guest.sh)'
+        : Process.runSync('node', ['-e', 'require("playwright")']).exitCode != 0
+        ? 'node/playwright fehlt'
+        : false,
+  );
 }

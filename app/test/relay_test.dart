@@ -49,7 +49,10 @@ class FakeRelay {
     if (since != null && (ev['created_at'] as int) < since) return false;
     final xs = f['#x'] as List<dynamic>?;
     if (xs != null) {
-      final tags = [for (final t in ev['tags'] as List<dynamic>) if ((t as List)[0] == 'x') t[1]];
+      final tags = [
+        for (final t in ev['tags'] as List<dynamic>)
+          if ((t as List)[0] == 'x') t[1],
+      ];
       if (!tags.any(xs.contains)) return false;
     }
     return true;
@@ -115,20 +118,20 @@ Future<void> settle([int n = 20]) async {
 }
 
 String event(String x, String id, int created) => jsonEncode([
-      'EVENT',
-      {
-        'id': id,
-        'pubkey': '00',
-        'created_at': created,
-        'kind': ogKind,
-        'tags': [
-          ['x', x],
-          ['r', 'aaaabbbbccccdddd'],
-        ],
-        'content': 'Zm9v',
-        'sig': '00',
-      }
-    ]);
+  'EVENT',
+  {
+    'id': id,
+    'pubkey': '00',
+    'created_at': created,
+    'kind': ogKind,
+    'tags': [
+      ['x', x],
+      ['r', 'aaaabbbbccccdddd'],
+    ],
+    'content': 'Zm9v',
+    'sig': '00',
+  },
+]);
 
 void main() {
   final have = File(_lib).existsSync();
@@ -217,13 +220,14 @@ void main() {
     DateTime clock() => now;
 
     Future<LiveBackend> phone(FakeRelay relay, String name, {KeyValueStore? kv, LoopbackAir? air}) => LiveBackend.open(
-        ble: (air ?? LoopbackAir()).device(),
-        kv: kv ?? MemStore(),
-        secret: MemSecret(),
-        defaultName: name,
-        clock: clock,
-        relayConnect: relay.connect,
-        relayUrls: const ['wss://fake']);
+      ble: (air ?? LoopbackAir()).device(),
+      kv: kv ?? MemStore(),
+      secret: MemSecret(),
+      defaultName: name,
+      clock: clock,
+      relayConnect: relay.connect,
+      relayUrls: const ['wss://fake'],
+    );
 
     LoopbackAir? air;
 

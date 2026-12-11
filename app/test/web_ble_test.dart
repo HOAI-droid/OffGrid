@@ -212,13 +212,13 @@ void main() {
       final phoneBle = _PeriphBle();
       final api = _FakeGatt();
       final web = await LiveBackend.open(
-          ble: WebBleTransport(api, retryEvery: Duration.zero),
-          kv: MemStore(),
-          secret: MemSecret(),
-          defaultName: 'web',
-          clock: clock);
-      final phone = await LiveBackend.open(
-          ble: phoneBle, kv: MemStore(), secret: MemSecret(), defaultName: 'handy', clock: clock);
+        ble: WebBleTransport(api, retryEvery: Duration.zero),
+        kv: MemStore(),
+        secret: MemSecret(),
+        defaultName: 'web',
+        clock: clock,
+      );
+      final phone = await LiveBackend.open(ble: phoneBle, kv: MemStore(), secret: MemSecret(), defaultName: 'handy', clock: clock);
       await run([web, phone], 200);
       expect(web.radioIssue, RadioIssue.pick, reason: 'browser: erst ein geraet waehlen');
       expect(web.connected, isFalse);
@@ -232,8 +232,11 @@ void main() {
       expect(web.connected, isTrue);
       expect(web.nearby.map((n) => n.name), ['handy']);
       expect(phone.nearby.map((n) => n.name), ['web']);
-      expect(dev.written.every((w) => w.length <= WebBleTransport.writeChunk), isTrue,
-          reason: 'browser schreibt nie mehr als 20 bytes am stueck');
+      expect(
+        dev.written.every((w) => w.length <= WebBleTransport.writeChunk),
+        isTrue,
+        reason: 'browser schreibt nie mehr als 20 bytes am stueck',
+      );
 
       web.addContact(web.nearby.single.key);
       phone.addContact(phone.nearby.single.key);
