@@ -596,7 +596,23 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
   überlebt das Wegwischen der App, solange der Dienst läuft; Mesh, Bluetooth und Verschüttet-Modus laufen weiter.
 - **Vorrang:** Die Bridge gibt die Stücke wartender Rahmen nach `prio` sortiert heraus (stabil, die
   Stücke eines Rahmens bleiben zusammen).
-- **iOS-Hintergrund:** Scannen geht nur mit Service-UUID und deutlich langsamer. Das Begleitgerät übernimmt das Speichern, während das iPhone schläft.
+- **iOS-Hintergrund:**
+  - Scannen geht nur mit Service-UUID und deutlich langsamer. Im Hintergrund wirbt iOS ohne lokalen Namen,
+    die Service-UUID steht im Überlaufbereich; zwei iPhones, die beide im Hintergrund sind, finden sich kaum.
+  - Die App verbindet sich deshalb auch mit Funden ohne Namen (höchstens alle 30 s je Gerät, mit Namen alle 8 s);
+    wer es ist, sagt das HELLO.
+  - Doppelte Verbindungen (beide Seiten haben sich verbunden): Die Seite mit dem größeren Schlüssel trennt
+    ihre eigene Verbindung als Zentrale, die andere bleibt.
+  - Wiederherstellung: Zentrale und Peripherie laufen mit Restore-IDs (`offgrid.central`,
+    `offgrid.peripheral`). Beendet iOS die App im Hintergrund, startet es sie bei Bluetooth-Ereignissen neu und
+    gibt die Verbindungen und den Dienst zurück.
+  - Kein Vordergrund-Dienst: Internet-Verbindungen (Relays) brechen im Hintergrund ab. Unter *mesh* steht auf
+    dem iPhone der Hinweis, die App offen zu lassen.
+  - Das Begleitgerät übernimmt das Speichern, während das iPhone schläft.
+- **Mitteilungen (iOS und Android):** Kommt im Hintergrund eine neue Nachricht an (1:1, Gruppe oder neuer
+  Notruf), zeigt das Handy eine Mitteilung mit Absender und Kurzinhalt, je Chat zusammengefasst. Quittungen
+  lösen keine aus; im Schutzmodus *unsichtbar* gibt es keine. Öffnen der App räumt sie weg. Android nutzt den
+  Kanal `offgrid_msg`, iOS `UNUserNotificationCenter` (Erlaubnis wird beim ersten Start gefragt).
 
 #### 6.1.1 BLE-Verbindungsschicht (umgesetzt in `og-core/src/link.rs`)
 
@@ -637,7 +653,7 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
 - **Kontakt:** Ein Kontakt wird nur von Hand hinzugefügt, nach dem Vergleich der Fingerabdrücke. Nachrichten von Nicht-Kontakten kann der Knoten nicht entschlüsseln; er leitet sie nur weiter.
 - **Offen:**
   - Das HELLO verrät den öffentlichen Schlüssel allen in Reichweite. Später könnte es nur noch Kontakten gegenüber vollständig sein.
-  - Im iOS-Hintergrund fehlt der Werbe-Name. Dann kann sich nur das andere Gerät verbinden.
+  - Im iOS-Hintergrund fehlt der Werbe-Name. Die App verbindet sich deshalb auch mit Funden ohne Namen (siehe oben).
 
 #### 6.1.1 Browser (Web Bluetooth)
 

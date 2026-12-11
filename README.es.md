@@ -12,7 +12,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HOAI-droid/OffGrid/releases/latest"><b>⬇&nbsp;Descargar (APK de Android)</b></a>
+  <a href="https://github.com/HOAI-droid/OffGrid/releases/latest/download/OffGrid.apk"><b>⬇&nbsp;APK Android</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/HOAI-droid/OffGrid/releases/download/ios/OffGrid-iOS.ipa"><b>⬇&nbsp;IPA iPhone</b></a>
   &nbsp;·&nbsp;
   <a href="https://hoai-droid.github.io/OffGrid/"><b>Probar en el navegador</b></a>
   &nbsp;·&nbsp;
@@ -25,8 +27,39 @@
 
 > **Estado:** desarrollo temprano. Para Android hay un APK de prueba en el enlace de descarga
 > (se genera automáticamente en cada versión, aún sin probar en dispositivos reales). La versión
-> de navegador usa el núcleo real y se conecta por bluetooth a un móvil OffGrid o un módulo LoRa (Chrome/Edge). Una versión de prueba para
-> iPhone (TestFlight) llegará más adelante.
+> de navegador usa el núcleo real y se conecta por bluetooth a un móvil OffGrid o un módulo LoRa (Chrome/Edge). Para iPhone hay una IPA sin
+> firmar para firmarla uno mismo (ver abajo); TestFlight llegará más adelante.
+
+
+## Descargar e instalar
+
+| Dispositivo | Archivo |
+|---|---|
+| Android (Android 7 o superior) | [**OffGrid.apk**](https://github.com/HOAI-droid/OffGrid/releases/latest/download/OffGrid.apk) |
+| iPhone (iOS 15 o superior) | [**OffGrid-iOS.ipa**](https://github.com/HOAI-droid/OffGrid/releases/download/ios/OffGrid-iOS.ipa) (sin firmar) |
+
+GitHub vuelve a compilar ambos archivos en cada cambio. Son versiones de prueba, no para emergencias reales.
+
+**Android**
+1. Abre en el móvil el enlace a `OffGrid.apk` y descarga el archivo.
+2. Toca el archivo. Si Android pregunta por "instalar apps desconocidas", permítelo para el navegador
+   (o la app Archivos), vuelve y toca "Instalar".
+3. Si Google Play Protect avisa ("app desconocida"): "Instalar de todos modos".
+4. Abre la app, escribe un nombre, permite Bluetooth, ubicación (necesaria para buscar por Bluetooth) y notificaciones.
+5. Actualizar: instala la nueva APK igual. Si Android dice "App no instalada" (otra clave), desinstala
+   antes la app antigua: se pierden contactos y chats.
+
+**iPhone** (sin App Store; Apple solo lo permite con firma propia)
+1. Instala [Sideloadly](https://sideloadly.io) en un PC o Mac (Windows: además iTunes e iCloud de
+   apple.com, no de la Microsoft Store).
+2. Descarga `OffGrid-iOS.ipa`, conecta el iPhone por cable y toca "Confiar" en el iPhone.
+3. Arrastra la IPA a Sideloadly, introduce un Apple ID (basta uno gratuito; mejor uno aparte solo para
+   esto) y pulsa "Start". La app se firma con ese Apple ID y se instala en el iPhone.
+4. En el iPhone: *Ajustes → General → VPN y gestión de dispositivos* → tu Apple ID → "Confiar".
+   Desde iOS 16, activa también *Ajustes → Privacidad y seguridad → Modo de desarrollador* (reinicio).
+5. Abre la app, permite Bluetooth y notificaciones. Déjala abierta: en segundo plano los iPhone apenas se encuentran.
+6. Con un Apple ID gratuito la app funciona **7 días**; después repite el paso 3 (los datos se conservan).
+   Con un Mac y Xcode también puedes compilarla tú (ver "Para desarrolladores").
 
 ---
 
@@ -175,7 +208,7 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
 6. ✅ Todos los tipos de contenido en la app: foto → ASCII, mensajes de voz, encuestas, sensores, SOS, mapa con GPS
    (los mapas de calles para la vista cercana llegarán con los paquetes de mapas del paso 5)
 7. ⏳ Primera versión de prueba: APK de Android ✅ → [Descargar](https://github.com/HOAI-droid/OffGrid/releases/latest),
-   TestFlight para iPhone más adelante
+   IPA para iPhone ✅ para firmar uno mismo (Sideloadly), TestFlight más adelante
 8. ✅ **Acompañante LoRa** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): firmware con elección de país al instalar, repetidor, wifi de emergencia abierto con
    la página de emergencia (como el wifi de un hotel) – *aún sin probar en hardware real; almacenamiento en el módulo y perfiles de radio más adelante*
 9. ✅ **Modo atrapado:** tras un SOS el móvil envía señales de vida durante días con poco consumo
@@ -236,6 +269,14 @@ cd app
 flutter pub get
 flutter run
 ```
+
+**iPhone sin App Store:** un Mac con Xcode, el iPhone por cable y una cuenta de Apple gratuita bastan.
+En `app/` ejecuta `flutter build ios` (o `open ios/Runner.xcworkspace`), elige tu equipo en Xcode en
+*Signing & Capabilities* y haz único el bundle ID (p. ej. `app.offgrid.tunombre`), luego ▶ al iPhone. En el
+iPhone, confía una vez en el desarrollador en *Ajustes → General → VPN y gestión de dispositivos*. Con una
+cuenta gratuita la app funciona 7 días; después hay que instalarla de nuevo. La CI compila la app de iOS sin
+firma en cada cambio (workflow `ios`) como comprobación. Deja la app abierta en el iPhone: en segundo plano
+los iPhone apenas se encuentran y la conexión a internet se corta.
 
 Página de emergencia para invitados en el navegador (el núcleo en WebAssembly va a `app/assets/guest/`;
 sin él la app solo ofrece el APK):

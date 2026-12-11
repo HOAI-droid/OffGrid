@@ -72,6 +72,8 @@ jobs:
           v=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
           tag="v$v-build.${{ github.run_number }}"
           cp build/app/outputs/flutter-apk/app-release.apk "OffGrid-$tag.apk"
-          gh release create "$tag" "OffGrid-$tag.apk" --target "$GITHUB_REF_NAME" --latest \
+          # feste Adresse: .../releases/latest/download/OffGrid.apk
+          cp build/app/outputs/flutter-apk/app-release.apk OffGrid.apk
+          gh release create "$tag" "OffGrid-$tag.apk" OffGrid.apk --target "$GITHUB_REF_NAME" --latest \
             --title "OffGrid $tag (Testversion)" \
             --notes "Automatisch gebaut aus ${{ github.sha }}. Testversion, nicht fuer den Ernstfall. Installieren: APK auf dem Handy oeffnen und Installation aus unbekannten Quellen erlauben."

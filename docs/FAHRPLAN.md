@@ -29,9 +29,13 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 | 13 | Zustellstatus: ~ wartet (nur auf diesem Handy, mit Satz was hilft) → > unterwegs (ein anderes Gerät hat sie, meldet der Kern) → >> angekommen → >>> gelesen; x nicht angekommen nach 24 h mit „nochmal senden“; ab 1 h unterwegs ein Hinweis; Antippen zeigt den Verlauf mit Uhrzeiten; Hilfe-Eintrag „Zustellung“ | bd55ce4 |
 | 14 | Lage oben in der Chatliste – nur wenn etwas los ist (Notruf, Sicherheitsmeldung, Suche nach mir, eigenes SOS): verbunden?, Notruf in der Nähe, „meine Leute“ (in Sicherheit / braucht Hilfe / ohne Meldung, aufklappbar mit Namen), Knopf „ich bin in sicherheit“. Standardmäßig zugeklappt: eine leise Zeile („> lage !! 1 notruf in der nähe“), erst Antippen klappt auf. Im Alltag bleibt die Chatliste unverändert | 7e20eb4, zugeklappt: 5ce6590 |
 | 14b | Internet als zusätzlicher Weg über 5 öffentliche Nostr-Relays (kein eigener Server), standardmäßig an, in „leise“/„unsichtbar“ immer aus: (1) eigene Chats übers Internet, Relay hält sie bis 24 h; (2) Brücke: ein Handy mit Internet trägt Post für seine Funk-Nachbarn hinaus und holt ihre Antworten; (3) Notruf, „in Sicherheit“, Suche gehen auch an alle in der Gegend (Gebietsmarke ~20 km). Fotos/Sprache auch über Mobilfunk, abschaltbar („nur im WLAN“). Anzeige „internet: 3 von 5 relays verbunden“, Schalter unter ich, Hilfe-Eintrag. Bluetooth-Warnleiste verschwindet, solange Internet trägt | 443d911 |
-| 10 | Gruppen bis 16 Leute mit gemeinsamem Schlüssel (ohne Server): gründen unter *chats* („+gruppe“), einladen per Nachricht im 1:1-Chat mit „beitreten“ oder direkt nebeneinander (Code vergleichen, dann einladen). Jedes Mitglied darf einladen, der Gründer und Admins dürfen entfernen und Admins ernennen, jeder darf austreten; beim Entfernen bekommen alle anderen einen neuen Schlüssel. Jede Nachricht ist signiert und trägt eine laufende Nummer je Absender; fehlt etwas, holt das Handy es bis 7 Tage zurück von jedem Mitglied (Funk oder Internet). Fremde Handys und alte LoRa-Module tragen Gruppen-Nachrichten mit, ohne sie lesen zu können. Zustellstand „angekommen bei 3 von 5 · gelesen von 2 von 5“, Antippen zeigt, wer. Namen über den Blasen, Hilfe-Eintrag „Gruppe“ | (dieser Stand) |
+| 10 | Gruppen bis 16 Leute mit gemeinsamem Schlüssel (ohne Server): gründen unter *chats* („+gruppe“), einladen per Nachricht im 1:1-Chat mit „beitreten“ oder direkt nebeneinander (Code vergleichen, dann einladen). Jedes Mitglied darf einladen, der Gründer und Admins dürfen entfernen und Admins ernennen, jeder darf austreten; beim Entfernen bekommen alle anderen einen neuen Schlüssel. Jede Nachricht ist signiert und trägt eine laufende Nummer je Absender; fehlt etwas, holt das Handy es bis 7 Tage zurück von jedem Mitglied (Funk oder Internet). Fremde Handys und alte LoRa-Module tragen Gruppen-Nachrichten mit, ohne sie lesen zu können. Zustellstand „angekommen bei 3 von 5 · gelesen von 2 von 5“, Antippen zeigt, wer. Namen über den Blasen, Hilfe-Eintrag „Gruppe“ | 257caa8 |
+| 8 | iPhone: iOS-Build in der CI (macOS, ohne Signatur, IPA als Artefakt), Installation über eigenen Mac mit Xcode (kostenloses Apple-Konto, 7 Tage). Bluetooth-Wiederherstellung (Restore-IDs), Verbinden auch mit Funden ohne Namen, doppelte Verbindungen werden aufgelöst. Mitteilung bei neuer Nachricht im Hintergrund (iPhone und Android, nicht in „unsichtbar“). Hinweis „App offen lassen“ unter *mesh* auf dem iPhone. Mindestens iOS 15 | (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
+
+Vereinbarte Reihenfolge: 9 (Kontakt per Code ohne Nähe) → 15 (Einrichtung in 30 Sekunden) → Meshtastic im Browser.
+Nicht mehr geplant: 10b (offener Lagekanal), 16 (Barrierefreiheit), 17 (Feldtest-Modus), MeshCore-Weg.
 
 ### Stufe 1 – lebenswichtig
 
@@ -60,12 +64,14 @@ Erledigt: Punkte 11–14 und 14b.
   gelernte Wege.
 - Ohne Vordergrund-Dienst hält das Betriebssystem die Websockets im Hintergrund nicht offen.
 
+**8 – Grenzen, später angehen**
+- Zwei iPhones, die beide im Hintergrund sind, finden sich kaum (iOS wirbt dann ohne Namen); ein
+  Android-Handy oder ein LoRa-Modul in der Nähe überbrückt.
+- Ohne Vordergrund-Dienst brechen die Internet-Verbindungen im Hintergrund ab.
+- TestFlight (Apple-Entwicklerkonto) kommt später.
+
 **9. Kontakt per Code/QR ohne Nähe**
 - Vorschlag: Den Schlüssel vorher über jeden Messenger teilen können. Aufwand: klein.
-
-**10b. Offener Lagekanal**
-- Vorschlag: Ein offener, signierter Kanal für die Umgebung mit Mengenbegrenzung.
-- Aufwand: mittel.
 
 **10 – Grenzen, später angehen**
 - Ein entferntes Mitglied hat alte Nachrichten noch, bis sein Handy den neuen Schlüssel kennt; es kann
@@ -74,38 +80,12 @@ Erledigt: Punkte 11–14 und 14b.
 - Zwei Admins, die gleichzeitig entfernen, erzeugen zwei Schlüssel; der kleinere gewinnt, das
   Entfernen beider gilt.
 
-**8. iPhone**
-- Befund:
-  - Der Swift-Teil wurde nie gebaut.
-  - Im Hintergrund finden sich iPhones kaum.
-  - Die Wiederherstellung von Bluetooth-Verbindungen fehlt.
-- Vorschlag:
-  - iOS-Build in die CI (macOS-Runner).
-  - CoreBluetooth-Wiederherstellung einbauen.
-  - Verbindungen halten.
-  - Ehrlicher Hinweis „App offen lassen“.
-- Aufwand: mittel.
-
 **Meshtastic im Browser**
 - Den Meshtastic-Weg zusätzlich über Web Bluetooth anbieten. Die Handys können es schon.
 
 ### Laufend
 
-**16. Barrierefreiheit**
-- Beschriftungen für Bildschirmleser.
-- Vibration beim SOS.
-- Sprachnachrichten weiter nach vorn.
-
-**17. Feldtest mit Messwerten**
-- Ein Testmodus protokolliert:
-  - Zeit bis zur Zustellung,
-  - Datenmenge beim Abgleich,
-  - Akku pro Stunde,
-  - Reichweite.
-- Dazu ein festes Protokoll mit 3–5 Handys und 1–2 Modulen.
-
 **Weiterhin geplant (aus früheren Absprachen)**
-- MeshCore-Weg, analog zum Meshtastic-Weg.
 - Test auf echter Hardware: Handys, Heltec V3, XIAO S3 + Wio-SX1262, Meshtastic-Gerät.
 
 ## Auf echten Geräten prüfen
@@ -186,6 +166,20 @@ Erledigt: Punkte 11–14 und 14b.
 6. Neben jemandem, der noch kein Kontakt ist: Gruppe → einladen → Person in der Nähe → Code vergleichen → Einladung kommt an.
 7. Ein Mitglied ganz ohne Funk, aber mit Internet: Gruppen-Nachrichten kommen trotzdem an.
 
+**Punkt 8 (iPhone)**
+1. Auf dem Mac `app/` öffnen, App aufs iPhone spielen (siehe README). Erster Start: Bluetooth- und
+   Mitteilungs-Erlaubnis werden gefragt. Unter *mesh* steht der gelbe Hinweis „App offen lassen“.
+2. iPhone (App offen) und Android-Handy nebeneinander: finden sich, Kontakt hinzufügen, Nachrichten hin und
+   zurück, Foto. Unter *mesh* genau eine Verbindung (nicht zwei).
+3. iPhone-App in den Hintergrund (Home), Android schickt eine Nachricht: Mitteilung auf dem iPhone mit
+   Absender und Text. App öffnen: Mitteilung verschwindet.
+4. Dasselbe in einer Gruppe: Titel ist der Gruppenname, Text „Name: …“. Notruf vom Android: Mitteilung „S O S“.
+5. Schutzmodus „unsichtbar“: keine Mitteilungen.
+6. iPhone gesperrt 10 min liegen lassen, dann Nachricht vom Android: kommt sie an (Wiederherstellung)?
+7. Zwei iPhones: beide offen → finden sich; eins im Hintergrund → finden sich (langsamer); beide im
+   Hintergrund → notieren, ob überhaupt.
+8. Android im Hintergrund: Mitteilung bei neuer Nachricht (zusätzlich zur leisen Dienst-Benachrichtigung).
+
 **Punkt 14b (Internet)**
 1. Zwei Handys treffen sich per Bluetooth, fügen sich als Kontakt hinzu. Dann ein Handy weit weg
    (oder Bluetooth aus): Nachricht geht trotzdem raus, „>> angekommen“ kommt zurück.
@@ -199,5 +193,5 @@ Erledigt: Punkte 11–14 und 14b.
 
 ## Nächster Schritt
 
-Punkt 10 auf Geräten testen (siehe oben). Danach den nächsten Punkt wählen: 10b (offener Lagekanal),
-9 (Kontakt per Code ohne Nähe), 15 (Einrichtung in 30 Sekunden) oder 8 (iPhone).
+Punkt 8 auf Geräten testen (siehe oben). Danach Punkt 9 (Kontakt per Code ohne Nähe), dann 15 und
+Meshtastic im Browser.

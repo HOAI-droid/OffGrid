@@ -12,7 +12,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HOAI-droid/OffGrid/releases/latest"><b>⬇&nbsp;İndir (Android APK)</b></a>
+  <a href="https://github.com/HOAI-droid/OffGrid/releases/latest/download/OffGrid.apk"><b>⬇&nbsp;Android APK</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/HOAI-droid/OffGrid/releases/download/ios/OffGrid-iOS.ipa"><b>⬇&nbsp;iPhone IPA</b></a>
   &nbsp;·&nbsp;
   <a href="https://hoai-droid.github.io/OffGrid/"><b>Tarayıcıda dene</b></a>
   &nbsp;·&nbsp;
@@ -25,7 +27,38 @@
 
 > **Durum:** erken geliştirme. Android için indirme bağlantısında bir test APK'sı var (her sürümde
 > otomatik derlenir, henüz gerçek cihazlarda denenmedi). Tarayıcı sürümü gerçek çekirdekle
-> çalışır ve bluetooth ile bir OffGrid telefonuna ya da LoRa modülüne bağlanır (Chrome/Edge). iPhone için bir test sürümü (TestFlight) daha sonra gelecek.
+> çalışır ve bluetooth ile bir OffGrid telefonuna ya da LoRa modülüne bağlanır (Chrome/Edge). iPhone için kendiniz imzalayacağınız imzasız bir IPA var (aşağıya bakın); TestFlight daha sonra gelecek.
+
+
+## İndir ve kur
+
+| Cihaz | Dosya |
+|---|---|
+| Android (Android 7 ve üzeri) | [**OffGrid.apk**](https://github.com/HOAI-droid/OffGrid/releases/latest/download/OffGrid.apk) |
+| iPhone (iOS 15 ve üzeri) | [**OffGrid-iOS.ipa**](https://github.com/HOAI-droid/OffGrid/releases/download/ios/OffGrid-iOS.ipa) (imzasız) |
+
+GitHub her değişiklikte iki dosyayı da yeniden derler. Bunlar test sürümleridir, gerçek acil durum için değil.
+
+**Android**
+1. Telefonda `OffGrid.apk` bağlantısını açın ve dosyayı indirin.
+2. Dosyaya dokunun. Android "bilinmeyen uygulamaları yükle" diye sorarsa tarayıcı (veya Dosyalar
+   uygulaması) için izin verin, geri dönün, "Yükle"ye dokunun.
+3. Google Play Protect uyarırsa ("bilinmeyen uygulama"): "Yine de yükle".
+4. Uygulamayı açın, bir ad girin; Bluetooth, konum (Bluetooth araması için gerekli) ve bildirimlere izin verin.
+5. Güncelleme: yeni APK'yı aynı şekilde yükleyin. Android "Uygulama yüklenmedi" derse (farklı anahtar)
+   önce eski uygulamayı kaldırın; kişiler ve sohbetler silinir.
+
+**iPhone** (App Store olmadan; Apple buna yalnızca kendi imzanızla izin verir)
+1. Bir PC veya Mac'e [Sideloadly](https://sideloadly.io) kurun (Windows: ayrıca apple.com'dan iTunes ve
+   iCloud, Microsoft Store'dan değil).
+2. `OffGrid-iOS.ipa` dosyasını indirin, iPhone'u kabloyla bağlayın, iPhone'da "Güven"e dokunun.
+3. IPA'yı Sideloadly'ye sürükleyin, bir Apple Kimliği girin (ücretsiz olan yeterli; tercihen yalnızca bunun
+   için ayrı bir tane), "Start". Uygulama bu Apple Kimliği ile imzalanıp iPhone'a yüklenir.
+4. iPhone'da: *Ayarlar → Genel → VPN ve Aygıt Yönetimi* → Apple Kimliği → "Güven".
+   iOS 16'dan itibaren ayrıca *Ayarlar → Gizlilik ve Güvenlik → Geliştirici Modu*'nu açın (yeniden başlar).
+5. Uygulamayı açın, Bluetooth ve bildirimlere izin verin. Açık bırakın: arka planda iPhone'lar birbirini zor bulur.
+6. Ücretsiz Apple Kimliği ile uygulama **7 gün** çalışır; sonra 3. adımı tekrarlayın (veriler kalır).
+   Mac ve Xcode ile kendiniz de derleyebilirsiniz ("Geliştiriciler için" bölümüne bakın).
 
 ---
 
@@ -170,7 +203,7 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
 6. ✅ Uygulamada tüm içerik türleri: fotoğraf → ASCII, sesli mesajlar, anketler, sensörler, SOS, GPS'li harita
    (yakın görünüm için sokak haritaları 5. adımdaki harita paketleriyle gelecek)
 7. ⏳ İlk test sürümü: Android APK ✅ → [İndir](https://github.com/HOAI-droid/OffGrid/releases/latest),
-   iPhone için TestFlight daha sonra
+   iPhone IPA ✅ kendiniz imzalayın (Sideloadly), TestFlight daha sonra
 8. ✅ **LoRa yoldaşı** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): yüklerken ülke seçimli yazılım, aktarıcı, acil durum sayfalı açık
    acil durum wifi'si (otel wifi'si gibi) – *henüz gerçek donanımda denenmedi; modülde saklama ve telsiz profilleri daha sonra*
 9. ✅ **Enkaz modu:** SOS'tan sonra telefon günlerce, tutumlu şekilde yaşam belirtisi gönderir
@@ -231,6 +264,14 @@ cd app
 flutter pub get
 flutter run
 ```
+
+**App Store olmadan iPhone:** Xcode'lu bir Mac, kabloyla bağlı iPhone ve ücretsiz bir Apple hesabı yeterli.
+`app/` içinde `flutter build ios` (ya da `open ios/Runner.xcworkspace`) çalıştırın, Xcode'da
+*Signing & Capabilities* altında kendi ekibinizi seçin ve bundle ID'yi benzersiz yapın (ör.
+`app.offgrid.adiniz`), sonra ▶ ile iPhone'a yükleyin. iPhone'da bir kez *Ayarlar → Genel → VPN ve Aygıt
+Yönetimi* altında geliştiriciye güvenin. Ücretsiz hesapla uygulama 7 gün çalışır, sonra yeniden yükleyin.
+CI her değişiklikte iOS uygulamasını imzasız derler (`ios` iş akışı). iPhone'da uygulamayı açık bırakın:
+arka planda iPhone'lar birbirini zor bulur ve internet bağlantısı kopar.
 
 Tarayıcı misafirleri için acil durum sayfası (WebAssembly çekirdeği `app/assets/guest/` içine gider;
 o olmadan uygulama yalnızca APK sunar):
