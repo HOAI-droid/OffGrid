@@ -980,4 +980,6 @@ class SEs implements S {
   String get groupCatchUp => 'Tu móvil recupera de los demás miembros los mensajes perdidos de los últimos 7 días.';
   @override
   String get groupInfoSem => 'Miembros y ajustes del grupo';
+  @override
+  String get iosHint => 'iPhone: lo más fiable es con la app abierta. En segundo plano encuentra mal otros iPhone; los Android, sí.';
 }

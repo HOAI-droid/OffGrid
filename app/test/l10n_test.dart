@@ -86,7 +86,7 @@ void main() {
         x.newGroup, x.groupName, x.groupInviteWho, x.groupCreate, x.groupAdmin, x.groupInviteBtn, x.groupLeave,
         x.groupLeaveAsk('festival'), x.makeAdmin, x.removeMember, x.removeAsk('cara'), x.groupRemovedNote, x.deleteChat,
         x.groupDelivered(3, 5), x.groupRead(2, 5), x.receiptNotYet, x.groupFull, x.groupNearbyHint, x.groupInvited('ben'),
-        x.groupNoContacts, x.groupCatchUp, x.groupInfoSem,
+        x.groupNoContacts, x.groupCatchUp, x.groupInfoSem, x.iosHint,
       ];
       for (final t in all) {
         expect(t.trim(), isNotEmpty, reason: l.name);

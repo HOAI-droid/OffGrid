@@ -984,4 +984,6 @@ class STrLower implements S {
   String get groupCatchUp => 'telefonun son 7 günde kaçırılan mesajları diğer üyelerden alır.';
   @override
   String get groupInfoSem => 'grup üyeleri ve ayarları';
+  @override
+  String get iosHint => "iphone: en güvenilir hali uygulama açıkken. arka planda diğer iphone'ları zor bulur, android telefonları bulur.";
 }

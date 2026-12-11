@@ -594,4 +594,6 @@ abstract class S {
   String get groupNoContacts;
   String get groupCatchUp;
   String get groupInfoSem;
+  /// iPhone-Hinweis unter mesh (Punkt 8).
+  String get iosHint;
 }

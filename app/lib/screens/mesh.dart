@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import '../art/logos.dart';
@@ -42,6 +42,11 @@ class MeshScreen extends StatelessWidget {
                         b.netOn && b.protect == Protect.normal ? tr.netLine(n.up, n.total) : tr.netLineOff,
                         style: ogStyle(11, n.up > 0 && b.netOn ? Og.mid : Og.dim),
                       ),
+                    // iPhone: im Hintergrund finden sich iPhones kaum (iOS sendet dann keinen Namen)
+                    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS && b.live) ...[
+                      const SizedBox(height: 6),
+                      Text(tr.iosHint, style: ogStyle(11, Og.amber, height: 1.35)),
+                    ],
                     if (b.radioIssue != null) ...[
                       const SizedBox(height: 6),
                       Text(tr.radioIssues[b.radioIssue!.index], style: ogStyle(12, Og.red)),

@@ -982,4 +982,6 @@ class STr implements S {
   String get groupCatchUp => 'Telefonun son 7 günde kaçırılan mesajları diğer üyelerden alır.';
   @override
   String get groupInfoSem => 'Grup üyeleri ve ayarları';
+  @override
+  String get iosHint => "iPhone: en güvenilir hali uygulama açıkken. Arka planda diğer iPhone'ları zor bulur, Android telefonları bulur.";
 }

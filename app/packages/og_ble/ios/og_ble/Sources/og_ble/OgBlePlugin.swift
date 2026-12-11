@@ -1,6 +1,7 @@
 import CoreBluetooth
 import Flutter
 import UIKit
+import UserNotifications
 
 /// OffGrid BLE-Transport fuer iOS.
 ///
@@ -16,6 +17,10 @@ public class OgBlePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   static let txU = CBUUID(string: "4F470003-2C7A-4B8E-9F3D-6F6666677264")
   /// Android wirbt mit Herstellerdaten (Testkennung 0xFFFF) statt mit Namen.
   static let companyId: UInt16 = 0xFFFF
+  /// Kennungen fuer die Wiederherstellung: beendet iOS die App im Hintergrund,
+  /// startet es sie neu, sobald etwas fuer den OffGrid-Dienst passiert.
+  static let restoreCentral = "offgrid.central"
+  static let restorePeripheral = "offgrid.peripheral"
 
   private var sink: FlutterEventSink?
   private var central: CBCentralManager?
@@ -88,8 +93,12 @@ public class OgBlePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
       advName = args["name"] as? String ?? "og"
       running = true
       if central == nil {
-        central = CBCentralManager(delegate: self, queue: nil)
-        periph = CBPeripheralManager(delegate: self, queue: nil)
+        central = CBCentralManager(
+          delegate: self, queue: nil,
+          options: [CBCentralManagerOptionRestoreIdentifierKey: OgBlePlugin.restoreCentral])
+        periph = CBPeripheralManager(
+          delegate: self, queue: nil,
+          options: [CBPeripheralManagerOptionRestoreIdentifierKey: OgBlePlugin.restorePeripheral])
       } else {
         startScan()
         startAdvertising()
@@ -111,6 +120,31 @@ public class OgBlePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         startScan()
       }
       if hidden { periph?.stopAdvertising() } else { startAdvertising() }
+      result(nil)
+    case "background":
+      // iOS hat keinen Vordergrund-Dienst; Bluetooth laeuft ueber die Hintergrund-Modi weiter.
+      result(nil)
+    case "notifyAllow":
+      UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) {
+        ok, _ in DispatchQueue.main.async { result(ok) }
+      }
+    case "notify":
+      // Mitteilung nur, wenn die App nicht vorne ist (die Oberflaeche zeigt es sonst selbst)
+      guard UIApplication.shared.applicationState != .active else {
+        result(nil)
+        return
+      }
+      let c = UNMutableNotificationContent()
+      c.title = args["title"] as? String ?? "OffGrid"
+      c.body = args["text"] as? String ?? ""
+      c.sound = .default
+      c.threadIdentifier = args["thread"] as? String ?? "offgrid"
+      let r = UNNotificationRequest(
+        identifier: args["id"] as? String ?? UUID().uuidString, content: c, trigger: nil)
+      UNUserNotificationCenter.current().add(r, withCompletionHandler: nil)
+      result(nil)
+    case "notifyClear":
+      UNUserNotificationCenter.current().removeAllDeliveredNotifications()
       result(nil)
     case "stop":
       running = false
@@ -230,10 +264,28 @@ public class OgBlePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
 // MARK: - Central
 
 extension OgBlePlugin: CBCentralManagerDelegate, CBPeripheralDelegate {
+  /// iOS hat die App im Hintergrund neu gestartet: bekannte Geraete und
+  /// bestehende Verbindungen uebernehmen statt neu zu suchen.
+  public func centralManager(_ c: CBCentralManager, willRestoreState dict: [String: Any]) {
+    running = true
+    let ps = dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []
+    for p in ps {
+      found[p.identifier] = p
+      p.delegate = self
+    }
+    log("wiederhergestellt: \(ps.count) geraete")
+  }
+
   public func centralManagerDidUpdateState(_ c: CBCentralManager) {
     emitState(c.state)
     if c.state == .poweredOn {
       startScan()
+      // wiederhergestellte Verbindungen: Dienst neu erkunden, damit der Link wieder steht
+      for p in found.values where outLinks[p.identifier] == nil {
+        if p.state == .connected {
+          p.discoverServices([OgBlePlugin.svcU])
+        }
+      }
     } else {
       for id in Array(outLinks.keys) { closeOut(id) }
     }
@@ -335,8 +387,20 @@ extension OgBlePlugin: CBCentralManagerDelegate, CBPeripheralDelegate {
 // MARK: - Peripheral
 
 extension OgBlePlugin: CBPeripheralManagerDelegate {
+  public func peripheralManager(_ p: CBPeripheralManager, willRestoreState dict: [String: Any]) {
+    running = true
+    // der Dienst ist schon angemeldet; nicht noch einmal hinzufuegen
+    if let ss = dict[CBPeripheralManagerRestoredStateServicesKey] as? [CBMutableService],
+      let s = ss.first(where: { $0.uuid == OgBlePlugin.svcU })
+    {
+      serviceAdded = true
+      txChar = s.characteristics?.first(where: { $0.uuid == OgBlePlugin.txU }) as? CBMutableCharacteristic
+    }
+  }
+
   public func peripheralManagerDidUpdateState(_ p: CBPeripheralManager) {
     if p.state == .poweredOn {
+      if serviceAdded, txChar == nil { serviceAdded = false }
       addService()
       startAdvertising()
     } else {

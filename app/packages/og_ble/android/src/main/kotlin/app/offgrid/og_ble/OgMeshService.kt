@@ -36,6 +36,51 @@ class OgMeshService : Service() {
         fun stop(ctx: Context) {
             ctx.stopService(Intent(ctx, OgMeshService::class.java))
         }
+
+        /** Kanal fuer neue Nachrichten (mit Ton), getrennt vom leisen Dienst-Hinweis. */
+        const val MSG_CHANNEL = "offgrid_msg"
+        private const val MSG_BASE = 0x4F48
+
+        /** Mitteilung bei neuer Nachricht; gleiche [thread] ersetzt die vorige. */
+        fun message(ctx: Context, thread: String, title: String, text: String) {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(MSG_CHANNEL) == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel(MSG_CHANNEL, "OffGrid", NotificationManager.IMPORTANCE_HIGH),
+                )
+            }
+            val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
+                PendingIntent.getActivity(
+                    ctx, 1, it,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+            }
+            val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(ctx, MSG_CHANNEL)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(ctx).setPriority(Notification.PRIORITY_HIGH)
+            }
+            val n = b.setContentTitle(title)
+                .setContentText(text)
+                .setSmallIcon(ctx.applicationInfo.icon)
+                .setAutoCancel(true)
+                .setContentIntent(open)
+                .build()
+            try {
+                nm.notify(MSG_BASE + (thread.hashCode() and 0xffff), n)
+            } catch (_: SecurityException) {
+                // keine Erlaubnis fuer Mitteilungen (Android 13+)
+            }
+        }
+
+        /** Alle Nachrichten-Mitteilungen weg (App ist wieder vorne). */
+        fun clearMessages(ctx: Context) {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            for (n in nm.activeNotifications) {
+                if (n.id != ID) nm.cancel(n.id)
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

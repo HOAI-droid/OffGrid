@@ -1,0 +1,48 @@
+# iPhone: App bauen (ohne Signatur), damit jede Version auch fuer iOS kompiliert.
+# Installieren: auf einem Mac mit Xcode selbst signieren (kostenloses Apple-Konto),
+# siehe README ("iPhone"). TestFlight kommt spaeter (braucht ein Entwicklerkonto).
+name: ios
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["app/**", "core/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      # Das Repo nutzt SHA-256-Commit-IDs; actions/checkout kann die nicht holen.
+      - name: checkout
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git clone --depth 1 --branch "$GITHUB_REF_NAME" \
+            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git log -1 --format='%H %s'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      # Rust-Kern fuer das iPhone vorab pruefen (schnellere Fehlermeldung als im Xcode-Lauf)
+      - run: cargo build --release --target aarch64-apple-ios
+        working-directory: app/rust
+      - run: flutter build ios --release --no-codesign
+      # Simulator-Build: zeigt Swift-Fehler auch fuer die zweite Architektur
+      - run: flutter build ios --debug --simulator
+      - name: App als Artefakt (unsigniert)
+        run: |
+          cd build/ios/iphoneos
+          mkdir -p Payload && cp -R Runner.app Payload/
+          zip -qr ../OffGrid-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OffGrid-ios-unsigned
+          path: app/build/ios/OffGrid-unsigned.ipa
+          retention-days: 14

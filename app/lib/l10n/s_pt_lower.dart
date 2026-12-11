@@ -982,4 +982,6 @@ class SPtLower implements S {
   String get groupCatchUp => 'o teu telemóvel vai buscar aos outros membros as mensagens perdidas dos últimos 7 dias.';
   @override
   String get groupInfoSem => 'membros e definições do grupo';
+  @override
+  String get iosHint => 'iphone: mais fiável com a app aberta. em segundo plano encontra mal outros iphones; os android, sim.';
 }

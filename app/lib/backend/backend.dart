@@ -1530,8 +1530,10 @@ class ChatStore extends ChangeNotifier {
     return i > 0 ? i : 1000 + (key.hashCode & 0xffffff);
   }
 
-  void _groupMessage(MeshEv e) {
+  Msg? _groupMessage(MeshEv e) {
     final p = groupPeer(e.group);
+    // Gruppe noch nicht bekannt (Aenderung kommt erst danach): jetzt lesen
+    if (groupOf(p) == null) _refreshGroups();
     final l = of(p);
     final v = e.attach;
     if (v?.kind == AttachKind.vote) {
@@ -1541,7 +1543,7 @@ class ChatStore extends ChangeNotifier {
           break;
         }
       }
-      return;
+      return null;
     }
     final st = e.attach == null ? (e.sticker ?? int.tryParse(RegExp(_stickerRe).firstMatch(e.text)?.group(1) ?? '')) : null;
     // nachgeholte Nachrichten an ihrer Zeit einsortieren (hoechstens bis jetzt)
@@ -1563,6 +1565,7 @@ class ChatStore extends ChangeNotifier {
     }
     l.insert(i, m);
     if (open == p) _readAll(p);
+    return m;
   }
 
   /// Zustellstand eigener Gruppen-Nachrichten aus dem Kern: angekommen,
@@ -1614,6 +1617,25 @@ class ChatStore extends ChangeNotifier {
 
   /// Animationen an/aus (setzt die Sitzung auf den gemeinsamen Animationstakt).
   void Function(bool on)? onAnimate;
+
+  /// Mitteilung bei neuer Nachricht, solange die App nicht sichtbar ist
+  /// (Chat-Kennung, Titel, Text). Im Schutzmodus "unsichtbar" nie.
+  Future<void> Function(String thread, String title, String text)? onNotify;
+
+  void _notify(List<(int, Msg)> fresh, List<SosAlert> sosNew) {
+    final n = onNotify;
+    if (n == null || _foreground || protect >= Protect.hidden) return;
+    for (final a in sosNew) {
+      n('sos', 'S O S', a.peer > 0 ? '${backend.contacts[a.peer].handle} · ${tr.lageSos(1)}' : tr.lageSos(1));
+    }
+    for (final (p, m) in fresh) {
+      if (p < 0) {
+        n('g:${_group(p)}', groupName(p), '${memberName(p, m.from)}: ${m.summary}');
+      } else if (p < backend.contacts.length) {
+        n('c:${backend.contacts[p].key}', backend.contacts[p].handle, m.summary);
+      }
+    }
+  }
 
   /// App sichtbar (die Sitzung setzt das aus dem Lebenszyklus).
   bool get foreground => _foreground;
@@ -1749,11 +1771,14 @@ class ChatStore extends ChangeNotifier {
     final ev = backend.step(ms);
     if (ev.isEmpty) return;
     var sync = false, groupsChanged = false;
+    final fresh = <(int, Msg)>[];
+    final sosNew = <SosAlert>[];
     for (final e in ev) {
       if (e.kind == EvKind.sos || e.kind == EvKind.safe || e.kind == EvKind.sosHelp) sync = true;
       switch (e.kind) {
         case EvKind.message when e.group.isNotEmpty:
-          _groupMessage(e);
+          final m = _groupMessage(e);
+          if (m != null) fresh.add((groupPeer(e.group), m));
         case EvKind.group:
           groupsChanged = true;
         case EvKind.groupRemoved:
@@ -1770,10 +1795,14 @@ class ChatStore extends ChangeNotifier {
           }
         case EvKind.message when e.attach != null:
           typing.remove(e.peer);
-          of(e.peer).add(Msg(out: false, text: '', attach: e.attach, at: clock(), msgId: e.msgId, hops: e.hops));
+          final m = Msg(out: false, text: '', attach: e.attach, at: clock(), msgId: e.msgId, hops: e.hops);
+          of(e.peer).add(m);
+          fresh.add((e.peer, m));
           if (open == e.peer) _readAll(e.peer);
         case EvKind.sos:
-          _addSos(SosAlert(mine: false, peer: e.peer, hops: e.hops, at: clock(), attach: e.attach!));
+          final a = SosAlert(mine: false, peer: e.peer, hops: e.hops, at: clock(), attach: e.attach!);
+          _addSos(a);
+          if (!a.seen) sosNew.add(a);
         case EvKind.safe:
           if (e.peer > 0 && e.attach != null) safePeer[e.attach!.key] = e.peer;
           _refreshSafes();
@@ -1785,14 +1814,16 @@ class ChatStore extends ChangeNotifier {
         case EvKind.message:
           typing.remove(e.peer);
           final st = e.sticker ?? int.tryParse(RegExp(_stickerRe).firstMatch(e.text)?.group(1) ?? '');
-          of(e.peer).add(Msg(
+          final m = Msg(
             out: false,
             text: st != null ? '' : e.text,
             sticker: st,
             at: clock(),
             msgId: e.msgId,
             hops: e.hops,
-          ));
+          );
+          of(e.peer).add(m);
+          fresh.add((e.peer, m));
           if (open == e.peer) _readAll(e.peer);
         case EvKind.typing:
           typing.add(e.peer);
@@ -1822,6 +1853,7 @@ class ChatStore extends ChangeNotifier {
       _refreshGroups();
       _syncGroupReceipts();
     }
+    _notify(fresh, sosNew);
     _changed();
   }
 

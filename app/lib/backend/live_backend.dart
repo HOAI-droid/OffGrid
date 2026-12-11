@@ -56,6 +56,9 @@ class LiveBackend extends Backend with RustMedia {
   final List<Contact> _contacts;
   final _nearby = <int, Nearby>{};
   final _linkDevice = <int, String>{};
+
+  /// Verbindungen, die ich aufgebaut habe (Central).
+  final _centralLinks = <int>{};
   final _up = <int>{};
   bool _askedAgain = false;
   final _attempt = <String, DateTime>{};
@@ -795,6 +798,13 @@ class LiveBackend extends Backend with RustMedia {
   void _onRadio(rs.RadioEvent e) {
     switch (e.kind) {
       case rs.RadioEventKind.neighbor:
+        // doppelt verbunden (beide haben sich gefunden, z. B. iPhone ohne Namen):
+        // wer den groesseren Schluessel hat, trennt seine eigene Verbindung
+        final twin = _nearby.values.where((n) => n.link != e.link && n.key == e.key && !WlanTransport.isLink(n.link)).firstOrNull;
+        if (twin != null && !WlanTransport.isLink(e.link) && _contacts.first.key.compareTo(e.key) > 0) {
+          final mine = _centralLinks.contains(e.link) ? e.link : _centralLinks.contains(twin.link) ? twin.link : null;
+          if (mine != null) ble.disconnect(mine).catchError((Object _) {});
+        }
         _nearby[e.link] = Nearby(
           link: e.link,
           key: e.key,
@@ -1045,17 +1055,24 @@ class LiveBackend extends Backend with RustMedia {
           _signals.putIfAbsent(name, () => BuriedSignal(name)).add(_clock(), rssi);
           if (_search) _pending.add(const MeshEv(EvKind.changed));
         }
-        if (name == null || _linkDevice.containsValue(device)) return;
-        if (!radio.shouldConnect(peerAdvName: name)) return;
+        if (_linkDevice.containsValue(device)) return;
+        // iPhone im Hintergrund wirbt ohne Namen: trotzdem verbinden (seltener);
+        // wer wer ist, sagt danach das HELLO, doppelte Verbindungen fallen weg
+        if (name != null && !radio.shouldConnect(peerAdvName: name)) return;
         final last = _attempt[device];
         final now = _clock();
-        if (last != null && now.difference(last).inSeconds < 8) return;
+        if (last != null && now.difference(last).inSeconds < (name == null ? 30 : 8)) return;
         _attempt[device] = now;
         // Verschuettete werben in Grossbuchstaben (og-core link::adv_name_buried)
-        _say(isBuriedAdv(name) ? tr.logBuriedSeen(name, rssi) : tr.logConnecting(name));
+        _say(name == null
+            ? tr.logConnecting(device.length > 8 ? device.substring(0, 8) : device)
+            : isBuriedAdv(name)
+                ? tr.logBuriedSeen(name, rssi)
+                : tr.logConnecting(name));
         ble.connect(device).catchError((Object _) {});
       case BleLinkUp(:final link, :final chunk, :final device, :final central):
         _up.add(link);
+        if (central) _centralLinks.add(link);
         if (device != null) _linkDevice[link] = device;
         // Wer angenommen hat (Peripheral), wartet kurz: die Gegenseite meldet die
         // Verbindung oft erst nach der ersten Benachrichtigung.
@@ -1066,6 +1083,7 @@ class LiveBackend extends Backend with RustMedia {
         _flush();
       case BleLinkDown(:final link):
         _up.remove(link);
+        _centralLinks.remove(link);
         _linkDevice.remove(link);
         _hold.remove(link);
         _held.removeWhere((c) => c.link == link);

@@ -980,4 +980,6 @@ class SFr implements S {
   String get groupCatchUp => 'Ton téléphone récupère auprès des autres membres les messages manqués des 7 derniers jours.';
   @override
   String get groupInfoSem => 'Membres et réglages du groupe';
+  @override
+  String get iosHint => 'iPhone : le plus fiable avec l\'app ouverte. En arrière-plan, il trouve mal les autres iPhone, les Android sans souci.';
 }

@@ -136,7 +136,10 @@ class Session extends ChangeNotifier {
 
   Future<void> onLifecycle(AppLifecycleState s) async {
     // sichtbar: schneller Takt und Funk; sonst sparsam, Animationen aus
-    if (s == AppLifecycleState.resumed) _store?.foreground = true;
+    if (s == AppLifecycleState.resumed) {
+      _store?.foreground = true;
+      unawaited(background.clearNotifications());
+    }
     if (s == AppLifecycleState.hidden || s == AppLifecycleState.paused) _store?.foreground = false;
     if (s == AppLifecycleState.resumed || s == AppLifecycleState.inactive) return;
     await _store?.backend.persist();
@@ -257,8 +260,10 @@ class Session extends ChangeNotifier {
         return f == null ? null : (lat: f.lat, lon: f.lon, acc: f.accM);
       }
       ..battery = (() async => (await device.sensors()).battery)
-      ..onAnimate = (on) => OgClock.instance.paused = !on;
+      ..onAnimate = ((on) => OgClock.instance.paused = !on)
+      ..onNotify = background.notify;
     await _store!.load();
+    unawaited(background.allowNotifications());
   }
 
   /// Nach [wipe] gesetzt: die App beginnt wieder mit der Einrichtung.

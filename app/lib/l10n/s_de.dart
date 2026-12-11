@@ -980,4 +980,6 @@ class SDe implements S {
   String get groupCatchUp => 'Verpasste Nachrichten der letzten 7 Tage holt dein Handy von den anderen Mitgliedern nach.';
   @override
   String get groupInfoSem => 'Mitglieder und Einstellungen der Gruppe';
+  @override
+  String get iosHint => 'iPhone: am zuverlässigsten mit offener App. Im Hintergrund findet es andere iPhones nur schlecht, Android-Handys schon.';
 }

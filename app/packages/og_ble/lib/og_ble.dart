@@ -167,6 +167,21 @@ class OgBackground {
 }
 
 
+/// Mitteilungen bei neuer Nachricht (iOS: nur, wenn die App nicht vorne ist).
+class OgNotify {
+  static const _m = MethodChannel('offgrid/ble');
+
+  /// Erlaubnis erfragen (iOS fragt einmal; Android fragt beim Start mit Bluetooth).
+  static Future<bool> allow() async => await _m.invokeMethod<bool>('notifyAllow') ?? false;
+
+  /// Mitteilung zeigen; gleiche [thread] (Chat) fasst zusammen bzw. ersetzt.
+  static Future<void> show({required String thread, required String title, required String text}) =>
+      _m.invokeMethod('notify', {'thread': thread, 'title': title, 'text': text, 'id': '$thread-${DateTime.now().millisecondsSinceEpoch}'});
+
+  /// Alle Nachrichten-Mitteilungen entfernen (App ist wieder vorne).
+  static Future<void> clear() => _m.invokeMethod('notifyClear');
+}
+
 /// WLAN von Handy zu Handy ohne gemeinsames Netz (Android: Wi-Fi Aware, sonst
 /// Wi-Fi Direct; iOS: Multipeer Connectivity). Sucht und baut nur auf: wer
 /// verbindet, bekommt eine Adresse `host:port`, ueber die danach normales TCP

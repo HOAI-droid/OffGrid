@@ -247,6 +247,26 @@ class OgBlePlugin :
                 }
                 result.success(null)
             }
+            "notifyAllow" -> {
+                // wird beim Start zusammen mit Bluetooth erfragt (Android 13+)
+                result.success(
+                    Build.VERSION.SDK_INT < 33 ||
+                        ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+                )
+            }
+            "notify" -> {
+                OgMeshService.message(
+                    ctx,
+                    call.argument<String>("thread") ?: "offgrid",
+                    call.argument<String>("title") ?: "OffGrid",
+                    call.argument<String>("text") ?: "",
+                )
+                result.success(null)
+            }
+            "notifyClear" -> {
+                OgMeshService.clearMessages(ctx)
+                result.success(null)
+            }
             "stop" -> {
                 running = false
                 stopAll()

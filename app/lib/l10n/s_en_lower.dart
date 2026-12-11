@@ -982,4 +982,6 @@ class SEnLower implements S {
   String get groupCatchUp => 'your phone fetches missed messages from the last 7 days from the other members.';
   @override
   String get groupInfoSem => 'group members and settings';
+  @override
+  String get iosHint => 'iphone: most reliable with the app open. in the background it finds other iphones poorly, android phones fine.';
 }
