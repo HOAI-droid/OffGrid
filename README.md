@@ -134,7 +134,7 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 
 **App (Flutter, iOS und Android)**
 - ✅ ASCII-Engine: animierte Text-Ebenen, Entschlüsselungs-Effekt, Scanlines, Akzentfarben
-- ✅ Einrichtung: Sprache und Name, fertig. Die Grundkarte ist eingebaut; Offline-Karten zum Nachladen folgen
+- ✅ Einrichtung: Sprache, Name und (überspringbar) eine Offline-Karte für die eigene Gegend
 - ✅ Chats mit Quittungen `~ > >> >>>`, Byte-Anzeige beim Tippen, Lesebestätigungen abschaltbar
 - ✅ 36 animierte Sticker, 12 animierte Profil-Logos
 - ✅ **Bluetooth Handy zu Handy:** Geräte in der Nähe finden, Kontakt per Fingerabdruck
@@ -171,6 +171,10 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 - ✅ **Offline-Karte:** eingebaute Grundkarte (Küsten, Grenzen, Bundesländer, Flüsse, ~7 300 Orte),
   zoombar im Punktraster-Stil; zeigt dich, geteilte Positionen, Treffpunkte und Notrufe.
   Aus jeder Positions- oder Treffpunkt-Blase geht es per Antippen direkt auf die Karte
+- ✅ **Offline-Karten zum Laden:** die App erkennt den Ort (z. B. Darmstadt → Hessen → Deutschland → Europa)
+  und bietet gestaffelt an: Umgebung mit allen Straßen und Wegen (~2 MB), Bundesland, Land, einzelne Länder
+  grob. Quelle OpenStreetMap über OpenFreeMap, nur im WLAN (Mobilfunk per Schalter), fortsetzbar.
+  Geladene Karten gehen per WLAN oder Hotspot an Handys in der Nähe (nicht über Bluetooth: zu groß)
 - ✅ **WLAN Handy zu Handy:** im selben WLAN oder Hotspot finden sich die Handys von selbst
   (Bonjour), sonst Adresse eingeben. Fotos und Sprache gehen dort in Sekundenbruchteilen;
   Bluetooth und WLAN laufen gleichzeitig
@@ -205,9 +209,9 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 2. ✅ Flutter-App-Gerüst mit ASCII-Engine, Screens, Simulationsmodus
 3. ✅ Bluetooth Handy zu Handy (iOS und Android) – *Test auf echten Geräten steht aus*
 4. ⏳ Mesh über Bluetooth im Alltag: Hintergrundbetrieb ✅ (Android-Vordergrund-Dienst), Akku, viele Geräte
-5. ✅ WLAN Handy zu Handy (selbes Netz oder Hotspot) – WLAN ohne gemeinsames Netz ✅ (Wi-Fi Aware/Direct, Multipeer) – *Kartenpakete folgen*
+5. ✅ WLAN Handy zu Handy (selbes Netz oder Hotspot) – WLAN ohne gemeinsames Netz ✅ (Wi-Fi Aware/Direct, Multipeer) – Kartenpakete ✅
 6. ✅ Alle Inhaltstypen in der App: Foto → ASCII, Sprachnachrichten, Umfragen, Sensoren, SOS, Karte mit GPS
-   (Straßenkarten für die Nahansicht folgen mit den Kartenpaketen in Schritt 5)
+   und Straßenkarten zum Laden ✅
 7. ⏳ Erste Testversion: Android-APK ✅ → [Download](https://github.com/HOAI-droid/OffGrid/releases/latest),
    iPhone-IPA ✅ zum Selbst-Signieren (Sideloadly), TestFlight folgt
 8. ✅ **LoRa-Begleiter** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): Firmware mit Länderwahl beim Aufspielen, Relais, offenes Notfall-WLAN mit
@@ -221,7 +225,7 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 13. ✅ **Lastfestigkeit:** im Simulator kommen bei 100 Handys 99,8–100 % an (vorher ~60 %); Notrufe kommen im Stau
     7× schneller durch
 
-Später: Funkgeräte (UV-K5) und Empfänger (ATS-20+) als Notfallweg, Gruppen, Offline-Karten zum Tauschen.
+Später: Funkgeräte (UV-K5) und Empfänger (ATS-20+) als Notfallweg, Gruppen.
 
 ## Wie es funktioniert
 
@@ -252,7 +256,9 @@ Satz ist nach dem Packen 15–40 Byte groß. Details stehen in [`docs/PROTOKOLL.
 | `.github/workflows/` | Android-APK als Release, Browser-Version auf GitHub Pages |
 
 Die eingebaute Grundkarte stammt aus [Natural Earth](https://www.naturalearthdata.com) (gemeinfrei),
-neu bauen mit `tools/build_basemap.py`. Sprachnachrichten nutzen die Rust-Bibliothek [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1); der übrige Code steht unter MIT oder Apache-2.0.
+neu bauen mit `tools/build_basemap.py` (Gebiete: `tools/build_regions.py`).
+Kartenpakete: Daten © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende (ODbL), Kacheln von [OpenFreeMap](https://openfreemap.org).
+Sprachnachrichten nutzen die Rust-Bibliothek [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1); der übrige Code steht unter MIT oder Apache-2.0.
 
 Kern testen:
 

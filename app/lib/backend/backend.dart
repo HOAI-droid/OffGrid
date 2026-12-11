@@ -595,6 +595,9 @@ abstract class Backend {
   /// WLAN: eigene Adressen (`ip:port`), leer ohne WLAN.
   List<String> get wlanAddresses => const [];
 
+  /// WLAN-Nachbarn (IP-Adressen), z. B. um dort angebotene Karten zu finden.
+  List<String> get lanHosts => const [];
+
   /// WLAN: von Hand mit einem Handy verbinden (`ip` oder `ip:port`).
   Future<bool> wlanConnect(String address) async => false;
 

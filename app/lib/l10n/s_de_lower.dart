@@ -802,6 +802,7 @@ class SDeLower implements S {
         'zustellung': '~ wartet: noch auf deinem handy. > unterwegs: ein anderes gerät trägt sie weiter. >> angekommen: auf dem handy des empfängers. >>> gelesen: geöffnet (wenn er das zeigt). x nicht angekommen: nach 24 h aufgegeben. antippen zeigt den verlauf.',
         'internet': 'hat das handy wlan oder mobilfunk, gehen nachrichten zusätzlich über öffentliche relays (vermittler im internet). sie bleiben dort bis zu 24 h, falls der empfänger offline ist. notrufe gehen auch an alle in der gegend.',
         'gruppe': 'bis zu 16 leute mit einem gemeinsamen schlüssel. jedes mitglied darf einladen; admins dürfen entfernen. verpasste nachrichten der letzten 7 tage holt dein handy von den anderen nach.',
+        'karten': 'straßen, wege und orte für unterwegs ohne netz, in stufen: umgebung (alle wege), region, land, grob. laden über openfreemap (openstreetmap), standardmäßig nur im wlan. geladene karten kannst du an handys in der nähe weitergeben.',
       };
   @override
   List<String> get strengthWords => const ['schwach', 'mittel', 'stark'];
@@ -945,4 +946,88 @@ class SDeLower implements S {
   String get groupInfoSem => 'mitglieder und einstellungen der gruppe';
   @override
   String get iosHint => 'iphone: am zuverlässigsten mit offener app. im hintergrund findet es andere iphones nur schlecht, android-handys schon.';
+  @override
+  String get mapsBtn => '[ karten ]';
+  @override
+  String get mapsTitle => 'karten';
+  @override
+  String get mapsInfo => 'straßen, wege und orte für unterwegs ohne netz. kartendaten © openstreetmap-mitwirkende, geladen über openfreemap.';
+  @override
+  String get mapsNoWeb => 'karten laden geht nur in der app, nicht im browser.';
+  @override
+  String mapsSize(int dl, int kept) => '~$dl mb laden · ~$kept mb auf dem handy';
+  @override
+  String get mapsWhere => '[ gps: wo bin ich? ]';
+  @override
+  String stageArea(String town) => 'umgebung $town (~20 km)';
+  @override
+  Map<String, String> get stageInfo => const {'area': 'alle straßen und wege, orte, krankenhaus, apotheke', 'state': 'haupt- und landstraßen, bahn, orte', 'country': 'autobahnen, hauptstraßen, große orte', 'coarse': 'grob: autobahnen und städte'};
+  @override
+  Map<String, String> get stageNames => const {'area': 'umgebung', 'state': 'region', 'country': 'land', 'coarse': 'grob'};
+  @override
+  String get mapsNoGps => 'kein gps. länder auswählen:';
+  @override
+  Map<String, String> get continents => const {'africa': 'afrika', 'antarctica': 'antarktis', 'asia': 'asien', 'europe': 'europa', 'northamerica': 'nordamerika', 'oceania': 'ozeanien', 'seas': 'meere', 'southamerica': 'südamerika'};
+  @override
+  String stageCoarse(String continent) => 'länder in $continent auswählen …';
+  @override
+  String get mapsAll => 'alle';
+  @override
+  String mapsLoadBtn(int mb) => '[ laden · ~$mb mb ]';
+  @override
+  String get mapsWaitWifi => 'kein wlan: lädt, sobald wlan da ist (oder unten mobilfunk erlauben).';
+  @override
+  String get mapsPrivacy => 'beim laden sieht openfreemap, welche gegend du lädst – wie bei jeder online-karte. sonst geht nichts raus.';
+  @override
+  String get mapsLoadingHead => 'wird geladen';
+  @override
+  String get mapsLoadedHead => 'auf dem handy';
+  @override
+  String get mapsNone => 'noch keine karte geladen. die grundkarte (länder, küsten, regionen) ist immer dabei.';
+  @override
+  String get mapsNewHead => 'karte laden';
+  @override
+  String get mapsMobileToggle => 'karten auch über mobilfunk laden';
+  @override
+  Map<String, String> get jobStates => const {'running': 'lädt', 'waitwifi': 'wartet auf wlan', 'waitnet': 'wartet auf internet', 'paused': 'angehalten', 'failed': 'fehler beim laden – später nochmal'};
+  @override
+  String get mapsPause => '[ anhalten ]';
+  @override
+  String get mapsResume => '[ weiter ]';
+  @override
+  String get mapsCancel => '[ abbrechen ]';
+  @override
+  String mapsStand(String date) => 'stand $date';
+  @override
+  String get mapsSend => '[ weitergeben ]';
+  @override
+  String get mapsRefresh => '[ aktualisieren ]';
+  @override
+  String get mapsDelete => '[ löschen ]';
+  @override
+  String get mapsNearbyHead => 'von handys in der nähe';
+  @override
+  String get mapsNearbyInfo => 'ein handy in der nähe tippt bei einer karte „weitergeben“. ihr müsst im selben wlan sein oder in seinem hotspot (ich > app weitergeben).';
+  @override
+  String get mapsSearch => '[ suchen ]';
+  @override
+  String get mapsSearching => '[ suche … ]';
+  @override
+  String get mapsNoneNearby => 'keine karten gefunden. seid ihr im selben wlan?';
+  @override
+  String get mapsGet => '[ laden ]';
+  @override
+  String get mapsGot => 'geladen';
+  @override
+  String get mapsSendTitle => 'karte weitergeben';
+  @override
+  String get mapsSendInfo => 'die karte ist jetzt freigegeben. das andere handy muss im selben wlan sein oder in deinem hotspot (ich > app weitergeben). dort: karte > karten > von handys in der nähe > suchen.';
+  @override
+  String get mapsStop => '[ fertig ]';
+  @override
+  String get setupMapTitle => '> karte für deine gegend';
+  @override
+  String get setupMapInfo => 'für unterwegs ohne netz. du kannst das jederzeit später unter karte > karten machen.';
+  @override
+  String get mapsSkip => 'überspringen';
 }

@@ -177,6 +177,8 @@ class _OffGridAppState extends State<OffGridApp> {
               Stage.setup => SetupScreen(
                   lang: s.lang,
                   onLang: s.setLanguage,
+                  maps: s.maps,
+                  device: s.device,
                   onDone: (name) async {
                     await s.finishSetup(name);
                     setState(() => stage = Stage.app);

@@ -8,6 +8,8 @@ import 'package:og_ble/og_ble.dart';
 
 import '../ascii/theme.dart' show OgClock, techInfo;
 import '../l10n/strings.dart';
+import '../map/maps.dart';
+import '../map/pack.dart' show MapPack;
 import '../net/share_native.dart';
 import '../net/share_server.dart';
 import '../net/meshtastic.dart';
@@ -31,12 +33,15 @@ class Session extends ChangeNotifier {
       this.mt,
       this.relayConnect,
       this.netLinks,
-      this.background = const NoBackground()});
+      MapsService? maps,
+      this.background = const NoBackground()})
+      : maps = maps ?? MapsService(store: defaultPackStore(), source: defaultTileSource(), kv: kv);
 
   /// Feste Sitzung (Tests, Vorschau ohne Rust).
   Session.fixed(ChatStore s,
-      {Device? device, KeyValueStore? kv, SecretStore? secret, Background? background})
+      {Device? device, KeyValueStore? kv, SecretStore? secret, Background? background, MapsService? maps})
       : kv = kv ?? MemStore(),
+        maps = maps ?? MapsService(store: null, source: null, kv: MemStore()),
         background = background ?? const NoBackground(),
         device = device ?? FakeDevice(),
         secret = secret ?? MemSecret(),
@@ -50,6 +55,9 @@ class Session extends ChangeNotifier {
   }
 
   final KeyValueStore kv;
+
+  /// Offline-Karten (Kartenpakete laden und verwalten).
+  final MapsService maps;
 
   /// Internet-Weg: Websocket zu den Relays (null: kein Internet) und Art
   /// der Netzverbindung (WLAN/Mobilfunk).
@@ -109,6 +117,25 @@ class Session extends ChangeNotifier {
     return s;
   }
 
+  /// Kartenpaket fuer Handys in der Naehe freigeben (ueber "App weitergeben");
+  /// liefert die eigenen Adressen.
+  Future<List<String>> offerMap(MapPack p, String stand) async {
+    final s = await startShare();
+    s.maps[MapsService.packId(p)] = (MapsService.describe(p, stand), p.bytes);
+    return s.urls();
+  }
+
+  /// Wo andere Handys ihre Karten anbieten koennten: WLAN-Nachbarn und die
+  /// ueblichen Hotspot-/Router-Adressen im eigenen Netz.
+  List<String> mapHosts() {
+    final b = store.backend;
+    return {
+      ...b.lanHosts,
+      for (final a in b.wlanAddresses)
+        if (RegExp(r'^(\d+\.\d+\.\d+)\.\d+$').firstMatch(a) case final m?) '${m[1]}.1',
+    }.where((h) => !b.wlanAddresses.contains(h)).toList();
+  }
+
   Future<void> stopShare() async {
     await share?.stop();
     share = null;
@@ -160,6 +187,7 @@ class Session extends ChangeNotifier {
     // aeltere Versionen kannten einen Demo-Modus; die Einstellung ist bedeutungslos
     if (await kv.read('mode') != null) await kv.write('mode', '');
     await _open();
+    await maps.init(links: netLinks?.call());
     if (await kv.read('shakeWipe') == '1') await setShakeWipe(true);
     bgFunk = await kv.read('bg') != '0';
     calcCode = await kv.read('calcCode');
@@ -281,6 +309,7 @@ class Session extends ChangeNotifier {
     await old?.backend.dispose();
     old?.dispose();
     _store = null;
+    await maps.wipe();
     await kv.clear();
     await secret.clear();
     lang = null;

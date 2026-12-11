@@ -913,35 +913,68 @@ gebaut mit `tools/build_basemap.py` (Format dort beschrieben).
 - Darstellung: Punktraster wie Braille (Punktabstand 3 pt), Ebenen nach Zoom ein- und ausgeblendet,
   Ortsnamen ohne Überlappung, Marker für mich, Kontakte, Treffpunkte und Notrufe, nahe Marker zusammengefasst.
 
-### 8.2 Kartenpakete
+### 8.1.2 Gebiete zum Erkennen des Orts (umgesetzt)
 
-**Format:** eine Datei pro Paket (PMTiles-artig, Vektor-Kacheln).
+Fest in der App: `app/assets/map/regions.ogr`, ~1,3 MB, aus **Natural Earth** (Länder 1:50 Mio.,
+Bundesländer/Provinzen 1:10 Mio.), gebaut mit `tools/build_regions.py`. 242 Länder, 4 580 Regionen.
 
-- **ASCII-optimiertes Schema:** nur, was die Textkarte zeichnet (Grenzen, Küsten, Wasser, Straßen nach Klasse, Wege, Orte, POIs, optional Gebäude). Jeweils vereinfacht pro Zoomstufe.
-- **Quelle:** OpenStreetMap + Natural Earth.
-- **Signiert** vom Paket-Herausgeber (Ed25519), mit BLAKE2s-Hash pro 1-MB-Block.
+- Format `OGR1`: je Land ISO-Code, Kontinent (1 B), Namen in 6 Sprachen, Umrisse in 1e-3 Grad als
+  Zickzack-Delta-Varints; je Region die Nummer des Landes, Namen, Umrisse.
+- Damit findet die App ohne Netz: Land, Bundesland, Kontinent. Den Ortsnamen (z. B. Darmstadt, den Natural
+  Earth nicht kennt) liest sie aus der Kachel am Standort, sobald Internet da ist; sonst der nächste große Ort.
 
-**Stufen**
+### 8.2 Kartenpakete (umgesetzt)
 
-| Stufe | Inhalt | Zoom | sparsam | normal | detail |
+**Quelle:** Vektor-Kacheln von **OpenFreeMap** (OpenStreetMap-Daten, OpenMapTiles-Schema). Das Handy lädt
+die Kacheln und wandelt sie selbst um; es gibt keinen eigenen Server. Kartendaten © OpenStreetMap-Mitwirkende.
+
+**Stufen** (der Nutzer wählt, mehrere gleichzeitig möglich):
+
+| Stufe | Inhalt | Zoom | Beispiel | Download | auf dem Handy |
 |---|---|---|---|---|---|
-| 0 Welt | Grenzen, Küsten, Hauptstädte, Großstädte | 0–5 | 4 MB | 4 MB | 4 MB |
-| 1 Kontinent | genauere Grenzen, Städte > 50 000, Flüsse | 6–8 | 8 MB | 15 MB | 25 MB |
-| 2 Land | Regionen, alle Orte, Haupt- und Landstraßen, Gewässer | 9–11 | 20 MB | 45 MB | 90 MB |
-| 3 Region/Bundesland | alle Straßen und Wege, POIs (+ Gebäude bei „detail“) | 12–14 | 25 MB | 60 MB | 150 MB |
-| **Summe** | | | **~57 MB** | **~124 MB** | **~269 MB** |
+| Umgebung | ~20 km um den Ort: alle Straßen und Wege, Orte, Krankenhaus, Apotheke, Polizei, Feuerwehr, Trinkwasser | 14 | Darmstadt | ~16 MB | ~2 MB |
+| Region | Bundesland/Provinz: Haupt- und Landstraßen, Bahn, Orte | 11 | Hessen | ~8 MB | ~1 MB |
+| Land | Autobahnen, Hauptstraßen, große Orte | 9 | Deutschland | ~28 MB | ~4 MB |
+| grob | einzelne Länder eines Kontinents zum Anklicken: Autobahnen und Städte | 7 | je Land | klein | klein |
 
-Die Größen sind Schätzungen. Sie müssen mit echten Extrakten gemessen werden, z. B. Hessen und Deutschland.
+Die Größen schätzt die App vor dem Laden aus der Kachelzahl; die Werte oben sind diese Schätzungen.
+Große Länder bekommen automatisch einen gröberen Zoom (höchstens 3 000 Kacheln je Paket). Bei Region
+und Land werden nur Kacheln geladen, die das Gebiet wirklich berühren.
 
-### 8.3 Ersteinrichtung
+**Umwandlung** (`app/lib/map/pack.dart`): aus jeder Kachel bleiben nur Linien (Straßen nach Klasse, Wege,
+Bahn, Flüsse, Bäche, Wasserflächen als Umriss), Orte mit Name und Rang und wenige Notfall-Punkte. Linien
+werden mit Douglas-Peucker vereinfacht. Eine Kachel schrumpft so auf 7–15 % (z. B. 322 KB → 20 KB).
 
-1. **Ort bestimmen:** per GPS (funktioniert ohne Netz; der erste Fix dauert ohne Internet ca. 30 s bis wenige Minuten) oder durch Auswahl Kontinent → Land → Bundesland.
-2. **Daraus folgt automatisch:** die Funkregion (z. B. EU868) und die Paketliste. Beispiel Frankfurt: Welt + Europa + Deutschland + Hessen.
-3. **Profil wählen** (sparsam / normal / detail). Die App zeigt Größe und freien Speicher.
-4. **Laden** über Internet oder **per WLAN von einem Handy in der Nähe**.
-5. **Später:** weitere Pakete unter *Karte → Pakete* nachladen, z. B. vor einer Reise.
+**Format `OGK1`** (eine Datei je Paket):
 
-Der Prototyp-Screen `v3 · einrichtung / karten` zeigt genau diesen Ablauf.
+```
+"OGK1" | version u8 | stufe u8 | zoom u8 | frei u8 | erstellt u32 (Unix-s)
+quelle str | schlüssel str | 6 namen str | box 4×f64 (s, w, n, o)
+n u32 | n × (x u32, y u32, offset u32, länge u32) | daten
+```
+
+`str` = Länge u16 + UTF-8. Jedes Datenstück ist eine umgewandelte Kachel; die App liest Stücke erst, wenn
+sie im Bild sind (Zwischenspeicher 600 Stücke). Der Schlüssel (`a:lat,lon`, `s:N`, `c:N`) erkennt dasselbe
+Gebiet wieder (Aktualisieren ersetzt das alte Paket).
+
+**Laden:** standardmäßig nur im WLAN (Schalter für Mobilfunk), 4 Kacheln gleichzeitig, fortsetzbar: fertige
+Kacheln liegen in einer `.part`-Datei (`x u32, y u32, länge u32, daten`), nach einem Neustart geht es dort
+weiter. Fehler werden 3-mal wiederholt; nach mehr als 8 Fehlern hält das Laden an.
+
+**Datenschutz:** Beim Laden sieht OpenFreeMap, welche Gegend geladen wird (wie bei jeder Online-Karte).
+Sonst verlässt nichts das Handy.
+
+**Abweichung vom ursprünglichen Plan:** Pakete sind nicht vom Herausgeber signiert, weil jedes Handy sie
+selbst baut. Ein Paket von einem anderen Handy wird nur auf gültiges Format geprüft.
+
+### 8.3 Ersteinrichtung (umgesetzt)
+
+1. Sprache und Name.
+2. **Karte für deine Gegend** (überspringbar): *GPS: Wo bin ich?* erkennt Ort, Bundesland, Land und
+   Kontinent (8.1.2) und bietet die Stufen aus 8.2 mit Größe an; vorausgewählt ist die Umgebung. Ohne GPS:
+   Kontinent wählen, dann Länder anklicken. Der Schritt erscheint nur in der App (nicht im Browser).
+3. **Später:** *Karte → [ Karten ]*: laufende Downloads (anhalten, weiter, abbrechen), Karten auf dem Handy
+   (weitergeben, aktualisieren, löschen), neue Karte laden, Karten von Handys in der Nähe, Mobilfunk-Schalter.
 
 #### 6.2.1 Erste Stufe: TCP im selben Netz (umgesetzt in `app/lib/net/wlan.dart`)
 
@@ -988,18 +1021,19 @@ Kein Router, kein Hotspot: die Handys verbinden sich direkt per WLAN.
 - Rechte: Android 13+ `NEARBY_WIFI_DEVICES` (ohne Standort), Android 10–12 Standort.
   Werden sie abgelehnt, laufen Bluetooth und WLAN im selben Netz weiter.
 
-### 8.4 Karten per WLAN von Handy zu Handy
+### 8.4 Karten per WLAN von Handy zu Handy (umgesetzt, einfacher als geplant)
 
-1. Über BLE meldet jedes Handy im `SYNC-OFFER` seine Pakete: `paket-id 4 B`, `version 2 B`, `hash 8 B`, also ca. 14 B pro Paket.
-2. Fehlt einem Handy ein Paket, das der andere hat, schlägt die App vor: *„ben#b31c hat Hessen · 60 MB · übernehmen?“*
-3. Die Übertragung läuft über WLAN (6.2):
-   - in 1-MB-Blöcken, jeder mit Hash geprüft
-   - fortsetzbar nach Abbruch
-   - aus mehreren Handys gleichzeitig, wie bei BitTorrent
-4. Nur Pakete mit gültiger Herausgeber-Signatur werden angenommen. Eine gefälschte Karte von einem Fremden ist damit ausgeschlossen.
-5. **Nie über LoRa.** Dort gehen nur Positionen (11 B).
+1. Handy A tippt bei einer Karte auf *Weitergeben*. Die App startet den Webserver von „App weitergeben“
+   (8.5, Port 8080) und bietet das Paket dort an: `GET /maps.json` (Liste: id, Namen, Stufe, Größe, Stand)
+   und `GET /maps/<id>.ogk` (das Paket).
+2. Handy B ist im selben WLAN oder im Hotspot von A und tippt *Karten → Von Handys in der Nähe → Suchen*.
+   B fragt die Adressen seiner WLAN-Nachbarn (6.2.1) und die übliche Router-/Hotspot-Adresse (`x.y.z.1`)
+   ab, zeigt die gefundenen Karten und lädt die gewählte als Ganzes.
+3. B prüft das Format und speichert das Paket; ein gleiches Gebiet wird ersetzt.
+4. **Nie über LoRa oder Bluetooth.** Pakete sind Megabytes groß; das Mesh trägt höchstens ~50 KB je Inhalt.
 
----
+Gegenüber dem Plan fehlen: automatisches Anbieten über `SYNC-OFFER`, Blöcke mit Hash, Laden von mehreren
+Handys gleichzeitig, Fortsetzen nach Abbruch bei der Weitergabe und die Signatur (siehe 8.2).
 
 ### 8.5 App weitergeben und Browser-Gäste (umgesetzt)
 

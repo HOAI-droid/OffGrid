@@ -800,6 +800,7 @@ class SFr implements S {
         'Remise': '~ En attente : encore sur ton téléphone. > En route : un autre appareil le transporte. >> Arrivé : sur le téléphone du destinataire. >>> Lu : ouvert (s\'il le partage). x Non arrivé : abandonné après 24 h. Touche un message pour voir son parcours.',
         'Internet': 'Si le téléphone a le wifi ou les données mobiles, les messages passent aussi par des relais publics (intermédiaires sur internet). Ils y restent jusqu\'à 24 h si le destinataire est hors ligne. Les appels d\'urgence atteignent aussi tout le monde dans la zone.',
         'Groupe': 'Jusqu\'à 16 personnes avec une clé commune. Chaque membre peut inviter ; les admins peuvent retirer. Ton téléphone récupère auprès des autres les messages manqués des 7 derniers jours.',
+        'Cartes': 'Rues, chemins et lieux pour quand il n\'y a pas de réseau, par niveaux : environs (tous les chemins), région, pays, grossier. Chargées via OpenFreeMap (OpenStreetMap), par défaut seulement en wifi. Tu peux transmettre les cartes chargées aux téléphones proches.',
       };
   @override
   List<String> get strengthWords => const ['faible', 'moyen', 'fort'];
@@ -943,4 +944,88 @@ class SFr implements S {
   String get groupInfoSem => 'Membres et réglages du groupe';
   @override
   String get iosHint => 'iPhone : le plus fiable avec l\'app ouverte. En arrière-plan, il trouve mal les autres iPhone, les Android sans souci.';
+  @override
+  String get mapsBtn => '[ Cartes ]';
+  @override
+  String get mapsTitle => 'Cartes';
+  @override
+  String get mapsInfo => 'Rues, chemins et lieux pour quand il n\'y a pas de réseau. Données © contributeurs OpenStreetMap, chargées via OpenFreeMap.';
+  @override
+  String get mapsNoWeb => 'Le chargement des cartes ne fonctionne que dans l\'appli, pas dans le navigateur.';
+  @override
+  String mapsSize(int dl, int kept) => '~$dl Mo à charger · ~$kept Mo sur le téléphone';
+  @override
+  String get mapsWhere => '[ GPS : Où suis-je ? ]';
+  @override
+  String stageArea(String town) => 'Environs de $town (~20 km)';
+  @override
+  Map<String, String> get stageInfo => const {'area': 'toutes les rues et chemins, lieux, hôpital, pharmacie', 'state': 'routes principales et secondaires, train, lieux', 'country': 'autoroutes, routes principales, grandes villes', 'coarse': 'grossier : autoroutes et villes'};
+  @override
+  Map<String, String> get stageNames => const {'area': 'environs', 'state': 'région', 'country': 'pays', 'coarse': 'grossier'};
+  @override
+  String get mapsNoGps => 'Pas de GPS. Choisis des pays :';
+  @override
+  Map<String, String> get continents => const {'africa': 'Afrique', 'antarctica': 'Antarctique', 'asia': 'Asie', 'europe': 'Europe', 'northamerica': 'Amérique du Nord', 'oceania': 'Océanie', 'seas': 'Mers', 'southamerica': 'Amérique du Sud'};
+  @override
+  String stageCoarse(String continent) => 'Choisir des pays en $continent …';
+  @override
+  String get mapsAll => 'tous';
+  @override
+  String mapsLoadBtn(int mb) => '[ Charger · ~$mb Mo ]';
+  @override
+  String get mapsWaitWifi => 'Pas de wifi : le chargement démarre dès qu\'il y a du wifi (ou autorise les données mobiles plus bas).';
+  @override
+  String get mapsPrivacy => 'Pendant le chargement, OpenFreeMap voit quelle zone tu charges, comme pour toute carte en ligne. Rien d\'autre ne sort du téléphone.';
+  @override
+  String get mapsLoadingHead => 'Chargement';
+  @override
+  String get mapsLoadedHead => 'Sur le téléphone';
+  @override
+  String get mapsNone => 'Aucune carte chargée. La carte de base (pays, côtes, régions) est toujours incluse.';
+  @override
+  String get mapsNewHead => 'Charger une carte';
+  @override
+  String get mapsMobileToggle => 'Charger les cartes aussi en données mobiles';
+  @override
+  Map<String, String> get jobStates => const {'running': 'chargement', 'waitwifi': 'attend le wifi', 'waitnet': 'attend internet', 'paused': 'en pause', 'failed': 'erreur de chargement – réessaie plus tard'};
+  @override
+  String get mapsPause => '[ Pause ]';
+  @override
+  String get mapsResume => '[ Continuer ]';
+  @override
+  String get mapsCancel => '[ Annuler ]';
+  @override
+  String mapsStand(String date) => 'Données du $date';
+  @override
+  String get mapsSend => '[ Transmettre ]';
+  @override
+  String get mapsRefresh => '[ Mettre à jour ]';
+  @override
+  String get mapsDelete => '[ Supprimer ]';
+  @override
+  String get mapsNearbyHead => 'Depuis des téléphones proches';
+  @override
+  String get mapsNearbyInfo => 'Un téléphone proche touche “ Transmettre ” sur une carte. Vous devez être sur le même wifi ou dans son point d\'accès (moi > partager l\'appli).';
+  @override
+  String get mapsSearch => '[ Chercher ]';
+  @override
+  String get mapsSearching => '[ Recherche … ]';
+  @override
+  String get mapsNoneNearby => 'Aucune carte trouvée. Êtes-vous sur le même wifi ?';
+  @override
+  String get mapsGet => '[ Charger ]';
+  @override
+  String get mapsGot => 'chargée';
+  @override
+  String get mapsSendTitle => 'Transmettre la carte';
+  @override
+  String get mapsSendInfo => 'La carte est maintenant partagée. L\'autre téléphone doit être sur le même wifi ou dans ton point d\'accès (moi > partager l\'appli). Là-bas : Carte > Cartes > Depuis des téléphones proches > Chercher.';
+  @override
+  String get mapsStop => '[ Terminé ]';
+  @override
+  String get setupMapTitle => '> Carte de ta région';
+  @override
+  String get setupMapInfo => 'Pour quand il n\'y a pas de réseau. Tu peux le faire plus tard à tout moment dans Carte > Cartes.';
+  @override
+  String get mapsSkip => 'Passer';
 }

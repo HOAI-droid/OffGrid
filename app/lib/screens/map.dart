@@ -6,6 +6,10 @@ import '../backend/backend.dart';
 import '../backend/device.dart';
 import '../map/basemap.dart';
 import '../map/map_view.dart';
+import '../map/maps.dart';
+import '../map/pack.dart';
+import '../backend/session.dart';
+import 'maps.dart';
 import 'attach_ui.dart';
 import 'shell.dart';
 import 'sos.dart';
@@ -77,9 +81,12 @@ double pointFade(MapPoint p, int nowS) {
 final _none = Msg(out: false, text: '', at: DateTime(2000));
 
 class MapScreen extends StatefulWidget {
-  const MapScreen({super.key, required this.store, required this.device});
+  const MapScreen({super.key, required this.store, required this.device, this.session});
   final ChatStore store;
   final Device device;
+
+  /// Fuer Offline-Karten (laden, weitergeben); ohne: nur Grundkarte.
+  final Session? session;
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -94,10 +101,22 @@ class _MapScreenState extends State<MapScreen> {
   ({double lat, double lon})? pick;
 
   ChatStore get s => widget.store;
+  MapsService? get maps => widget.session?.maps;
+
+  /// Geladene Kartenpakete; neue Liste nur bei Aenderung (sonst kein Neuzeichnen).
+  List<MapPack> packs = const [];
+
+  void _packsChanged() {
+    final p = maps?.packs ?? const <MapPack>[];
+    if (p.length == packs.length && Iterable.generate(p.length).every((i) => identical(p[i], packs[i]))) return;
+    if (mounted) setState(() => packs = List.unmodifiable(p));
+  }
 
   @override
   void initState() {
     super.initState();
+    maps?.addListener(_packsChanged);
+    packs = List.unmodifiable(maps?.packs ?? const <MapPack>[]);
     BaseMap.load().then((b) {
       if (mounted) setState(() => base = b);
     });
@@ -107,6 +126,7 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   void dispose() {
+    maps?.removeListener(_packsChanged);
     ctl.dispose();
     super.dispose();
   }
@@ -167,6 +187,7 @@ class _MapScreenState extends State<MapScreen> {
             Positioned.fill(
               child: MapView(
                 base: base,
+                packs: packs,
                 markers: markers,
                 controller: ctl,
                 onLongPress: (lat, lon) => setState(() {
@@ -196,6 +217,19 @@ class _MapScreenState extends State<MapScreen> {
               ]),
             ),
             if (note != null) Positioned(left: 8, top: 8, child: Text(note!, style: ogStyle(11, Og.amber))),
+            if (widget.session case final se?)
+              Positioned(
+                right: 8,
+                bottom: 26,
+                child: Container(
+                  color: Og.bg,
+                  child: OgButton(tr.mapsBtn,
+                      minHeight: 36,
+                      fontSize: 11,
+                      onTap: () => MapsScreen.open(context, se.maps, widget.device,
+                          onSend: (ctx, p) => sendMapDialog(ctx, se, p), hosts: se.mapHosts)),
+                ),
+              ),
           ]),
         ),
         if (pick case final p?)
@@ -351,4 +385,36 @@ class _AddPoint extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Kartenpaket freigeben und erklaeren, wie das andere Handy es holt.
+Future<void> sendMapDialog(BuildContext context, Session session, MapPack p) async {
+  final urls = await session.offerMap(p, standOf(p));
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) {
+      final a = OgScope.of(context).accent;
+      return Dialog(
+        backgroundColor: Og.bg,
+        shape: RoundedRectangleBorder(side: BorderSide(color: a)),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(tr.mapsSendTitle, style: ogStyle(13, a, bold: true)),
+            const SizedBox(height: 4),
+            Text(packLabel(p), style: ogStyle(11, Og.text)),
+            const SizedBox(height: 8),
+            Text(tr.mapsSendInfo, style: ogStyle(11, Og.dim)),
+            if (urls.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              for (final u in urls.take(3)) Text(u, style: ogStyle(10, Og.mid)),
+            ],
+            const SizedBox(height: 10),
+            OgButton(tr.mapsStop, minHeight: 36, onTap: () => Navigator.of(ctx).pop()),
+          ]),
+        ),
+      );
+    },
+  );
 }

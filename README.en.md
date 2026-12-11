@@ -134,7 +134,7 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
 
 **App (Flutter, iOS and Android)**
 - ✅ ASCII engine: animated text layers, decryption effect, scanlines, accent colours
-- ✅ Setup: language and name, done. The base map is built in; downloadable offline maps will follow
+- ✅ Setup: language, name and (skippable) an offline map of your area
 - ✅ Chats with receipts `~ > >> >>>`, byte counter while typing, read receipts can be turned off
 - ✅ 36 animated stickers, 12 animated profile logos
 - ✅ **Bluetooth phone to phone:** find devices nearby, add contacts by fingerprint,
@@ -171,6 +171,10 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
 - ✅ **Offline map:** built-in base map (coasts, borders, states, rivers, ~7,300 places), zoomable in a
   dot-matrix style; shows you, shared positions, meeting points and SOS calls. Tapping a position or
   meeting-point bubble jumps straight to the map
+- ✅ **Downloadable offline maps:** the app detects where you are (e.g. Darmstadt → Hesse → Germany → Europe)
+  and offers levels: the area with all streets and paths (~2 MB), the state, the country, single countries
+  coarse. Source OpenStreetMap via OpenFreeMap, Wi-Fi only (mobile data via a switch), resumable.
+  Loaded maps can be passed on to nearby phones over Wi-Fi or hotspot (not over Bluetooth: too big)
 - ✅ **Wi-Fi phone to phone:** on the same Wi-Fi or hotspot the phones find each other automatically
   (Bonjour), otherwise enter the address. Photos and voice take fractions of a second there;
   Bluetooth and Wi-Fi run at the same time
@@ -204,9 +208,9 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
 2. ✅ Flutter app skeleton with ASCII engine, screens, simulation mode
 3. ✅ Bluetooth phone to phone (iOS and Android) – *testing on real devices pending*
 4. ⏳ Bluetooth mesh in everyday use: background operation ✅ (Android foreground service), battery, many devices
-5. ✅ Wi-Fi phone to phone (same network or hotspot) – Wi-Fi without a shared network ✅ (Wi-Fi Aware/Direct, Multipeer) – *map packages to follow*
+5. ✅ Wi-Fi phone to phone (same network or hotspot) – Wi-Fi without a shared network ✅ (Wi-Fi Aware/Direct, Multipeer) – map packages ✅
 6. ✅ All content types in the app: photo → ASCII, voice messages, polls, sensors, SOS, map with GPS
-   (street maps for the close-up view will come with the map packages in step 5)
+   and downloadable street maps ✅
 7. ⏳ First test version: Android APK ✅ → [Download](https://github.com/HOAI-droid/OffGrid/releases/latest),
    iPhone IPA ✅ to sign yourself (Sideloadly), TestFlight to follow
 8. ✅ **LoRa companion** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): firmware with a country choice when flashing, relay, open emergency Wi-Fi with
@@ -220,7 +224,7 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
 13. ✅ **Load resilience:** in the simulator 99.8–100 % of messages arrive with 100 phones (before: ~60 %);
     SOS calls get through a jam 7× faster
 
-Later: radios (UV-K5) and receivers (ATS-20+) as an emergency path, groups, offline maps to swap.
+Later: radios (UV-K5) and receivers (ATS-20+) as an emergency path, groups.
 
 ## How it works
 
@@ -251,7 +255,9 @@ after packing. Details are in [`docs/PROTOKOLL.md`](docs/PROTOKOLL.md) (German).
 | `.github/workflows/` | Android APK as a release, browser version on GitHub Pages |
 
 The built-in base map comes from [Natural Earth](https://www.naturalearthdata.com) (public domain),
-rebuild it with `tools/build_basemap.py`. Voice messages use the Rust library [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1); the rest of the code is MIT or Apache-2.0.
+rebuild it with `tools/build_basemap.py`.
+Map packages: data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL), tiles from [OpenFreeMap](https://openfreemap.org).
+Voice messages use the Rust library [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1); the rest of the code is MIT or Apache-2.0.
 
 Test the core:
 

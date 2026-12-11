@@ -6,7 +6,9 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../ascii/theme.dart';
+import '../l10n/strings.dart' show normalCase;
 import 'basemap.dart';
+import 'pack.dart';
 
 enum MarkerKind { me, contact, meet, sos, point }
 
@@ -72,9 +74,13 @@ class MapPainter extends CustomPainter {
     required this.accent,
     required this.frame,
     this.selected,
+    this.packs = const [],
   });
 
   final BaseMap? base;
+
+  /// Geladene Kartenpakete (Strassen, Wege, Orte).
+  final List<MapPack> packs;
   final double cx, cy, zoom;
   final List<MapMarker> markers;
   final Color accent;
@@ -143,7 +149,36 @@ class MapPainter extends CustomPainter {
         }
       }
     }
-    final buckets = List.generate(LayerKind.values.length, (_) => <double>[]);
+    // Kartenpakete: Strassen, Wege, Bahn, Wasser
+    var osm = false;
+    final packPts = <PackPoint>[];
+    for (final pk in packs) {
+      if (zoom < _packMin(pk.stage)) continue;
+      for (final i in pk.visible(vx0, vy0, vx1, vy1)) {
+        final t = pk.tile(i);
+        osm = true;
+        for (final l in t.lines) {
+          if (zoom < PK.minZoom(l.kind)) continue;
+          final (bx0, by0, bx1, by1) = l.box;
+          if (bx1 < vx0 || bx0 > vx1 || by1 < vy0 || by0 > vy1) continue;
+          final code = _code(l.kind);
+          final pts = l.pts;
+          var px = (pts[0] * wd + ox).round(), py = (pts[1] * wd + oy).round();
+          for (var j = 2; j < pts.length; j += 2) {
+            final qx = (pts[j] * wd + ox).round(), qy = (pts[j + 1] * wd + oy).round();
+            if (!((px < 0 && qx < 0) || (py < 0 && qy < 0) || (px >= gw && qx >= gw) || (py >= gh && qy >= gh))) {
+              _line(grid, gw, gh, px, py, qx, qy, code, dash: l.kind == PK.path);
+            }
+            px = qx;
+            py = qy;
+          }
+        }
+        for (final q in t.points) {
+          if (zoom >= PK.minZoom(q.kind) && q.x >= vx0 && q.x <= vx1 && q.y >= vy0 && q.y <= vy1) packPts.add(q);
+        }
+      }
+    }
+    final buckets = List.generate(_codes, (_) => <double>[]);
     for (var i = 0; i < grid.length; i++) {
       final c = grid[i];
       if (c == 0) continue;
@@ -151,17 +186,24 @@ class MapPainter extends CustomPainter {
         ..add((i % gw + .5) * dotPitch)
         ..add((i ~/ gw + .5) * dotPitch);
     }
-    for (final k in LayerKind.values) {
-      final pts = buckets[k.index];
+    for (var k = 0; k < _codes; k++) {
+      final pts = buckets[k];
       if (pts.isEmpty) continue;
-      final color = switch (k) {
-        LayerKind.coast => accent.o(.9),
-        LayerKind.border => accent.o(.55),
-        LayerKind.state => accent.o(.28),
-        LayerKind.lake => _river.o(.5),
-        LayerKind.river => _river.o(.32),
+      final color = switch (k + 1) {
+        1 => accent.o(.9),
+        2 => accent.o(.55),
+        3 => accent.o(.28),
+        4 => _river.o(.5),
+        5 => _river.o(.32),
+        6 => Og.amber.o(.85),
+        7 => accent.o(.75),
+        8 => accent.o(.5),
+        9 => Og.mid.o(.55),
+        10 => Og.text.o(.4),
+        11 => Og.mid.o(.45),
+        _ => _river.o(.45),
       };
-      _dots(canvas, pts, dotPitch * .62, color);
+      _dots(canvas, pts, dotPitch * (k + 1 == 11 ? .5 : .62), color);
     }
 
     // Gefahrenflaechen: geordnetes Raster (Bayer 4x4), innen dichter
@@ -203,16 +245,44 @@ class MapPainter extends CustomPainter {
       taken.add(Rect.fromCenter(center: o, width: 22, height: 16));
     }
 
-    // Ortsnamen
+    // Orte und wichtige Stellen aus den Kartenpaketen (genauer als die Grundkarte)
+    var n = 0;
+    final named = <String>{};
+    packPts.sort((a, b) => a.kind != b.kind ? a.kind.compareTo(b.kind) : a.rank.compareTo(b.rank));
+    for (final q in packPts) {
+      final o = toScreen(q.x, q.y, cx, cy, zoom, size);
+      if (q.kind >= PK.hospital) {
+        final (sym, color) = _poi(q.kind);
+        final tp = _text(sym, ogStyle(10, color, bold: true));
+        final r = Rect.fromCenter(center: o, width: tp.width + 4, height: tp.height);
+        if (taken.any((t) => t.overlaps(r))) continue;
+        taken.add(r);
+        canvas.drawRect(r, Paint()..color = Og.bg.o(.85));
+        tp.paint(canvas, Offset(o.dx - tp.width / 2, o.dy - tp.height / 2));
+        continue;
+      }
+      final name = normalCase ? q.name : q.name.toLowerCase();
+      if (named.contains(name.toLowerCase()) || n >= 45) continue;
+      final big = q.kind == PK.city || (q.kind == PK.town && zoom >= 11);
+      final tp = _text(name, ogStyle(big ? 10.5 : 9.5, big ? Og.text : Og.mid));
+      final r = Rect.fromLTWH(o.dx - 2, o.dy - tp.height / 2, tp.width + 8, tp.height);
+      if (r.right > size.width || r.bottom > size.height || taken.any((t) => t.overlaps(r))) continue;
+      taken.add(r);
+      named.add(name.toLowerCase());
+      canvas.drawCircle(o, 1.6, Paint()..color = Og.text);
+      tp.paint(canvas, Offset(o.dx + 5, o.dy - tp.height / 2));
+      n++;
+    }
+
+    // Ortsnamen der Grundkarte
     if (b != null) {
-      var n = 0;
       for (final p in b.places) {
         if (p.minZoom > zoom + 1.6) break;
         if (p.x < vx0 || p.x > vx1 || p.y < vy0 || p.y > vy1) continue;
         final o = toScreen(p.x, p.y, cx, cy, zoom, size);
         final tp = _text(p.name, ogStyle(9.5, Og.mid));
         final r = Rect.fromLTWH(o.dx - 2, o.dy - tp.height / 2, tp.width + 8, tp.height);
-        if (r.right > size.width || r.bottom > size.height || taken.any((t) => t.overlaps(r))) continue;
+        if (named.contains(p.name) || r.right > size.width || r.bottom > size.height || taken.any((t) => t.overlaps(r))) continue;
         taken.add(r);
         canvas.drawCircle(o, 1.6, Paint()..color = Og.text);
         tp.paint(canvas, Offset(o.dx + 5, o.dy - tp.height / 2));
@@ -262,7 +332,40 @@ class MapPainter extends CustomPainter {
     final bar = '|${'_' * math.max(1, (dots * dotPitch / (9 * Og.charWidth)).round() - 2)}| $label';
     final st = _text(bar, ogStyle(9, Og.dim));
     st.paint(canvas, Offset(8, size.height - st.height - 6));
+    if (osm) {
+      final at = _text('© openstreetmap', ogStyle(8.5, Og.dim));
+      at.paint(canvas, Offset(size.width - at.width - 6, size.height - at.height - 6));
+    }
   }
+
+  /// Rastercodes: 1-5 Grundkarte, 6-12 Kartenpakete (kleiner gewinnt).
+  static const _codes = 12;
+
+  static int _code(int kind) => switch (kind) {
+        PK.motorway => 6,
+        PK.primary => 7,
+        PK.secondary => 8,
+        PK.rail => 9,
+        PK.minor => 10,
+        PK.path => 11,
+        _ => 12,
+      };
+
+  /// Ab welchem Zoom ein Paket der Stufe gezeichnet wird.
+  static double _packMin(PackStage s) => switch (s) {
+        PackStage.area => 10,
+        PackStage.state => 7,
+        PackStage.country => 5,
+        PackStage.coarse => 3.5,
+      };
+
+  static (String, Color) _poi(int k) => switch (k) {
+        PK.hospital => ('H', Og.red),
+        PK.pharmacy => ('+', Color(0xFF5FFFA0)),
+        PK.police => ('P', Color(0xFF5FD7FF)),
+        PK.fire => ('F', Og.amber),
+        _ => ('w', _river),
+      };
 
   /// Quadratische Punkte (Mittelpunkte x,y abwechselnd). Als ein Pfad gezeichnet:
   /// sieht auf allen Renderern gleich aus (drawRawPoints verhielt sich im Browser anders).
@@ -279,13 +382,13 @@ class MapPainter extends CustomPainter {
       TextPainter(text: TextSpan(text: t, style: s), textDirection: TextDirection.ltr)..layout();
 
   /// Bresenham; niedrigerer Code (z. B. Kueste) gewinnt.
-  static void _line(Uint8List g, int w, int h, int x0, int y0, int x1, int y1, int code) {
+  static void _line(Uint8List g, int w, int h, int x0, int y0, int x1, int y1, int code, {bool dash = false}) {
     final dx = (x1 - x0).abs(), dy = -(y1 - y0).abs();
     final sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     var err = dx + dy;
     var n = 0;
     while (true) {
-      if (x0 >= 0 && y0 >= 0 && x0 < w && y0 < h) {
+      if (x0 >= 0 && y0 >= 0 && x0 < w && y0 < h && (!dash || (x0 + y0).isEven)) {
         final i = y0 * w + x0;
         if (g[i] == 0 || g[i] > code) g[i] = code;
       }
@@ -308,6 +411,7 @@ class MapPainter extends CustomPainter {
       o.cy != cy ||
       o.zoom != zoom ||
       o.base != base ||
+      !identical(o.packs, packs) ||
       o.markers != markers ||
       o.accent != accent ||
       o.selected != selected ||
@@ -323,8 +427,10 @@ class MapView extends StatefulWidget {
     required this.controller,
     this.onTapMarker,
     this.onLongPress,
+    this.packs = const [],
   });
   final BaseMap? base;
+  final List<MapPack> packs;
   final List<MapMarker> markers;
   final MapController controller;
   final ValueChanged<MapMarker?>? onTapMarker;
@@ -442,6 +548,7 @@ class _MapViewState extends State<MapView> {
                 accent: a,
                 frame: f,
                 selected: c.selected,
+                packs: widget.packs,
               ),
             ),
           ),

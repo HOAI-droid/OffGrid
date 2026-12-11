@@ -46,7 +46,12 @@ void main() {
       expect(x.logoNames.length, logoStyles.length, reason: why);
       expect(x.accentNames.length, 5, reason: why);
       expect(x.strengthWords.length, 3, reason: why);
-      expect(x.help.length, 11, reason: why);
+      expect(x.help.length, 12, reason: why);
+      for (final m in [x.stageInfo, x.stageNames]) {
+        expect(m.keys.toSet(), {'area', 'state', 'country', 'coarse'}, reason: why);
+      }
+      expect(x.jobStates.keys.toSet(), {'running', 'waitwifi', 'waitnet', 'paused', 'failed'}, reason: why);
+      expect(x.continents.keys.toSet(), {'africa', 'antarctica', 'asia', 'europe', 'northamerica', 'oceania', 'seas', 'southamerica'}, reason: why);
       expect(x.bleStates.length, 5, reason: why);
     }
   });
@@ -84,6 +89,13 @@ void main() {
         x.groupLeaveAsk('festival'), x.makeAdmin, x.removeMember, x.removeAsk('cara'), x.groupRemovedNote, x.deleteChat,
         x.groupDelivered(3, 5), x.groupRead(2, 5), x.receiptNotYet, x.groupFull, x.groupNearbyHint, x.groupInvited('ben'),
         x.groupNoContacts, x.groupCatchUp, x.groupInfoSem, x.iosHint,
+        x.mapsBtn, x.mapsTitle, x.mapsInfo, x.mapsNoWeb, x.mapsSize(68, 9), x.mapsWhere, x.stageArea('darmstadt'),
+        ...x.stageInfo.values, ...x.stageNames.values, x.mapsNoGps, ...x.continents.values, x.stageCoarse('europa'),
+        x.mapsAll, x.mapsLoadBtn(77), x.mapsWaitWifi, x.mapsPrivacy, x.mapsLoadingHead, x.mapsLoadedHead, x.mapsNone,
+        x.mapsNewHead, x.mapsMobileToggle, ...x.jobStates.values, x.mapsPause, x.mapsResume, x.mapsCancel,
+        x.mapsStand('22.11.2026'), x.mapsSend, x.mapsRefresh, x.mapsDelete, x.mapsNearbyHead, x.mapsNearbyInfo,
+        x.mapsSearch, x.mapsSearching, x.mapsNoneNearby, x.mapsGet, x.mapsGot, x.mapsSendTitle, x.mapsSendInfo,
+        x.mapsStop, x.setupMapTitle, x.setupMapInfo, x.mapsSkip,
       ];
       for (final t in all) {
         expect(t.trim(), isNotEmpty, reason: l.name);

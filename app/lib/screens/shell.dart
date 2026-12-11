@@ -62,7 +62,7 @@ class _ShellState extends State<Shell> {
                 s.notfallPage = page;
                 go(4);
               }),
-          1 => MapScreen(store: s, device: widget.session.device),
+          1 => MapScreen(store: s, device: widget.session.device, session: widget.session),
           2 => MeshScreen(session: widget.session),
           3 => MeScreen(store: s, session: widget.session),
           _ => SosScreen(store: s, device: widget.session.device, onCancel: () => go(0)),

@@ -133,7 +133,7 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
 
 **App (Flutter, iOS y Android)**
 - ✅ Motor ASCII: capas de texto animadas, efecto de descifrado, scanlines, colores de acento
-- ✅ Configuración: idioma y nombre, listo. El mapa base viene incluido; los mapas sin conexión para descargar llegarán más adelante
+- ✅ Configuración: idioma, nombre y (opcional) un mapa sin conexión de tu zona
 - ✅ Chats con confirmaciones `~ > >> >>>`, contador de bytes al escribir, confirmaciones de lectura desactivables
 - ✅ 36 stickers animados, 12 logos de perfil animados
 - ✅ **Bluetooth de móvil a móvil:** encontrar dispositivos cercanos, añadir contactos por huella,
@@ -172,6 +172,10 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
 - ✅ **Mapa sin conexión:** mapa base integrado (costas, fronteras, regiones, ríos, ~7.300 lugares),
   con zoom y estilo de puntos; muestra tu posición, posiciones compartidas, puntos de encuentro y SOS.
   Tocar una burbuja de posición o de encuentro lleva directo al mapa
+- ✅ **Mapas sin conexión para descargar:** la app detecta dónde estás (p. ej. Darmstadt → Hesse → Alemania → Europa)
+  y ofrece niveles: los alrededores con todas las calles y caminos (~2 MB), la región, el país, países sueltos
+  en aproximado. Fuente OpenStreetMap vía OpenFreeMap, solo con wifi (datos móviles con un interruptor), reanudable.
+  Los mapas cargados se pasan a móviles cercanos por wifi o hotspot (no por Bluetooth: demasiado grandes)
 - ✅ **Wifi de móvil a móvil:** en el mismo wifi o hotspot los móviles se encuentran solos (Bonjour);
   si no, se introduce la dirección. Fotos y voz tardan fracciones de segundo; Bluetooth y wifi funcionan a la vez
 - ✅ **Wifi sin red común:** sin router ni hotspot, los móviles se conectan directamente por wifi:
@@ -204,9 +208,9 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
 2. ✅ Esqueleto de la app Flutter con motor ASCII, pantallas, modo simulación
 3. ✅ Bluetooth de móvil a móvil (iOS y Android) – *falta probar en dispositivos reales*
 4. ⏳ Malla Bluetooth en el día a día: funcionamiento en segundo plano ✅ (servicio en primer plano de Android), batería, muchos dispositivos
-5. ✅ Wifi de móvil a móvil (misma red o hotspot) – wifi sin red común ✅ (Wi-Fi Aware/Direct, Multipeer) – *paquetes de mapas más adelante*
+5. ✅ Wifi de móvil a móvil (misma red o hotspot) – wifi sin red común ✅ (Wi-Fi Aware/Direct, Multipeer) – paquetes de mapas ✅
 6. ✅ Todos los tipos de contenido en la app: foto → ASCII, mensajes de voz, encuestas, sensores, SOS, mapa con GPS
-   (los mapas de calles para la vista cercana llegarán con los paquetes de mapas del paso 5)
+   y mapas de calles para descargar ✅
 7. ⏳ Primera versión de prueba: APK de Android ✅ → [Descargar](https://github.com/HOAI-droid/OffGrid/releases/latest),
    IPA para iPhone ✅ para firmar uno mismo (Sideloadly), TestFlight más adelante
 8. ✅ **Acompañante LoRa** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): firmware con elección de país al instalar, repetidor, wifi de emergencia abierto con
@@ -220,7 +224,7 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
 13. ✅ **Resistencia a la carga:** en el simulador llega el 99,8–100 % con 100 móviles (antes ~60 %); los SOS
     atraviesan un atasco 7 veces más rápido
 
-Más adelante: radios (UV-K5) y receptores (ATS-20+) como vía de emergencia, grupos, mapas sin conexión para intercambiar.
+Más adelante: radios (UV-K5) y receptores (ATS-20+) como vía de emergencia, grupos.
 
 ## Cómo funciona
 
@@ -251,7 +255,9 @@ una vez empaquetada. Los detalles están en [`docs/PROTOKOLL.md`](docs/PROTOKOLL
 | `.github/workflows/` | APK de Android como release, versión de navegador en GitHub Pages |
 
 El mapa base integrado viene de [Natural Earth](https://www.naturalearthdata.com) (dominio público);
-se regenera con `tools/build_basemap.py`. Los mensajes de voz usan la biblioteca Rust [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1); el resto del código es MIT o Apache-2.0.
+se regenera con `tools/build_basemap.py`.
+Paquetes de mapas: datos © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL), teselas de [OpenFreeMap](https://openfreemap.org).
+Los mensajes de voz usan la biblioteca Rust [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1); el resto del código es MIT o Apache-2.0.
 
 Probar el núcleo:
 

@@ -2,18 +2,25 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ascii/theme.dart';
 import '../ascii/widgets.dart';
+import '../backend/device.dart';
 import '../l10n/strings.dart';
+import '../map/maps.dart';
+import 'maps.dart';
 
-/// Einrichtung beim ersten Start: Sprache und Name, fertig. Die Grundkarte
-/// ist eingebaut; echte Kartenpakete kommen spaeter (siehe FAHRPLAN).
+/// Einrichtung beim ersten Start: Sprache und Name, danach (ueberspringbar)
+/// eine Offline-Karte fuer die eigene Gegend.
 class SetupScreen extends StatefulWidget {
-  const SetupScreen({super.key, required this.onDone, this.lang, this.onLang});
+  const SetupScreen({super.key, required this.onDone, this.lang, this.onLang, this.maps, this.device});
   /// Mit dem gewaehlten Namen.
   final ValueChanged<String> onDone;
 
   /// Gewaehlte Sprache (null = wie das Geraet) und Umschalten.
   final Lang? lang;
   final ValueChanged<Lang?>? onLang;
+
+  /// Danach (ueberspringbar): Karte fuer die eigene Gegend laden.
+  final MapsService? maps;
+  final Device? device;
 
   @override
   State<SetupScreen> createState() => _SetupScreenState();
@@ -22,7 +29,16 @@ class SetupScreen extends StatefulWidget {
 class _SetupScreenState extends State<SetupScreen> {
   final _name = TextEditingController();
 
-  void _done() => widget.onDone(_name.text);
+  /// Nach dem Namen: Kartenschritt (nur wenn Karten geladen werden koennen).
+  bool _mapStep = false;
+
+  void _done() {
+    if (!_mapStep && (widget.maps?.available ?? false) && widget.device != null) {
+      setState(() => _mapStep = true);
+      return;
+    }
+    widget.onDone(_name.text);
+  }
 
   @override
   void dispose() {
@@ -33,6 +49,19 @@ class _SetupScreenState extends State<SetupScreen> {
   @override
   Widget build(BuildContext context) {
     final a = OgScope.of(context).accent;
+    if (_mapStep) {
+      return SafeArea(
+        child: ListView(padding: const EdgeInsets.all(14), children: [
+          DecodeText(tr.setupMapTitle, style: ogStyle(14, a, bold: true)),
+          const SizedBox(height: 4),
+          Text(tr.setupMapInfo, style: ogStyle(11, Og.dim)),
+          const SizedBox(height: 10),
+          MapChooser(maps: widget.maps!, device: widget.device!, onStarted: _done),
+          const SizedBox(height: 8),
+          OgButton(tr.mapsSkip, onTap: _done),
+        ]),
+      );
+    }
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(14),

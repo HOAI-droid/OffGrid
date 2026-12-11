@@ -129,7 +129,7 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
 
 **Uygulama (Flutter, iOS ve Android)**
 - ✅ ASCII motoru: hareketli metin katmanları, şifre çözme efekti, tarama çizgileri, vurgu renkleri
-- ✅ Kurulum: dil ve ad, bitti. Temel harita dahil; indirilebilir çevrimdışı haritalar daha sonra gelecek
+- ✅ Kurulum: dil, ad ve (atlanabilir) bölgen için çevrimdışı harita
 - ✅ `~ > >> >>>` onaylı sohbetler, yazarken bayt sayacı, kapatılabilir okundu bilgisi
 - ✅ 36 hareketli çıkartma, 12 hareketli profil logosu
 - ✅ **Telefondan telefona Bluetooth:** yakındaki cihazları bulma, parmak iziyle kişi ekleme,
@@ -166,6 +166,10 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
 - ✅ **Çevrimdışı harita:** yerleşik temel harita (kıyılar, sınırlar, bölgeler, nehirler, ~7.300 yer),
   noktalı tarama stilinde yakınlaştırılabilir; konumunu, paylaşılan konumları, buluşmaları ve SOS'ları
   gösterir. Bir konum ya da buluşma balonuna dokunmak doğrudan haritaya götürür
+- ✅ **İndirilebilir çevrimdışı haritalar:** uygulama nerede olduğunu bulur (ör. Darmstadt → Hessen → Almanya → Avrupa)
+  ve kademeler sunar: tüm yollar ve patikalarla çevre (~2 MB), bölge, ülke, tek tek ülkeler kaba.
+  Kaynak OpenFreeMap üzerinden OpenStreetMap, sadece wifi'de (mobil veri bir anahtarla), kaldığı yerden devam eder.
+  Yüklenen haritalar wifi ya da erişim noktasıyla yakındaki telefonlara aktarılır (Bluetooth ile değil: çok büyük)
 - ✅ **Telefondan telefona wifi:** aynı wifi ya da erişim noktasında telefonlar birbirini kendiliğinden bulur
   (Bonjour), yoksa adres girilir. Fotoğraf ve ses saniyenin bir kesrinde geçer; Bluetooth ve wifi aynı
   anda çalışır
@@ -199,9 +203,9 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
 2. ✅ ASCII motoru, ekranlar ve simülasyon moduyla Flutter uygulama iskeleti
 3. ✅ Telefondan telefona Bluetooth (iOS ve Android) – *gerçek cihazlarda test bekliyor*
 4. ⏳ Günlük kullanımda Bluetooth ağı: arka plan çalışması ✅ (Android ön plan hizmeti), pil, çok sayıda cihaz
-5. ✅ Telefondan telefona wifi (aynı ağ ya da erişim noktası) – ortak ağ olmadan wifi ✅ (Wi-Fi Aware/Direct, Multipeer) – *harita paketleri daha sonra*
+5. ✅ Telefondan telefona wifi (aynı ağ ya da erişim noktası) – ortak ağ olmadan wifi ✅ (Wi-Fi Aware/Direct, Multipeer) – harita paketleri ✅
 6. ✅ Uygulamada tüm içerik türleri: fotoğraf → ASCII, sesli mesajlar, anketler, sensörler, SOS, GPS'li harita
-   (yakın görünüm için sokak haritaları 5. adımdaki harita paketleriyle gelecek)
+   ve indirilebilir sokak haritaları ✅
 7. ⏳ İlk test sürümü: Android APK ✅ → [İndir](https://github.com/HOAI-droid/OffGrid/releases/latest),
    iPhone IPA ✅ kendiniz imzalayın (Sideloadly), TestFlight daha sonra
 8. ✅ **LoRa yoldaşı** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): yüklerken ülke seçimli yazılım, aktarıcı, acil durum sayfalı açık
@@ -215,7 +219,7 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
 13. ✅ **Yüke dayanıklılık:** simülatörde 100 telefonla mesajların %99,8–100'ü ulaşır (önce ~%60);
     SOS bir tıkanıklıktan 7 kat daha hızlı geçer
 
-Daha sonra: acil durum yolu olarak telsizler (UV-K5) ve alıcılar (ATS-20+), gruplar, paylaşılabilir çevrimdışı haritalar.
+Daha sonra: acil durum yolu olarak telsizler (UV-K5) ve alıcılar (ATS-20+), gruplar.
 
 ## Nasıl çalışır
 
@@ -246,7 +250,9 @@ Bir mesaj havada içeriğe ek olarak **28 bayt yönetim** tutar. Tipik bir cüml
 | `.github/workflows/` | Sürüm olarak Android APK, GitHub Pages'ta tarayıcı sürümü |
 
 Yerleşik temel harita [Natural Earth](https://www.naturalearthdata.com) kaynaklıdır (kamu malı);
-`tools/build_basemap.py` ile yeniden oluşturulur. Sesli mesajlar Rust kütüphanesi [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1) kullanır; kodun geri kalanı MIT ya da Apache-2.0'dır.
+`tools/build_basemap.py` ile yeniden oluşturulur.
+Harita paketleri: veriler © [OpenStreetMap](https://www.openstreetmap.org/copyright) katkıda bulunanları (ODbL), karolar [OpenFreeMap](https://openfreemap.org) kaynaklı.
+Sesli mesajlar Rust kütüphanesi [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1) kullanır; kodun geri kalanı MIT ya da Apache-2.0'dır.
 
 Çekirdeği test etmek:
 

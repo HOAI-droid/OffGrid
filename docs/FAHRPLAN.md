@@ -50,15 +50,20 @@ Erledigt (Punkte 6–7). Später: LBT+AFA für mehr Sendezeit (braucht echte Har
 Erledigt: Punkte 11–14 und 14b.
 
 **15. Einrichtung in 30 Sekunden**
-- Erledigt (Teil): Die vorgetäuschte Kartenauswahl mit Download (es wurde nie etwas geladen, „GPS“ wählte fest
-  Hessen) ist entfernt. Die Einrichtung ist jetzt Sprache, Name, fertig.
+- Erledigt (Teil): Die vorgetäuschte Kartenauswahl ist entfernt. Die Einrichtung ist jetzt Sprache, Name und
+  (überspringbar) eine echte Offline-Karte für die eigene Gegend.
 - Offen: Eine Liste „Vorbereiten“, solange Internet da ist: Kontakte, Karte, Gruppe, Testnachricht.
 
-**Offline-Karten (noch zu besprechen)**
-- Wunsch: Beim Start erkennt die App den Ort (z. B. Darmstadt, Hessen, Deutschland) und bietet gestaffelt an:
-  nur die Stadt, das Bundesland, das ganze Land, ganz Europa oder einzelne Länder zum Anklicken. Für andere
-  Länder genauso (Stadt/Kreis → Region → Land → Kontinent).
-- Kartenpakete später auch ohne Internet von Handy zu Handy weitergeben.
+**Offline-Karten – erledigt**
+- Die App erkennt den Ort ohne Netz (Land, Bundesland, Kontinent aus Natural Earth; der Ortsname kommt aus
+  der Kachel am Standort) und bietet gestaffelt an: Umgebung (~20 km, alle Straßen und Wege), Region
+  (Bundesland), Land, und einzelne Länder des Kontinents grob zum Anklicken. Für alle Länder gleich.
+- Quelle: OpenFreeMap (OpenStreetMap), auf dem Handy umgewandelt; nur im WLAN, Mobilfunk per Schalter;
+  fortsetzbar nach Abbruch und Neustart. Bei der Einrichtung und unter *Karte → [ Karten ]*.
+- Weitergabe von Handy zu Handy über WLAN/Hotspot (Webserver von „App weitergeben“). Details: PROTOKOLL 8.2–8.4.
+- Abweichung: **nicht über Bluetooth**. Pakete sind Megabytes groß, das Mesh trägt ~50 KB je Inhalt. Kein
+  automatisches Anbieten, keine Signatur, Weitergabe nicht fortsetzbar.
+- Noch auf echten Handys zu testen: Download im WLAN, Weitergabe im Hotspot (Android ↔ Android, iPhone ↔ Android).
 
 ### Stufe 4 – mehr Menschen erreichen
 

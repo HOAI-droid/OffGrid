@@ -134,7 +134,7 @@ Vrais écrans de l'app (générés automatiquement par les tests ; l'app était 
 
 **App (Flutter, iOS et Android)**
 - ✅ Moteur ASCII : couches de texte animées, effet de déchiffrement, scanlines, couleurs d'accent
-- ✅ Configuration : langue et nom, c’est tout. La carte de base est intégrée ; les cartes hors ligne à télécharger suivront
+- ✅ Configuration : langue, nom et (facultatif) une carte hors ligne de ta région
 - ✅ Discussions avec accusés `~ > >> >>>`, compteur d'octets pendant la saisie, accusés de lecture désactivables
 - ✅ 36 stickers animés, 12 logos de profil animés
 - ✅ **Bluetooth de téléphone à téléphone :** trouver les appareils proches, ajouter un contact par
@@ -174,6 +174,10 @@ Vrais écrans de l'app (générés automatiquement par les tests ; l'app était 
 - ✅ **Carte hors ligne :** carte de base intégrée (côtes, frontières, régions, fleuves, ~7 300 lieux),
   zoomable en style trame de points ; montre ta position, les positions partagées, les rendez-vous et les SOS.
   Un appui sur une bulle de position ou de rendez-vous mène directement à la carte
+- ✅ **Cartes hors ligne à télécharger :** l'app détecte où tu es (p. ex. Darmstadt → Hesse → Allemagne → Europe)
+  et propose des niveaux : les environs avec toutes les rues et chemins (~2 Mo), la région, le pays, des pays
+  en grossier. Source OpenStreetMap via OpenFreeMap, seulement en wifi (données mobiles par un interrupteur), reprise possible.
+  Les cartes chargées passent aux téléphones proches par wifi ou point d'accès (pas par Bluetooth : trop grandes)
 - ✅ **Wifi de téléphone à téléphone :** sur le même wifi ou point d'accès, les téléphones se trouvent tout
   seuls (Bonjour), sinon on saisit l'adresse. Photos et voix y passent en une fraction de seconde ;
   Bluetooth et wifi fonctionnent en même temps
@@ -208,9 +212,9 @@ Vrais écrans de l'app (générés automatiquement par les tests ; l'app était 
 2. ✅ Squelette de l'app Flutter avec moteur ASCII, écrans, mode simulation
 3. ✅ Bluetooth de téléphone à téléphone (iOS et Android) – *test sur de vrais appareils à faire*
 4. ⏳ Maillage Bluetooth au quotidien : fonctionnement en arrière-plan ✅ (service au premier plan Android), batterie, nombreux appareils
-5. ✅ Wifi de téléphone à téléphone (même réseau ou point d'accès) – wifi sans réseau commun ✅ (Wi-Fi Aware/Direct, Multipeer) – *paquets de cartes à suivre*
+5. ✅ Wifi de téléphone à téléphone (même réseau ou point d'accès) – wifi sans réseau commun ✅ (Wi-Fi Aware/Direct, Multipeer) – paquets de cartes ✅
 6. ✅ Tous les types de contenu dans l'app : photo → ASCII, messages vocaux, sondages, capteurs, SOS, carte avec GPS
-   (les plans de rues pour la vue rapprochée viendront avec les paquets de cartes de l'étape 5)
+   et plans de rues à télécharger ✅
 7. ⏳ Première version de test : APK Android ✅ → [Télécharger](https://github.com/HOAI-droid/OffGrid/releases/latest),
    IPA iPhone ✅ à signer soi-même (Sideloadly), TestFlight à suivre
 8. ✅ **Compagnon LoRa** (Heltec V3, XIAO ESP32S3 + Wio-SX1262) : firmware avec choix du pays à l'installation, relais, wifi d'urgence ouvert avec
@@ -224,7 +228,7 @@ Vrais écrans de l'app (générés automatiquement par les tests ; l'app était 
 13. ✅ **Résistance à la charge :** dans le simulateur, 99,8–100 % des messages arrivent avec 100 téléphones (avant ~60 %) ;
     les SOS traversent un embouteillage 7 fois plus vite
 
-Plus tard : radios (UV-K5) et récepteurs (ATS-20+) comme voie d'urgence, groupes, cartes hors ligne à échanger.
+Plus tard : radios (UV-K5) et récepteurs (ATS-20+) comme voie d'urgence, groupes.
 
 ## Comment ça marche
 
@@ -255,7 +259,9 @@ une fois compactée. Les détails sont dans [`docs/PROTOKOLL.md`](docs/PROTOKOLL
 | `.github/workflows/` | APK Android en release, version navigateur sur GitHub Pages |
 
 La carte de base intégrée provient de [Natural Earth](https://www.naturalearthdata.com) (domaine public) ;
-on la reconstruit avec `tools/build_basemap.py`. Les messages vocaux utilisent la bibliothèque Rust [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1) ; le reste du code est sous MIT ou Apache-2.0.
+on la reconstruit avec `tools/build_basemap.py`.
+Paquets de cartes : données © contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL), tuiles d’[OpenFreeMap](https://openfreemap.org).
+Les messages vocaux utilisent la bibliothèque Rust [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1) ; le reste du code est sous MIT ou Apache-2.0.
 
 Tester le cœur :
 

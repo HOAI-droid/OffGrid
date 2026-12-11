@@ -583,4 +583,49 @@ abstract class S {
   String get groupInfoSem;
   /// iPhone-Hinweis unter mesh (Punkt 8).
   String get iosHint;
+  // Offline-Karten
+  String get mapsBtn;
+  String get mapsTitle;
+  String get mapsInfo;
+  String get mapsNoWeb;
+  String mapsSize(int dl, int kept);
+  String get mapsWhere;
+  String stageArea(String town);
+  Map<String, String> get stageInfo;
+  Map<String, String> get stageNames;
+  String get mapsNoGps;
+  /// Schluessel: Continent-Name klein geschrieben.
+  Map<String, String> get continents;
+  String stageCoarse(String continent);
+  String get mapsAll;
+  String mapsLoadBtn(int mb);
+  String get mapsWaitWifi;
+  String get mapsPrivacy;
+  String get mapsLoadingHead;
+  String get mapsLoadedHead;
+  String get mapsNone;
+  String get mapsNewHead;
+  String get mapsMobileToggle;
+  /// Schluessel: JobState-Name klein geschrieben.
+  Map<String, String> get jobStates;
+  String get mapsPause;
+  String get mapsResume;
+  String get mapsCancel;
+  String mapsStand(String date);
+  String get mapsSend;
+  String get mapsRefresh;
+  String get mapsDelete;
+  String get mapsNearbyHead;
+  String get mapsNearbyInfo;
+  String get mapsSearch;
+  String get mapsSearching;
+  String get mapsNoneNearby;
+  String get mapsGet;
+  String get mapsGot;
+  String get mapsSendTitle;
+  String get mapsSendInfo;
+  String get mapsStop;
+  String get setupMapTitle;
+  String get setupMapInfo;
+  String get mapsSkip;
 }

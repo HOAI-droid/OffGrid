@@ -57,6 +57,9 @@ class ShareServer {
 
   HttpServer? _server;
 
+  /// Angebotene Kartenpakete: Name -> (Beschreibung, Inhalt).
+  final maps = <String, (Map<String, Object>, Uint8List)>{};
+
   /// gzip-komprimierte Dateien der Gast-Seite (index.html ohne Texte).
   final _gz = <String, Uint8List?>{};
   String? _apkPath;
@@ -149,6 +152,22 @@ class ShareServer {
         ..set('content-disposition', 'attachment; filename="OffGrid.apk"')
         ..contentLength = await f.length();
       await res.addStream(f.openRead());
+      return res.close();
+    }
+    if (path == '/maps.json') {
+      res.headers
+        ..contentType = ContentType.json
+        ..set(HttpHeaders.cacheControlHeader, 'no-cache');
+      res.write(jsonEncode([for (final e in maps.entries) {...e.value.$1, 'id': e.key}]));
+      return res.close();
+    }
+    if (path.startsWith('/maps/') && path.endsWith('.ogk')) {
+      final m = maps[path.substring(6, path.length - 4)];
+      if (m == null) return _notFound(res);
+      res.headers
+        ..set(HttpHeaders.contentTypeHeader, 'application/octet-stream')
+        ..contentLength = m.$2.length;
+      res.add(m.$2);
       return res.close();
     }
     if (path == '/guest') {

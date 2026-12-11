@@ -804,6 +804,7 @@ class STrLower implements S {
         'teslimat': '~ bekliyor: hâlâ telefonunda. > yolda: başka bir cihaz taşıyor. >> ulaştı: alıcının telefonunda. >>> okundu: açıldı (paylaşıyorsa). x ulaşmadı: 24 saat sonra bırakıldı. geçmişi görmek için mesaja dokun.',
         'internet': 'telefonda wifi ya da mobil veri varsa mesajlar ayrıca herkese açık aktarıcılar (internetteki aracılar) üzerinden gider. alıcı çevrimdışıysa orada 24 saate kadar kalır. acil çağrılar bölgedeki herkese de ulaşır.',
         'grup': 'ortak bir anahtarla en fazla 16 kişi. her üye davet edebilir; yöneticiler çıkarabilir. telefonun son 7 günde kaçırılan mesajları diğerlerinden alır.',
+        'haritalar': 'şebeke yokken yollar, patikalar ve yerler, kademeli: çevre (tüm patikalar), bölge, ülke, kaba. openfreemap (openstreetmap) üzerinden yüklenir, varsayılan olarak sadece wi-fi\'de. yüklenen haritaları yakındaki telefonlara aktarabilirsin.',
       };
   @override
   List<String> get strengthWords => const ['zayıf', 'orta', 'güçlü'];
@@ -947,4 +948,88 @@ class STrLower implements S {
   String get groupInfoSem => 'grup üyeleri ve ayarları';
   @override
   String get iosHint => "iphone: en güvenilir hali uygulama açıkken. arka planda diğer iphone'ları zor bulur, android telefonları bulur.";
+  @override
+  String get mapsBtn => '[ haritalar ]';
+  @override
+  String get mapsTitle => 'haritalar';
+  @override
+  String get mapsInfo => 'şebeke yokken yollar, patikalar ve yerler. harita verileri © openstreetmap katkıda bulunanları, openfreemap üzerinden yüklenir.';
+  @override
+  String get mapsNoWeb => 'harita yükleme sadece uygulamada çalışır, tarayıcıda çalışmaz.';
+  @override
+  String mapsSize(int dl, int kept) => '~$dl mb indirme · telefonda ~$kept mb';
+  @override
+  String get mapsWhere => '[ gps: neredeyim? ]';
+  @override
+  String stageArea(String town) => '$town çevresi (~20 km)';
+  @override
+  Map<String, String> get stageInfo => const {'area': 'tüm yollar ve patikalar, yerler, hastane, eczane', 'state': 'ana yollar ve il yolları, tren, yerler', 'country': 'otoyollar, ana yollar, büyük yerler', 'coarse': 'kaba: otoyollar ve şehirler'};
+  @override
+  Map<String, String> get stageNames => const {'area': 'çevre', 'state': 'bölge', 'country': 'ülke', 'coarse': 'kaba'};
+  @override
+  String get mapsNoGps => 'gps yok. ülke seç:';
+  @override
+  Map<String, String> get continents => const {'africa': 'afrika', 'antarctica': 'antarktika', 'asia': 'asya', 'europe': 'avrupa', 'northamerica': 'kuzey amerika', 'oceania': 'okyanusya', 'seas': 'denizler', 'southamerica': 'güney amerika'};
+  @override
+  String stageCoarse(String continent) => '$continent içinden ülke seç …';
+  @override
+  String get mapsAll => 'hepsi';
+  @override
+  String mapsLoadBtn(int mb) => '[ yükle · ~$mb mb ]';
+  @override
+  String get mapsWaitWifi => 'wi-fi yok: wi-fi olunca yüklenir (veya aşağıda mobil veriye izin ver).';
+  @override
+  String get mapsPrivacy => 'yükleme sırasında openfreemap hangi bölgeyi yüklediğini görür, her çevrimiçi haritada olduğu gibi. başka hiçbir şey telefondan çıkmaz.';
+  @override
+  String get mapsLoadingHead => 'yükleniyor';
+  @override
+  String get mapsLoadedHead => 'telefonda';
+  @override
+  String get mapsNone => 'henüz harita yüklenmedi. temel harita (ülkeler, kıyılar, bölgeler) her zaman var.';
+  @override
+  String get mapsNewHead => 'harita yükle';
+  @override
+  String get mapsMobileToggle => 'haritaları mobil veriyle de yükle';
+  @override
+  Map<String, String> get jobStates => const {'running': 'yükleniyor', 'waitwifi': 'wi-fi bekleniyor', 'waitnet': 'internet bekleniyor', 'paused': 'durduruldu', 'failed': 'yükleme hatası – sonra tekrar dene'};
+  @override
+  String get mapsPause => '[ durdur ]';
+  @override
+  String get mapsResume => '[ devam ]';
+  @override
+  String get mapsCancel => '[ iptal ]';
+  @override
+  String mapsStand(String date) => 'veri tarihi $date';
+  @override
+  String get mapsSend => '[ aktar ]';
+  @override
+  String get mapsRefresh => '[ güncelle ]';
+  @override
+  String get mapsDelete => '[ sil ]';
+  @override
+  String get mapsNearbyHead => 'yakındaki telefonlardan';
+  @override
+  String get mapsNearbyInfo => 'yakındaki bir telefon bir haritada „aktar“a dokunur. aynı wi-fi\'de ya da onun hotspot\'unda olmalısınız (ben > uygulamayı paylaş).';
+  @override
+  String get mapsSearch => '[ ara ]';
+  @override
+  String get mapsSearching => '[ aranıyor … ]';
+  @override
+  String get mapsNoneNearby => 'harita bulunamadı. aynı wi-fi\'de misiniz?';
+  @override
+  String get mapsGet => '[ yükle ]';
+  @override
+  String get mapsGot => 'yüklendi';
+  @override
+  String get mapsSendTitle => 'haritayı aktar';
+  @override
+  String get mapsSendInfo => 'harita artık paylaşılıyor. diğer telefon aynı wi-fi\'de ya da senin hotspot\'unda olmalı (ben > uygulamayı paylaş). orada: harita > haritalar > yakındaki telefonlardan > ara.';
+  @override
+  String get mapsStop => '[ tamam ]';
+  @override
+  String get setupMapTitle => '> bölgen için harita';
+  @override
+  String get setupMapInfo => 'şebeke yokken kullanmak için. bunu daha sonra istediğin zaman harita > haritalar altında yapabilirsin.';
+  @override
+  String get mapsSkip => 'atla';
 }

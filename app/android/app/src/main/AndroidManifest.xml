@@ -14,10 +14,13 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
         android:usesPermissionFlags="neverForLocation" tools:targetApi="tiramisu" />
+    <!-- Klartext-HTTP nur fuer Handys im selben WLAN/Hotspot (Karten und App
+         weitergeben, http://192.168.x.x:8080); Internet-Ziele sind https/wss. -->
     <application
         android:label="OffGrid"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"

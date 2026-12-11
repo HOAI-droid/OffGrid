@@ -5,3 +5,4 @@ target/
 # Firmware: Bauordner und erzeugte Notfall-Seite
 firmware/.pio/
 firmware/data/
+tools/__pycache__/

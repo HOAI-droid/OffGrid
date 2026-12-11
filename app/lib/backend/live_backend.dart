@@ -776,6 +776,12 @@ class LiveBackend extends Backend with RustMedia {
   List<String> get wlanAddresses => _wlanAddr;
 
   @override
+  List<String> get lanHosts => {
+        for (final d in _linkDevice.values)
+          if (d.startsWith(WlanTransport.prefix)) WlanTransport.parseAddress(d.substring(WlanTransport.prefix.length)).$1
+      }.toList();
+
+  @override
   Future<bool> wlanConnect(String address) async {
     final w = wlan;
     if (w == null || address.trim().isEmpty) return false;

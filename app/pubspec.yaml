@@ -79,6 +79,7 @@ flutter:
   # To add assets to your application, add an assets section, like this:
   assets:
     - assets/map/base.ogm
+    - assets/map/regions.ogr
     # Notfall-Seite fuer Browser-Gaeste (Kern: tools/build_guest.sh)
     - assets/guest/
   #   - images/a_dot_burr.jpeg
