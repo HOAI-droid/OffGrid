@@ -87,6 +87,8 @@
 		<string>_offgrid-mesh._tcp</string>
 		<string>_offgrid-mesh._udp</string>
 	</array>
+	<key>NSMotionUsageDescription</key>
+	<string>OffGrid nutzt Kompass und Luftdruck fuer den Peiler und die Hoehe bei Notrufen.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>OffGrid sendet Nachrichten ohne Mobilfunk direkt von Handy zu Handy ueber Bluetooth.</string>
 	<key>UIBackgroundModes</key>
