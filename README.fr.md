@@ -48,6 +48,8 @@ GitHub recompile les deux fichiers à chaque changement. Ce sont des versions de
 4. Ouvrir l’appli, saisir un nom, autoriser Bluetooth, la localisation (nécessaire pour la recherche Bluetooth) et les notifications.
 5. Mise à jour : installer le nouvel APK de la même façon. Si Android indique « Application non
    installée » (autre clé), désinstaller d’abord l’ancienne : contacts et discussions sont perdus.
+   **Décembre 2026 :** nouveau format radio. Mettez à jour tous les téléphones et reflashez les modules LoRa. Anciennes et
+   nouvelles versions ne se comprennent que pour les appels d’urgence et « Je suis en sécurité », pas pour les messages normaux.
 
 **iPhone** (sans App Store ; Apple ne l’autorise qu’avec sa propre signature)
 1. Installer [Sideloadly](https://sideloadly.io) sur un PC ou un Mac (Windows : aussi iTunes et iCloud
@@ -242,7 +244,7 @@ Plus tard : radios (UV-K5) et récepteurs (ATS-20+) comme voie d'urgence, groupe
   Transports :  Bluetooth · wifi · LoRa · radio
 ```
 
-Un message coûte **28 octets de gestion** sur les ondes, plus le contenu. Une phrase typique fait 15–40 octets
+Un message coûte **34 octets de gestion** sur les ondes, plus le contenu. Une phrase typique fait 15–40 octets
 une fois compactée. Les détails sont dans [`docs/PROTOKOLL.md`](docs/PROTOKOLL.md) (en allemand).
 
 ## Pour les développeurs

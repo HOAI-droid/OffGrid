@@ -668,7 +668,7 @@ class SEn implements S {
   @override
   String markSent(String k) => '"$k" sent';
   @override
-  String markInfo(int yes, int no, String ago) => 'Confirmed by $yes${no > 0 ? ' · $no: no longer true' : ''} · Last $ago';
+  String markInfo(int yes, int no, String ago, int known) => 'Confirmed by $yes${known > 0 ? ' · $known ${known == 1 ? 'contact' : 'contacts'}' : ''}${no > 0 ? ' · $no: no longer true' : ''} · Last $ago';
   @override
   String markLeft(String d) => 'Valid for $d';
   @override
@@ -1190,6 +1190,8 @@ class SEn implements S {
   String get radioModule => 'External Radio Module';
   @override
   String get noModule => 'No LoRa module connected';
+  @override
+  String get outdated => 'Older version, please update';
   @override
   String loraRows(int air, int queued, int held) => 'Airtime: $air % used\nQueue: $queued pkts\nHeld: $held pkts';
   @override

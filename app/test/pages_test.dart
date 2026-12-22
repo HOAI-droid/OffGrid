@@ -10,7 +10,7 @@ import 'app_test.dart' show done, frames, hold, loadFonts, phone, tapSeen;
 import 'fake_backend.dart';
 import 'finders.dart';
 
-Nearby near(int link, String handle, int rssi, {String key = '', LoraState? lora}) => Nearby(
+Nearby near(int link, String handle, int rssi, {String key = '', LoraState? lora, int trust = 0}) => Nearby(
   link: link,
   key: key,
   name: handle.split('#').first,
@@ -20,6 +20,7 @@ Nearby near(int link, String handle, int rssi, {String key = '', LoraState? lora
   logoVariant: 0,
   rssi: rssi,
   lora: lora,
+  trust: trust,
 );
 
 void main() {
@@ -67,6 +68,27 @@ void main() {
     await tapSeen(t, findText(tr.backBtn));
     await frames(t, 4);
     expect(findTextContaining('anna#9b6e'), findsWidgets);
+    done();
+  });
+
+  testWidgets('aeltere version daneben: hinweis auf mesh und unter der wartenden nachricht', (t) async {
+    final key = FakeBackend().contacts[2].key;
+    final ses = await app(
+      t,
+      around: [
+        near(1, 'anna#9b6e', -52, key: key, trust: 2),
+        near(2, 'cem#11aa', -60, key: 'ff'),
+      ],
+    );
+    ses.store.of(2).add(Msg(out: true, text: 'bist du da?', at: DateTime(2026, 12, 7, 12, 30), msgId: 77));
+    await t.tap(findText('[3:mesh]'));
+    await frames(t, 14);
+    expect(findText(tr.outdated), findsOneWidget, reason: 'nur bei anna');
+    await t.tap(findText('[1:chats]'));
+    await frames(t, 4);
+    await tapSeen(t, findText('anna#9b6e'));
+    await frames(t, 8);
+    expect(findTextContaining('anna: ${tr.outdated}'), findsOneWidget);
     done();
   });
 

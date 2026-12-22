@@ -79,6 +79,8 @@ class RelayPool {
   void Function(String line)? onLog;
 
   List<String> _tags = const [];
+  List<String> _fresh = const [];
+  int _freshSince = 0;
   int _since = 0;
   final _seen = <String>{};
   final _seenOrder = <String>[];
@@ -128,8 +130,12 @@ class RelayPool {
   }
 
   /// Abo setzen bzw. ersetzen: Ereignisse mit diesen Marken ab [sinceS].
-  void subscribe(List<String> tags, int sinceS) {
+  /// [freshS]: so weit zurueck fuer Marken, die vorher nicht dabei waren.
+  void subscribe(List<String> tags, int sinceS, [int? freshS]) {
     if (_listEq(tags, _tags) && sinceS >= _since) return;
+    final had = _tags.toSet();
+    _fresh = freshS == null || freshS >= sinceS ? const [] : [for (final t in tags) if (!had.contains(t)) t];
+    _freshSince = freshS ?? sinceS;
     _tags = List.of(tags);
     _since = sinceS;
     for (final r in _relays) {
@@ -202,7 +208,13 @@ class RelayPool {
         'kinds': [ogKind],
         '#x': _tags,
         'since': _since,
-      }
+      },
+      if (_fresh.isNotEmpty)
+        {
+          'kinds': [ogKind],
+          '#x': _fresh,
+          'since': _freshSince,
+        },
     ]));
   }
 

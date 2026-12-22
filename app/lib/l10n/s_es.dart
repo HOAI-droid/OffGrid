@@ -668,7 +668,7 @@ class SEs implements S {
   @override
   String markSent(String k) => '"$k" enviado';
   @override
-  String markInfo(int yes, int no, String ago) => 'Confirmado por $yes${no > 0 ? ' · $no: ya no es cierto' : ''} · Último $ago';
+  String markInfo(int yes, int no, String ago, int known) => 'Confirmado por $yes${known > 0 ? ' · $known ${known == 1 ? 'contacto' : 'contactos'}' : ''}${no > 0 ? ' · $no: ya no es cierto' : ''} · Último $ago';
   @override
   String markLeft(String d) => 'Válido $d más';
   @override
@@ -1190,6 +1190,8 @@ class SEs implements S {
   String get radioModule => 'External Radio Module';
   @override
   String get noModule => 'Ningún módulo LoRa conectado';
+  @override
+  String get outdated => 'Versión antigua, actualiza la app';
   @override
   String loraRows(int air, int queued, int held) => 'Tiempo de emisión: $air %\nCola: $queued paq.\nGuardados: $held paq.';
   @override

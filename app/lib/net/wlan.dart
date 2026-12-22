@@ -167,6 +167,31 @@ class WlanTransport implements BleTransport {
     }
   }
 
+  /// Meine Namen, der aktuelle zuletzt: mein alter Eintrag im WLAN bin auch ich.
+  final _names = <String>[];
+  Future<void> _renaming = Future.value();
+
+  Future<void> _discover() async {
+    try {
+      await discovery?.start(_names.last, _server!.port, (n, h, p) {
+        if (!_names.contains(n)) _ctl.add(BleFound('$prefix$h:$p', n, -40));
+      });
+    } catch (e) {
+      _log('suche geht nicht ($e), nur von hand verbinden');
+    }
+  }
+
+  /// Ab jetzt unter [name] bekannt machen (die Verbindungen bleiben).
+  Future<void> rename(String name) => _renaming = _renaming.then((_) async {
+        if (_server == null || name == _names.last) return;
+        _names.add(name);
+        if (_names.length > 4) _names.removeAt(0);
+        try {
+          await discovery?.stop();
+        } catch (_) {}
+        if (_server != null) await _discover();
+      });
+
   /// Im WLAN gibt es keine eigene Werbung (die Verbindungen bleiben); nur der
   /// Direktweg wirbt und folgt der Betriebsart.
   @override
@@ -182,6 +207,7 @@ class WlanTransport implements BleTransport {
   @override
   Future<void> start(String name) async {
     if (_server != null) return;
+    _names.add(name);
     final host = loopback ? InternetAddress.loopbackIPv4 : InternetAddress.anyIPv4;
     try {
       _server = await ServerSocket.bind(host, port);
@@ -190,16 +216,10 @@ class WlanTransport implements BleTransport {
     }
     _server!.listen((s) => _attach(s, central: false), onError: (Object e) => _log('$e'));
     _log('nimmt an auf port ${_server!.port}');
-    try {
-      await discovery?.start(name, _server!.port, (n, h, p) {
-        _ctl.add(BleFound('$prefix$h:$p', n, -40));
-      });
-    } catch (e) {
-      _log('suche geht nicht ($e), nur von hand verbinden');
-    }
+    await _discover();
     final d = direct;
     if (d != null) {
-      _directSub ??= d.events.listen((e) => _ctl.add(switch (e) {
+      _directSub ??= d.events.where((e) => e is! BleFound || !_names.contains(e.name)).listen((e) => _ctl.add(switch (e) {
             BleFound(:final device, :final name, :final rssi) => BleFound('$directPrefix$device', name, rssi),
             _ => e,
           }));

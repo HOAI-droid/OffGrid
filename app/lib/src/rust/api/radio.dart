@@ -8,9 +8,9 @@ import 'content.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `emit`, `group_content`, `group_id`, `hex`, `map_mark`, `max_write`, `net_emit`, `net_peer`, `new`, `new`, `peer_key`, `pump_node`, `pump`, `sync_channels`, `unhex32`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `LinkState`, `NetDest`, `Net`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `emit`, `greet`, `group_content`, `group_id`, `hex`, `map_mark`, `max_write`, `met`, `my_tags`, `net_emit`, `net_note`, `net_peer`, `new`, `new`, `peer_key`, `proved`, `pump_node`, `pump`, `refresh_tags`, `reply_to`, `shared`, `sync_channels`, `tags_of`, `unhex32`, `uplink_changed`, `uplink`, `wire_size`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `LinkState`, `Net`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 
 /// Kurzname (`name#abcd`) zu einem Schluessel (Hex).
@@ -37,9 +37,11 @@ int packedSize({required String text}) =>
 abstract class Radio implements RustOpaqueInterface {
   void addContact({required String key});
 
-  /// Name fuer die BLE-Werbung, z. B. `og9b6e01`; im Verschuettet-Modus
-  /// in Grossbuchstaben (`OG9B6E01`).
-  String advName();
+  /// Name fuer die BLE-Werbung, z. B. `og1b6e01`. Er wechselt zu jeder vollen
+  /// Stunde, damit man das Handy nicht daran wiedererkennt. Nur im
+  /// Verschuettet-Modus ist er fest und in Grossbuchstaben (`OG9B6E01`):
+  /// dann soll man gefunden werden.
+  String advName({required BigInt nowMs});
 
   /// Soll Bluetooth werben? Im Schutzmodus nicht – ausser verschuettet,
   /// dann muss man gefunden werden.
@@ -122,7 +124,14 @@ abstract class Radio implements RustOpaqueInterface {
   void linkDown({required int link});
 
   /// Neue Verbindung. `chunk` = nutzbare Bytes pro BLE-Schreibvorgang.
-  void linkUp({required int link, required int chunk, required BigInt nowMs});
+  /// `shared`: ein Kanal, auf dem viele zugleich funken (Meshtastic). Dort gibt
+  /// es keine einzelne Gegenseite, also keine Vorstellung; Rahmen laufen sofort.
+  void linkUp({
+    required int link,
+    required int chunk,
+    required bool shared,
+    required BigInt nowMs,
+  });
 
   /// Gespeichertes Abbild laden, direkt nach dem Start. `false` bei einer
   /// beschaedigten oder fremden Datei; der Zustand bleibt dann leer.
@@ -151,9 +160,13 @@ abstract class Radio implements RustOpaqueInterface {
     required BigInt nowMs,
   });
 
-  /// Marken, die ich bei den Relays abonniere: meine, die meiner Nachbarn
+  /// Nummer des Abos: aendert sie sich, [Self::net_tags] neu abonnieren.
+  int netRev();
+
+  /// Marken, die ich bei den Relays abonniere: je Kontakt eine (nur wir beide
+  /// koennen sie berechnen), je Gruppe eine, die meiner Nachbarn ohne Internet
   /// (Bruecke) und die Gebietsfelder um mich herum; heute und gestern.
-  List<String> netTags({required BigInt nowS});
+  List<String> netTags({required BigInt nowMs});
 
   /// Fertige Ereignisse fuer die Relays (`["EVENT", ...]`).
   List<String> netTake({required BigInt nowS});
@@ -294,7 +307,8 @@ abstract class Radio implements RustOpaqueInterface {
 
   /// Soll ich mich mit dem Geraet mit diesem Werbe-Namen verbinden?
   /// (Nur einer von beiden baut die Verbindung auf; zu Verschuetteten
-  /// verbindet sich jeder, sie selbst verbinden nie.)
+  /// verbindet sich jeder, sie selbst verbinden nie.) Verglichen wird mit dem
+  /// Namen, unter dem ich gerade werbe ([Self::adv_name]).
   bool shouldConnect({required String peerAdvName});
 
   /// Auf einen Notruf antworten, ohne Kontakt zu sein: der Absender wird Kontakt,
@@ -520,6 +534,9 @@ class MapMark {
   final int yes;
   final int no;
 
+  /// so viele von `yes` sind meine Kontakte (alle Stimmen sind unterschrieben)
+  final int yesKnown;
+
   /// meine Stimme: -1 keine, 0 stimmt nicht mehr, 1 stimmt
   final int mine;
   final int lastYesS;
@@ -532,6 +549,7 @@ class MapMark {
     required this.timeS,
     required this.yes,
     required this.no,
+    required this.yesKnown,
     required this.mine,
     required this.lastYesS,
   });
@@ -545,6 +563,7 @@ class MapMark {
       timeS.hashCode ^
       yes.hashCode ^
       no.hashCode ^
+      yesKnown.hashCode ^
       mine.hashCode ^
       lastYesS.hashCode;
 
@@ -560,6 +579,7 @@ class MapMark {
           timeS == other.timeS &&
           yes == other.yes &&
           no == other.no &&
+          yesKnown == other.yesKnown &&
           mine == other.mine &&
           lastYesS == other.lastYesS;
 }
@@ -591,6 +611,10 @@ class RadioEvent {
   /// Bei `GroupMessage`: Absendezeit (s).
   final BigInt timeS;
 
+  /// Bei `Neighbor`: 0 hat sich ausgewiesen, 1 weist sich nicht aus (LoRa-Modul),
+  /// 2 aeltere Version (Notrufe gehen, normale Nachrichten nicht).
+  final int trust;
+
   const RadioEvent({
     required this.kind,
     required this.link,
@@ -606,6 +630,7 @@ class RadioEvent {
     this.payload,
     required this.group,
     required this.timeS,
+    required this.trust,
   });
 
   @override
@@ -623,7 +648,8 @@ class RadioEvent {
       hops.hashCode ^
       payload.hashCode ^
       group.hashCode ^
-      timeS.hashCode;
+      timeS.hashCode ^
+      trust.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -643,11 +669,13 @@ class RadioEvent {
           hops == other.hops &&
           payload == other.payload &&
           group == other.group &&
-          timeS == other.timeS;
+          timeS == other.timeS &&
+          trust == other.trust;
 }
 
 enum RadioEventKind {
-  /// Nachbar hat sich vorgestellt (HELLO).
+  /// Nachbar hat sich vorgestellt (HELLO, bei neuen Versionen mit gepruefter
+  /// Unterschrift), siehe `trust`.
   neighbor,
 
   /// Verbindung weg.
@@ -707,7 +735,7 @@ class SendInfo {
   final int textBytes;
   final int packedBytes;
 
-  /// Bytes auf der Luft inkl. Kopf, Hinweis, Tag.
+  /// Bytes auf der Luft inkl. Kopf, Schloss, Tag.
   final int wireBytes;
 
   const SendInfo({

@@ -48,6 +48,8 @@ Beide Dateien baut GitHub bei jedem Stand automatisch neu. Es sind Testversionen
 4. App öffnen, Name eingeben, Bluetooth, Standort (nötig für Bluetooth-Suche) und Mitteilungen erlauben.
 5. Update: neue APK genauso installieren. Meldet Android „App nicht installiert“ (anderer Schlüssel),
    die alte App vorher deinstallieren – dabei gehen Kontakte und Chats verloren.
+   **Dezember 2026:** neues Funkformat. Bitte alle Handys aktualisieren und LoRa-Module neu flashen. Alte und neue
+   Versionen verstehen sich nur noch bei Notrufen und „Ich bin in Sicherheit“, nicht bei normalen Nachrichten.
 
 **iPhone** (ohne App Store; Apple erlaubt das nur mit eigener Signatur)
 1. Am PC oder Mac [Sideloadly](https://sideloadly.io) installieren (Windows: dazu iTunes und iCloud von
@@ -239,7 +241,7 @@ Später: Funkgeräte (UV-K5) und Empfänger (ATS-20+) als Notfallweg, Gruppen.
   Transporte:  Bluetooth · WLAN · LoRa · Funk
 ```
 
-Eine Nachricht kostet auf der Luft **28 Byte Verwaltung** plus Inhalt. Ein typischer
+Eine Nachricht kostet auf der Luft **34 Byte Verwaltung** plus Inhalt. Ein typischer
 Satz ist nach dem Packen 15–40 Byte groß. Details stehen in [`docs/PROTOKOLL.md`](docs/PROTOKOLL.md).
 
 ## Für Entwickler

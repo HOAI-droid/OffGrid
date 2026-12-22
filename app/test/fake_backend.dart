@@ -215,7 +215,7 @@ class FakeBackend extends Backend {
   final _points = <MapPoint>[
     const MapPoint(id: 0x51, kind: MarkKinds.water, lat: 50.1150, lon: 8.6950, timeS: _t0 - 5400, yes: 4, lastYesS: _t0 - 1200),
     const MapPoint(id: 0x52, kind: MarkKinds.flood, lat: 50.1040, lon: 8.6720, timeS: _t0 - 3000, yes: 2),
-    const MapPoint(id: 0x53, kind: MarkKinds.meeting, lat: 50.1185, lon: 8.6790, timeS: _t0 - 7200, yes: 7, no: 1),
+    const MapPoint(id: 0x53, kind: MarkKinds.meeting, lat: 50.1185, lon: 8.6790, timeS: _t0 - 7200, yes: 7, no: 1, yesKnown: 2),
     const MapPoint(id: 0x54, kind: MarkKinds.blocked, lat: 50.1090, lon: 8.6880, timeS: _t0 - 60000, yes: 1, no: 3),
   ];
 
@@ -251,6 +251,7 @@ class FakeBackend extends Backend {
       timeS: p.timeS,
       yes: y,
       no: n,
+      yesKnown: p.yesKnown,
       mine: yes ? 1 : 0,
       lastYesS: yes ? _t0 + _now ~/ 1000 : p.lastYesS,
     );

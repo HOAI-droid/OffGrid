@@ -76,8 +76,14 @@ final class OgDirect: NSObject, FlutterStreamHandler {
       name = n
       if running {
         if renamed {
+          // der Geraetename steht auch in der Kennung: alles neu, sonst bliebe der
+          // alte Name sichtbar. Bestehende Sitzungen behalten ihre Kennung.
           advertiser?.stopAdvertisingPeer()
+          browser?.stopBrowsingForPeers()
           advertiser = nil
+          browser = nil
+          peers.removeAll()
+          me = MCPeerID(displayName: name)
         }
         apply()
       }

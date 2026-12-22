@@ -251,7 +251,7 @@ fn learned_route_carries_beyond_the_reach() {
     assert_eq!(s.messages(9).len(), 1);
     let before = s.tx_frames;
     let id = s.send(0, 9, &text("zweite"));
-    s.run(10_000);
+    s.run(12_000);
     assert_eq!(s.messages(9).len(), 2, "ohne wiederholung angekommen");
     assert!(s.events[0].contains(&Event::Delivered { msg_id: id }));
     // gezielt: ein funkspruch je sprung (plus quittungen), keine flut
@@ -263,7 +263,7 @@ fn learned_route_carries_beyond_the_reach() {
 }
 
 #[test]
-fn overhead_is_28_bytes() {
+fn overhead_is_34_bytes() {
     let mut s = Sim::chain(2, 10, lora());
     let before = s.tx_bytes;
     s.send(0, 1, &Content::Status(vec![Phrase::new(1)]));
@@ -271,8 +271,8 @@ fn overhead_is_28_bytes() {
     let frame_len = s.tx_bytes - before;
     assert_eq!(
         frame_len as usize,
-        28 + 2,
-        "kopf 10 + hinweis 2 + tag 16 + typ 1 + code 1"
+        34 + 2,
+        "kopf 10 + schloss 8 + tag 16 + typ 1 + code 1"
     );
 }
 

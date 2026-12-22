@@ -404,7 +404,7 @@ class _PointInfo extends StatelessWidget {
           Expanded(child: Text('${markSymbol(k)} ${tr.markKinds[k]}', style: ogTitle(color))),
           OgButton('x', onTap: onClose, semantic: tr.close),
         ]),
-        Text(tr.markInfo(p.yes, p.no, inMinutes(at, now)), style: ogStyle(13, Og.text)),
+        Text(tr.markInfo(p.yes, p.no, inMinutes(at, now), p.yesKnown), style: ogStyle(13, Og.text)),
         Text(
             [
               if (d.isNotEmpty) d,

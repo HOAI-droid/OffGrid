@@ -233,9 +233,12 @@ void main() {
       expect(web.nearby.map((n) => n.name), ['handy']);
       expect(phone.nearby.map((n) => n.name), ['web']);
       expect(
-        dev.written.every((w) => w.length <= WebBleTransport.writeChunk),
+        // die Vorstellung (bis zum Ende-Bit) in kleinen Stuecken; danach kennt der
+        // Browser die Paketgroesse aus dem HELLO des Handys
+        dev.written.take(dev.written.indexWhere((w) => w[0] & 0x80 != 0) + 1).every((w) => w.length <= WebBleTransport.writeChunk) &&
+            dev.written.every((w) => w.length <= 182),
         isTrue,
-        reason: 'browser schreibt nie mehr als 20 bytes am stueck',
+        reason: 'browser schreibt anfangs hoechstens 20 bytes am stueck',
       );
 
       web.addContact(web.nearby.single.key);

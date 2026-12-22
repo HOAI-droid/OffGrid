@@ -24,8 +24,8 @@ use crate::content::{Content, Position};
 use crate::crypto;
 use crate::identity::{Identity, NodeId, PublicId};
 use crate::wire::{
-    self, AckState, Bloom, Coming, Found, FragHead, Header, Kind, Mark, Prio, Reassembly, Safe,
-    Seek, Sos, SosHelp, SyncMsg, SyncPart, Trace, TraceHop, Vote,
+    self, Ack, AckState, Bloom, Coming, Found, FragHead, Header, Kind, Mark, Prio, Reassembly,
+    Safe, Seek, Sos, SosHelp, SyncMsg, SyncPart, Trace, TraceHop, Vote,
 };
 use crate::{Error, Result};
 use rand_core::RngCore;
@@ -224,6 +224,8 @@ pub struct MarkInfo {
     /// Bestaetigungen; wer den Punkt gesetzt hat, zaehlt als erste
     pub yes: u32,
     pub no: u32,
+    /// davon von meinen Kontakten (nur diese Zahl kann niemand aufblaehen)
+    pub yes_known: u32,
     /// meine Stimme, falls abgegeben (eigene Punkte: true)
     pub mine: Option<bool>,
     /// zuletzt bestaetigt (Sekunden seit 1970), sonst Zeit des Punkts
@@ -338,7 +340,7 @@ impl Default for Config {
 }
 
 /// Stimmen zu einem Punkt: Waehler -> (stimmt, zeit)
-type Ballots = BTreeMap<[u8; 4], (bool, u32)>;
+type Ballots = BTreeMap<PublicId, (bool, u32)>;
 
 struct Meta {
     from: Option<LinkId>,
@@ -349,6 +351,33 @@ struct Meta {
     last: u64,
     /// groesste gesehene Reichweite (Wiederholung mit groesserer: weiterstreuen)
     max: u8,
+    /// Schloss der Nachricht: nur ein passender Nachweis quittiert sie
+    lock: Option<[u8; 8]>,
+}
+
+/// Aus dem gemeinsamen Schluessel mit einem Kontakt abgeleitet, einmal berechnet.
+#[derive(Clone, Copy)]
+struct PeerKeys {
+    shared: [u8; 32],
+    ack: [u8; 32],
+}
+
+impl PeerKeys {
+    fn new(me: &Identity, peer: &PublicId) -> Result<Self> {
+        let shared = crypto::shared_secret(me, peer)?;
+        Ok(Self {
+            shared,
+            ack: crypto::proof_key(&shared),
+        })
+    }
+}
+
+/// Von wem ein Rahmen an mich kommt und was ich dafuer zurueckgeben kann.
+struct Origin {
+    from: PublicId,
+    keys: PeerKeys,
+    /// Nachweis "gelesen"
+    read: [u8; 8],
 }
 
 struct Stored {
@@ -384,6 +413,27 @@ struct GroupIn {
     parts: Reassembly,
     prio: Prio,
     expires: u64,
+    /// Absender, sobald ein Stueck ihn verraet
+    from: Option<(PublicId, PeerKeys)>,
+    /// Stuecke von jemandem, den ich (noch) nicht kenne: sein Schluessel steht
+    /// nur im ersten Stueck, das spaeter kommen kann
+    wait: Vec<([u8; 4], Vec<u8>, LinkId)>,
+}
+
+impl GroupIn {
+    fn new(prio: Prio, expires: u64) -> Self {
+        Self {
+            parts: Reassembly::default(),
+            prio,
+            expires,
+            from: None,
+            wait: vec![],
+        }
+    }
+
+    fn bytes(&self) -> usize {
+        self.parts.bytes() + self.wait.iter().map(|w| w.1.len()).sum::<usize>()
+    }
 }
 
 /// Hoechstens so viele unvollstaendige grosse Nachrichten gleichzeitig / so viele Bytes.
@@ -408,23 +458,30 @@ pub struct Node {
     /// Blockierte: ihre privaten Nachrichten oeffne und quittiere ich nicht,
     /// auch nicht als Antwort auf meinen Notruf.
     blocked: HashSet<PublicId>,
-    /// An mich, aber von niemandem, den ich kenne: nie quittieren.
-    refused: HashSet<[u8; 4]>,
+    /// Je Kontakt: gemeinsamer Schluessel und Schluessel fuer den Nachweis
+    keys: HashMap<PublicId, PeerKeys>,
     /// Pruefsumme des zuletzt gesicherten Zustands
     saved_sum: Option<u64>,
     pub cfg: Config,
     rng: Box<dyn RngCore + Send + Sync>,
     links: BTreeSet<LinkId>,
+    /// davon Nachbarn mit aelterem Funkformat: sie bekommen nur, was sie verstehen
+    /// (Notrufe, Sicherheitsmeldungen, Suche, Punkte der Lagekarte)
+    old_links: BTreeSet<LinkId>,
     seen: HashMap<[u8; 4], Meta>,
     store: BTreeMap<[u8; 4], Stored>,
     routes: HashMap<NodeId, (LinkId, u64)>,
     outbox: HashMap<[u8; 4], Outgoing>,
     delivered: BTreeSet<[u8; 4]>,
     read: BTreeSet<[u8; 4]>,
+    /// Rahmen an mich, die ich annehmen konnte: Nachweis "gelesen" (daraus folgt
+    /// "angekommen"). Was hier fehlt, wird nie quittiert.
+    proofs: BTreeMap<[u8; 4], [u8; 8]>,
     /// empfangene nachrichten, die schon gelesen wurden
     read_in: BTreeSet<[u8; 4]>,
-    /// fremde nachrichten, deren quittung hier durchkam (fuer verlorene quittungen)
-    acked: BTreeMap<[u8; 4], AckState>,
+    /// fremde nachrichten, deren quittung hier durchkam: ihr nachweis (fuer
+    /// verlorene quittungen)
+    acked: BTreeMap<[u8; 4], [u8; 8]>,
     traces: BTreeSet<[u8; 4]>,
     groups_out: HashMap<[u8; 4], GroupOut>,
     groups_in: HashMap<[u8; 4], GroupIn>,
@@ -437,7 +494,7 @@ pub struct Node {
     /// unser Token beim Eroeffnen des Abgleichs je Nachbar
     sync_open: HashMap<LinkId, u32>,
     pending: BTreeMap<[u8; 4], Pending>,
-    acks: BTreeMap<LinkId, (u64, Vec<(u16, AckState)>)>,
+    acks: BTreeMap<LinkId, (u64, Vec<Ack>)>,
     actions: Vec<Action>,
     events: Vec<Event>,
     /// eigene Nachrichten (bzw. Ganzes bei Fragmenten), die schon an diese
@@ -560,6 +617,15 @@ fn ahead(time_s: u32, now: u64) -> bool {
     time_s as u64 * 1000 > now + AHEAD_MAX_MS
 }
 
+/// Schloss vor den Rumpf setzen: `[schloss 8][rumpf]`.
+fn locked(ack_key: &[u8; 32], h: &Header, rest: &[u8]) -> Vec<u8> {
+    let mut v = crypto::proofs(ack_key, h.msg_id, &h.aad(), rest)
+        .lock
+        .to_vec();
+    v.extend_from_slice(rest);
+    v
+}
+
 fn ttl_units(remaining_ms: u64) -> u8 {
     remaining_ms
         .div_ceil(wire::TTL_UNIT_MS)
@@ -575,11 +641,13 @@ impl Node {
             me,
             contacts: vec![],
             blocked: HashSet::new(),
-            refused: HashSet::new(),
+            keys: HashMap::new(),
+            proofs: BTreeMap::new(),
             saved_sum: None,
             cfg,
             rng,
             links: BTreeSet::new(),
+            old_links: BTreeSet::new(),
             seen: HashMap::new(),
             store: BTreeMap::new(),
             routes: HashMap::new(),
@@ -652,13 +720,70 @@ impl Node {
     pub fn add_contact(&mut self, p: PublicId) {
         if !self.contacts.contains(&p) {
             self.contacts.push(p);
+            if let Ok(k) = PeerKeys::new(&self.me, &p) {
+                self.keys.insert(p, k);
+            }
         }
+    }
+
+    fn peer_keys(&self, p: &PublicId) -> Result<PeerKeys> {
+        match self.keys.get(p) {
+            Some(k) => Ok(*k),
+            None => PeerKeys::new(&self.me, p),
+        }
+    }
+
+    // ------------------------------------------------ marken fuers internet
+
+    /// Marken, unter denen im Internet Post fuer mich liegt: je Kontakt eine
+    /// (heute und gestern); solange ich um Hilfe rufe, dazu die offene.
+    pub fn net_inbox(&self, now: u64) -> Vec<[u8; 8]> {
+        let day = (now / 86_400_000) as u32;
+        let days = [day, day.saturating_sub(1)];
+        let mut v = vec![];
+        for d in days {
+            for k in self.contacts.iter().filter_map(|c| self.keys.get(c)) {
+                v.push(crypto::pair_tag(&k.shared, &self.public, d));
+            }
+            if self.sos_accepts(now) {
+                v.push(crypto::open_tag(&self.public, d));
+            }
+        }
+        v
+    }
+
+    /// Marke, unter der eine Nachricht an `dst` hinausgeht: nur bei Kontakten
+    /// bekannt. Wer mich noch nicht kennt (Antwort auf einen Notruf), hoert auf
+    /// seine offene Marke.
+    pub fn net_tag(&self, dst: NodeId, now: u64) -> Option<[u8; 8]> {
+        let day = (now / 86_400_000) as u32;
+        let c = self.contacts.iter().find(|c| c.node_id() == dst)?;
+        if self.intro_to.contains(c) {
+            return Some(crypto::open_tag(c, day));
+        }
+        Some(crypto::pair_tag(&self.keys.get(c)?.shared, c, day))
+    }
+
+    /// Schreibe ich unter `target` an einen Kontakt, antwortet er unter der
+    /// Marke, auf die ich ohnehin hoere. Sonst None.
+    pub fn net_reply(&self, target: &[u8; 8], now: u64) -> Option<[u8; 8]> {
+        let day = (now / 86_400_000) as u32;
+        [day, day.saturating_sub(1), day + 1]
+            .into_iter()
+            .find_map(|d| {
+                let c = self.contacts.iter().find(|c| {
+                    let k = self.keys.get(c);
+                    k.is_some_and(|k| crypto::pair_tag(&k.shared, c, d) == *target)
+                })?;
+                Some(crypto::pair_tag(&self.keys[c].shared, &self.public, d))
+            })
     }
 
     /// Kontakt entfernen: seine Nachrichten kann ich dann nicht mehr oeffnen, und
     /// was ich ihm noch schicken wollte, wird nicht weiter versucht.
     pub fn remove_contact(&mut self, p: &PublicId) {
         self.contacts.retain(|c| c != p);
+        self.keys.remove(p);
         self.blocked.remove(p);
         self.intro_to.remove(p);
         let to = p.node_id();
@@ -681,15 +806,28 @@ impl Node {
     pub fn set_blocked(&mut self, p: PublicId, on: bool) {
         if on {
             self.contacts.retain(|c| *c != p);
+            self.keys.remove(&p);
             self.blocked.insert(p);
         } else {
             self.blocked.remove(&p);
             self.add_contact(p);
         }
     }
+
+    /// Darf dieser Rahmen an diese Verbindung (versteht die Gegenseite ihn)?
+    pub fn understands(&self, link: LinkId, frame: &[u8]) -> bool {
+        !self.old_links.contains(&link) || frame.first().is_some_and(|b| b >> 4 == 1)
+    }
+
+    /// Bei [`Action::Broadcast`] prueft der Aufrufer je Verbindung [`Node::understands`].
     pub fn take_actions(&mut self) -> Vec<Action> {
         self.note_handed();
-        std::mem::take(&mut self.actions)
+        let mut a = std::mem::take(&mut self.actions);
+        a.retain(|a| match a {
+            Action::Send { link, frame } => self.understands(*link, frame),
+            Action::Broadcast { .. } => true,
+        });
+        a
     }
     pub fn take_events(&mut self) -> Vec<Event> {
         self.note_handed();
@@ -727,7 +865,10 @@ impl Node {
                 _ => continue,
             };
             for l in links {
-                if self.links.contains(&l) && !self.handed.contains(&(id, l)) {
+                if self.links.contains(&l)
+                    && !self.old_links.contains(&l)
+                    && !self.handed.contains(&(id, l))
+                {
                     new.push((id, l));
                 }
             }
@@ -766,7 +907,14 @@ impl Node {
 
     // ------------------------------------------------------------ nachbarn
 
+    /// Nachbar mit aelterem Funkformat ([`crate::link::Hello::outdated`]).
+    pub fn link_up_old(&mut self, link: LinkId, now: u64) {
+        self.link_up(link, now);
+        self.old_links.insert(link);
+    }
+
     pub fn link_up(&mut self, link: LinkId, now: u64) {
+        self.old_links.remove(&link);
         self.links.insert(link);
         self.sync_sent.remove(&link);
         self.bloom_sent.remove(&link);
@@ -952,6 +1100,7 @@ impl Node {
 
     pub fn link_down(&mut self, link: LinkId) {
         self.links.remove(&link);
+        self.old_links.remove(&link);
         self.sync_sent.remove(&link);
         self.bloom_sent.remove(&link);
         self.sync_open.remove(&link);
@@ -975,8 +1124,10 @@ impl Node {
         ) {
             h.prio = Prio::BACKGROUND;
         }
+        let keys = self.peer_keys(to)?;
         let mut body = crypto::seal(
-            &self.me,
+            &keys.shared,
+            &self.public,
             to,
             crypto::epoch_day(now),
             id,
@@ -989,10 +1140,11 @@ impl Node {
             b.extend_from_slice(&body);
             body = b;
         }
-        if wire::HEADER_LEN + body.len() > wire::MAX_FRAME {
-            return self.send_fragments(id, &h, &body, now);
+        if wire::HEADER_LEN + crypto::LOCK_LEN + body.len() > wire::MAX_FRAME {
+            return self.send_fragments(id, &h, &body, &keys.ack, now);
         }
-        self.remember(id, None, &h, now);
+        let body = locked(&keys.ack, &h, &body);
+        self.remember(id, None, &h, &body, now);
         let frame = wire::frame(&h, &body);
         self.outbox.insert(
             id,
@@ -1033,7 +1185,7 @@ impl Node {
         if wire::HEADER_LEN + body.len() <= wire::MAX_FRAME {
             let h = Header::new(Kind::Data, prio, id, ch);
             let frame = wire::frame(&h, body);
-            self.remember(id, None, &h, now);
+            self.remember(id, None, &h, &[], now);
             self.chan_out.insert(id, (id, now));
             self.keep(id, &frame, now + h.ttl_ms(), h.prio);
             self.dispatch(ch, frame, None, None, now);
@@ -1043,7 +1195,7 @@ impl Node {
             let fid = self.new_id();
             let fh = Header::new(Kind::Frag, prio, fid, ch);
             let frame = wire::frame(&fh, &part);
-            self.remember(fid, None, &fh, now);
+            self.remember(fid, None, &fh, &[], now);
             self.chan_out.insert(fid, (id, now));
             self.keep(fid, &frame, now + fh.ttl_ms(), fh.prio);
             self.dispatch(ch, frame, None, None, now);
@@ -1057,15 +1209,17 @@ impl Node {
         group: [u8; 4],
         h: &Header,
         body: &[u8],
+        ack_key: &[u8; 32],
         now: u64,
     ) -> Result<[u8; 4]> {
-        let parts = wire::fragment(group, body, wire::FRAG_ROOM)?;
+        let parts = wire::fragment(group, body, wire::FRAG_ROOM_LOCKED)?;
         let mut open = BTreeSet::new();
         for part in parts {
             let fid = self.new_id();
             let fh = Header::new(Kind::Frag, h.prio, fid, h.dst);
+            let part = locked(ack_key, &fh, &part);
             let frame = wire::frame(&fh, &part);
-            self.remember(fid, None, &fh, now);
+            self.remember(fid, None, &fh, &part, now);
             self.outbox.insert(
                 fid,
                 Outgoing {
@@ -1122,7 +1276,7 @@ impl Node {
         // notrufe sollen weit kommen
         h.max_hops = 11;
         let frame = wire::frame(&h, &sos.encode());
-        self.remember(id, None, &h, now);
+        self.remember(id, None, &h, &[], now);
         self.keep(id, &frame, now + h.ttl_ms(), h.prio);
         self.actions.push(Action::Broadcast {
             frame,
@@ -1156,7 +1310,7 @@ impl Node {
         let id = self.new_id();
         let h = Header::new(Kind::Safe, Prio::MESSAGE, id, NodeId::BROADCAST);
         let frame = wire::frame(&h, &safe.encode());
-        self.remember(id, None, &h, now);
+        self.remember(id, None, &h, &[], now);
         self.keep(id, &frame, now + h.ttl_ms(), h.prio);
         self.actions.push(Action::Broadcast {
             frame,
@@ -1184,7 +1338,7 @@ impl Node {
             }
             .encode(),
         );
-        self.remember(id, None, &h, now);
+        self.remember(id, None, &h, &[], now);
         self.keep(id, &frame, now + h.ttl_ms(), h.prio);
         self.actions.push(Action::Broadcast {
             frame,
@@ -1209,7 +1363,7 @@ impl Node {
         let mut h = Header::new(kind, prio, id, NodeId::BROADCAST);
         h.ttl_units = ttl_units(until.saturating_sub(now));
         let frame = wire::frame(&h, &body);
-        self.remember(id, None, &h, now);
+        self.remember(id, None, &h, &[], now);
         self.keep(id, &frame, now + h.ttl_ms(), h.prio);
         self.lasting.insert(
             key,
@@ -1411,7 +1565,7 @@ impl Node {
         let mut h = Header::new(Kind::SosHelp, Prio::STATUS, id, NodeId::REVERSE);
         h.max_hops = 15;
         h.ttl_units = 1;
-        self.remember(id, None, &h, now);
+        self.remember(id, None, &h, &[], now);
         let body = SosHelp::Heard {
             sos,
             by: self.node_id,
@@ -1423,56 +1577,60 @@ impl Node {
         });
     }
 
-    /// Daten an mich oeffnen: mit den Kontakten oder als Einfuehrung
-    /// (`[schluessel 32]` vor dem Chiffrat), wenn der Schluessel bekannt ist
-    /// oder mein Notruf gerade Antworten von Unbekannten annimmt.
-    fn open_for_me(
-        &mut self,
-        msg_id: [u8; 4],
-        aad: &[u8],
-        body: &[u8],
-        now: u64,
-    ) -> Option<(PublicId, Vec<u8>)> {
-        let day = crypto::epoch_day(now);
-        if let Some((i, plain)) = crypto::open(&self.me, &self.contacts, day, msg_id, aad, body) {
-            return Some((self.contacts[i], plain));
+    /// Von wem ist ein Rahmen an mich? Das Schloss passt nur zum Absender. Einen
+    /// Unbekannten nehme ich an, wenn sein Schluessel vorangestellt ist (`key`)
+    /// und mein Notruf gerade Antworten erlaubt.
+    fn origin(&self, h: &Header, body: &[u8], key: Option<&[u8]>, now: u64) -> Option<Origin> {
+        let (lock, rest) = body.split_at_checked(crypto::LOCK_LEN)?;
+        let fits = |from: PublicId, keys: PeerKeys| {
+            let p = crypto::proofs(&keys.ack, h.msg_id, &h.aad(), rest);
+            (p.lock == lock).then_some(Origin {
+                from,
+                keys,
+                read: p.read,
+            })
+        };
+        for c in &self.contacts {
+            if let Some(o) = self.keys.get(c).and_then(|k| fits(*c, *k)) {
+                return Some(o);
+            }
         }
-        if body.len() <= 32 {
+        let key = PublicId(key?.get(..32)?.try_into().ok()?);
+        if key == self.public || self.blocked.contains(&key) || !self.sos_accepts(now) {
             return None;
         }
-        let key = PublicId(body[..32].try_into().ok()?);
-        let known = self.contacts.contains(&key);
-        if key == self.public || self.blocked.contains(&key) || (!known && !self.sos_accepts(now)) {
-            return None;
-        }
-        let (_, plain) = crypto::open(
-            &self.me,
-            std::iter::once(&key),
-            day,
-            msg_id,
-            aad,
-            &body[32..],
-        )?;
-        if !known {
-            self.add_contact(key);
-            self.events.push(Event::SosContact { key });
-        }
-        Some((key, plain))
+        fits(key, PeerKeys::new(&self.me, &key).ok()?)
     }
 
-    /// Anfang einer grossen Nachricht an mich: kenne ich den Absender? Sonst
-    /// wird das erste Stueck nicht quittiert, und beim Absender steht nicht
-    /// faelschlich "angekommen".
-    fn knows_sender(&self, head: &[u8], now: u64) -> bool {
+    /// Inhalt von `from` entschluesseln; steht sein Schluessel davor
+    /// (Einfuehrung), ihn ueberspringen. Ein Unbekannter wird damit Kontakt.
+    fn open_from(
+        &mut self,
+        from: PublicId,
+        keys: &PeerKeys,
+        h: &Header,
+        sealed: &[u8],
+        now: u64,
+    ) -> Option<Vec<u8>> {
+        let ct = sealed.strip_prefix(&from.0[..]).unwrap_or(sealed);
         let day = crypto::epoch_day(now);
-        if crypto::hint_matches(&self.contacts, day, head) {
-            return true;
+        let (me, id) = (&self.public, h.msg_id);
+        let plain = crypto::open(&keys.shared, &from, me, day, id, &h.aad(), ct)?;
+        if !self.contacts.contains(&from) {
+            self.add_contact(from);
+            self.events.push(Event::SosContact { key: from });
         }
-        let Some(key) = head.get(..32).and_then(|k| k.try_into().ok()) else {
-            return true; // zu kurz zum Beurteilen
-        };
-        let key = PublicId(key);
-        !self.blocked.contains(&key) && (self.contacts.contains(&key) || self.sos_accepts(now))
+        Some(plain)
+    }
+
+    /// Meine Quittung fuer einen angenommenen Rahmen: "gelesen" oder "angekommen".
+    fn my_ack(&self, id: &[u8; 4]) -> Option<[u8; 8]> {
+        let &read = self.proofs.get(id)?;
+        Some(if self.read_in.contains(id) {
+            read
+        } else {
+            crypto::step(*id, read)
+        })
     }
 
     /// Alle Gefunden-Meldungen.
@@ -1508,21 +1666,16 @@ impl Node {
             .get(&mark)
             .ok_or(Error::Invalid("punkt"))?
             .expires_ms();
-        let v = Vote {
-            mark,
-            yes,
-            voter: Vote::voter_tag(&self.public),
-            time_s: (now / 1000) as u32,
-        };
+        let v = Vote::sign(&self.me, mark, yes, (now / 1000) as u32);
         self.vote_in(mark, v.voter, yes, v.time_s);
         let mut key = mark.to_vec();
-        key.extend_from_slice(&v.voter);
+        key.extend_from_slice(&v.voter.0);
         self.broadcast_lasting(Kind::Vote, Prio::BACKGROUND, key, v.encode(), until, now);
         Ok(())
     }
 
     /// Stimme zaehlen; true, wenn sie neu ist oder etwas aendert.
-    fn vote_in(&mut self, mark: [u8; 4], voter: [u8; 4], yes: bool, time_s: u32) -> bool {
+    fn vote_in(&mut self, mark: [u8; 4], voter: PublicId, yes: bool, time_s: u32) -> bool {
         let m = self.votes.entry(mark).or_default();
         match m.get(&voter) {
             Some(&(_, t)) if t >= time_s => false,
@@ -1535,7 +1688,6 @@ impl Node {
 
     /// Gueltige Punkte der Lagekarte mit Stimmen, neueste zuerst.
     pub fn marks(&self, now: u64) -> Vec<MarkInfo> {
-        let me = Vote::voter_tag(&self.public);
         let mut v: Vec<MarkInfo> = self
             .marks
             .iter()
@@ -1554,8 +1706,12 @@ impl Node {
                     mark: m.clone(),
                     yes: 1 + count(true),
                     no: count(false),
+                    yes_known: votes.map_or(0, |vs| {
+                        let known = |k: &PublicId| self.contacts.contains(k);
+                        vs.iter().filter(|(k, (y, _))| *y && known(k)).count() as u32
+                    }),
                     mine: votes
-                        .and_then(|vs| vs.get(&me))
+                        .and_then(|vs| vs.get(&self.public))
                         .map(|(y, _)| *y)
                         .or(self.my_marks.contains(id).then_some(true)),
                     last_yes_s,
@@ -1604,7 +1760,7 @@ impl Node {
             reference: id,
             hops: vec![],
         };
-        self.remember(id, None, &h, now);
+        self.remember(id, None, &h, &[], now);
         self.traces.insert(id);
         self.dispatch(to, wire::frame(&h, &t.encode()), None, None, now);
         id
@@ -1620,8 +1776,9 @@ impl Node {
         // denn nur dessen ID kennen die Weiterleiter
         let r = self.group_last.get(&msg_id).copied().unwrap_or(msg_id);
         self.read_in.insert(r);
-        if let Some(link) = self.seen.get(&r).and_then(|m| m.from) {
-            self.queue_ack(link, wire::ack_ref(r), AckState::Read, now);
+        let from = self.seen.get(&r).and_then(|m| m.from);
+        if let (Some(link), Some(&proof)) = (from, self.proofs.get(&r)) {
+            self.queue_ack(link, r, proof, now);
         }
     }
 
@@ -1655,18 +1812,11 @@ impl Node {
             if matches!(h.kind, Kind::Data | Kind::Frag) && h.max_hops > m.max {
                 m.max = h.max_hops;
                 m.last = now;
-                if h.dst == self.node_id && !self.refused.contains(&h.msg_id) {
-                    if !self.store.contains_key(&h.msg_id) {
-                        let st = if self.read_in.contains(&h.msg_id) {
-                            AckState::Read
-                        } else {
-                            AckState::Delivered
-                        };
-                        self.queue_ack(link, wire::ack_ref(h.msg_id), st, now);
-                    }
-                } else if let Some(&st) = self.acked.get(&h.msg_id) {
-                    // quittung kam hier schon durch, ging aber dahinter verloren
-                    self.queue_ack(link, wire::ack_ref(h.msg_id), st, now);
+                // an mich, oder die quittung kam hier schon durch, ging aber
+                // dahinter verloren
+                let proof = self.my_ack(&h.msg_id);
+                if let Some(p) = proof.or_else(|| self.acked.get(&h.msg_id).copied()) {
+                    self.queue_ack(link, h.msg_id, p, now);
                 } else {
                     self.relay(&mut h, body, link, rx, now);
                 }
@@ -1679,20 +1829,10 @@ impl Node {
                 && now >= m.last + self.cfg.retry_ms / 2;
             if again {
                 self.seen.get_mut(&h.msg_id).expect("da").last = now;
-                let r = wire::ack_ref(h.msg_id);
-                if h.dst == self.node_id
-                    && !self.store.contains_key(&h.msg_id)
-                    && !self.refused.contains(&h.msg_id)
-                {
-                    let st = if self.read_in.contains(&h.msg_id) {
-                        AckState::Read
-                    } else {
-                        AckState::Delivered
-                    };
-                    self.queue_ack(link, r, st, now);
-                } else if let Some(&st) = self.acked.get(&h.msg_id) {
-                    // quittung kam hier schon durch, ging aber dahinter verloren
-                    self.queue_ack(link, r, st, now);
+                let proof = self.my_ack(&h.msg_id);
+                if let Some(p) = proof.or_else(|| self.acked.get(&h.msg_id).copied()) {
+                    // an mich, oder die quittung kam hier schon durch
+                    self.queue_ack(link, h.msg_id, p, now);
                 } else if let Some(stored) = self
                     .store
                     .get(&h.msg_id)
@@ -1711,27 +1851,32 @@ impl Node {
             return Ok(());
         }
         if !sync {
-            self.remember(h.msg_id, Some(link), &h, now);
+            self.remember(h.msg_id, Some(link), &h, body, now);
         }
 
         match h.kind {
             Kind::Data => {
                 if h.dst == self.node_id {
-                    if let Some((from, plain)) = self.open_for_me(h.msg_id, &h.aad(), body, now) {
+                    let sealed = body.get(crypto::LOCK_LEN..).unwrap_or(&[]);
+                    if let Some(o) = self.origin(&h, body, Some(sealed), now) {
+                        // das Schloss passt: der Rahmen ist echt und unveraendert
+                        let Some(plain) = self.open_from(o.from, &o.keys, &h, sealed, now) else {
+                            return Err(Error::Crypto);
+                        };
                         let content = Content::decode(&plain)?;
                         // er kennt mich: Schluessel nicht mehr mitschicken
-                        self.intro_to.remove(&from);
+                        self.intro_to.remove(&o.from);
                         self.events.push(Event::Message {
-                            from,
+                            from: o.from,
                             msg_id: h.msg_id,
                             content,
                             hops: h.hops + 1,
                         });
-                        self.queue_ack(link, wire::ack_ref(h.msg_id), AckState::Delivered, now);
+                        self.accept(h.msg_id, o.read, link, now);
                         return Ok(());
                     }
-                    // ID-Kollision oder unbekannter absender: wie fremde nachricht behandeln
-                    self.refused.insert(h.msg_id);
+                    // ID-Kollision oder unbekannter absender: wie fremde nachricht
+                    // behandeln, nie quittieren
                 } else if self.channels.contains(&h.dst) {
                     // Gruppe: hier abgeben und trotzdem weiter fluten (die anderen Mitglieder)
                     self.events.push(Event::Channel {
@@ -1890,9 +2035,11 @@ impl Node {
             }
             Kind::Vote => {
                 let v = Vote::decode(body)?;
-                if ahead(v.time_s, now) {
+                let old = self.votes.get(&v.mark).and_then(|vs| vs.get(&v.voter));
+                if ahead(v.time_s, now) || old.is_some_and(|(_, t)| *t >= v.time_s) {
                     return Ok(());
                 }
+                v.verify()?;
                 if !self.vote_in(v.mark, v.voter, v.yes, v.time_s) {
                     return Ok(());
                 }
@@ -1902,7 +2049,7 @@ impl Node {
                     .get(&v.mark)
                     .map_or(now + 72 * 3_600_000, |m| m.expires_ms());
                 let mut key = v.mark.to_vec();
-                key.extend_from_slice(&v.voter);
+                key.extend_from_slice(&v.voter.0);
                 self.learn_lasting(&h, key, body, until, now);
                 self.events.push(Event::Vote {
                     msg_id: h.msg_id,
@@ -1991,7 +2138,7 @@ impl Node {
                         reference: t.reference,
                         hops: t.hops,
                     };
-                    self.remember(rid, None, &rh, now);
+                    self.remember(rid, None, &rh, &[], now);
                     self.actions.push(Action::Send {
                         link,
                         frame: wire::frame(&rh, &reply.encode()),
@@ -2026,23 +2173,16 @@ impl Node {
         Ok(())
     }
 
-    /// Fragment an mich: quittieren, sammeln, bei Vollstaendigkeit entschluesseln.
-    fn on_fragment(&mut self, h: &Header, body: &[u8], link: LinkId, now: u64) -> Result<()> {
-        let (fh, part) = FragHead::decode(body)?;
-        if fh.index == 0
-            && !self.group_last.contains_key(&fh.group)
-            && !self.knows_sender(part, now)
-        {
-            self.refused.insert(h.msg_id);
-            self.groups_in.remove(&fh.group);
-            return Ok(());
-        }
-        self.queue_ack(link, wire::ack_ref(h.msg_id), AckState::Delivered, now);
-        if self.group_last.contains_key(&fh.group) {
-            return Ok(()); // schon fertig
-        }
-        if !self.groups_in.contains_key(&fh.group) && self.groups_in.len() >= MAX_GROUPS_IN {
-            // aeltestes Unfertiges verwerfen
+    /// Rahmen an mich angenommen: Nachweis merken und "angekommen" quittieren.
+    fn accept(&mut self, id: [u8; 4], read: [u8; 8], link: LinkId, now: u64) {
+        self.proofs.insert(id, read);
+        self.queue_ack(link, id, crypto::step(id, read), now);
+    }
+
+    /// Platz fuer eine weitere unvollstaendige grosse Nachricht: voll weicht die,
+    /// die zuerst ablaeuft.
+    fn group_in(&mut self, group: [u8; 4], h: &Header, now: u64) -> &mut GroupIn {
+        if !self.groups_in.contains_key(&group) && self.groups_in.len() >= MAX_GROUPS_IN {
             if let Some(k) = self
                 .groups_in
                 .iter()
@@ -2052,29 +2192,73 @@ impl Node {
                 self.groups_in.remove(&k);
             }
         }
-        let g = self.groups_in.entry(fh.group).or_insert(GroupIn {
-            parts: Reassembly::default(),
-            prio: h.prio,
-            expires: now + h.ttl_ms(),
+        self.groups_in
+            .entry(group)
+            .or_insert_with(|| GroupIn::new(h.prio, now + h.ttl_ms()))
+    }
+
+    /// Fragment an mich: Absender pruefen, quittieren, sammeln, bei
+    /// Vollstaendigkeit entschluesseln. Stuecke von niemandem, den ich kenne,
+    /// werden nicht quittiert: beim Absender steht nicht faelschlich "angekommen".
+    fn on_fragment(&mut self, h: &Header, body: &[u8], link: LinkId, now: u64) -> Result<()> {
+        let (fh, part) = FragHead::decode(body.get(crypto::LOCK_LEN..).unwrap_or(&[]))?;
+        let first = (fh.index == 0).then_some(part);
+        let group = self.groups_in.get(&fh.group).and_then(|g| g.from);
+        let origin = self.origin(h, body, first, now).or_else(|| {
+            // Unbekannter, dessen Schluessel im ersten Stueck schon da war
+            let (from, keys) = group?;
+            let (lock, rest) = body.split_at_checked(crypto::LOCK_LEN)?;
+            let p = crypto::proofs(&keys.ack, h.msg_id, &h.aad(), rest);
+            (p.lock == lock).then_some(Origin {
+                from,
+                keys,
+                read: p.read,
+            })
         });
-        if g.parts.bytes() + body.len() > MAX_GROUP_BYTES {
+        let Some(o) = origin else {
+            // der Schluessel kommt vielleicht noch: aufheben, nicht quittieren
+            if self.sos_accepts(now) && !self.group_last.contains_key(&fh.group) {
+                let g = self.group_in(fh.group, h, now);
+                if g.from.is_none() && g.bytes() + body.len() <= MAX_GROUP_BYTES {
+                    g.wait.push((h.msg_id, body.to_vec(), link));
+                }
+            }
+            return Ok(());
+        };
+        if group.is_some_and(|(from, _)| from != o.from) {
+            return Err(Error::Invalid("fragment")); // gleiche Nummer, anderer Absender
+        }
+        self.accept(h.msg_id, o.read, link, now);
+        if self.group_last.contains_key(&fh.group) {
+            return Ok(()); // schon fertig
+        }
+        let g = self.group_in(fh.group, h, now);
+        g.from = Some((o.from, o.keys));
+        let wait = std::mem::take(&mut g.wait);
+        if g.bytes() + body.len() > MAX_GROUP_BYTES {
             self.groups_in.remove(&fh.group);
             return Err(Error::Invalid("zu gross"));
         }
-        let Some(sealed) = g.parts.add(body)? else {
+        let whole = g.parts.add(&body[crypto::LOCK_LEN..])?;
+        let prio = g.prio;
+        let Some(sealed) = whole else {
+            // jetzt, wo der Absender bekannt ist: die aufgehobenen Stuecke
+            for (id, body, link) in wait {
+                let wh = Header { msg_id: id, ..*h };
+                let _ = self.on_fragment(&wh, &body, link, now);
+            }
             return Ok(());
         };
-        let prio = g.prio;
         self.groups_in.remove(&fh.group);
         // gleicher Kopf wie beim Verschluesseln (siehe send)
         let vh = Header::new(Kind::Data, prio, fh.group, self.node_id);
-        if let Some((from, plain)) = self.open_for_me(fh.group, &vh.aad(), &sealed, now) {
+        if let Some(plain) = self.open_from(o.from, &o.keys, &vh, &sealed, now) {
             let content = Content::decode(&plain)?;
-            self.intro_to.remove(&from);
+            self.intro_to.remove(&o.from);
             self.group_last.insert(fh.group, h.msg_id);
-            self.remember(fh.group, Some(link), &vh, now);
+            self.remember(fh.group, Some(link), &vh, &[], now);
             self.events.push(Event::Message {
-                from,
+                from: o.from,
                 msg_id: fh.group,
                 content,
                 hops: h.hops + 1,
@@ -2095,21 +2279,7 @@ impl Node {
         if self.group_last.contains_key(&fh.group) {
             return Ok(());
         }
-        if !self.groups_in.contains_key(&fh.group) && self.groups_in.len() >= MAX_GROUPS_IN {
-            if let Some(k) = self
-                .groups_in
-                .iter()
-                .min_by_key(|(_, g)| g.expires)
-                .map(|(k, _)| *k)
-            {
-                self.groups_in.remove(&k);
-            }
-        }
-        let g = self.groups_in.entry(fh.group).or_insert(GroupIn {
-            parts: Reassembly::default(),
-            prio: h.prio,
-            expires: now + h.ttl_ms(),
-        });
+        let g = self.group_in(fh.group, h, now);
         if g.parts.bytes() + body.len() > MAX_GROUP_BYTES {
             self.groups_in.remove(&fh.group);
             return Err(Error::Invalid("zu gross"));
@@ -2121,7 +2291,7 @@ impl Node {
         self.groups_in.remove(&fh.group);
         self.group_last.insert(fh.group, h.msg_id);
         let vh = Header::new(Kind::Data, prio, fh.group, h.dst);
-        self.remember(fh.group, Some(link), &vh, now);
+        self.remember(fh.group, Some(link), &vh, &[], now);
         self.events.push(Event::Channel {
             ch: h.dst,
             msg_id: fh.group,
@@ -2131,7 +2301,7 @@ impl Node {
         Ok(())
     }
 
-    fn remember(&mut self, id: [u8; 4], from: Option<LinkId>, h: &Header, now: u64) {
+    fn remember(&mut self, id: [u8; 4], from: Option<LinkId>, h: &Header, body: &[u8], now: u64) {
         let life = if h.kind.store_and_forward() {
             h.ttl_ms()
         } else {
@@ -2146,6 +2316,7 @@ impl Node {
                 expires: now + life.max(60_000),
                 last: now,
                 max: h.max_hops,
+                lock: wire::lock_of(h.kind, body),
             },
         );
     }
@@ -2325,88 +2496,72 @@ impl Node {
         }
     }
 
-    fn queue_ack(&mut self, link: LinkId, r: u16, s: AckState, now: u64) {
+    fn queue_ack(&mut self, link: LinkId, id: [u8; 4], proof: [u8; 8], now: u64) {
         if !self.cfg.send_acks {
             return;
         }
-        let e = self.acks.entry(link).or_insert((now, vec![]));
-        if !e.1.contains(&(r, s)) {
-            e.1.push((r, s));
+        let r = wire::ack_ref(id);
+        let list = &mut self.acks.entry(link).or_insert((now, vec![])).1;
+        // "gelesen" schliesst "angekommen" ein: eine Quittung reicht
+        let got = crypto::step(id, proof);
+        if let Some(e) = list.iter_mut().find(|e| **e == (r, got)) {
+            e.1 = proof;
+        } else if !list
+            .iter()
+            .any(|e| e.0 == r && (e.1 == proof || crypto::step(id, e.1) == proof))
+        {
+            list.push((r, proof));
         }
     }
 
-    fn on_acks(&mut self, from: LinkId, acks: &[(u16, AckState)], now: u64) {
-        let mut onward: BTreeMap<LinkId, Vec<(u16, AckState)>> = BTreeMap::new();
-        for &(r, s) in acks {
-            // eigene nachricht?
-            let mine: Vec<[u8; 4]> = self
-                .outbox
-                .keys()
-                .filter(|id| wire::ack_ref(**id) == r)
-                .copied()
-                .collect();
-            if !mine.is_empty() {
-                for id in mine {
-                    let dst = self.outbox[&id].dst;
-                    if let Some(g) = self.outbox[&id].group {
-                        // Fragment: das Ganze ist zugestellt, wenn alle Teile quittiert sind
-                        if matches!(s, AckState::Delivered | AckState::Read) {
-                            self.delivered.insert(id);
-                        }
-                        let done = match self.groups_out.get_mut(&g) {
-                            Some(go) => {
-                                go.open.remove(&id);
-                                go.open.is_empty() || s == AckState::Read
-                            }
-                            None => false,
-                        };
-                        if done && self.delivered.insert(g) {
-                            self.events.push(Event::Delivered { msg_id: g });
-                        }
-                        if s == AckState::Read && self.read.insert(g) {
-                            self.events.push(Event::Read { msg_id: g });
-                        }
-                    } else {
-                        if matches!(s, AckState::Delivered | AckState::Read)
-                            && self.delivered.insert(id)
-                        {
-                            self.events.push(Event::Delivered { msg_id: id });
-                        }
-                        if s == AckState::Read && self.read.insert(id) {
-                            self.events.push(Event::Read { msg_id: id });
-                        }
-                    }
-                    self.routes.insert(dst, (from, now + self.cfg.route_ttl_ms));
-                    self.store.remove(&id);
-                }
-                continue;
-            }
-            // fremde: rueckweg suchen, weg zum ziel lernen, gespeicherte kopie loeschen
-            let hits: Vec<([u8; 4], Option<LinkId>, NodeId)> = self
+    /// Quittungen auswerten. Es gilt nur, was zum Schloss einer Nachricht passt,
+    /// die hier vorbeikam; alles andere ist erfunden und bewirkt nichts.
+    fn on_acks(&mut self, from: LinkId, acks: &[Ack], now: u64) {
+        for &(r, proof) in acks {
+            let hits: Vec<([u8; 4], AckState, Option<LinkId>, NodeId)> = self
                 .seen
                 .iter()
-                .filter(|(id, m)| {
-                    wire::ack_ref(**id) == r && matches!(m.kind, Kind::Data | Kind::Frag)
+                .filter(|(id, _)| wire::ack_ref(**id) == r)
+                .filter_map(|(id, m)| {
+                    let st = wire::check_ack(*id, m.lock?, proof)?;
+                    Some((*id, st, m.from, m.dst))
                 })
-                .map(|(id, m)| (*id, m.from, m.dst))
                 .collect();
-            for (id, back, dst) in hits {
-                let best = match self.acked.get(&id) {
-                    Some(AckState::Read) => AckState::Read,
-                    _ => s,
-                };
-                self.acked.insert(id, best);
+            for (id, st, back, dst) in hits {
                 self.routes.insert(dst, (from, now + self.cfg.route_ttl_ms));
                 self.store.remove(&id);
                 self.pending.remove(&id);
-                if let Some(b) = back {
-                    onward.entry(b).or_default().push((r, s));
+                let Some(group) = self.outbox.get(&id).map(|o| o.group) else {
+                    // fremde: nachweis merken und auf dem rueckweg weitergeben
+                    if st == AckState::Read || !self.acked.contains_key(&id) {
+                        self.acked.insert(id, proof);
+                    }
+                    if let Some(b) = back {
+                        self.queue_ack(b, id, proof, now);
+                    }
+                    continue;
+                };
+                let whole = match group {
+                    // Fragment: das Ganze ist zugestellt, wenn alle Teile quittiert sind
+                    Some(g) => {
+                        self.delivered.insert(id);
+                        let Some(go) = self.groups_out.get_mut(&g) else {
+                            continue;
+                        };
+                        go.open.remove(&id);
+                        if !go.open.is_empty() && st != AckState::Read {
+                            continue;
+                        }
+                        g
+                    }
+                    None => id,
+                };
+                if self.delivered.insert(whole) {
+                    self.events.push(Event::Delivered { msg_id: whole });
                 }
-            }
-        }
-        for (link, list) in onward {
-            for (r, s) in list {
-                self.queue_ack(link, r, s, now);
+                if st == AckState::Read && self.read.insert(whole) {
+                    self.events.push(Event::Read { msg_id: whole });
+                }
             }
         }
     }
@@ -2454,7 +2609,7 @@ impl Node {
             due = due.min(self.late_at);
         }
         for (t, l) in self.acks.values() {
-            due = due.min(if l.len() >= 20 {
+            due = due.min(if l.len() >= wire::ACKS_MAX {
                 now
             } else {
                 t + self.cfg.ack_delay_ms
@@ -2517,18 +2672,19 @@ impl Node {
         let ready: Vec<LinkId> = self
             .acks
             .iter()
-            .filter(|(_, (t, l))| now >= t + self.cfg.ack_delay_ms || l.len() >= 20)
+            .filter(|(_, (t, l))| now >= t + self.cfg.ack_delay_ms || l.len() >= wire::ACKS_MAX)
             .map(|(k, _)| *k)
             .collect();
         for link in ready {
-            if let Some((_, list)) = self.acks.remove(&link) {
+            let (_, all) = self.acks.remove(&link).expect("da");
+            for list in all.chunks(wire::ACKS_MAX) {
                 let id = self.new_id();
                 let mut h = Header::new(Kind::Ack, Prio::STATUS, id, NodeId::REVERSE);
                 h.ttl_units = 1;
-                self.remember(id, None, &h, now);
+                self.remember(id, None, &h, &[], now);
                 self.actions.push(Action::Send {
                     link,
-                    frame: wire::frame(&h, &wire::encode_acks(&list)),
+                    frame: wire::frame(&h, &wire::encode_acks(list)),
                 });
             }
         }
@@ -2586,7 +2742,7 @@ impl Node {
             h.ttl_units = ttl_units(l.until - now);
             l.kept_until = now + h.ttl_ms();
             let frame = wire::frame(&h, &l.body);
-            self.remember(id, None, &h, now);
+            self.remember(id, None, &h, &[], now);
             self.keep(id, &frame, now + h.ttl_ms(), h.prio);
         }
         // aufraeumen: nur alle GC_EVERY_MS, das spart Akku bei vollem Speicher
@@ -2619,7 +2775,7 @@ impl Node {
         self.echoed.retain(|_, t| now < *t + ECHO_PAUSE_MS);
         self.seen.retain(|_, m| m.expires > now);
         let seen = &self.seen;
-        self.refused.retain(|id| seen.contains_key(id));
+        self.proofs.retain(|id, _| seen.contains_key(id));
         self.routes.retain(|_, (_, t)| *t > now);
         let gap = self.cfg.sos_gap_ms;
         self.sos_last.retain(|_, t| now < *t + gap);
@@ -2656,7 +2812,8 @@ fn coming_key(c: &Coming) -> Vec<u8> {
 
 /// 1: bis Punkt 2; 2: dazu eigener und fremde Notrufe, Einfuehrungen;
 /// 3: dazu der Zustand der Schicht darueber (Gruppen, [`Node::extra`]).
-const STATE_VERSION: u8 = 3;
+/// 4: Funkformat 2 (Schloss je Nachricht, Nachweise, unterschriebene Stimmen).
+const STATE_VERSION: u8 = 4;
 
 fn put_u64(v: &mut Vec<u8>, x: u64) {
     v.extend_from_slice(&x.to_be_bytes());
@@ -2752,6 +2909,8 @@ impl Node {
             put_u64(&mut v, m.expires);
             put_u64(&mut v, m.last);
             v.push(m.max);
+            v.push(m.lock.is_some() as u8);
+            v.extend_from_slice(m.lock.as_ref().map_or(&[][..], |l| l));
         }
 
         put_len(&mut v, self.outbox.len());
@@ -2781,9 +2940,9 @@ impl Node {
         put_ids(&mut v, self.read_in.iter());
 
         put_len(&mut v, self.acked.len());
-        for (id, st) in &self.acked {
+        for (id, proof) in self.acked.iter() {
             v.extend_from_slice(id);
-            v.push(*st as u8);
+            v.extend_from_slice(proof);
         }
 
         put_len(&mut v, self.group_last.len());
@@ -2846,6 +3005,12 @@ impl Node {
         }
         // ab Version 3
         put_blob(&mut v, &self.extra);
+        // ab Version 4
+        put_len(&mut v, self.proofs.len());
+        for (id, proof) in &self.proofs {
+            v.extend_from_slice(id);
+            v.extend_from_slice(proof);
+        }
         v
     }
 
@@ -2878,6 +3043,7 @@ impl Node {
         for (id, st) in s.acked {
             self.acked.entry(id).or_insert(st);
         }
+        self.proofs.extend(s.proofs);
         self.group_last.extend(s.group_last);
         // langlebige Inhalte: Lagekarte, Stimmen und Gefunden daraus wieder aufbauen
         for (key, l) in s.lasting {
@@ -2946,7 +3112,8 @@ struct SavedState {
     delivered: Vec<[u8; 4]>,
     read: Vec<[u8; 4]>,
     read_in: Vec<[u8; 4]>,
-    acked: Vec<([u8; 4], AckState)>,
+    acked: Vec<([u8; 4], [u8; 8])>,
+    proofs: Vec<([u8; 4], [u8; 8])>,
     group_last: Vec<([u8; 4], [u8; 4])>,
     lasting: Vec<(Vec<u8>, Lasting)>,
     my_marks: Vec<[u8; 4]>,
@@ -2992,6 +3159,11 @@ impl SavedState {
             let expires = get_u64(&mut r)?;
             let last = get_u64(&mut r)?;
             let max = r.u8()?;
+            let lock = if ver >= 4 && r.u8()? != 0 {
+                Some(r.array()?)
+            } else {
+                None
+            };
             // Verbindungen gelten nach dem Neustart nicht mehr
             seen.push((
                 id,
@@ -3002,6 +3174,7 @@ impl SavedState {
                     expires,
                     last,
                     max,
+                    lock,
                 },
             ));
         }
@@ -3045,7 +3218,11 @@ impl SavedState {
         let mut acked = Vec::new();
         for _ in 0..n {
             let id = r.array::<4>()?;
-            acked.push((id, AckState::from_u8(r.u8()?)?));
+            if ver >= 4 {
+                acked.push((id, r.array()?));
+            } else {
+                r.u8()?;
+            }
         }
 
         let n = r.varint()?;
@@ -3135,6 +3312,21 @@ impl SavedState {
         } else {
             vec![]
         };
+        let mut proofs = Vec::new();
+        if ver >= 4 {
+            for _ in 0..r.varint()? {
+                proofs.push((r.array()?, r.array()?));
+            }
+        } else {
+            // Rahmen im alten Format versteht niemand mehr: Nachrichten, die beim
+            // Update noch unterwegs waren, und Stimmen ohne Unterschrift entfallen
+            let old = |k: Kind| k.version() > 1;
+            store.retain(|(_, s): &([u8; 4], Stored)| Header::decode(&s.frame).is_ok());
+            seen.retain(|(_, m)| !old(m.kind));
+            lasting.retain(|(_, l): &(_, Lasting)| !old(l.kind));
+            outbox.clear();
+            groups_out.clear();
+        }
         r.finish()?;
         Ok(Self {
             store,
@@ -3145,6 +3337,7 @@ impl SavedState {
             read,
             read_in,
             acked,
+            proofs,
             group_last,
             lasting,
             my_marks,

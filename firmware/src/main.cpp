@@ -12,7 +12,6 @@
 //   der Browser ist dann selbst ein Knoten im Mesh.
 // * Taste: kurz = Anzeige an/aus, 2 s = Notfall-WLAN an/aus.
 #include <Arduino.h>
-#include <BLAKE2s.h>
 #include <AsyncTCP.h>
 #include <DNSServer.h>
 #include <ESPAsyncWebServer.h>
@@ -184,12 +183,6 @@ static void greet(Local &l) {
   });
 }
 
-static void blake2s(const uint8_t *key, uint8_t out[32]) {
-  BLAKE2s b;
-  b.update(key, 32);
-  b.finalize(out, 32);
-}
-
 static void handle(const Ev &e) {
   Local *l = findLocal(e.type, e.conn, e.ws);
   switch (e.kind) {
@@ -233,7 +226,7 @@ static void handle(const Ev &e) {
       } else if (n > 1 && l->codec.rx[0] == PKT_HELLO) {
         // Handy dieses Moduls: an es gerichtete Rahmen aufheben, solange es weg ist
         uint8_t id[3];
-        if (helloNodeId(l->codec.rx, n, blake2s, id)) relay.owner(id, millis());
+        if (helloNodeId(l->codec.rx, n, id)) relay.owner(id, millis());
       }
       break;
     }

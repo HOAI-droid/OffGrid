@@ -83,10 +83,10 @@ fn meeting_again_sends_only_what_is_new() {
     let a = s.nodes[0].known_ids(now);
     assert_eq!(a, s.nodes[1].known_ids(now), "beide wissen dasselbe");
     assert_eq!(a.len(), 1560);
-    // 60 neue Nachrichten (je ~56 B, zusammen ~3,4 kB) plus Abgleich;
+    // 60 neue Nachrichten (je ~62 B, zusammen ~3,7 kB) plus Abgleich;
     // frueher gingen hier rund 1400 alte Nachrichten (~80 kB) noch einmal raus
     println!("abgleich: {cost} B");
-    assert!(cost < 10_000, "{cost} B");
+    assert!(cost < 11_000, "{cost} B");
 
     // gleich wieder getroffen: nur die beiden Uebersichten
     s.disconnect(0, 1);

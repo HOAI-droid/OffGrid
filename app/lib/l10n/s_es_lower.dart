@@ -670,7 +670,7 @@ class SEsLower implements S {
   @override
   String markSent(String k) => '"$k" enviado';
   @override
-  String markInfo(int yes, int no, String ago) => 'confirmado por $yes${no > 0 ? ' · $no: ya no es cierto' : ''} · último $ago';
+  String markInfo(int yes, int no, String ago, int known) => 'confirmado por $yes${known > 0 ? ' · $known ${known == 1 ? 'contacto' : 'contactos'}' : ''}${no > 0 ? ' · $no: ya no es cierto' : ''} · último $ago';
   @override
   String markLeft(String d) => 'válido $d más';
   @override
@@ -1192,6 +1192,8 @@ class SEsLower implements S {
   String get radioModule => 'external radio module';
   @override
   String get noModule => 'ningún módulo lora conectado';
+  @override
+  String get outdated => 'versión antigua, actualiza la app';
   @override
   String loraRows(int air, int queued, int held) => 'tiempo de emisión: $air %\ncola: $queued paq.\nguardados: $held paq.';
   @override

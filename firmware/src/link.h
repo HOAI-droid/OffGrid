@@ -8,18 +8,24 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "blake2s.h"
+
 namespace og {
 
 static const uint8_t PKT_HELLO = 0x01;
 static const uint8_t PKT_FRAME = 0x02;
 static const uint8_t PKT_STATUS = 0x03;
 static const uint8_t HELLO_VERSION = 1;
+/// Funkformat (og-core link::PROTO): steht hinten im HELLO, damit die App
+/// Module mit aelterer Firmware erkennt.
+static const uint8_t PROTO = 2;
 static const uint8_t STATUS_VERSION = 1;
 static const size_t MAX_RX = 600;   // HELLO ~80 B, Rahmen <= 201 B
 static const uint16_t MIN_CHUNK = 20;
 static const uint16_t MAX_CHUNK = 512;
 
-/// HELLO des Moduls: Schluessel, Logo, Profil-Version, Name.
+/// HELLO des Moduls: Schluessel, Logo, Profil-Version, Name, dann
+/// [max_write 2 = unbekannt][funkformat][flags 0 = weist sich nicht aus].
 inline size_t encodeHello(uint8_t *out, const uint8_t key[32], uint8_t logoStyle, uint16_t logoVariant,
                           const char *name) {
   size_t n = 0;
@@ -35,7 +41,12 @@ inline size_t encodeHello(uint8_t *out, const uint8_t key[32], uint8_t logoStyle
   if (l > 24) l = 24;
   out[n++] = (uint8_t)l;
   memcpy(out + n, name, l);
-  return n + l;
+  n += l;
+  out[n++] = 0;
+  out[n++] = 0;
+  out[n++] = PROTO;
+  out[n++] = 0;
+  return n;
 }
 
 /// STATUS des Moduls: [0x03][version][funkzeit % dieser Stunde][wartend][aufgehoben].
@@ -51,12 +62,10 @@ inline size_t encodeStatus(uint8_t *out, float used, size_t queued, size_t held)
 }
 
 /// Knoten-ID aus dem HELLO eines Handys holen: Schluessel (32 B) ab Byte 2.
-/// [hash] ist BLAKE2s-256 (im Modul aus der Crypto-Bibliothek).
-template <typename H>
-inline bool helloNodeId(const uint8_t *pkt, size_t n, H hash, uint8_t id[3]) {
+inline bool helloNodeId(const uint8_t *pkt, size_t n, uint8_t id[3]) {
   if (n < 2 + 32 || pkt[0] != PKT_HELLO) return false;
   uint8_t h[32];
-  hash(pkt + 2, h);
+  blake2s(pkt + 2, 32, h);
   id[0] = h[0];
   id[1] = h[1];
   id[2] = h[2];

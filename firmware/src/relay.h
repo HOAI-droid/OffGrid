@@ -42,9 +42,10 @@
 #include <math.h>
 #include <string.h>
 
+#include "blake2s.h"
+
 namespace og {
 
-static const uint8_t WIRE_VERSION = 1;
 static const size_t HEADER_LEN = 10;
 static const size_t MAX_FRAME = 200;
 static const uint8_t REACH[4] = {0, 7, 11, 15};
@@ -66,8 +67,16 @@ enum Kind : uint8_t {
 /// Max. "gehoert" je Notruf, die dieses Modul zurueckgibt (wie og-core SOS_HEARD_FWD_MAX).
 static const uint8_t HEARD_FWD_MAX = 20;
 
+/// Version des Rahmens je Art (og-core wire::Kind::version): Nachrichten,
+/// Quittungen und Stimmen haben seit Funkformat 2 einen anderen Aufbau.
+inline uint8_t wireVersion(uint8_t kind) {
+  return kind == K_DATA || kind == K_FRAG || kind == K_ACK || kind == K_VOTE ? 2 : 1;
+}
+
 inline bool validFrame(const uint8_t *f, size_t n) {
-  return n >= HEADER_LEN && n <= MAX_FRAME && (f[0] >> 4) == WIRE_VERSION && (f[0] & 0x0f) <= K_LAST;
+  if (n < HEADER_LEN || n > MAX_FRAME) return false;
+  uint8_t kind = f[0] & 0x0f;
+  return kind <= K_LAST && (f[0] >> 4) == wireVersion(kind);
 }
 inline uint8_t frameKind(const uint8_t *f) { return f[0] & 0x0f; }
 /// Vorrang 0..3. Den Kopf setzt der Absender, deshalb gilt "SOS" (0, darf die
@@ -137,6 +146,8 @@ struct Seen {
   uint8_t helped;  // Notruf: so viele "gehoert" zurueckgegeben
   uint32_t t;
   uint8_t dst[3];
+  bool locked;    // Nachricht mit Schloss: nur ein passender Nachweis quittiert
+  uint8_t lock[LOCK_LEN];
   uint16_t prev;  // von welchem Modul zuerst gehoert (HERE = von vor Ort)
 };
 
@@ -198,7 +209,7 @@ class Relay {
     if (!validFrame(f, n)) return false;
     stats.local++;
     bool again = false;
-    if (!remember(f, now, HERE, &again)) return false;
+    if (!remember(f, n, now, HERE, &again)) return false;
     uint8_t kind = frameKind(f);
     uint16_t via = ANY;
     if (kind == K_ACK) {
@@ -244,7 +255,7 @@ class Relay {
     if (!validFrame(f, n) || from == id_) return false;
     stats.rx++;
     bool again = false;
-    if (!remember(f, now, from, &again)) {
+    if (!remember(f, n, now, from, &again)) {
       stats.dup++;
       return false;
     }
@@ -495,17 +506,19 @@ class Relay {
   /// Quittung von [from] auswerten: Ziel jeder quittierten Nachricht ist ueber
   /// [from] erreichbar (HERE = vor Ort). Gibt zurueck, an wen die Quittung
   /// weiter soll (das Modul, von dem wir die Nachricht zuerst hatten), sonst ANY.
+  /// Aufbau: [anzahl][bezug 2, nachweis 8]...; erfundene Quittungen bewirken nichts.
   uint16_t onAck(const uint8_t *f, size_t n, uint32_t now, uint16_t from) {
     if (n < HEADER_LEN + 1) return ANY;
     size_t cnt = f[HEADER_LEN];
-    if (HEADER_LEN + 1 + cnt * 3 > n) cnt = (n - HEADER_LEN - 1) / 3;
+    const size_t one = 2 + LOCK_LEN;
+    if (HEADER_LEN + 1 + cnt * one > n) cnt = (n - HEADER_LEN - 1) / one;
     uint16_t back = ANY;
     for (size_t i = 0; i < cnt; i++) {
-      const uint8_t *e = f + HEADER_LEN + 1 + i * 3;
+      const uint8_t *e = f + HEADER_LEN + 1 + i * one;
       uint16_t ref = (uint16_t)(e[0] << 8 | e[1]);
       for (auto &s : seen_) {
-        if (!s.used || (s.kind != K_DATA && s.kind != K_FRAG) || ackRef(s.id) != ref) continue;
-        if (now - s.t >= SEEN_MS) continue;
+        if (!s.used || !s.locked || ackRef(s.id) != ref) continue;
+        if (now - s.t >= SEEN_MS || !proofFits(s.id, s.lock, e + 2)) continue;
         // die Nachricht kam selbst von hier: der Weg zum Ziel fuehrt nicht ueber uns zurueck
         if (s.prev == HERE && from == HERE) continue;
         if (unicastDst(s.dst)) learn(s.dst, from, now);
@@ -533,7 +546,7 @@ class Relay {
   }
 
   /// Merken; false = schon bekannt (bei groesserer Reichweite: true, [again]).
-  bool remember(const uint8_t *f, uint32_t now, uint16_t from, bool *again = nullptr) {
+  bool remember(const uint8_t *f, size_t n, uint32_t now, uint16_t from, bool *again = nullptr) {
     Seen *s = find(f);
     if (s && now - s->t < SEEN_MS) {
       if (frameReach(f) > s->reach) {
@@ -567,6 +580,8 @@ class Relay {
     s->helped = 0;
     s->t = now;
     memcpy(s->dst, f + 6, 3);
+    s->locked = (s->kind == K_DATA || s->kind == K_FRAG) && n >= HEADER_LEN + LOCK_LEN;
+    if (s->locked) memcpy(s->lock, f + HEADER_LEN, LOCK_LEN);
     s->prev = from;
     return true;
   }

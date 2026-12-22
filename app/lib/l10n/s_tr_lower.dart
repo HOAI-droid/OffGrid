@@ -672,7 +672,7 @@ class STrLower implements S {
   @override
   String markSent(String k) => '"$k" gönderildi';
   @override
-  String markInfo(int yes, int no, String ago) => '$yes kişi doğruladı${no > 0 ? ' · $no: artık doğru değil' : ''} · son $ago';
+  String markInfo(int yes, int no, String ago, int known) => '$yes kişi doğruladı${known > 0 ? ' · $known tanıdık' : ''}${no > 0 ? ' · $no: artık doğru değil' : ''} · son $ago';
   @override
   String markLeft(String d) => '$d daha geçerli';
   @override
@@ -1194,6 +1194,8 @@ class STrLower implements S {
   String get radioModule => 'external radio module';
   @override
   String get noModule => 'lora modülü bağlı değil';
+  @override
+  String get outdated => 'eski sürüm, lütfen güncelle';
   @override
   String loraRows(int air, int queued, int held) => 'yayın süresi: % $air\nkuyruk: $queued pkt\nsaklanan: $held pkt';
   @override

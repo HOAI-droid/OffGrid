@@ -670,7 +670,7 @@ class SPtLower implements S {
   @override
   String markSent(String k) => '"$k" enviado';
   @override
-  String markInfo(int yes, int no, String ago) => 'confirmado por $yes${no > 0 ? ' · $no: não vale mais' : ''} · último $ago';
+  String markInfo(int yes, int no, String ago, int known) => 'confirmado por $yes${known > 0 ? ' · $known ${known == 1 ? 'contato' : 'contatos'}' : ''}${no > 0 ? ' · $no: não vale mais' : ''} · último $ago';
   @override
   String markLeft(String d) => 'vale mais $d';
   @override
@@ -1192,6 +1192,8 @@ class SPtLower implements S {
   String get radioModule => 'external radio module';
   @override
   String get noModule => 'nenhum módulo lora ligado';
+  @override
+  String get outdated => 'versão antiga, atualize o app';
   @override
   String loraRows(int air, int queued, int held) => 'tempo de emissão: $air %\nfila: $queued pac.\nguardados: $held pac.';
   @override

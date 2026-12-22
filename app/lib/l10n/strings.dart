@@ -432,7 +432,7 @@ abstract class S {
   String get markHint;
   String get markAddTitle;
   String markSent(String k);
-  String markInfo(int yes, int no, String ago);
+  String markInfo(int yes, int no, String ago, int known);
   String markLeft(String d);
   String get markYes;
   String get markNo;
@@ -711,6 +711,7 @@ abstract class S {
   String get cryptoInfo;
   String get radioModule;
   String get noModule;
+  String get outdated;
   String loraRows(int air, int queued, int held);
   String get bridgeTitle;
   String get trafficTitle;

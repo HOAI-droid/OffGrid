@@ -2,11 +2,14 @@
 //!
 //! BLE uebertraegt pro Schreibvorgang nur wenige Bytes (iOS ab 20 B, meist
 //! 182-244 B). Diese Schicht zerlegt Pakete in Stuecke, setzt sie wieder
-//! zusammen und kennt zwei Paketarten:
+//! zusammen und kennt diese Paketarten:
 //!
 //! * `HELLO` – direkt nach dem Verbinden: oeffentlicher Schluessel, Logo, Name.
 //!   So sieht man, wer in der Naehe ist, und kann ihn als Kontakt hinzufuegen.
 //! * `FRAME` – ein Mesh-Rahmen (siehe [`crate::wire`]).
+//! * `PROOF` – Unterschrift zum HELLO: beweist, dass der Schluessel echt ist.
+//! * `NET-FRAME`, `NET-TAGS` – fuer Nachbarn mit Internet: Marken, unter denen
+//!   eine Nachricht hinausgeht bzw. unter denen meine Post liegt.
 //! * `STATUS` – nur vom LoRa-Modul ans Handy: Sendezeit dieser Stunde,
 //!   Warteschlange, fuer das Handy aufgehobene Rahmen.
 //!
@@ -14,7 +17,7 @@
 //! Alle Stuecke eines Pakets tragen dieselbe Folgenummer; das letzte setzt `ende`.
 //! Ein Stueck mit neuer Folgenummer verwirft ein halbes altes Paket.
 
-use crate::identity::{Logo, PublicId};
+use crate::identity::{Identity, Logo, PublicId};
 use crate::util::{put_short_str, Reader};
 use crate::{Error, Result};
 
@@ -22,8 +25,15 @@ use crate::{Error, Result};
 pub const MAX_PACKET: usize = 2048;
 /// Kleinste nutzbare Stueckgroesse (BLE 4.0 ohne MTU-Aushandlung: 20 B).
 pub const MIN_CHUNK: usize = 20;
-/// Version des HELLO.
+/// Aufbau des HELLO. Bleibt 1: was neu dazukommt, steht hinten, und aeltere
+/// Versionen lesen darueber hinweg. Was die Gegenseite kann, sagt `proto`.
 pub const HELLO_VERSION: u8 = 1;
+/// Funkformat dieser Version (siehe [`crate::wire::Kind::version`]).
+pub const PROTO: u8 = 2;
+/// Laenge einer Internet-Marke.
+pub const TAG_LEN: usize = 8;
+/// Hoechstens so viele Marken in einem NET-TAGS.
+pub const NET_TAGS_MAX: usize = 200;
 
 const END: u8 = 0x80;
 
@@ -31,6 +41,9 @@ pub mod ty {
     pub const HELLO: u8 = 0x01;
     pub const FRAME: u8 = 0x02;
     pub const STATUS: u8 = 0x03;
+    pub const PROOF: u8 = 0x04;
+    pub const NET_FRAME: u8 = 0x05;
+    pub const NET_TAGS: u8 = 0x06;
 }
 
 /// Version des STATUS.
@@ -73,7 +86,17 @@ pub struct Hello {
     /// schreiben darf (ausgehandelte BLE-Paketgroesse - 3). 0 = unbekannt, das
     /// Feld fehlt dann. Aeltere Versionen lesen darueber hinweg.
     pub max_write: u16,
+    /// Funkformat ([`PROTO`]); aeltere Versionen schicken das Feld nicht: 1.
+    pub proto: u8,
+    /// Hat gerade Internet und gibt Nachrichten dorthin weiter.
+    pub uplink: bool,
+    /// Zufall je Verbindung, den die Gegenseite in ihrem PROOF unterschreibt.
+    /// Fehlt bei LoRa-Modulen: sie weisen sich nicht aus.
+    pub nonce: Option<[u8; 8]>,
 }
+
+const F_NONCE: u8 = 1;
+const F_UPLINK: u8 = 2;
 
 impl Hello {
     pub fn encode(&self) -> Vec<u8> {
@@ -82,10 +105,52 @@ impl Hello {
         v.extend_from_slice(&self.logo.to_bytes());
         v.push(self.profile_version);
         put_short_str(&mut v, &self.name);
-        if self.max_write > 0 {
+        if self.max_write > 0 || self.proto > 1 {
             v.extend_from_slice(&self.max_write.to_be_bytes());
         }
+        if self.proto > 1 {
+            v.push(self.proto);
+            v.push(self.nonce.map_or(0, |_| F_NONCE) | if self.uplink { F_UPLINK } else { 0 });
+            v.extend_from_slice(self.nonce.as_ref().map_or(&[][..], |n| n));
+        }
         v
+    }
+
+    /// Spricht die Gegenseite ein aelteres Funkformat? Dann kommen Notrufe an,
+    /// normale Nachrichten nicht.
+    pub fn outdated(&self) -> bool {
+        self.proto < PROTO
+    }
+
+    /// Was ein PROOF unterschreibt: mein Profil, fuer genau diese Gegenseite und
+    /// diese Verbindung (eine Aufzeichnung laesst sich nicht wieder abspielen).
+    fn signed(&self, nonce: &[u8; 8], to: &PublicId) -> Vec<u8> {
+        let mut v = b"og/2/hello".to_vec();
+        v.extend_from_slice(nonce);
+        v.extend_from_slice(&to.0);
+        v.extend_from_slice(&self.key.0);
+        v.extend_from_slice(&self.logo.to_bytes());
+        v.push(self.profile_version);
+        v.push(self.proto);
+        v.extend_from_slice(self.name.as_bytes());
+        v
+    }
+
+    /// Alles gleich, was der PROOF unterschreibt?
+    fn same_profile(&self, o: &Hello) -> bool {
+        self.nonce == o.nonce && self.signed(&[0; 8], &self.key) == o.signed(&[0; 8], &self.key)
+    }
+
+    /// Mein PROOF fuer die Gegenseite `peer` (None: sie verlangt keinen).
+    pub fn prove(&self, me: &Identity, peer: &Hello) -> Option<Packet> {
+        let n = peer.nonce?;
+        Some(Packet::Proof(me.sign(&self.signed(&n, &peer.key))))
+    }
+
+    /// Gehoert dieses HELLO wirklich dem, dessen Schluessel darin steht?
+    /// `nonce` und `me` sind, was ich dieser Gegenseite geschickt habe.
+    pub fn check(&self, sig: &[u8; 64], nonce: &[u8; 8], me: &PublicId) -> bool {
+        self.key.verify(&self.signed(nonce, me), sig).is_ok()
     }
 
     fn decode(body: &[u8]) -> Result<Self> {
@@ -99,7 +164,94 @@ impl Hello {
         let profile_version = r.u8()?;
         let name = r.short_str()?;
         let max_write = if r.remaining() >= 2 { r.u16()? } else { 0 };
-        Ok(Self { key, logo, profile_version, name, max_write })
+        let proto = if r.remaining() >= 2 { r.u8()?.max(1) } else { 1 };
+        let flags = if proto > 1 { r.u8()? } else { 0 };
+        let nonce = if flags & F_NONCE != 0 { Some(r.array()?) } else { None };
+        // spaetere Versionen duerfen hinten mehr anhaengen
+        Ok(Self { key, logo, profile_version, name, max_write, proto, uplink: flags & F_UPLINK != 0, nonce })
+    }
+}
+
+/// Wie sicher ist, wer da am anderen Ende ist?
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Trust {
+    /// hat mit seinem Schluessel unterschrieben
+    Proved,
+    /// weist sich nicht aus (LoRa-Modul)
+    Unproved,
+    /// aeltere Version ohne Nachweis
+    Outdated,
+}
+
+/// Vorstellung auf einer Verbindung: jede Seite schickt HELLO mit einem
+/// Zufallswert und auf das HELLO der anderen den PROOF dazu.
+#[derive(Debug)]
+pub struct Intro {
+    nonce: [u8; 8],
+    sent: Option<Hello>,
+    peer: Option<Hello>,
+    trust: Option<Trust>,
+}
+
+impl Intro {
+    /// `nonce`: frischer Zufall, je Verbindung neu.
+    pub fn new(nonce: [u8; 8]) -> Self {
+        Self { nonce, sent: None, peer: None, trust: None }
+    }
+
+    /// Mein HELLO (neu) schicken: beim Verbinden, bei geaendertem Profil, neuer
+    /// Stueckgroesse oder wenn das Internet kommt oder geht.
+    pub fn hello(&mut self, me: &Identity, profile: &Hello) -> Vec<Packet> {
+        let h = Hello { proto: PROTO, nonce: Some(self.nonce), ..profile.clone() };
+        // geaendert, oder die Gegenseite hat sich noch nicht ausgewiesen: Nachweis dazu
+        let changed = self.trust.is_none() || self.sent.as_ref().is_none_or(|o| !o.same_profile(&h));
+        let mut out = vec![Packet::Hello(h.clone())];
+        if changed {
+            out.extend(self.peer.as_ref().and_then(|p| h.prove(me, p)));
+        }
+        self.sent = Some(h);
+        out
+    }
+
+    /// HELLO der Gegenseite. Liefert, was zu antworten ist. Wer sie ist, sagt
+    /// danach [`Intro::known`], bei neuen Versionen erst nach dem PROOF.
+    pub fn on_hello(&mut self, me: &Identity, h: Hello) -> Option<Packet> {
+        let same = self.peer.as_ref().is_some_and(|p| p.same_profile(&h));
+        let asked = self.peer.as_ref().is_some_and(|p| p.nonce == h.nonce && p.key == h.key);
+        if !same {
+            self.trust = match (h.outdated(), h.nonce) {
+                (true, _) => Some(Trust::Outdated),
+                (_, None) => Some(Trust::Unproved),
+                _ => None,
+            };
+        }
+        let answer = if asked { None } else { self.sent.as_ref().and_then(|m| m.prove(me, &h)) };
+        self.peer = Some(h);
+        answer
+    }
+
+    /// PROOF noch einmal: die Gegenseite fragt, ob wohl etwas verloren ging.
+    pub fn prove_again(&self, me: &Identity) -> Option<Packet> {
+        self.sent.as_ref()?.prove(me, self.peer.as_ref()?)
+    }
+
+    /// PROOF der Gegenseite. `true`: ab jetzt ist sie bekannt.
+    pub fn on_proof(&mut self, me: &PublicId, sig: &[u8; 64]) -> bool {
+        let ok = self.trust.is_none() && self.peer.as_ref().is_some_and(|p| p.check(sig, &self.nonce, me));
+        if ok {
+            self.trust = Some(Trust::Proved);
+        }
+        ok
+    }
+
+    /// Letztes HELLO der Gegenseite, geprueft oder nicht.
+    pub fn peer(&self) -> Option<&Hello> {
+        self.peer.as_ref()
+    }
+
+    /// Gegenseite, sobald feststeht, wie weit man ihr glauben darf.
+    pub fn known(&self) -> Option<(&Hello, Trust)> {
+        Some((self.peer.as_ref()?, self.trust?))
     }
 }
 
@@ -109,6 +261,12 @@ pub enum Packet {
     Hello(Hello),
     Frame(Vec<u8>),
     Status(ModuleStatus),
+    /// Unterschrift zum letzten HELLO ([`Hello::prove`])
+    Proof([u8; 64]),
+    /// Mesh-Rahmen mit der Marke, unter der er ins Internet gehoert
+    NetFrame([u8; TAG_LEN], Vec<u8>),
+    /// Marken, unter denen im Internet Post fuer mich liegt
+    NetTags(Vec<[u8; TAG_LEN]>),
 }
 
 impl Packet {
@@ -122,6 +280,23 @@ impl Packet {
                 v
             }
             Packet::Status(st) => st.encode(),
+            Packet::Proof(sig) => {
+                let mut v = vec![ty::PROOF];
+                v.extend_from_slice(sig);
+                v
+            }
+            Packet::NetFrame(tag, f) => {
+                let mut v = Vec::with_capacity(f.len() + 1 + TAG_LEN);
+                v.push(ty::NET_FRAME);
+                v.extend_from_slice(tag);
+                v.extend_from_slice(f);
+                v
+            }
+            Packet::NetTags(tags) => {
+                let mut v = vec![ty::NET_TAGS];
+                tags.iter().take(NET_TAGS_MAX).for_each(|t| v.extend_from_slice(t));
+                v
+            }
         }
     }
 
@@ -130,6 +305,15 @@ impl Packet {
             Some(&ty::HELLO) => Ok(Packet::Hello(Hello::decode(&buf[1..])?)),
             Some(&ty::FRAME) => Ok(Packet::Frame(buf[1..].to_vec())),
             Some(&ty::STATUS) => Ok(Packet::Status(ModuleStatus::decode(&buf[1..])?)),
+            Some(&ty::PROOF) => Ok(Packet::Proof(buf[1..].try_into().map_err(|_| Error::Truncated)?)),
+            Some(&ty::NET_FRAME) => {
+                let mut r = Reader::new(&buf[1..]);
+                Ok(Packet::NetFrame(r.array()?, r.rest().to_vec()))
+            }
+            Some(&ty::NET_TAGS) => {
+                let t = buf[1..].chunks_exact(TAG_LEN).take(NET_TAGS_MAX);
+                Ok(Packet::NetTags(t.map(|c| c.try_into().expect("8 B")).collect()))
+            }
             Some(&t) => Err(Error::Unknown(t)),
             None => Err(Error::Truncated),
         }
@@ -209,7 +393,9 @@ pub fn should_connect(my_node_id: [u8; 3], peer_node_id: [u8; 3]) -> bool {
     my_node_id < peer_node_id
 }
 
-/// Name in der BLE-Werbung: `og` + Node-ID als Hex (8 Zeichen, passt immer).
+/// Name in der BLE-Werbung: `og` + 6 Hex-Zeichen (passt immer). Handys nehmen
+/// stuendlich andere ([`crate::crypto::adv_id`]), im Verschuettet-Modus fest die
+/// Node-ID. `ff` vorn ist ein LoRa-Modul.
 pub fn adv_name(node_id: [u8; 3]) -> String {
     format!("og{:02x}{:02x}{:02x}", node_id[0], node_id[1], node_id[2])
 }
@@ -260,6 +446,9 @@ mod tests {
             profile_version: 1,
             name: "anna".into(),
             max_write: 0,
+            proto: 1,
+            uplink: false,
+            nonce: None,
         }
     }
 
@@ -269,6 +458,100 @@ mod tests {
         let e = h.encode();
         assert!(e.len() <= 45, "{}", e.len());
         assert_eq!(Packet::decode(&e).unwrap(), Packet::Hello(h));
+        // neues Format: Zufall und Internet hinten dran, der Anfang bleibt gleich
+        let n = Hello { proto: PROTO, uplink: true, nonce: Some([9; 8]), ..hello() };
+        let f = n.encode();
+        assert_eq!(f[..e.len()], e[..]);
+        assert_eq!(f.len(), e.len() + 12);
+        assert!(!n.outdated() && hello().outdated());
+        assert_eq!(Packet::decode(&f).unwrap(), Packet::Hello(n));
+        // LoRa-Modul: neues Format ohne Zufall (firmware/src/link.h encodeHello)
+        let m = Hello { proto: PROTO, ..hello() };
+        assert_eq!(m.encode()[e.len()..], [0, 0, 2, 0]);
+        assert_eq!(Packet::decode(&m.encode()).unwrap(), Packet::Hello(m));
+    }
+
+    #[test]
+    fn proof_binds_profile_key_and_connection() {
+        let (a, b) = (Identity::from_secret([7; 32]), Identity::from_secret([8; 32]));
+        let ha = Hello { proto: PROTO, nonce: Some([1; 8]), ..hello() };
+        let hb = Hello { key: b.public(), nonce: Some([2; 8]), ..ha.clone() };
+        let p = ha.prove(&a, &hb).unwrap();
+        assert_eq!(Packet::decode(&p.encode()).unwrap(), p);
+        let Packet::Proof(sig) = p else { panic!() };
+        assert!(ha.check(&sig, &[2; 8], &b.public()));
+        // max_write und Internet aendern sich im Betrieb: Nachweis bleibt gueltig
+        assert!(Hello { max_write: 244, uplink: true, ..ha.clone() }.check(&sig, &[2; 8], &b.public()));
+        // andere Verbindung, anderer Empfaenger, anderer Name, fremder Schluessel
+        assert!(!ha.check(&sig, &[3; 8], &b.public()));
+        assert!(!ha.check(&sig, &[2; 8], &a.public()));
+        assert!(!Hello { name: "eva".into(), ..ha.clone() }.check(&sig, &[2; 8], &b.public()));
+        assert!(!Hello { key: b.public(), ..ha.clone() }.check(&sig, &[2; 8], &b.public()));
+        // Module verlangen keinen Nachweis
+        assert!(ha.prove(&a, &Hello { nonce: None, ..hb }).is_none());
+    }
+
+    #[test]
+    fn both_sides_know_each_other_after_the_introduction() {
+        let (a, b) = (Identity::from_secret([7; 32]), Identity::from_secret([8; 32]));
+        let pa = hello();
+        let pb = Hello { key: b.public(), name: "ben".into(), ..hello() };
+        let (mut ia, mut ib) = (Intro::new([1; 8]), Intro::new([2; 8]));
+        let one = |mut v: Vec<Packet>| {
+            assert_eq!(v.len(), 1);
+            match v.remove(0) {
+                Packet::Hello(h) => h,
+                p => panic!("{p:?}"),
+            }
+        };
+        let sig = |p: Option<Packet>| match p {
+            Some(Packet::Proof(s)) => s,
+            p => panic!("{p:?}"),
+        };
+        let (ha, hb) = (one(ia.hello(&a, &pa)), one(ib.hello(&b, &pb)));
+        let sa = sig(ia.on_hello(&a, hb.clone()));
+        let sb = sig(ib.on_hello(&b, ha.clone()));
+        assert!(ia.known().is_none(), "ohne Nachweis noch niemand");
+        assert!(ia.on_proof(&a.public(), &sb) && ib.on_proof(&b.public(), &sa));
+        assert_eq!(ia.known().unwrap(), (&hb, Trust::Proved));
+        // groessere Stuecke: kein neuer Nachweis noetig, in beide Richtungen
+        let h2 = one(ia.hello(&a, &Hello { max_write: 244, ..pa.clone() }));
+        assert!(ib.on_hello(&b, h2).is_none());
+        assert_eq!(ib.known().unwrap().1, Trust::Proved);
+        // neuer Name: HELLO mit neuem Nachweis, vorher gilt er nicht
+        let mut v = ia.hello(&a, &Hello { name: "anna w".into(), ..pa.clone() });
+        let s2 = sig(v.pop());
+        assert!(ib.on_hello(&b, one(v)).is_none());
+        assert!(ib.known().is_none());
+        assert!(!ib.on_proof(&b.public(), &sa), "der alte Nachweis passt nicht");
+        assert!(ib.on_proof(&b.public(), &s2));
+        // Betrueger: fremder Schluessel ohne passende Unterschrift
+        let mut eve = Intro::new([3; 8]);
+        eve.hello(&a, &pa);
+        eve.on_hello(&a, Hello { nonce: Some([4; 8]), ..hb.clone() });
+        assert!(!eve.on_proof(&a.public(), &sb) && eve.known().is_none());
+        // aeltere Version und Modul: sofort bekannt, aber nicht ausgewiesen
+        let mut o = Intro::new([5; 8]);
+        o.hello(&a, &pa);
+        assert!(o.on_hello(&a, pb.clone()).is_none());
+        assert_eq!(o.known().unwrap().1, Trust::Outdated);
+        o.on_hello(&a, Hello { proto: PROTO, ..pb });
+        assert_eq!(o.known().unwrap().1, Trust::Unproved);
+    }
+
+    #[test]
+    fn net_packets_roundtrip() {
+        for p in [
+            Packet::NetFrame([1; 8], vec![5; 40]),
+            Packet::NetTags(vec![[1; 8], [2; 8]]),
+            Packet::NetTags(vec![]),
+        ] {
+            assert_eq!(Packet::decode(&p.encode()).unwrap(), p);
+        }
+        assert!(Packet::decode(&[ty::NET_FRAME, 1, 2]).is_err());
+        assert!(Packet::decode(&[ty::PROOF, 1, 2]).is_err());
+        // passt auch voll in ein Paket
+        assert!(Packet::NetTags(vec![[0; 8]; 500]).encode().len() <= MAX_PACKET);
     }
 
     #[test]

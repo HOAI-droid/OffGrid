@@ -587,6 +587,8 @@ class _Bubble extends StatelessWidget {
         final issue = b.radioIssue;
         if (issue != null && !b.online) return tr.radioIssues[issue.index];
         if (!b.connected) return tr.waitNoOne;
+        // direkt daneben, aber mit aelterer Version: sie kann neue Nachrichten nicht lesen
+        if (!ChatStore.isGroup(peer) && b.nearby.any((n) => n.outdated && n.key == b.contacts[peer].key)) return '$name: ${tr.outdated}';
         return null;
       case Receipt.inMesh when ChatStore.isGroup(peer):
         return null;

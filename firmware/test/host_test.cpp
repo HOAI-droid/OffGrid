@@ -18,11 +18,20 @@ static int fails = 0;
     }                                                             \
   } while (0)
 
+/// Nachweis "gelesen", den in diesen Tests jeder Empfaenger bildet.
+static const uint8_t readProof[LOCK_LEN] = {0x5a, 0x13, 0xc4, 0x07, 0x99, 0xe1, 0x3b, 0x60};
+
 static std::vector<uint8_t> frame(uint8_t kind, uint8_t prio, uint8_t hops, uint8_t reach, uint32_t id, size_t len = 40) {
   std::vector<uint8_t> f(len, 0xab);
-  f[0] = (WIRE_VERSION << 4) | kind;
+  f[0] = (wireVersion(kind) << 4) | kind;
   f[1] = (prio << 6) | (hops << 2) | reach;
   f[2] = id >> 24; f[3] = id >> 16; f[4] = id >> 8; f[5] = id;
+  // Nachrichten tragen vorn das Schloss zu [readProof]
+  if (kind == K_DATA || kind == K_FRAG) {
+    uint8_t got[LOCK_LEN];
+    proofStep(&f[2], readProof, got);
+    proofStep(&f[2], got, &f[HEADER_LEN]);
+  }
   return f;
 }
 
@@ -55,7 +64,7 @@ static void hello() {
   for (int i = 0; i < 32; i++) key[i] = (uint8_t)i;
   uint8_t out[80];
   size_t n = encodeHello(out, key, 3, 0x123, "lora-ab12");
-  CHECK(n == 2 + 32 + 2 + 1 + 1 + 9);
+  CHECK(n == 2 + 32 + 2 + 1 + 1 + 9 + 4);
   CHECK(out[0] == PKT_HELLO && out[1] == 1 && out[2] == 0 && out[33] == 31);
   CHECK(out[34] == 0x31 && out[35] == 0x23 && out[36] == 1 && out[37] == 9);
   CHECK(memcmp(out + 38, "lora-ab12", 9) == 0);
@@ -178,11 +187,62 @@ static std::vector<uint8_t> toDst(std::vector<uint8_t> f, uint8_t a, uint8_t b, 
   return f;
 }
 
-/// Quittung (Rueckweg) fuer Nachricht [ref].
-static std::vector<uint8_t> ackFor(uint32_t ref, uint32_t id) {
-  auto f = toDst(frame(K_ACK, 2, 0, 1, id, HEADER_LEN + 4), 0, 0, 0);
-  f[10] = 1; f[11] = (uint8_t)(ref >> 8); f[12] = (uint8_t)ref; f[13] = 1;
+/// Quittung (Rueckweg) "angekommen" fuer Nachricht [msg]; [read]: "gelesen".
+static std::vector<uint8_t> ackFor(uint32_t msg, uint32_t id, bool read = false) {
+  auto f = toDst(frame(K_ACK, 2, 0, 1, id, HEADER_LEN + 1 + 2 + LOCK_LEN), 0, 0, 0);
+  const uint8_t m[4] = {(uint8_t)(msg >> 24), (uint8_t)(msg >> 16), (uint8_t)(msg >> 8), (uint8_t)msg};
+  f[10] = 1;
+  uint16_t ref = ackRef(m);
+  f[11] = (uint8_t)(ref >> 8);
+  f[12] = (uint8_t)ref;
+  if (read) {
+    memcpy(&f[13], readProof, LOCK_LEN);
+  } else {
+    proofStep(m, readProof, &f[13]);
+  }
   return f;
+}
+
+/// Quittungen kann nur der Empfaenger bilden: erfundene lehren keinen Weg.
+static void proofs() {
+  // RFC 7693, Anhang B: BLAKE2s-256("abc")
+  uint8_t h[32];
+  blake2s((const uint8_t *)"abc", 3, h);
+  const uint8_t want[8] = {0x50, 0x8c, 0x5e, 0x8c, 0x32, 0x7c, 0x14, 0xe2};
+  CHECK(memcmp(h, want, 8) == 0 && h[31] == 0x82);
+  // gleiche Kette wie im Kern (crypto.rs, step_matches_the_firmware)
+  const uint8_t id[4] = {1, 2, 3, 4}, x[8] = {8, 7, 6, 5, 4, 3, 2, 1};
+  const uint8_t y[8] = {14, 204, 18, 227, 70, 17, 72, 142};
+  uint8_t o[8];
+  proofStep(id, x, o);
+  CHECK(memcmp(o, y, 8) == 0);
+
+  const uint8_t D[3] = {0x12, 0x34, 0x56};
+  Relay r(0.01f, 0x0002);
+  auto m = toDst(frame(K_DATA, 1, 1, 1, 0x0101), D[0], D[1], D[2]);
+  CHECK(r.fromAir(m.data(), m.size(), 1000, 0, 0x0001, ANY));
+  uint32_t aid = 0x9100;
+  // jeder erfundene Nachweis, auch das mitgehoerte Schloss selbst
+  for (int k = 0; k < 30; k++) {
+    auto bad = ackFor(0x0101, aid++);
+    for (size_t i = 0; i < LOCK_LEN; i++) bad[13 + i] = k ? (uint8_t)(k * (i + 1)) : m[HEADER_LEN + i];
+    r.fromAir(bad.data(), bad.size(), 2000, 0, 0x0003, 0x0002);
+  }
+  CHECK(r.routeTo(D, 2000) == nullptr && r.stats.learned == 0);
+  // altes Format (3 B je Eintrag, Version 1): gar nicht erst angenommen
+  auto v1 = ackFor(0x0101, aid++);
+  v1[0] = (1 << 4) | K_ACK;
+  CHECK(!r.fromAir(v1.data(), v1.size(), 2000, 0, 0x0003, 0x0002));
+  auto d1 = toDst(frame(K_DATA, 1, 1, 1, 0x0102), D[0], D[1], D[2]);
+  d1[0] = (1 << 4) | K_DATA;
+  CHECK(!r.fromAir(d1.data(), d1.size(), 2000, 0, 0x0001, ANY));
+  // Notruf bleibt in Version 1, alte und neue verstehen sich
+  auto s1 = frame(K_SOS, 0, 0, 2, 0x0103);
+  CHECK((s1[0] >> 4) == 1 && validFrame(s1.data(), s1.size()));
+  // "gelesen" und "angekommen" vom echten Empfaenger lehren den Weg
+  auto rd = ackFor(0x0101, aid++, true);
+  r.fromAir(rd.data(), rd.size(), 3000, 0, 0x0003, 0x0002);
+  CHECK(r.routeTo(D, 3000) && r.routeTo(D, 3000)->next == 0x0003);
 }
 
 /// Was steht gerade in der Schlange (das einzige Element)?
@@ -481,15 +541,17 @@ static void airtime() {
   CHECK(st[0] == PKT_STATUS && st[1] == 1 && st[2] == 23 && st[3] == 2 && st[4] == 255);
   CHECK(encodeStatus(st, 1.7f, 0, 0) == 5 && st[2] == 100);
 
-  // Knoten-ID aus dem HELLO (Hash von aussen, hier ein Ersatz)
-  uint8_t key[32] = {}, hp[80], id[3];
+  // Knoten-ID aus dem HELLO: BLAKE2s des Schluessels, wie im Kern
+  uint8_t key[32], hp[80], id[3];
+  for (int i = 0; i < 32; i++) key[i] = (uint8_t)i;
   size_t hn = encodeHello(hp, key, 0, 0, "x");
-  auto fake = [](const uint8_t *k, uint8_t out[32]) {
-    for (int i = 0; i < 32; i++) out[i] = (uint8_t)(k[i] + 0xff);
-  };
-  CHECK(helloNodeId(hp, hn, fake, id));
-  CHECK(id[0] == 0xff && id[1] == 0xff && id[2] == 0xfe);  // reserviert: umgebogen
-  CHECK(!helloNodeId(hp, 20, fake, id));
+  uint8_t kh[32];
+  blake2s(key, 32, kh);
+  CHECK(helloNodeId(hp, hn, id) && memcmp(id, kh, 3) == 0);
+  CHECK(!helloNodeId(hp, 20, id));
+  // hinten das Funkformat, laengster Name passt in den Puffer
+  CHECK(hp[hn - 2] == PROTO && hp[hn - 1] == 0);
+  CHECK(encodeHello(hp, key, 0, 0, "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz") <= sizeof hp);
 }
 
 int main() {
@@ -500,6 +562,7 @@ int main() {
   sosHelp();
   duty();
   queueFull();
+  proofs();
   routes();
   mesh();
   airtime();

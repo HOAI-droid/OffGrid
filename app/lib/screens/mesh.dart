@@ -215,6 +215,11 @@ class _PeerRow extends StatelessWidget {
                   padding: EdgeInsets.only(left: cw * 4),
                   child: Text(tr.addContact, style: ogStyle(13, a)),
                 ),
+              if (x != null && x.outdated)
+                Padding(
+                  padding: EdgeInsets.only(left: cw * 4),
+                  child: Text(tr.outdated, style: ogStyle(13, Og.amber)),
+                ),
               if (x != null && techInfo)
                 Padding(
                   padding: EdgeInsets.only(left: cw * 4),

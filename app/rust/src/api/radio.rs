@@ -12,7 +12,7 @@ use flutter_rust_bridge::frb;
 use og_core::content::{Content, Position};
 use og_core::crypto;
 use og_core::identity::{Identity, Logo, PublicId};
-use og_core::link::{self, Hello, LinkCodec, Packet};
+use og_core::link::{self, Hello, Intro, LinkCodec, Packet, Trust};
 use og_core::mesh::{Action, Config, Event, LinkId, Node, RxInfo};
 use rand_core::{OsRng, RngCore};
 use og_core::group::{GroupBook, GroupEvent, GroupId, Invite};
@@ -30,7 +30,8 @@ pub struct Chunk {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RadioEventKind {
-    /// Nachbar hat sich vorgestellt (HELLO).
+    /// Nachbar hat sich vorgestellt (HELLO, bei neuen Versionen mit gepruefter
+    /// Unterschrift), siehe `trust`.
     Neighbor,
     /// Verbindung weg.
     NeighborGone,
@@ -161,6 +162,8 @@ pub struct MapMark {
     pub time_s: u32,
     pub yes: u32,
     pub no: u32,
+    /// so viele von `yes` sind meine Kontakte (alle Stimmen sind unterschrieben)
+    pub yes_known: u32,
     /// meine Stimme: -1 keine, 0 stimmt nicht mehr, 1 stimmt
     pub mine: i8,
     pub last_yes_s: u32,
@@ -203,6 +206,9 @@ pub struct RadioEvent {
     pub group: String,
     /// Bei `GroupMessage`: Absendezeit (s).
     pub time_s: u64,
+    /// Bei `Neighbor`: 0 hat sich ausgewiesen, 1 weist sich nicht aus (LoRa-Modul),
+    /// 2 aeltere Version (Notrufe gehen, normale Nachrichten nicht).
+    pub trust: u8,
 }
 
 impl RadioEvent {
@@ -222,13 +228,25 @@ impl RadioEvent {
             payload: None,
             group: String::new(),
             time_s: 0,
+            trust: 0,
         }
     }
 }
 
 struct LinkState {
     codec: LinkCodec,
-    peer: Option<Hello>,
+    /// Vorstellung und Nachweis; erst danach ([Self::up]) laufen Nachrichten
+    intro: Intro,
+    up: bool,
+    /// zuletzt der App gemeldet (Schluessel, Name, Logo, trust)
+    told: Option<(PublicId, String, [u8; 2], u8)>,
+    /// Vorstellung wiederholen, wenn nichts zurueckkommt: wann, wie oft schon
+    ask_at: u64,
+    asked: u32,
+    /// Internet-Marken, auf die der Nachbar ueber mich hoeren will
+    wants: Vec<[u8; 8]>,
+    /// meine Marken, die er schon hat
+    gave: Vec<[u8; 8]>,
     rssi: i16,
     /// laufender Empfangsschub: Beginn, letztes Stueck, Bytes
     rx_start: u64,
@@ -242,9 +260,54 @@ const RATE_MIN_BYTES: u64 = 4096;
 const RATE_GAP_MS: u64 = 1000;
 
 impl LinkState {
-    fn new(codec: LinkCodec) -> Self {
-        Self { codec, peer: None, rssi: -70, rx_start: 0, rx_last: 0, rx_bytes: 0 }
+    fn new(codec: LinkCodec, now: u64) -> Self {
+        let mut nonce = [0u8; 8];
+        OsRng.fill_bytes(&mut nonce);
+        Self {
+            codec,
+            intro: Intro::new(nonce),
+            up: false,
+            told: None,
+            ask_at: now + ASK_MS,
+            asked: 0,
+            wants: vec![],
+            gave: vec![],
+            rssi: -70,
+            rx_start: 0,
+            rx_last: 0,
+            rx_bytes: 0,
+        }
     }
+
+    /// Gegenseite hat sich ausgewiesen (also ein Handy mit dieser Version).
+    fn proved(&self) -> bool {
+        self.up && self.told.as_ref().is_some_and(|t| t.3 == 0)
+    }
+
+    /// Kanal ohne einzelne Gegenseite (Meshtastic).
+    fn shared(&self) -> bool {
+        self.up && self.told.is_none()
+    }
+
+    fn uplink(&self) -> bool {
+        self.proved() && self.intro.peer().is_some_and(|h| h.uplink)
+    }
+}
+
+/// Keine Antwort auf mein HELLO: nach 2, 4, 8 ... s noch einmal.
+const ASK_MS: u64 = 2_000;
+const ASK_MAX: u32 = 6;
+
+/// Bytes auf der Luft fuer einen verschluesselten Inhalt: Kopf 10, Schloss 8,
+/// Tag 16; grosse Inhalte in Stuecken mit eigenem Kopf und Schloss.
+fn wire_size(body: usize) -> u32 {
+    use og_core::wire::{FRAG_ROOM_LOCKED, HEADER_LEN, MAX_FRAME};
+    let sealed = body + crypto::OVERHEAD;
+    if HEADER_LEN + sealed <= MAX_FRAME {
+        return (HEADER_LEN + sealed) as u32;
+    }
+    let parts = sealed.div_ceil(FRAG_ROOM_LOCKED);
+    (sealed + parts * (MAX_FRAME - FRAG_ROOM_LOCKED)) as u32
 }
 
 /// Was die Gegenseite an uns schreiben darf: nur, wenn der Transport die
@@ -278,24 +341,27 @@ pub struct Radio {
     now: u64,
     /// Kanal-Adressen beim Kern angemeldet fuer diesen Tag
     chan_day: u16,
+    /// Werbe-Kennung, mit der ich gerade werbe (wechselt stuendlich)
+    adv: [u8; 3],
 }
+
+const HOUR_MS: u64 = 3_600_000;
+const DAY_MS: u64 = 24 * HOUR_MS;
 
 /// Verbindungen ab hier sind der Internet-Weg (keine BLE-Stuecke).
 const NET_BASE: LinkId = 0xF000_0000;
 /// So viele Gegenstellen im Internet merkt sich der Kern gleichzeitig.
 const NET_PEERS_MAX: usize = 64;
 
-/// Wohin ein Rahmen im Internet geht.
-#[frb(ignore)]
-#[derive(Clone, PartialEq, Eq)]
-enum NetDest {
-    /// an einen Knoten (eigene Nachricht oder Bruecke fuer andere)
-    Node([u8; 3]),
-    /// an alle im Gebiet (Notruf, in Sicherheit, Suche)
-    Area,
-    /// Antwort an die Marke, von der etwas kam
-    Reply(String),
-}
+/// Antwort-Marken bleiben so lange abonniert, wie Relays etwas aufheben.
+const REPLY_KEEP_MS: u64 = 24 * 3_600_000;
+const REPLY_MAX: usize = 100;
+/// Hoechstens so viele Marken abonnieren (Relays begrenzen das ebenfalls).
+const NET_TAGS_MAX: usize = 400;
+/// Marken fremder Nachrichten merken (Bruecke).
+const NET_OF_MAX: usize = 4096;
+/// Marken spaetestens so oft neu berechnen.
+const NET_TAGS_MS: u64 = 10 * 60_000;
 
 #[frb(ignore)]
 struct Net {
@@ -306,9 +372,22 @@ struct Net {
     /// virtuelle Verbindungen: Antwort-Marke der Gegenstelle, zuletzt benutzt
     peers: BTreeMap<LinkId, (String, u64)>,
     next: LinkId,
-    out: Vec<(NetDest, Vec<u8>)>,
+    /// Rahmen fuer die Relays: (Empfaenger-Marke, Rahmen)
+    out: Vec<(String, Vec<u8>)>,
     /// schon hinausgegeben (Ziel, Art, ID): Wiederholungen liegen ohnehin auf dem Relay
     sent: VecDeque<(String, u8, [u8; 4])>,
+    /// Marke, die ein Nachbar zu einer Nachricht mitgegeben hat: nur die beiden
+    /// Gespraechspartner koennen sie berechnen, wer weitergibt, muss sie kennen
+    of: BTreeMap<[u8; 4], [u8; 8]>,
+    of_order: VecDeque<[u8; 4]>,
+    /// Antwort-Marken, auf die ich hoere, bis wann
+    replies: Vec<(String, u64)>,
+    /// etwas hat sich geaendert: Marken neu berechnen
+    dirty: bool,
+    checked: u64,
+    /// aktuelles Abo und seine Nummer
+    tags: Vec<String>,
+    rev: u32,
 }
 
 impl Default for Net {
@@ -321,6 +400,13 @@ impl Default for Net {
             next: NET_BASE + 1,
             out: vec![],
             sent: VecDeque::new(),
+            of: BTreeMap::new(),
+            of_order: VecDeque::new(),
+            replies: vec![],
+            dirty: true,
+            checked: 0,
+            tags: vec![],
+            rev: 0,
         }
     }
 }
@@ -334,6 +420,7 @@ pub(crate) fn map_mark(m: og_core::mesh::MarkInfo) -> MapMark {
         time_s: m.mark.time_s,
         yes: m.yes,
         no: m.no,
+        yes_known: m.yes_known,
         mine: m.mine.map_or(-1, |y| y as i8),
         last_yes_s: m.last_yes_s,
     }
@@ -386,7 +473,17 @@ impl Radio {
         let id = Identity::from_secret(s);
         let logo = Logo::new(logo_style, logo_variant & 0x0fff).map_err(|e| anyhow::anyhow!("{e:?}"))?;
         let hello_name = name.clone();
-        let hello = Hello { key: id.public(), logo, profile_version: 1, name, max_write: 0 };
+        let hello = Hello {
+            key: id.public(),
+            logo,
+            profile_version: 1,
+            name,
+            max_write: 0,
+            proto: link::PROTO,
+            uplink: false,
+            nonce: None,
+        };
+        let adv = id.public().node_id().0;
         let groups = GroupBook::new(Identity::from_secret(s), Box::new(OsRng));
         Ok(Radio {
             node: Node::new(id, Box::new(OsRng), Config::default()),
@@ -401,6 +498,7 @@ impl Radio {
             groups,
             now: 0,
             chan_day: 0,
+            adv,
         })
     }
 
@@ -419,12 +517,17 @@ impl Radio {
         self.hello.key.fingerprint()
     }
 
-    /// Name fuer die BLE-Werbung, z. B. `og9b6e01`; im Verschuettet-Modus
-    /// in Grossbuchstaben (`OG9B6E01`).
+    /// Name fuer die BLE-Werbung, z. B. `og1b6e01`. Er wechselt zu jeder vollen
+    /// Stunde, damit man das Handy nicht daran wiedererkennt. Nur im
+    /// Verschuettet-Modus ist er fest und in Grossbuchstaben (`OG9B6E01`):
+    /// dann soll man gefunden werden.
     #[frb(sync)]
-    pub fn adv_name(&self) -> String {
-        let id = self.node.node_id().0;
-        if self.buried { link::adv_name_buried(id) } else { link::adv_name(id) }
+    pub fn adv_name(&mut self, now_ms: u64) -> String {
+        if self.buried {
+            return link::adv_name_buried(self.node.node_id().0);
+        }
+        self.adv = crypto::adv_id(self.node.identity(), (now_ms / HOUR_MS) as u32);
+        link::adv_name(self.adv)
     }
 
     /// Verschuettet-Modus an/aus (aendert [Self::adv_name] und wer verbindet).
@@ -449,6 +552,7 @@ impl Radio {
         if self.protect > 0 {
             self.net_down();
         }
+        self.net.dirty = true;
     }
 
     // ------------------------------------------------------------ internet (14b)
@@ -463,7 +567,30 @@ impl Radio {
         self.now = now_ms;
         self.node.link_up(NET_BASE, now_ms);
         self.groups.nudge(now_ms);
+        self.uplink_changed();
         self.pump();
+    }
+
+    /// Nachbarn sagen, ob sie ihre Post ueber mich aus dem Internet holen koennen.
+    fn uplink_changed(&mut self) {
+        self.net.dirty = true;
+        let ids: Vec<_> = self.links.iter().filter(|(_, l)| !l.up || l.proved()).map(|(&i, _)| i).collect();
+        for i in ids {
+            self.greet(i);
+        }
+    }
+
+    /// Mein HELLO (neu) an eine Verbindung, mit PROOF, wenn sich mein Profil
+    /// geaendert hat.
+    fn greet(&mut self, link: LinkId) {
+        let Some(l) = self.links.get_mut(&link) else { return };
+        let h = Hello { max_write: max_write(l.codec.chunk() as u32), uplink: self.net.up, ..self.hello.clone() };
+        let ps = l.intro.hello(self.node.identity(), &h);
+        for p in ps {
+            for data in l.codec.split(&p) {
+                self.out.push((0, Chunk { link, data }));
+            }
+        }
     }
 
     /// Kein Relay mehr verbunden (oder Internet ausgeschaltet).
@@ -478,6 +605,7 @@ impl Radio {
             self.node.link_down(l);
         }
         self.net.out.clear();
+        self.uplink_changed();
     }
 
     #[frb(sync)]
@@ -495,27 +623,59 @@ impl Radio {
     #[frb(sync)]
     pub fn net_area(&mut self, lat: f64, lon: f64) {
         self.net.area = Some(nostr::area_cell(lat, lon));
+        self.net.dirty = true;
     }
 
-    /// Marken, die ich bei den Relays abonniere: meine, die meiner Nachbarn
+    /// Marken, die ich bei den Relays abonniere: je Kontakt eine (nur wir beide
+    /// koennen sie berechnen), je Gruppe eine, die meiner Nachbarn ohne Internet
     /// (Bruecke) und die Gebietsfelder um mich herum; heute und gestern.
     #[frb(sync)]
-    pub fn net_tags(&self, now_s: u64) -> Vec<String> {
-        let day = nostr::day_of(now_s);
-        let mut nodes = vec![self.node.node_id().0];
-        // Gruppen: ihre Kanal-Adressen wie eigene
-        nodes.extend(self.node.channels().map(|c| c.0));
-        for l in self.links.values() {
-            if let Some(h) = &l.peer {
-                nodes.push(h.key.node_id().0);
+    pub fn net_tags(&mut self, now_ms: u64) -> Vec<String> {
+        self.now = self.now.max(now_ms);
+        self.net.dirty = true;
+        self.refresh_tags();
+        self.net.tags.clone()
+    }
+
+    /// Nummer des Abos: aendert sie sich, [Self::net_tags] neu abonnieren.
+    #[frb(sync)]
+    pub fn net_rev(&self) -> u32 {
+        self.net.rev
+    }
+
+    /// Marken, unter denen Post fuer mich liegt.
+    fn my_tags(&self) -> Vec<[u8; 8]> {
+        let mut v = self.node.net_inbox(self.now);
+        v.extend(self.groups.net_inbox(self.now));
+        v
+    }
+
+    /// Abo und die Marken bei den Nachbarn auf den neuesten Stand bringen.
+    fn refresh_tags(&mut self) {
+        let now = self.now;
+        let day = |t: u64| t / DAY_MS;
+        if !self.net.dirty && day(now) == day(self.net.checked) && now < self.net.checked + NET_TAGS_MS {
+            return;
+        }
+        self.net.dirty = false;
+        self.net.checked = now;
+        let mine = self.my_tags();
+        // Nachbarn mit Internet holen meine Post mit, solange ich selbst keins habe
+        let ask = !self.net.up && self.protect == 0;
+        let give = if ask { &mine[..mine.len().min(link::NET_TAGS_MAX)] } else { &[] };
+        for (&id, l) in &mut self.links {
+            let want = if l.uplink() { give } else { &[] };
+            if l.proved() && l.gave != want {
+                l.gave = want.to_vec();
+                for data in l.codec.split(&Packet::NetTags(l.gave.clone())) {
+                    self.out.push((1, Chunk { link: id, data }));
+                }
             }
         }
-        let mut tags = vec![];
-        for d in [day, day.saturating_sub(1)] {
-            for n in &nodes {
-                tags.push(nostr::node_tag(*n, d));
-            }
-            if let Some((y, x)) = self.net.area {
+        self.net.replies.retain(|(_, until)| *until > now);
+        let mut tags: Vec<String> = mine.iter().map(|t| hex(t)).collect();
+        if let Some((y, x)) = self.net.area {
+            for d in [day(now) as u32, (day(now) as u32).saturating_sub(1)] {
                 for dy in -1..=1 {
                     for dx in -1..=1 {
                         tags.push(nostr::area_tag((y + dy, x + dx), d));
@@ -523,26 +683,60 @@ impl Radio {
                 }
             }
         }
+        tags.extend(self.net.replies.iter().map(|(t, _)| t.clone()));
+        tags.extend(self.links.values().flat_map(|l| l.wants.iter().map(|t| hex(t))));
+        tags.truncate(NET_TAGS_MAX);
         tags.sort();
         tags.dedup();
-        tags
+        if tags != self.net.tags {
+            self.net.tags = tags;
+            self.net.rev = self.net.rev.wrapping_add(1);
+        }
+    }
+
+    /// Unter welchen Marken gehoert diese Nachricht ins Internet? Die eine, die
+    /// der Absender mitgegeben hat, und die meines eigenen Kontakts. Ohne beides
+    /// (z. B. nach einem Weg ueber LoRa) bleibt sie im Funknetz.
+    fn tags_of(&self, h: &Header) -> Vec<[u8; 8]> {
+        if !matches!(h.kind, Kind::Data | Kind::Frag) || h.dst == NodeId::BROADCAST || h.dst == NodeId::REVERSE {
+            return vec![];
+        }
+        let mut v: Vec<[u8; 8]> = self.net.of.get(&h.msg_id).copied().into_iter().collect();
+        let own = self.node.net_tag(h.dst, self.now).or_else(|| self.groups.net_tag_of(h.dst, self.now));
+        v.extend(own.filter(|t| !v.contains(t)));
+        v
+    }
+
+    /// Marke, unter der die Antwort auf etwas unter `tag` zu mir kommt.
+    fn reply_to(&mut self, tag: &str) -> String {
+        let t = nostr::unhex8(tag);
+        if let Some(r) = t.and_then(|t| self.node.net_reply(&t, self.now)) {
+            return hex(&r);
+        }
+        // Gruppe: alle hoeren ohnehin auf dieselbe Marke
+        if t.is_some_and(|t| self.groups.net_inbox(self.now).contains(&t)) {
+            return tag.to_string();
+        }
+        let r = hex(&crypto::reply_tag(self.node.identity(), tag.as_bytes()));
+        let until = self.now + REPLY_KEEP_MS;
+        match self.net.replies.iter_mut().find(|(t, _)| *t == r) {
+            Some(e) => e.1 = until,
+            None => {
+                if self.net.replies.len() >= REPLY_MAX {
+                    self.net.replies.remove(0);
+                }
+                self.net.replies.push((r.clone(), until));
+                self.net.dirty = true;
+            }
+        }
+        r
     }
 
     /// Fertige Ereignisse fuer die Relays (`["EVENT", ...]`).
     #[frb(sync)]
     pub fn net_take(&mut self, now_s: u64) -> Vec<String> {
-        let day = nostr::day_of(now_s);
-        let me = nostr::node_tag(self.node.node_id().0, day);
         let mut by: Vec<(String, Vec<Vec<u8>>)> = vec![];
-        for (dest, frame) in std::mem::take(&mut self.net.out) {
-            let tag = match dest {
-                NetDest::Node(n) => nostr::node_tag(n, day),
-                NetDest::Area => match self.net.area {
-                    Some(c) => nostr::area_tag(c, day),
-                    None => continue,
-                },
-                NetDest::Reply(t) => t,
-            };
+        for (tag, frame) in std::mem::take(&mut self.net.out) {
             match by.iter_mut().find(|(t, _)| *t == tag) {
                 Some((_, v)) => v.push(frame),
                 None => by.push((tag, vec![frame])),
@@ -550,10 +744,12 @@ impl Radio {
         }
         let mut out = vec![];
         for (tag, frames) in by {
+            let reply = self.reply_to(&tag);
             for b in nostr::batches(frames) {
-                out.push(nostr::event(&tag, &me, &b, now_s));
+                out.push(nostr::event(&tag, &reply, &b, now_s));
             }
         }
+        self.refresh_tags();
         out
     }
 
@@ -607,33 +803,25 @@ impl Radio {
         if !self.net.bulk && h.prio == Prio::BACKGROUND {
             return;
         }
-        let dest = if h.dst == NodeId::BROADCAST {
-            if !area {
-                return;
-            }
-            NetDest::Area
+        let tags: Vec<String> = if h.dst == NodeId::BROADCAST {
+            let cell = self.net.area.filter(|_| area);
+            cell.map(|c| nostr::area_tag(c, (self.now / DAY_MS) as u32)).into_iter().collect()
         } else if h.dst == NodeId::REVERSE {
-            match self.net.peers.get(&link) {
-                Some((t, _)) => NetDest::Reply(t.clone()),
-                None => return,
-            }
+            self.net.peers.get(&link).map(|(t, _)| t.clone()).into_iter().collect()
         } else {
-            NetDest::Node(h.dst.0)
+            self.tags_of(&h).iter().map(|t| hex(t)).collect()
         };
-        let key = match &dest {
-            NetDest::Node(n) => hex(n),
-            NetDest::Area => "area".into(),
-            NetDest::Reply(t) => t.clone(),
-        };
-        let k = (key, h.kind as u8, h.msg_id);
-        if self.net.sent.contains(&k) {
-            return;
+        for tag in tags {
+            let k = (tag.clone(), h.kind as u8, h.msg_id);
+            if self.net.sent.contains(&k) {
+                continue;
+            }
+            if self.net.sent.len() >= 4096 {
+                self.net.sent.pop_front();
+            }
+            self.net.sent.push_back(k);
+            self.net.out.push((tag, frame.to_vec()));
         }
-        if self.net.sent.len() >= 4096 {
-            self.net.sent.pop_front();
-        }
-        self.net.sent.push_back(k);
-        self.net.out.push((dest, frame.to_vec()));
     }
 
     /// Soll Bluetooth werben? Im Schutzmodus nicht – ausser verschuettet,
@@ -645,14 +833,15 @@ impl Radio {
 
     /// Soll ich mich mit dem Geraet mit diesem Werbe-Namen verbinden?
     /// (Nur einer von beiden baut die Verbindung auf; zu Verschuetteten
-    /// verbindet sich jeder, sie selbst verbinden nie.)
+    /// verbindet sich jeder, sie selbst verbinden nie.) Verglichen wird mit dem
+    /// Namen, unter dem ich gerade werbe ([Self::adv_name]).
     #[frb(sync)]
     pub fn should_connect(&self, peer_adv_name: String) -> bool {
         // wer nicht wirbt, wird nicht gefunden: dann baue ich selbst auf
         if !self.advertises() {
             return link::parse_adv_name(&peer_adv_name).is_some();
         }
-        link::should_connect_to(self.node.node_id().0, self.buried, &peer_adv_name)
+        link::should_connect_to(self.adv, self.buried, &peer_adv_name)
     }
 
     /// Profil aendern (Name/Logo). Neue Verbindungen sehen es sofort.
@@ -664,11 +853,9 @@ impl Radio {
         self.hello.name = if self.protect >= 2 { String::new() } else { name.clone() };
         self.name = name;
         self.hello.profile_version = self.hello.profile_version.wrapping_add(1);
-        let p = Packet::Hello(self.hello.clone());
-        for (&id, l) in &mut self.links {
-            for data in l.codec.split(&p) {
-                self.out.push((0, Chunk { link: id, data }));
-            }
+        let ids: Vec<_> = self.links.iter().filter(|(_, l)| !l.shared()).map(|(&i, _)| i).collect();
+        for id in ids {
+            self.greet(id);
         }
     }
 
@@ -676,6 +863,7 @@ impl Radio {
     pub fn add_contact(&mut self, key: String) -> anyhow::Result<()> {
         let k = peer_key(&key)?;
         self.node.add_contact(k);
+        self.net.dirty = true;
         Ok(())
     }
 
@@ -683,6 +871,7 @@ impl Radio {
     #[frb(sync)]
     pub fn remove_contact(&mut self, key: String) -> anyhow::Result<()> {
         self.node.remove_contact(&peer_key(&key)?);
+        self.net.dirty = true;
         self.pump();
         Ok(())
     }
@@ -691,6 +880,7 @@ impl Radio {
     #[frb(sync)]
     pub fn set_blocked(&mut self, key: String, on: bool) -> anyhow::Result<()> {
         self.node.set_blocked(peer_key(&key)?, on);
+        self.net.dirty = true;
         Ok(())
     }
 
@@ -716,18 +906,61 @@ impl Radio {
     }
 
     /// Neue Verbindung. `chunk` = nutzbare Bytes pro BLE-Schreibvorgang.
+    /// `shared`: ein Kanal, auf dem viele zugleich funken (Meshtastic). Dort gibt
+    /// es keine einzelne Gegenseite, also keine Vorstellung; Rahmen laufen sofort.
     #[frb(sync)]
-    pub fn link_up(&mut self, link: u32, chunk: u32, now_ms: u64) {
-        let mut codec = LinkCodec::new(chunk as usize);
-        let hello = Hello { max_write: max_write(chunk), ..self.hello.clone() };
-        for data in codec.split(&Packet::Hello(hello)) {
-            self.out.push((0, Chunk { link, data }));
-        }
-        self.links.insert(link, LinkState::new(codec));
+    pub fn link_up(&mut self, link: u32, chunk: u32, shared: bool, now_ms: u64) {
         self.now = now_ms;
-        self.node.link_up(link, now_ms);
-        // neuer Nachbar: Gruppen-Stand bald senden (Fehlendes kommt so nach)
-        self.groups.nudge(now_ms);
+        // erst vorstellen; Nachrichten laufen, sobald feststeht, wer da ist ([Self::met])
+        self.links.insert(link, LinkState::new(LinkCodec::new(chunk as usize), now_ms));
+        if shared {
+            if let Some(l) = self.links.get_mut(&link) {
+                l.up = true;
+            }
+            self.node.link_up(link, now_ms);
+            self.groups.nudge(now_ms);
+        } else {
+            self.greet(link);
+        }
+        self.pump();
+    }
+
+    /// Gegenseite steht fest (oder hat ein neues Profil): Verbindung frei geben und
+    /// der App melden.
+    fn met(&mut self, link: LinkId) {
+        let Some(l) = self.links.get_mut(&link) else { return };
+        let Some((h, trust)) = l.intro.known() else { return };
+        let trust = match trust {
+            Trust::Proved => 0u8,
+            Trust::Unproved => 1,
+            Trust::Outdated => 2,
+        };
+        let now = self.now;
+        let told = Some((h.key, h.name.clone(), h.logo.to_bytes(), trust));
+        if l.told != told {
+            let mut e = RadioEvent::new(RadioEventKind::Neighbor);
+            e.link = link;
+            e.key = hex(&h.key.0);
+            e.handle = h.key.handle(&h.name);
+            e.fingerprint = h.key.fingerprint();
+            e.logo_style = h.logo.style;
+            e.logo_variant = h.logo.variant;
+            e.name = h.name.clone();
+            e.trust = trust;
+            self.events.push(e);
+            l.told = told;
+        }
+        self.net.dirty = true;
+        if !l.up {
+            l.up = true;
+            if trust == 2 {
+                self.node.link_up_old(link, now);
+            } else {
+                self.node.link_up(link, now);
+            }
+            // neuer Nachbar: Gruppen-Stand bald senden (Fehlendes kommt so nach)
+            self.groups.nudge(now);
+        }
         self.pump();
     }
 
@@ -737,11 +970,8 @@ impl Radio {
             let grew = chunk as usize > l.codec.chunk();
             l.codec.set_chunk(chunk as usize);
             // groessere Pakete ausgehandelt: der Gegenseite sagen (HELLO neu)
-            if grew && max_write(chunk) > 0 {
-                let hello = Hello { max_write: max_write(chunk), ..self.hello.clone() };
-                for data in l.codec.split(&Packet::Hello(hello)) {
-                    self.out.push((0, Chunk { link, data }));
-                }
+            if grew && max_write(chunk) > 0 && !l.shared() {
+                self.greet(link);
             }
         }
     }
@@ -759,10 +989,11 @@ impl Radio {
             self.node.link_down(link);
             let mut e = RadioEvent::new(RadioEventKind::NeighborGone);
             e.link = link;
-            if let Some(h) = l.peer {
-                e.key = hex(&h.key.0);
-                e.name = h.name;
+            if let Some((key, name, ..)) = l.told {
+                e.key = hex(&key.0);
+                e.name = name;
             }
+            self.net.dirty = true;
             self.events.push(e);
         }
     }
@@ -786,18 +1017,30 @@ impl Radio {
                 if h.max_write as usize > l.codec.chunk() {
                     l.codec.set_chunk(h.max_write as usize);
                 }
-                let mut e = RadioEvent::new(RadioEventKind::Neighbor);
-                e.link = link;
-                e.key = hex(&h.key.0);
-                e.handle = h.key.handle(&h.name);
-                e.fingerprint = h.key.fingerprint();
-                e.logo_style = h.logo.style;
-                e.logo_variant = h.logo.variant;
-                e.name = h.name.clone();
-                l.peer = Some(h);
-                self.events.push(e);
+                // schon bekannt und noch einmal dasselbe: ihr fehlt mein Nachweis
+                let again = l.up && l.intro.peer() == Some(&h);
+                let me = self.node.identity();
+                let first = l.intro.on_hello(me, h.clone());
+                let answer = first.or_else(|| if again { l.intro.prove_again(me) } else { None });
+                for data in answer.iter().flat_map(|p| l.codec.split(p)) {
+                    self.out.push((0, Chunk { link, data }));
+                }
+                self.met(link);
             }
-            Some(Ok(Packet::Frame(f))) => {
+            Some(Ok(Packet::Proof(sig))) if l.intro.on_proof(&self.hello.key, &sig) => self.met(link),
+            Some(Ok(Packet::NetTags(tags))) if l.proved() => {
+                l.wants = tags;
+                self.net.dirty = true;
+            }
+            Some(Ok(p @ (Packet::Frame(_) | Packet::NetFrame(..)))) if l.up => {
+                let f = match p {
+                    Packet::NetFrame(tag, f) => {
+                        self.net_note(&f, tag);
+                        f
+                    }
+                    Packet::Frame(f) => f,
+                    _ => return,
+                };
                 let rx = RxInfo { rssi, snr_q: 20, transport: 0 };
                 let _ = self.node.on_frame(link, &f, rx, now_ms);
                 self.pump();
@@ -812,6 +1055,19 @@ impl Radio {
         }
     }
 
+    /// Marke zu einer Nachricht merken, die ein Nachbar mitgegeben hat.
+    fn net_note(&mut self, frame: &[u8], tag: [u8; 8]) {
+        let Ok((h, _)) = Header::decode(frame) else { return };
+        if self.net.of.insert(h.msg_id, tag).is_none() {
+            self.net.of_order.push_back(h.msg_id);
+            if self.net.of_order.len() > NET_OF_MAX {
+                if let Some(old) = self.net.of_order.pop_front() {
+                    self.net.of.remove(&old);
+                }
+            }
+        }
+    }
+
     /// Wann [`Radio::tick`] das naechste Mal etwas zu tun hat (ms). Bis dahin
     /// darf die App schlafen, solange keine Daten kommen.
     #[frb(sync)]
@@ -822,7 +1078,15 @@ impl Radio {
             if l.rx_bytes >= RATE_MIN_BYTES {
                 due = due.min(l.rx_last + RATE_GAP_MS + 1);
             }
+            if !l.up && l.asked < ASK_MAX {
+                due = due.min(l.ask_at);
+            }
         }
+        if self.net.dirty {
+            due = now_ms;
+        }
+        // volle Stunde: neuer Werbe-Name, um Mitternacht (UTC) neue Marken
+        due = due.min((now_ms / HOUR_MS + 1) * HOUR_MS);
         // hoechstens eine Stunde voraus (die App wacht ohnehin frueher auf)
         due.clamp(now_ms, now_ms + 3_600_000)
     }
@@ -840,6 +1104,17 @@ impl Radio {
             }
         }
         self.now = now_ms;
+        let mut ask = vec![];
+        for (&link, l) in self.links.iter_mut() {
+            if !l.up && l.asked < ASK_MAX && now_ms >= l.ask_at {
+                l.asked += 1;
+                l.ask_at = now_ms + (ASK_MS << l.asked);
+                ask.push(link);
+            }
+        }
+        for link in ask {
+            self.greet(link);
+        }
         self.node.tick(now_ms);
         // unsichtbar: kein Stand (er waere eine Lesebestaetigung), kein Nachreichen
         if self.protect < 2 {
@@ -847,10 +1122,12 @@ impl Radio {
         }
         self.sync_channels(false);
         self.pump();
+        self.refresh_tags();
     }
 
     #[frb(sync)]
     pub fn send_text(&mut self, to: String, text: String, now_ms: u64) -> anyhow::Result<SendInfo> {
+        self.now = now_ms;
         let k = peer_key(&to)?;
         let (raw, packed) = og_core::pack::sizes(&text);
         let c = Content::Text(text);
@@ -861,36 +1138,37 @@ impl Radio {
             msg_id: u32::from_be_bytes(id),
             text_bytes: raw as u32,
             packed_bytes: packed as u32,
-            wire_bytes: (28 + body) as u32,
+            wire_bytes: wire_size(body),
         })
     }
 
     /// Sticker aus dem eingebauten Katalog: 1 Byte Inhalt.
     #[frb(sync)]
     pub fn send_sticker(&mut self, to: String, sticker: u8, now_ms: u64) -> anyhow::Result<SendInfo> {
+        self.now = now_ms;
         let k = peer_key(&to)?;
         let c = Content::Sticker(sticker);
         let body = c.encode().len();
         let id = self.node.send(&k, &c, now_ms).map_err(|e| anyhow::anyhow!("{e:?}"))?;
         self.pump();
-        Ok(SendInfo { msg_id: u32::from_be_bytes(id), text_bytes: 0, packed_bytes: 1, wire_bytes: (28 + body) as u32 })
+        Ok(SendInfo { msg_id: u32::from_be_bytes(id), text_bytes: 0, packed_bytes: 1, wire_bytes: wire_size(body) })
     }
 
     /// Beliebiger Inhalt (Umfrage, Position, Foto, Sprache ...). Grosse Inhalte
     /// werden im Kern automatisch in Fragmente geteilt.
     #[frb(sync)]
     pub fn send(&mut self, to: String, payload: Payload, now_ms: u64) -> anyhow::Result<SendInfo> {
+        self.now = now_ms;
         let k = peer_key(&to)?;
         let c = ct::to_content(&payload)?;
         let body = c.encode().len();
         let id = self.node.send(&k, &c, now_ms).map_err(|e| anyhow::anyhow!("{e:?}"))?;
         self.pump();
-        let frames = (28 + body).div_ceil(og_core::wire::MAX_FRAME) as u32;
         Ok(SendInfo {
             msg_id: u32::from_be_bytes(id),
             text_bytes: 0,
             packed_bytes: body as u32,
-            wire_bytes: (28 + body) as u32 + frames.saturating_sub(1) * 16,
+            wire_bytes: wire_size(body),
         })
     }
 
@@ -908,6 +1186,7 @@ impl Radio {
         name: String,
         now_ms: u64,
     ) -> anyhow::Result<u32> {
+        self.now = now_ms;
         let pos = if with_position {
             anyhow::ensure!((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon), "koordinate ungueltig");
             Some(Position::from_degrees(lat, lon, 1000.0, 0))
@@ -922,6 +1201,7 @@ impl Radio {
     /// Personensuche (mind. 2 Zeichen).
     #[frb(sync)]
     pub fn send_seek(&mut self, query: String, now_ms: u64) -> anyhow::Result<u32> {
+        self.now = now_ms;
         let id = self.node.send_seek(&query, now_ms).map_err(|e| anyhow::anyhow!("{e:?}"))?;
         self.pump();
         Ok(u32::from_be_bytes(id))
@@ -936,6 +1216,7 @@ impl Radio {
     /// Retter: Person mit diesem Schluessel (Hex) als gefunden melden.
     #[frb(sync)]
     pub fn send_found(&mut self, key: String, now_ms: u64) -> anyhow::Result<u32> {
+        self.now = now_ms;
         let k = unhex32(&key).ok_or_else(|| anyhow::anyhow!("schluessel ungueltig"))?;
         let id = self.node.send_found(PublicId(k), now_ms);
         self.pump();
@@ -955,6 +1236,7 @@ impl Radio {
     /// Punkt auf die Lagekarte setzen. Liefert die Punkt-ID.
     #[frb(sync)]
     pub fn send_mark(&mut self, kind: u8, lat: f64, lon: f64, now_ms: u64) -> anyhow::Result<u32> {
+        self.now = now_ms;
         anyhow::ensure!((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon), "koordinate ungueltig");
         let id = self
             .node
@@ -967,6 +1249,7 @@ impl Radio {
     /// "stimmt" / "stimmt nicht mehr" zu einem Punkt.
     #[frb(sync)]
     pub fn vote(&mut self, mark: u32, yes: bool, now_ms: u64) -> anyhow::Result<()> {
+        self.now = now_ms;
         self.node.vote(mark.to_be_bytes(), yes, now_ms).map_err(|e| anyhow::anyhow!("{e:?}"))?;
         self.pump();
         Ok(())
@@ -988,8 +1271,11 @@ impl Radio {
         battery: Option<u8>,
         now_ms: u64,
     ) -> anyhow::Result<u32> {
+        self.now = now_ms;
         anyhow::ensure!((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon), "koordinate ungueltig");
         let id = self.node.send_sos(Position::from_degrees(lat, lon, acc_m, 0), code, battery, now_ms);
+        // Unbekannte duerfen jetzt antworten: auf meine offene Marke hoeren
+        self.net.dirty = true;
         self.pump();
         Ok(u32::from_be_bytes(id))
     }
@@ -1041,6 +1327,7 @@ impl Radio {
         lon: Option<f64>,
         now_ms: u64,
     ) -> anyhow::Result<u32> {
+        self.now = now_ms;
         let k = unhex32(&sos_key).ok_or_else(|| anyhow::anyhow!("schluessel ungueltig"))?;
         let pos = match (lat, lon) {
             (Some(a), Some(o)) if (-90.0..=90.0).contains(&a) && (-180.0..=180.0).contains(&o) => {
@@ -1060,11 +1347,13 @@ impl Radio {
     pub fn sos_contact(&mut self, key: String) -> anyhow::Result<()> {
         let k = unhex32(&key).ok_or_else(|| anyhow::anyhow!("schluessel ungueltig"))?;
         self.node.sos_contact(PublicId(k));
+        self.net.dirty = true;
         Ok(())
     }
 
     #[frb(sync)]
     pub fn mark_read(&mut self, msg_id: u32, now_ms: u64) {
+        self.now = now_ms;
         self.node.mark_read(msg_id.to_be_bytes(), now_ms);
         self.pump();
     }
@@ -1138,13 +1427,14 @@ impl Radio {
     /// Einladung als 1:1-Nachricht an einen Kontakt (jedes Mitglied darf einladen).
     #[frb(sync)]
     pub fn group_invite(&mut self, group: String, to: String, now_ms: u64) -> anyhow::Result<SendInfo> {
+        self.now = now_ms;
         let k = peer_key(&to)?;
         let inv = self.groups.invite(&group_id(&group)?).map_err(|e| anyhow::anyhow!("{e:?}"))?;
         let c = Content::Invite(inv.encode());
         let body = c.encode().len();
         let id = self.node.send(&k, &c, now_ms).map_err(|e| anyhow::anyhow!("{e:?}"))?;
         self.pump();
-        Ok(SendInfo { msg_id: u32::from_be_bytes(id), text_bytes: 0, packed_bytes: body as u32, wire_bytes: (28 + body) as u32 })
+        Ok(SendInfo { msg_id: u32::from_be_bytes(id), text_bytes: 0, packed_bytes: body as u32, wire_bytes: wire_size(body) })
     }
 
     /// Einladung annehmen (`data` aus [PayloadKind::Invite]). Liefert die ID.
@@ -1279,8 +1569,21 @@ impl Radio {
     }
 
     fn emit(&mut self, link: LinkId, frame: &[u8]) {
-        if let Some(l) = self.links.get_mut(&link) {
-            for data in l.codec.split(&Packet::Frame(frame.to_vec())) {
+        if !self.node.understands(link, frame) {
+            return;
+        }
+        // ohne eigenes Internet: die Marke mitgeben, dann kann es der Naechste, der
+        // welches hat, dort ablegen (er kann sie nicht selbst berechnen)
+        let tag = match Header::decode(frame) {
+            Ok((h, _)) if !self.net.up && self.protect == 0 => self.tags_of(&h).first().copied(),
+            _ => None,
+        };
+        if let Some(l) = self.links.get_mut(&link).filter(|l| l.up) {
+            let p = match tag.filter(|_| l.proved()) {
+                Some(t) => Packet::NetFrame(t, frame.to_vec()),
+                None => Packet::Frame(frame.to_vec()),
+            };
+            for data in l.codec.split(&p) {
                 self.out.push((frame[1] >> 6, Chunk { link, data }));
             }
         }
@@ -1339,6 +1642,7 @@ impl Radio {
     fn sync_channels(&mut self, force: bool) {
         let day = og_core::crypto::epoch_day(self.now);
         if force || day != self.chan_day {
+            self.net.dirty = true;
             self.chan_day = day;
             self.node.set_channels(self.groups.channels(self.now));
         }
@@ -1448,6 +1752,7 @@ impl Radio {
                     e
                 }
                 Event::SosContact { key } => {
+                    self.net.dirty = true;
                     let mut e = RadioEvent::new(RadioEventKind::SosContact);
                     e.key = hex(&key.0);
                     e
@@ -1507,8 +1812,8 @@ mod tests {
             let (la, lb) = (100 + b as u32, 100 + a as u32);
             self.wires.push(((a, la), (b, lb)));
             let now = self.now;
-            self.r[a].link_up(la, self.chunk, now);
-            self.r[b].link_up(lb, self.chunk, now);
+            self.r[a].link_up(la, self.chunk, false, now);
+            self.r[b].link_up(lb, self.chunk, false, now);
         }
         fn run(&mut self, ms: u64) -> Vec<Vec<RadioEvent>> {
             let mut ev = vec![vec![]; self.r.len()];
@@ -1540,6 +1845,7 @@ mod tests {
         /// Relay: Ereignisse einsammeln und an alle verteilen, die die Marke abonnieren.
         fn net_round(&mut self) {
             let now_s = self.now / 1000;
+            let now = self.now;
             for r in &mut self.r {
                 for e in r.net_take(now_s) {
                     assert!(e.starts_with(r#"["EVENT","#));
@@ -1550,7 +1856,7 @@ mod tests {
                 if !self.r[i].net_is_up() {
                     continue;
                 }
-                let tags = self.r[i].net_tags(now_s);
+                let tags = self.r[i].net_tags(now);
                 for (k, (x, r, c)) in self.relay.clone().into_iter().enumerate() {
                     if tags.contains(&x) && self.got[i].insert(k) {
                         let now = self.now;
@@ -1793,6 +2099,128 @@ mod tests {
     }
 
     #[test]
+    fn the_relay_sees_a_different_tag_for_every_pair_and_day() {
+        let mut air = Air::new(&["anna", "ben", "cara"], 244);
+        contacts(&mut air, &[(0, 1), (0, 2), (1, 2)]);
+        let now = air.now;
+        for r in &mut air.r {
+            r.net_up(now);
+        }
+        let k: Vec<_> = air.r.iter().map(|r| r.key()).collect();
+        let mut days: Vec<std::collections::BTreeSet<String>> = vec![];
+        for _ in 0..2 {
+            air.relay.clear();
+            air.got.iter_mut().for_each(|g| g.clear());
+            for (a, b) in [(0, 1), (0, 2), (1, 2), (2, 0)] {
+                let now = air.now;
+                air.r[a].send_text(k[b].clone(), format!("{a}{b}"), now).unwrap();
+            }
+            let ev = air.run(3000);
+            let got: Vec<usize> =
+                ev.iter().map(|e| e.iter().filter(|e| e.kind == RadioEventKind::Message).count()).collect();
+            assert_eq!(got, [1, 1, 2]);
+            // 4 richtungen mit nachrichten, dazu quittungen auf den gegenrichtungen
+            let tags: std::collections::BTreeSet<_> = air.relay.iter().map(|(x, _, _)| x.clone()).collect();
+            assert_eq!(tags.len(), 6, "je paar und richtung eine marke");
+            // die alte, aus der knoten-id ausrechenbare marke kommt nicht mehr vor
+            days.push(tags);
+            air.now += DAY_MS;
+        }
+        assert!(days[0].is_disjoint(&days[1]));
+        // niemand sonst kann sie abonnieren: caras abo enthaelt nichts von anna <-> ben
+        let now = air.now;
+        let (a, b, c) = (air.r[0].net_tags(now), air.r[1].net_tags(now), air.r[2].net_tags(now));
+        assert!(a.iter().all(|t| !b.contains(t) && !c.contains(t)));
+        assert_eq!((a.len(), b.len(), c.len()), (4, 4, 4), "zwei kontakte, heute und gestern");
+    }
+
+    #[test]
+    fn bridge_over_two_hops_and_never_without_a_tag() {
+        // anna (internet) ... relay ... dora (internet) -- ben -- cara (beide ohne)
+        let mut air = Air::new(&["anna", "ben", "cara", "dora"], 244);
+        contacts(&mut air, &[(0, 2)]);
+        air.connect(3, 1);
+        air.connect(1, 2);
+        let now = air.now;
+        air.r[0].net_up(now);
+        air.r[3].net_up(now);
+        air.run(500);
+        let (ka, now) = (air.r[0].key(), air.now);
+        air.r[2].send_text(ka.clone(), "bin im keller".into(), now).unwrap();
+        let ev = air.run(6000);
+        assert!(ev[0].iter().any(|e| e.kind == RadioEventKind::Message && e.text == "bin im keller"));
+        // die quittung findet den weg zurueck (antwort-marke der bruecke)
+        assert!(ev[2].iter().any(|e| e.kind == RadioEventKind::Delivered));
+        // kam sie ohne marke an (z. B. ueber lora), geht sie nicht ins internet
+        let n = air.relay.len();
+        let mut fremd = radio(9, "fremd");
+        fremd.add_contact(ka).unwrap();
+        let to = peer_key(&air.r[0].key()).unwrap();
+        fremd.node.send(&to, &Content::Text("ohne marke".into()), air.now).unwrap();
+        let f = fremd.node.take_actions().into_iter().find_map(|a| match a {
+            Action::Broadcast { frame, .. } => Some(frame),
+            _ => None,
+        });
+        let now = air.now;
+        air.r[3].link_up(55, 180, false, now);
+        say(&mut air.r[3], 55, &Packet::Hello(Hello { proto: link::PROTO, nonce: None, ..hello_of(8, "lora") }), now);
+        say(&mut air.r[3], 55, &Packet::Frame(f.unwrap()), now);
+        air.run(2000);
+        assert_eq!(air.relay.len(), n);
+    }
+
+    #[test]
+    fn answer_to_an_sos_over_the_internet_without_being_contacts() {
+        let mut air = Air::new(&["anna", "helfer"], 244);
+        let now = air.now;
+        for r in &mut air.r {
+            r.net_area(50.11, 8.68);
+            r.net_up(now);
+        }
+        air.r[0].send_sos(50.11, 8.68, 20.0, 1, None, now).unwrap();
+        let ev = air.run(3000);
+        let sos = ev[1].iter().find(|e| e.kind == RadioEventKind::Sos).expect("notruf");
+        assert!(ev[0].iter().any(|e| e.kind == RadioEventKind::SosHelp), "gehoert kommt zurueck");
+        air.r[1].sos_contact(sos.key.clone()).unwrap();
+        let now = air.now;
+        air.r[1].send_text(sos.key.clone(), "wir sind unterwegs".into(), now).unwrap();
+        let ev = air.run(3000);
+        assert!(ev[0].iter().any(|e| e.kind == RadioEventKind::Message && e.text == "wir sind unterwegs"));
+        assert!(ev[1].iter().any(|e| e.kind == RadioEventKind::Delivered));
+        let (kh, now) = (air.r[1].key(), air.now);
+        air.r[0].send_text(kh, "danke".into(), now).unwrap();
+        let ev = air.run(3000);
+        assert!(ev[1].iter().any(|e| e.kind == RadioEventKind::Message && e.text == "danke"));
+    }
+
+    #[test]
+    fn neighbours_get_my_tags_only_while_they_have_internet_and_i_do_not() {
+        let mut air = Air::new(&["ich", "anna"], 244);
+        contacts(&mut air, &[(0, 1)]);
+        air.connect(0, 1);
+        air.run(500);
+        let wants = |air: &Air| air.r[1].links[&100].wants.len();
+        assert_eq!(wants(&air), 0);
+        let now = air.now;
+        let rev = air.r[1].net_rev();
+        air.r[1].net_up(now);
+        air.run(500);
+        assert_eq!(wants(&air), 2);
+        assert_ne!(air.r[1].net_rev(), rev, "abo erneuern");
+        let now = air.now;
+        air.r[0].net_up(now);
+        air.run(500);
+        assert_eq!(wants(&air), 0);
+        air.r[0].net_down();
+        air.run(500);
+        assert_eq!(wants(&air), 2);
+        // leise: auch nicht ueber andere ins internet
+        air.r[0].set_protect(1);
+        air.run(500);
+        assert_eq!(wants(&air), 0);
+    }
+
+    #[test]
     fn sos_reaches_the_area_over_the_internet() {
         let mut air = Air::new(&["anna", "nachbar", "weit weg"], 244);
         let now = air.now;
@@ -1829,8 +2257,8 @@ mod tests {
         let mut air = Air::new(&["browser", "handy"], 20);
         air.wires.push(((0, 101), (1, 100)));
         let now = air.now;
-        air.r[0].link_up(101, 20, now); // Browser: kennt die Paketgroesse nicht
-        air.r[1].link_up(100, 244, now); // Handy: ausgehandelt
+        air.r[0].link_up(101, 20, false, now); // Browser: kennt die Paketgroesse nicht
+        air.r[1].link_up(100, 244, false, now); // Handy: ausgehandelt
         air.run(300);
         assert_eq!(air.r[0].links[&101].codec.chunk(), 244);
         assert_eq!(air.r[1].links[&100].codec.chunk(), 244);
@@ -1878,13 +2306,148 @@ mod tests {
         assert_eq!(e.msg_id, 23 | 2 << 8 | 5 << 16);
     }
 
+    /// HELLO von Hand, wie eine fremde oder aeltere Gegenseite es schickt.
+    fn say(r: &mut Radio, link: u32, p: &Packet, now: u64) {
+        for c in LinkCodec::new(180).split(p) {
+            r.on_chunk(link, c, now);
+        }
+    }
+
+    fn hello_of(seed: u8, name: &str) -> Hello {
+        Hello { proto: 1, ..radio(seed, name).hello }
+    }
+
+    fn sent(r: &mut Radio) -> Vec<Packet> {
+        let mut c = LinkCodec::new(180);
+        r.take_chunks().iter().filter_map(|d| c.push(&d.data)).map(|p| p.unwrap()).collect()
+    }
+
+    #[test]
+    fn a_stranger_cannot_pass_as_a_contact() {
+        let t = 1_796_601_600_000;
+        let mut ich = radio(1, "ich");
+        ich.add_contact(radio(2, "anna").key()).unwrap();
+        ich.link_up(7, 180, false, t);
+        // annas schluessel, anderer name, aber keine passende unterschrift
+        let h = Hello { proto: link::PROTO, nonce: Some([9; 8]), ..hello_of(2, "betrueger") };
+        say(&mut ich, 7, &Packet::Hello(h.clone()), t);
+        let eve = Identity::from_secret([66; 32]);
+        for p in [eve.sign(b"og/2/hello"), [0; 64]] {
+            say(&mut ich, 7, &Packet::Proof(p), t);
+        }
+        assert!(ich.take_events().is_empty(), "nicht einmal angezeigt");
+        // und bekommt auch keine nachrichten
+        ich.send_text(radio(2, "anna").key(), "geheim".into(), t).unwrap();
+        ich.tick(t + 50);
+        assert!(sent(&mut ich).iter().all(|p| matches!(p, Packet::Hello(_) | Packet::Proof(_))));
+        // ohne nachweis (wie ein lora-modul): sichtbar, aber gekennzeichnet
+        ich.link_up(8, 180, false, t);
+        say(&mut ich, 8, &Packet::Hello(Hello { nonce: None, ..h }), t);
+        assert_eq!(ich.take_events()[0].trust, 1);
+    }
+
+    #[test]
+    fn an_older_version_is_named_and_gets_only_emergencies() {
+        let t = 1_796_601_600_000;
+        let mut ich = radio(1, "ich");
+        let anna = radio(2, "anna").key();
+        ich.add_contact(anna.clone()).unwrap();
+        ich.link_up(7, 180, false, t);
+        say(&mut ich, 7, &Packet::Hello(hello_of(2, "anna")), t);
+        let ev = ich.take_events();
+        assert_eq!((ev[0].kind, ev[0].trust, ev[0].key.clone()), (RadioEventKind::Neighbor, 2, anna.clone()));
+        sent(&mut ich);
+        ich.send_text(anna, "hallo".into(), t).unwrap();
+        ich.send_sos(50.0, 8.0, 10.0, 1, None, t).unwrap();
+        ich.tick(t + 50);
+        let kinds: Vec<_> = sent(&mut ich)
+            .iter()
+            .filter_map(|p| match p {
+                Packet::Frame(f) => Some(Header::decode(f).unwrap().0.kind),
+                _ => None,
+            })
+            .collect();
+        assert!(kinds.contains(&Kind::Sos) && !kinds.contains(&Kind::Data), "{kinds:?}");
+        assert!(ich.take_events().iter().all(|e| e.kind != RadioEventKind::Handed), "nicht als unterwegs anzeigen");
+    }
+
+    #[test]
+    fn a_shared_channel_needs_no_introduction() {
+        let t = 1_796_601_600_000;
+        let (mut a, mut b) = (radio(1, "a"), radio(2, "b"));
+        a.add_contact(b.key()).unwrap();
+        b.add_contact(a.key()).unwrap();
+        a.link_up(7, 232, true, t);
+        b.link_up(7, 232, true, t);
+        a.set_profile("anna".into(), 1, 1);
+        a.set_chunk(7, 240);
+        a.net_up(t);
+        a.net_down();
+        a.send_text(b.key(), "hallo".into(), t).unwrap();
+        a.tick(t + 50);
+        for c in a.take_chunks() {
+            assert_eq!(c.data[1], 0x02, "nur Rahmen, ohne Marke");
+            b.on_chunk(7, c.data, t + 60);
+        }
+        assert!(b.take_events().iter().any(|e| e.kind == RadioEventKind::Message));
+    }
+
+    #[test]
+    fn a_lost_introduction_is_repeated() {
+        let t = 1_796_601_600_000;
+        for lost in 1..4 {
+            let mut air = Air::new(&["ich", "anna"], 244);
+            air.connect(0, 1);
+            // bit 0: mein HELLO geht verloren, bit 1: ihres
+            for i in 0..2 {
+                if lost >> i & 1 == 1 {
+                    air.r[i].take_chunks();
+                }
+            }
+            let ev = air.run(7_000);
+            for (i, e) in ev.iter().enumerate() {
+                assert_eq!(e.iter().filter(|e| e.kind == RadioEventKind::Neighbor).count(), 1, "{lost}/{i}");
+            }
+        }
+        // ihr nachweis geht verloren: sie kennt mich, ich sie nicht
+        let mut air = Air::new(&["ich", "anna"], 244);
+        air.connect(0, 1);
+        let (a, b) = (sent(&mut air.r[0]), sent(&mut air.r[1]));
+        say(&mut air.r[0], 101, &b[0], t);
+        say(&mut air.r[1], 100, &a[0], t);
+        sent(&mut air.r[1]); // weg
+        let ev = air.run(7_000);
+        for e in &ev {
+            assert!(e.iter().any(|e| e.kind == RadioEventKind::Neighbor && e.trust == 0));
+        }
+        // niemand antwortet: irgendwann ist Ruhe
+        let mut r = radio(1, "ich");
+        r.link_up(7, 180, false, t);
+        for k in 0..600 {
+            r.tick(t + k * 1000);
+        }
+        assert_eq!(sent(&mut r).len(), 1 + ASK_MAX as usize);
+    }
+
+    #[test]
+    fn a_new_name_reaches_the_neighbours_with_proof() {
+        let mut air = Air::new(&["ich", "anna"], 100);
+        air.connect(0, 1);
+        air.run(500);
+        air.r[1].set_profile("anna w".into(), 3, 7);
+        let ev = air.run(500);
+        let n: Vec<_> = ev[0].iter().filter(|e| e.kind == RadioEventKind::Neighbor).collect();
+        assert_eq!(n.len(), 1);
+        assert_eq!((n[0].name.as_str(), n[0].logo_style, n[0].trust), ("anna w", 3, 0));
+    }
+
     #[test]
     fn hello_shows_neighbor() {
         let mut air = Air::new(&["ich", "anna"], 20);
         air.connect(0, 1);
         let ev = air.run(200);
         let n = ev[0].iter().find(|e| e.kind == RadioEventKind::Neighbor).expect("hello");
-        assert_eq!(n.name, "anna");
+        assert_eq!((n.name.as_str(), n.trust), ("anna", 0));
         assert_eq!(n.key, air.r[1].key());
         assert!(n.handle.starts_with("anna#"));
         assert_eq!(n.logo_style, 6);
@@ -2002,15 +2565,34 @@ mod tests {
         assert!(r.send_text("00".repeat(32), "x".into(), 0).is_err() || r.add_contact("00".repeat(32)).is_err());
         assert!(Radio::new(vec![1; 5], "x".into(), 0, 0).is_err());
         assert_eq!(new_secret().len(), 32);
-        let a = radio(1, "a");
-        let b = radio(2, "b");
-        assert!(a.should_connect(b.adv_name()) ^ b.should_connect(a.adv_name()));
-        // verschuettet: name in grossbuchstaben, der andere verbindet immer
-        let mut a = a;
+    }
+
+    #[test]
+    fn the_advertised_name_changes_every_hour_except_when_buried() {
+        let (mut a, mut b) = (radio(1, "a"), radio(2, "b"));
+        let t = 1_796_601_600_000 / HOUR_MS * HOUR_MS;
+        let mut names = std::collections::BTreeSet::new();
+        for h in 0..48 {
+            let (na, nb) = (a.adv_name(t + h * HOUR_MS), b.adv_name(t + h * HOUR_MS));
+            assert_eq!(na, a.adv_name(t + h * HOUR_MS + HOUR_MS - 1), "innerhalb der stunde gleich");
+            assert!(na < "og80".into() && na.starts_with("og"), "ff vorn gehoert lora-modulen");
+            // genau einer von beiden baut auf
+            assert!(a.should_connect(nb.clone()) ^ b.should_connect(na.clone()));
+            names.insert(na);
+        }
+        assert!(names.len() >= 47, "{names:?}");
+        let id = a.node.node_id().0;
+        assert!(!names.contains(&link::adv_name(id)));
+        // rechtzeitig aufwachen
+        assert!(a.next_due(t + 5) <= t + HOUR_MS);
+        // verschuettet: fest, in grossbuchstaben, der andere verbindet immer
         a.set_buried(true);
-        assert_eq!(a.adv_name(), a.adv_name().to_uppercase());
-        assert!(b.should_connect(a.adv_name()));
-        assert!(!a.should_connect(b.adv_name()));
+        let fixed = a.adv_name(t);
+        assert_eq!(fixed, a.adv_name(t + 5 * HOUR_MS));
+        assert_eq!(Some(fixed.clone()), buried_adv_name(a.key()));
+        assert!(b.should_connect(fixed));
+        let nb = b.adv_name(t);
+        assert!(!a.should_connect(nb));
     }
 }
 
@@ -2020,7 +2602,7 @@ pub struct SendInfo {
     pub msg_id: u32,
     pub text_bytes: u32,
     pub packed_bytes: u32,
-    /// Bytes auf der Luft inkl. Kopf, Hinweis, Tag.
+    /// Bytes auf der Luft inkl. Kopf, Schloss, Tag.
     pub wire_bytes: u32,
 }
 

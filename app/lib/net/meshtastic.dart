@@ -269,6 +269,7 @@ class MeshtasticTransport implements BleTransport {
 
   // Rahmenarten (og-core wire.rs), die ueber Meshtastic duerfen.
   static const kindData = 0, kindAck = 1, kindSos = 6, kindSafe = 10, kindSeek = 11, kindFound = 12, kindSosHelp = 15;
+  static const _kindsV2 = {kindData, kindAck, 9 /* Stueck */, 14 /* Stimme */};
   static const allowed = {kindData, kindAck, kindSos, kindSafe, kindSeek, kindFound, kindSosHelp};
 
   /// Nachrichten nur, wenn kurz (Rahmen in Bytes).
@@ -314,8 +315,9 @@ class MeshtasticTransport implements BleTransport {
     if (c.length < 12 || c.length > chunk) return null;
     if (c[0] & 0x80 == 0) return null; // nur Pakete aus genau einem Stueck
     if (c[1] != 0x02) return null; // nur Rahmen, kein HELLO
-    if (c[2] >> 4 != 1) return null; // Version 1
-    return c[2] & 0x0f;
+    // Version je Art (og-core wire::Kind::version): Nachrichten, Quittungen und Stimmen 2, der Rest 1
+    final k = c[2] & 0x0f;
+    return c[2] >> 4 == (_kindsV2.contains(k) ? 2 : 1) ? k : null;
   }
 
   /// Darf dieses Stueck raus? (Art, Groesse)

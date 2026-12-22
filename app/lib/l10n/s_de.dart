@@ -668,7 +668,7 @@ class SDe implements S {
   @override
   String markSent(String k) => '„$k“ gesendet';
   @override
-  String markInfo(int yes, int no, String ago) => 'Von $yes bestätigt${no > 0 ? ' · $no: stimmt nicht mehr' : ''} · Zuletzt $ago';
+  String markInfo(int yes, int no, String ago, int known) => 'Von $yes bestätigt${known > 0 ? ' · $known ${known == 1 ? 'Kontakt' : 'Kontakte'}' : ''}${no > 0 ? ' · $no: stimmt nicht mehr' : ''} · Zuletzt $ago';
   @override
   String markLeft(String d) => 'Gilt noch $d';
   @override
@@ -1190,6 +1190,8 @@ class SDe implements S {
   String get radioModule => 'External Radio Module';
   @override
   String get noModule => 'Kein LoRa-Modul verbunden';
+  @override
+  String get outdated => 'Ältere Version, bitte aktualisieren';
   @override
   String loraRows(int air, int queued, int held) => 'Sendezeit: $air % genutzt\nWarteschlange: $queued Pkt\nAufbewahrt: $held Pkt';
   @override

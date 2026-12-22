@@ -48,6 +48,8 @@ GitHub rebuilds both files automatically on every change. They are test versions
 4. Open the app, enter a name, allow Bluetooth, location (needed for the Bluetooth scan) and notifications.
 5. Updates: install the new APK the same way. If Android says "App not installed" (different key),
    uninstall the old app first – contacts and chats are lost.
+   **December 2026:** new radio format. Please update all phones and reflash LoRa modules. Old and new versions
+   only understand each other for emergency calls and "I'm safe", not for normal messages.
 
 **iPhone** (without the App Store; Apple only allows this with your own signature)
 1. Install [Sideloadly](https://sideloadly.io) on a PC or Mac (Windows: also iTunes and iCloud from
@@ -238,7 +240,7 @@ Later: radios (UV-K5) and receivers (ATS-20+) as an emergency path, groups.
   Transports:  Bluetooth · Wi-Fi · LoRa · radio
 ```
 
-A message costs **28 bytes of overhead** on air plus content. A typical sentence is 15–40 bytes
+A message costs **34 bytes of overhead** on air plus content. A typical sentence is 15–40 bytes
 after packing. Details are in [`docs/PROTOKOLL.md`](docs/PROTOKOLL.md) (German).
 
 ## For developers

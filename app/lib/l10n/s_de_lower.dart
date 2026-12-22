@@ -670,7 +670,7 @@ class SDeLower implements S {
   @override
   String markSent(String k) => '„$k“ gesendet';
   @override
-  String markInfo(int yes, int no, String ago) => 'von $yes bestätigt${no > 0 ? ' · $no: stimmt nicht mehr' : ''} · zuletzt $ago';
+  String markInfo(int yes, int no, String ago, int known) => 'von $yes bestätigt${known > 0 ? ' · $known ${known == 1 ? 'kontakt' : 'kontakte'}' : ''}${no > 0 ? ' · $no: stimmt nicht mehr' : ''} · zuletzt $ago';
   @override
   String markLeft(String d) => 'gilt noch $d';
   @override
@@ -1192,6 +1192,8 @@ class SDeLower implements S {
   String get radioModule => 'external radio module';
   @override
   String get noModule => 'kein lora-modul verbunden';
+  @override
+  String get outdated => 'ältere version, bitte aktualisieren';
   @override
   String loraRows(int air, int queued, int held) => 'sendezeit: $air % genutzt\nwarteschlange: $queued pkt\naufbewahrt: $held pkt';
   @override

@@ -670,7 +670,7 @@ class SFrLower implements S {
   @override
   String markSent(String k) => '« $k » envoyé';
   @override
-  String markInfo(int yes, int no, String ago) => 'confirmé par $yes${no > 0 ? ' · $no : plus vrai' : ''} · dernier $ago';
+  String markInfo(int yes, int no, String ago, int known) => 'confirmé par $yes${known > 0 ? ' · $known ${known == 1 ? 'contact' : 'contacts'}' : ''}${no > 0 ? ' · $no : plus vrai' : ''} · dernier $ago';
   @override
   String markLeft(String d) => 'valable encore $d';
   @override
@@ -1192,6 +1192,8 @@ class SFrLower implements S {
   String get radioModule => 'external radio module';
   @override
   String get noModule => 'aucun module lora connecté';
+  @override
+  String get outdated => 'version ancienne, mets-la à jour';
   @override
   String loraRows(int air, int queued, int held) => 'temps d’émission : $air %\nfile : $queued paq.\nconservés : $held paq.';
   @override

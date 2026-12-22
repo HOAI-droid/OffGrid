@@ -146,7 +146,7 @@ class _FakeRadio implements MeshtasticRadio {
 Uint8List _chunk(int kind, int len) => Uint8List(len)
   ..[0] = 0x80
   ..[1] = 0x02
-  ..[2] = 0x10 | kind;
+  ..[2] = (const {0, 1, 9, 14}.contains(kind) ? 0x20 : 0x10) | kind;
 
 void main() {
   final have = File(_lib).existsSync();
@@ -184,6 +184,7 @@ void main() {
     expect(MeshtasticTransport.worthy(_chunk(MeshtasticTransport.kindSos, 60)..[0] = 0x05), isFalse, reason: 'mehrteilig');
     expect(MeshtasticTransport.worthy(_chunk(MeshtasticTransport.kindSos, 60)..[1] = 0x01), isFalse, reason: 'hello');
     expect(MeshtasticTransport.worthy(_chunk(MeshtasticTransport.kindSos, 60)..[2] = 0x26), isFalse, reason: 'version');
+    expect(MeshtasticTransport.worthy(_chunk(MeshtasticTransport.kindData, 60)..[2] = 0x10), isFalse, reason: 'altes format');
   });
 
   test('kanal-platz: vorhandener OffGrid-kanal, sonst erster freier', () {

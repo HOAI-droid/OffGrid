@@ -670,7 +670,7 @@ class STr implements S {
   @override
   String markSent(String k) => '"$k" gönderildi';
   @override
-  String markInfo(int yes, int no, String ago) => '$yes kişi doğruladı${no > 0 ? ' · $no: artık doğru değil' : ''} · Son $ago';
+  String markInfo(int yes, int no, String ago, int known) => '$yes kişi doğruladı${known > 0 ? ' · $known tanıdık' : ''}${no > 0 ? ' · $no: artık doğru değil' : ''} · Son $ago';
   @override
   String markLeft(String d) => '$d daha geçerli';
   @override
@@ -1192,6 +1192,8 @@ class STr implements S {
   String get radioModule => 'External Radio Module';
   @override
   String get noModule => 'LoRa modülü bağlı değil';
+  @override
+  String get outdated => 'Eski sürüm, lütfen güncelle';
   @override
   String loraRows(int air, int queued, int held) => 'Yayın süresi: % $air\nKuyruk: $queued pkt\nSaklanan: $held pkt';
   @override

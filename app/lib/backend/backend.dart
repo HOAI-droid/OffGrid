@@ -156,6 +156,7 @@ class Nearby {
     this.rssi = -70,
     this.rate = 0,
     this.lora,
+    this.trust = 0,
   });
   final int link;
   final String key, name, handle, fingerprint;
@@ -166,6 +167,14 @@ class Nearby {
 
   /// Stand eines LoRa-Moduls (meldet es alle 30 s), sonst null.
   final LoraState? lora;
+
+  /// 0 hat sich mit seinem Schluessel ausgewiesen, 1 weist sich nicht aus
+  /// (LoRa-Modul), 2 aeltere Version.
+  final int trust;
+  bool get proved => trust == 0;
+
+  /// Aeltere Version: Notrufe kommen an, normale Nachrichten nicht.
+  bool get outdated => trust == 2;
 
   /// Ein LoRa-Modul (kein Handy): meldet seinen Stand oder heisst "lora-xxxx".
   bool get module => lora != null || name.startsWith('lora-');
@@ -185,6 +194,7 @@ class Nearby {
         rssi: rssi ?? this.rssi,
         rate: rate ?? this.rate,
         lora: lora ?? this.lora,
+        trust: trust,
       );
 
   /// "42 kB/s" bzw. "850 B/s".
@@ -315,11 +325,15 @@ class MapPoint {
     required this.timeS,
     this.yes = 1,
     this.no = 0,
+    this.yesKnown = 0,
     this.mine = -1,
     int? lastYesS,
   }) : lastYesS = lastYesS ?? timeS;
   final int id, kind, timeS, yes, no, lastYesS;
   final double lat, lon;
+
+  /// so viele von [yes] sind Kontakte von mir
+  final int yesKnown;
 
   /// meine Stimme: -1 keine, 0 stimmt nicht mehr, 1 stimmt
   final int mine;

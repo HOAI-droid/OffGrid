@@ -34,11 +34,12 @@ class LiveBackend extends Backend with RustMedia {
   bool _netOn = true, _netMobile = true;
   NetLink _netLink = NetLink.wifi;
   StreamSubscription<NetLink>? _linkSub;
-  DateTime _netTagsAt = DateTime(2000);
-  int _netSeen = 0;
+  /// Name, unter dem Bluetooth gerade wirbt (wechselt zu jeder vollen Stunde).
+  String _adv = '';
 
-  /// Abo-Marken so oft neu berechnen (Tageswechsel, neue Nachbarn kommen sofort).
-  static const netTagsEvery = Duration(minutes: 10);
+  /// Nummer des Internet-Abos ([rs.Radio.netRev]): neue Nachbarn, Kontakte, Gruppen, Tag.
+  int _netRev = -1;
+  int _netSeen = 0;
 
   /// WLAN-Teil von [ble] (dann ein [MultiTransport]), sonst null.
   final WlanTransport? wlan;
@@ -62,6 +63,9 @@ class LiveBackend extends Backend with RustMedia {
   final _up = <int>{};
   bool _askedAgain = false;
   final _attempt = <String, DateTime>{};
+
+  /// Geraete, hinter denen sich jemand zeigte, mit dem ich schon verbunden war: Schluessel.
+  final _same = <String, String>{};
   final _hold = <int, DateTime>{};
   final _held = <rs.Chunk>[];
   final _pending = <MeshEv>[];
@@ -194,7 +198,8 @@ class LiveBackend extends Backend with RustMedia {
       b._pending.add(const MeshEv(EvKind.changed));
       b.onWake?.call();
     });
-    await t.start(r.advName());
+    b._adv = r.advName(nowMs: b._now);
+    await t.start(b._adv);
     // Meshtastic-Geraet vom letzten Mal
     final md = await kv.read('meshtastic');
     if (mt != null && md != null && md.isNotEmpty) unawaited(mt.connect(md).catchError((Object _) {}));
@@ -215,7 +220,7 @@ class LiveBackend extends Backend with RustMedia {
       b._applyNet();
     }
     await b.refreshWlan();
-    b._say(tr.logStarted(r.handle(), r.advName()));
+    b._say(tr.logStarted(r.handle(), b._adv));
     if (restored) b._say('state: ${r.stored()} stored');
     return b;
   }
@@ -308,7 +313,7 @@ class LiveBackend extends Backend with RustMedia {
           await OgBle.openSettings(bluetooth: false);
         } else {
           _askedAgain = true;
-          await ble.start(radio.advName());
+          await ble.start(_adv = radio.advName(nowMs: _now));
         }
       default:
     }
@@ -402,7 +407,6 @@ class LiveBackend extends Backend with RustMedia {
   @override
   String groupCreate(String name) {
     final id = radio.groupCreate(name: name, nowMs: _now);
-    _netTagsAt = DateTime(2000);
     _own();
     return id;
   }
@@ -417,7 +421,6 @@ class LiveBackend extends Backend with RustMedia {
   @override
   String groupJoin(Attach invite) {
     final id = radio.groupJoin(data: invite.data, nowMs: _now);
-    _netTagsAt = DateTime(2000);
     _own();
     return id;
   }
@@ -484,14 +487,17 @@ class LiveBackend extends Backend with RustMedia {
     _buried = on;
     radio.setBuried(buried: on);
     _applyAdv();
-    _say(on ? tr.logBuriedOn(radio.advName()) : tr.logBuriedOff);
+    _say(on ? tr.logBuriedOn(_adv) : tr.logBuriedOff);
   }
 
   /// Werbung und Suche nach Zustand: verschuettet (sparsam, Kennzeichen),
   /// Suchmodus (schnell), Schutzmodus (nicht werben).
   void _applyAdv() {
     final open = _blinkUntil != null;
-    ble.advertise(open ? _blinkName : radio.advName(),
+    _adv = radio.advName(nowMs: _now);
+    // im WLAN heisst das Handy genauso; verschuettet zaehlt nur Bluetooth (Peilung)
+    if (!_buried) unawaited(wlan?.rename(_adv));
+    ble.advertise(open ? _blinkName : _adv,
         lowPower: (_buried || _endurance) && !_search,
         hidden: !radio.advertises() && !open,
         fast: _search,
@@ -584,7 +590,7 @@ class LiveBackend extends Backend with RustMedia {
         for (final m in radio.marks(nowMs: _now))
           MapPoint(
               id: m.id, kind: m.kind, lat: m.lat, lon: m.lon, timeS: m.timeS, yes: m.yes, no: m.no, mine: m.mine,
-              lastYesS: m.lastYesS),
+              yesKnown: m.yesKnown, lastYesS: m.lastYesS),
       ];
 
   @override
@@ -717,7 +723,8 @@ class LiveBackend extends Backend with RustMedia {
       _onRadio(e);
     }
     if (evs.isNotEmpty) _dirty = true;
-    if (radio.netIsUp() && t.difference(_netTagsAt) >= netTagsEvery) _netSubscribe();
+    if (!_buried && _blinkUntil == null && radio.advName(nowMs: _now) != _adv) _applyAdv();
+    if (radio.netIsUp() && radio.netRev() != _netRev) _netSubscribe();
     _flush(touched: false);
     if (_dirty && t.difference(_savedAt) >= saveEvery) unawaited(persist());
     final out = List.of(_pending);
@@ -886,18 +893,36 @@ class LiveBackend extends Backend with RustMedia {
 
   // -------------------------------------------------------------- Rust -> App
 
+  /// Beide Verbindungen laufen ueber Bluetooth oder beide ueber WLAN.
+  static bool _sameWay(int a, int b) => WlanTransport.isLink(a) == WlanTransport.isLink(b);
+
+  static bool _isBleDevice(String d) => !d.startsWith(WlanTransport.prefix) && !d.startsWith(WlanTransport.directPrefix);
+
   /// Verbindung zu einem LoRa-Modul (dort gehen Foto und Sprache nicht weiter).
   bool _isModule(int link) => _nearby[link]?.module ?? false;
 
   void _onRadio(rs.RadioEvent e) {
     switch (e.kind) {
       case rs.RadioEventKind.neighbor:
-        // doppelt verbunden (beide haben sich gefunden, z. B. iPhone ohne Namen):
-        // wer den groesseren Schluessel hat, trennt seine eigene Verbindung
-        final twin = _nearby.values.where((n) => n.link != e.link && n.key == e.key && !WlanTransport.isLink(n.link)).firstOrNull;
-        if (twin != null && !WlanTransport.isLink(e.link) && _contacts.first.key.compareTo(e.key) > 0) {
-          final mine = _centralLinks.contains(e.link) ? e.link : _centralLinks.contains(twin.link) ? twin.link : null;
-          if (mine != null) ble.disconnect(mine).catchError((Object _) {});
+        // doppelt verbunden (beide haben sich gefunden, oder derselbe unter neuem Namen):
+        // habe ich beide aufgebaut, geht die neue; sonst trennt, wer den groesseren
+        // Schluessel hat, seine eigene
+        final twin = _nearby.values.where((n) => n.link != e.link && n.key == e.key && _sameWay(n.link, e.link)).firstOrNull;
+        if (twin != null) {
+          final a = _centralLinks.contains(e.link), b = _centralLinks.contains(twin.link);
+          final drop = a && b
+              ? e.link
+              : a != b && _contacts.first.key.compareTo(e.key) > 0
+                  ? (a ? e.link : twin.link)
+                  : null;
+          if (drop != null) {
+            final dev = _linkDevice[drop];
+            if (dev != null) {
+              _same[dev] = e.key;
+              if (_same.length > 200) _same.remove(_same.keys.first);
+            }
+            ble.disconnect(drop).catchError((Object _) {});
+          }
         }
         _nearby[e.link] = Nearby(
           link: e.link,
@@ -910,17 +935,17 @@ class LiveBackend extends Backend with RustMedia {
           rssi: _nearby[e.link]?.rssi ?? -70,
           rate: _nearby[e.link]?.rate ?? 0,
           lora: _nearby[e.link]?.lora,
+          trust: e.trust,
         );
-        // Profil eines Kontakts aktualisieren (Name/Logo einmalig per HELLO)
+        // Profil eines Kontakts aktualisieren (Name/Logo per HELLO), aber nur, wenn
+        // sich die Gegenseite mit seinem Schluessel ausgewiesen hat
         final i = _peerIndex(e.key);
-        if (i > 0) {
+        if (i > 0 && e.trust == 0) {
           _contacts[i] = _contacts[i].copyWith(
               name: e.name, handle: e.handle, logoStyle: e.logoStyle, logoVariant: e.logoVariant, hops: 1);
           _saveContacts();
         }
         _say(tr.logHello(e.handle));
-        // Bruecke: Post fuer den neuen Nachbarn auch aus dem Internet holen
-        _netTagsAt = DateTime(2000);
         // Browser-Gast, der die Seite von diesem Handy hat: gleich als Kontakt (der Gast macht es auch so)
         if (i <= 0 && !_gone.contains(e.key) && (_linkDevice[e.link]?.startsWith(WlanTransport.guestPrefix) ?? false)) addContact(e.key);
         // verbunden mit einem Verschuetteten: Schluessel und Name zum Signal
@@ -933,7 +958,6 @@ class LiveBackend extends Backend with RustMedia {
       case rs.RadioEventKind.neighborGone:
         _nearby.remove(e.link);
         _pending.add(const MeshEv(EvKind.changed));
-        _netTagsAt = DateTime(2000);
       case rs.RadioEventKind.message:
         final i = _peerIndex(e.key);
         if (i <= 0) return;
@@ -984,13 +1008,10 @@ class LiveBackend extends Backend with RustMedia {
             attach: fromPayload(e.payload)));
       case rs.RadioEventKind.groupChanged:
         _pending.add(MeshEv(EvKind.group, group: e.group));
-        // Mitglieder oder Schluessel neu: Internet-Marken der Gruppe neu abonnieren
-        _netTagsAt = DateTime(2000);
       case rs.RadioEventKind.groupRemoved:
         final i = _peerIndex(e.key);
         _say(tr.logGroupRemoved(i > 0 ? _contacts[i].handle : e.key.substring(0, 8)));
         _pending.add(MeshEv(EvKind.groupRemoved, group: e.group, from: e.key));
-        _netTagsAt = DateTime(2000);
       case rs.RadioEventKind.linkRate:
         final n = _nearby[e.link];
         if (n != null) {
@@ -1112,15 +1133,15 @@ class LiveBackend extends Backend with RustMedia {
     onWake?.call();
   }
 
-  /// Abo bei den Relays: meine Marke, die meiner Nachbarn und das Gebiet.
-  /// Ab dem letzten Empfang (hoechstens einen Tag zurueck, so lange halten
-  /// die Relays die Ereignisse).
+  /// Abo bei den Relays: je Kontakt und Gruppe eine Marke, die meiner Nachbarn
+  /// ohne Internet und das Gebiet. Ab dem letzten Empfang, fuer neue Marken einen
+  /// Tag zurueck (so lange halten die Relays die Ereignisse).
   void _netSubscribe() {
-    final t = _clock();
-    _netTagsAt = t;
-    final nowS = t.millisecondsSinceEpoch ~/ 1000;
+    final nowS = _clock().millisecondsSinceEpoch ~/ 1000;
     final since = math.max(nowS - 86400, _netSeen - 600);
-    net?.subscribe(radio.netTags(nowS: BigInt.from(nowS)), since);
+    final tags = radio.netTags(nowMs: _now);
+    _netRev = radio.netRev();
+    net?.subscribe(tags, since, nowS - 86400);
   }
 
   void _onNetEvent(String content, String reply, int createdS) {
@@ -1156,6 +1177,9 @@ class LiveBackend extends Backend with RustMedia {
           if (_search) _pending.add(const MeshEv(EvKind.changed));
         }
         if (_linkDevice.containsValue(device)) return;
+        // schon verbunden, nur unter anderem Namen
+        final same = _same[device];
+        if (same != null && _nearby.values.any((n) => n.key == same && WlanTransport.isLink(n.link) == !_isBleDevice(device))) return;
         // iPhone im Hintergrund wirbt ohne Namen: trotzdem verbinden (seltener);
         // wer wer ist, sagt danach das HELLO, doppelte Verbindungen fallen weg
         if (name != null && !radio.shouldConnect(peerAdvName: name)) return;
@@ -1177,7 +1201,7 @@ class LiveBackend extends Backend with RustMedia {
         // Wer angenommen hat (Peripheral), wartet kurz: die Gegenseite meldet die
         // Verbindung oft erst nach der ersten Benachrichtigung.
         if (!central) _hold[link] = _clock().add(const Duration(milliseconds: 400));
-        radio.linkUp(link: link, chunk: chunk, nowMs: _now);
+        radio.linkUp(link: link, chunk: chunk, shared: MeshtasticTransport.isLink(link), nowMs: _now);
         _say(tr.logLink(link, central, chunk));
         _pending.add(const MeshEv(EvKind.changed));
         _flush();
@@ -1299,8 +1323,12 @@ class _LoopBle implements BleTransport {
 
   @override
   Future<void> disconnect(int link) async {
-    final p = peers[link];
-    if (p != null) air.disconnect(this, p.$1);
+    // nur diese eine Verbindung, eine zweite zum selben Geraet bleibt
+    final p = peers.remove(link);
+    if (p == null) return;
+    p.$1.peers.remove(p.$2);
+    ctl.add(BleLinkDown(link));
+    p.$1.ctl.add(BleLinkDown(p.$2));
   }
 
   @override

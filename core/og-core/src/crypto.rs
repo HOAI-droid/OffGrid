@@ -4,9 +4,11 @@
 //! * Tagesschluessel: `BLAKE2s(gemeinsam || "og/1" || tag)`; keine Vorwaertssicherheit, er laesst
 //!   sich aus den dauerhaften Schluesseln jederzeit neu berechnen
 //! * Nonce: `nachrichten-id (4) || tag (2) || richtung (1) || 0 (5)` – wird **nicht** gesendet
-//! * Verschluesselt: `absender-hinweis (2) || ChaCha20-Poly1305(inhalt) (n + 16)`
+//! * Verschluesselt: `ChaCha20-Poly1305(inhalt) (n + 16)`
+//! * Davor das Schloss (8 B, siehe [`proofs`]): daran erkennt der Empfaenger den Absender, und
+//!   nur wer den passenden Nachweis kennt, kann die Nachricht quittieren
 //!
-//! Zusammen mit dem Mesh-Kopf (10 B) ergibt das 28 B Grundaufwand pro Nachricht.
+//! Zusammen mit dem Mesh-Kopf (10 B) ergibt das 34 B Grundaufwand pro Nachricht.
 
 use crate::identity::{Identity, PublicId};
 use crate::{Error, Result};
@@ -16,10 +18,10 @@ use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
 
 /// Groesse des Poly1305-Tags.
 pub const TAG_LEN: usize = 16;
-/// Absender-Hinweis vor dem Geheimtext.
-pub const HINT_LEN: usize = 2;
+/// Schloss vor dem Geheimtext, zugleich Groesse eines Nachweises.
+pub const LOCK_LEN: usize = 8;
 /// Krypto-Aufwand pro Nachricht (ohne Mesh-Kopf).
-pub const OVERHEAD: usize = HINT_LEN + TAG_LEN;
+pub const OVERHEAD: usize = LOCK_LEN + TAG_LEN;
 
 /// Tag-Nummer seit 1970 (UTC) aus Millisekunden.
 pub fn epoch_day(now_ms: u64) -> u16 {
@@ -34,12 +36,74 @@ fn blake(parts: &[&[u8]]) -> [u8; 32] {
     h.finalize().into()
 }
 
-/// 2-Byte-Hinweis, damit der Empfaenger nicht alle Kontakte durchprobieren muss.
-/// Aendert sich taeglich, damit Fremde Absender nicht wiedererkennen.
-pub fn sender_hint(sender: &PublicId, day: u16) -> [u8; 2] {
-    let h = blake(&[b"og/1/hint", &sender.0, &day.to_be_bytes()]);
-    [h[0], h[1]]
+fn first8(h: [u8; 32]) -> [u8; 8] {
+    h[..8].try_into().expect("8 von 32")
 }
+
+// ------------------------------------------------------ nachweis fuer quittungen
+
+/// Nachweis-Kette einer Nachricht an einen Kontakt:
+/// `lock = step(got)`, `got = step(read)`. Das Schloss steht offen im Rahmen.
+/// `got` in einer Quittung heisst "angekommen", `read` heisst "gelesen". Beides
+/// kann nur bilden, wer den gemeinsamen Schluessel hat; pruefen kann es jeder.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Proofs {
+    pub read: [u8; 8],
+    pub got: [u8; 8],
+    pub lock: [u8; 8],
+}
+
+/// Ein Schritt der Kette (nur in eine Richtung berechenbar). Die ID gehoert
+/// dazu, damit ein Nachweis fuer keine andere Nachricht gilt.
+pub fn step(msg_id: [u8; 4], x: [u8; 8]) -> [u8; 8] {
+    first8(blake(&[b"og/2/step", &msg_id, &x]))
+}
+
+/// Schluessel fuer [`proofs`] mit einem Kontakt.
+pub fn proof_key(shared: &[u8; 32]) -> [u8; 32] {
+    blake(&[b"og/2/ack", shared])
+}
+
+/// Kette zu einem Rahmen: `aad` = fester Teil des Kopfs, `body` = alles hinter
+/// dem Schloss. Das Schloss ist damit auch eine Pruefsumme: ein veraenderter
+/// Rahmen passt nicht mehr und wird nicht quittiert.
+pub fn proofs(key: &[u8; 32], msg_id: [u8; 4], aad: &[u8], body: &[u8]) -> Proofs {
+    let read = first8(blake(&[b"og/2/read", key, aad, body]));
+    let got = step(msg_id, read);
+    Proofs {
+        read,
+        got,
+        lock: step(msg_id, got),
+    }
+}
+
+// ------------------------------------------------------ wechselnde namen und marken
+
+/// Wechselnder Teil des Werbe-Namens fuer die Stunde `hour` (seit 1970). Das
+/// oberste Bit bleibt 0: Namen mit `ff` vorn gehoeren LoRa-Modulen.
+pub fn adv_id(me: &Identity, hour: u32) -> [u8; 3] {
+    let h = blake(&[b"og/2/adv", &me.secret_bytes(), &hour.to_be_bytes()]);
+    [h[0] & 0x7f, h[1], h[2]]
+}
+
+/// Internet-Marke fuer Nachrichten **an** `to` von dem Kontakt, mit dem `shared`
+/// gilt. Nur die beiden koennen sie berechnen; sie wechselt taeglich.
+pub fn pair_tag(shared: &[u8; 32], to: &PublicId, day: u32) -> [u8; 8] {
+    first8(blake(&[b"og/2/net", shared, &to.0, &day.to_be_bytes()]))
+}
+
+/// Internet-Marke, ueber die Fremde jemanden erreichen, der gerade um Hilfe ruft
+/// (sein Schluessel steht im Notruf).
+pub fn open_tag(to: &PublicId, day: u32) -> [u8; 8] {
+    first8(blake(&[b"og/2/net-open", &to.0, &day.to_be_bytes()]))
+}
+
+/// Antwort-Marke zu einer Ziel-Marke, die nur ich wiedererkenne.
+pub fn reply_tag(me: &Identity, target: &[u8]) -> [u8; 8] {
+    first8(blake(&[b"og/2/net-reply", &me.secret_bytes(), target]))
+}
+
+// ------------------------------------------------------ nachrichten
 
 /// Gemeinsamer Schluessel mit einem Kontakt (vor Tagesableitung).
 pub fn shared_secret(me: &Identity, peer: &PublicId) -> Result<[u8; 32]> {
@@ -71,130 +135,42 @@ fn cipher(key: &[u8; 32]) -> ChaCha20Poly1305 {
     ChaCha20Poly1305::new(Key::from_slice(key))
 }
 
-/// Verschluesselt `plain` fuer `peer`. `aad` ist der unveraenderliche Teil des Mesh-Kopfs.
+/// Verschluesselt `plain` mit dem gemeinsamen Schluessel ([`shared_secret`]).
+/// `aad` ist der unveraenderliche Teil des Mesh-Kopfs.
 pub fn seal(
-    me: &Identity,
-    peer: &PublicId,
+    shared: &[u8; 32],
+    from: &PublicId,
+    to: &PublicId,
     day: u16,
     msg_id: [u8; 4],
     aad: &[u8],
     plain: &[u8],
 ) -> Result<Vec<u8>> {
-    let key = day_key(&shared_secret(me, peer)?, day);
-    let n = nonce(msg_id, day, direction(&me.public(), peer));
-    let ct = cipher(&key)
+    let n = nonce(msg_id, day, direction(from, to));
+    cipher(&day_key(shared, day))
         .encrypt(Nonce::from_slice(&n), Payload { msg: plain, aad })
-        .map_err(|_| Error::Crypto)?;
-    let mut out = Vec::with_capacity(HINT_LEN + ct.len());
-    out.extend_from_slice(&sender_hint(&me.public(), day));
-    out.extend_from_slice(&ct);
-    Ok(out)
+        .map_err(|_| Error::Crypto)
 }
 
-/// Versucht `data` zu entschluesseln. Probiert alle Kontakte, deren Hinweis passt,
-/// fuer heute, gestern (Laufzeit bis 24 h ueber Mitternacht) und morgen (die
-/// Uhr des Absenders geht vor).
-/// Liefert (Index des Kontakts, Klartext).
-pub fn open<'a, I>(
-    me: &Identity,
-    contacts: I,
+/// Gegenstueck zu [`seal`]. Probiert heute, gestern (Laufzeit bis 24 h ueber
+/// Mitternacht) und morgen (die Uhr des Absenders geht vor).
+pub fn open(
+    shared: &[u8; 32],
+    from: &PublicId,
+    to: &PublicId,
     today: u16,
     msg_id: [u8; 4],
     aad: &[u8],
     data: &[u8],
-) -> Option<(usize, Vec<u8>)>
-where
-    I: IntoIterator<Item = &'a PublicId>,
-{
-    if data.len() < OVERHEAD {
-        return None;
-    }
-    let (hint, ct) = data.split_at(HINT_LEN);
-    let mine = me.public();
-    for (i, peer) in contacts.into_iter().enumerate() {
-        for day in [today, today.wrapping_sub(1), today.wrapping_add(1)] {
-            if sender_hint(peer, day) != hint {
-                continue;
-            }
-            let Ok(shared) = shared_secret(me, peer) else {
-                continue;
-            };
-            let n = nonce(msg_id, day, direction(peer, &mine));
-            if let Ok(p) = cipher(&day_key(&shared, day))
-                .decrypt(Nonce::from_slice(&n), Payload { msg: ct, aad })
-            {
-                return Some((i, p));
-            }
-        }
-    }
-    None
-}
-
-/// Passt der Absender-Hinweis am Anfang von `data` zu einem dieser Kontakte?
-pub fn hint_matches<'a>(
-    contacts: impl IntoIterator<Item = &'a PublicId>,
-    today: u16,
-    data: &[u8],
-) -> bool {
-    let Some(hint) = data.get(..HINT_LEN) else {
-        return false;
-    };
-    let days = [today, today.wrapping_sub(1), today.wrapping_add(1)];
-    contacts
+) -> Option<Vec<u8>> {
+    [today, today.wrapping_sub(1), today.wrapping_add(1)]
         .into_iter()
-        .any(|p| days.iter().any(|&d| sender_hint(p, d) == hint))
-}
-
-/// Kanal (Gruppe) mit gemeinsamem 32-B-Schluessel aus der QR-Einladung.
-pub struct Channel {
-    pub key: [u8; 32],
-}
-
-impl Channel {
-    /// Kanal-ID im Mesh-Kopf (3 B).
-    pub fn id(&self) -> crate::identity::NodeId {
-        let h = blake(&[b"og/1/chan", &self.key]);
-        let mut id = [h[0], h[1], h[2]];
-        if id == [0xff; 3] || id == [0; 3] {
-            id[2] ^= 1;
-        }
-        crate::identity::NodeId(id)
-    }
-
-    /// Klartext im Kanal beginnt mit der Node-ID des Absenders.
-    /// Hinweis: Mitglieder koennten sich gegenseitig als Absender ausgeben;
-    /// fuer echte Absender-Pruefung wird spaeter eine Signatur ergaenzt.
-    pub fn seal(&self, day: u16, msg_id: [u8; 4], aad: &[u8], plain: &[u8]) -> Result<Vec<u8>> {
-        let key = day_key(&self.key, day);
-        let ct = cipher(&key)
-            .encrypt(
-                Nonce::from_slice(&nonce(msg_id, day, 2)),
-                Payload { msg: plain, aad },
-            )
-            .map_err(|_| Error::Crypto)?;
-        let h = blake(&[b"og/1/chint", &self.key, &day.to_be_bytes()]);
-        let mut out = vec![h[0], h[1]];
-        out.extend_from_slice(&ct);
-        Ok(out)
-    }
-
-    pub fn open(&self, today: u16, msg_id: [u8; 4], aad: &[u8], data: &[u8]) -> Option<Vec<u8>> {
-        if data.len() < OVERHEAD {
-            return None;
-        }
-        for day in [today, today.wrapping_sub(1)] {
-            if let Ok(p) = cipher(&day_key(&self.key, day)).decrypt(
-                Nonce::from_slice(&nonce(msg_id, day, 2)),
-                Payload {
-                    msg: &data[HINT_LEN..],
-                    aad,
-                },
-            ) {
-                return Some(p);
-            }
-        }
-        None
-    }
+        .find_map(|day| {
+            let n = nonce(msg_id, day, direction(from, to));
+            cipher(&day_key(shared, day))
+                .decrypt(Nonce::from_slice(&n), Payload { msg: data, aad })
+                .ok()
+        })
 }
 
 /// Schluessel fuer das gespeicherte Abbild des eigenen Knotens. Haengt nur am
@@ -300,49 +276,91 @@ mod tests {
         )
     }
 
+    /// a schreibt an b: gemeinsamer Schluessel und beide Adressen.
+    fn pair(a: &Identity, b: &Identity) -> ([u8; 32], PublicId, PublicId) {
+        let s = shared_secret(a, &b.public()).unwrap();
+        assert_eq!(s, shared_secret(b, &a.public()).unwrap());
+        (s, a.public(), b.public())
+    }
+
     #[test]
     fn seal_open_roundtrip() {
         let (a, b, c) = ids();
         let aad = [9u8; 6];
-        let sealed = seal(&a, &b.public(), 20000, [1, 2, 3, 4], &aad, b"hallo anna").unwrap();
-        assert_eq!(sealed.len(), 10 + OVERHEAD);
-        let contacts = [c.public(), a.public()];
-        let (idx, plain) = open(&b, &contacts, 20000, [1, 2, 3, 4], &aad, &sealed).unwrap();
-        assert_eq!(idx, 1);
+        let id = [1, 2, 3, 4];
+        let (k, pa, pb) = pair(&a, &b);
+        let sealed = seal(&k, &pa, &pb, 20000, id, &aad, b"hallo anna").unwrap();
+        assert_eq!(sealed.len(), 10 + TAG_LEN);
+        let plain = open(&k, &pa, &pb, 20000, id, &aad, &sealed).unwrap();
         assert_eq!(plain, b"hallo anna");
-        // falscher empfaenger, falsche id, veraenderter kopf
-        assert!(open(&c, &[a.public()], 20000, [1, 2, 3, 4], &aad, &sealed).is_none());
-        assert!(open(&b, &[a.public()], 20000, [1, 2, 3, 5], &aad, &sealed).is_none());
-        assert!(open(&b, &[a.public()], 20000, [1, 2, 3, 4], &[0; 6], &sealed).is_none());
+        // falscher schluessel, falsche id, veraenderter kopf
+        let (kc, ..) = pair(&a, &c);
+        assert!(open(&kc, &pa, &pb, 20000, id, &aad, &sealed).is_none());
+        assert!(open(&k, &pa, &pb, 20000, [1, 2, 3, 5], &aad, &sealed).is_none());
+        assert!(open(&k, &pa, &pb, 20000, id, &[0; 6], &sealed).is_none());
     }
 
     #[test]
     fn opens_message_from_yesterday_and_fast_clocks_but_not_older() {
         let (a, b, _) = ids();
-        let s = seal(&a, &b.public(), 100, [7; 4], &[], b"x").unwrap();
+        let (k, pa, pb) = pair(&a, &b);
+        let s = seal(&k, &pa, &pb, 100, [7; 4], &[], b"x").unwrap();
+        let on = |day| open(&k, &pa, &pb, day, [7; 4], &[], &s).is_some();
         // Uhr des Absenders geht vor: bei ihm ist schon morgen
-        assert!(open(&b, &[a.public()], 99, [7; 4], &[], &s).is_some());
-        assert!(open(&b, &[a.public()], 98, [7; 4], &[], &s).is_none());
-        assert!(open(&b, &[a.public()], 101, [7; 4], &[], &s).is_some());
-        assert!(open(&b, &[a.public()], 102, [7; 4], &[], &s).is_none());
+        assert!(on(99) && on(100) && on(101));
+        assert!(!on(98) && !on(102));
     }
 
     #[test]
     fn both_directions_use_distinct_nonces() {
         let (a, b, _) = ids();
-        let ab = seal(&a, &b.public(), 1, [5; 4], &[], b"same").unwrap();
-        let ba = seal(&b, &a.public(), 1, [5; 4], &[], b"same").unwrap();
-        assert_ne!(ab[2..], ba[2..]);
+        let (k, pa, pb) = pair(&a, &b);
+        let ab = seal(&k, &pa, &pb, 1, [5; 4], &[], b"same").unwrap();
+        let ba = seal(&k, &pb, &pa, 1, [5; 4], &[], b"same").unwrap();
+        assert_ne!(ab, ba);
     }
 
     #[test]
-    fn channel_roundtrip() {
-        let ch = Channel { key: [42; 32] };
-        let s = ch.seal(5, [1; 4], b"k", b"camp nord").unwrap();
-        assert_eq!(ch.open(5, [1; 4], b"k", &s).unwrap(), b"camp nord");
-        assert!(Channel { key: [43; 32] }
-            .open(5, [1; 4], b"k", &s)
-            .is_none());
+    fn proof_chain_only_for_the_pair_and_only_this_frame() {
+        let (a, b, c) = ids();
+        let key = proof_key(&pair(&a, &b).0);
+        let p = proofs(&key, [1, 2, 3, 4], b"kopf", b"rumpf");
+        // pruefen kann jeder: ein Schritt = angekommen, zwei = gelesen
+        assert_eq!(step([1, 2, 3, 4], p.got), p.lock);
+        assert_eq!(step([1, 2, 3, 4], step([1, 2, 3, 4], p.read)), p.lock);
+        // aus "angekommen" laesst sich "gelesen" nicht machen, und fuer eine
+        // andere Nachricht gilt der Nachweis nicht
+        assert_ne!(p.got, p.read);
+        assert_ne!(step([1, 2, 3, 5], p.got), p.lock);
+        // anderer Schluessel, Kopf oder Rumpf: anderes Schloss
+        let other = proof_key(&pair(&a, &c).0);
+        assert_ne!(proofs(&other, [1, 2, 3, 4], b"kopf", b"rumpf").lock, p.lock);
+        assert_ne!(proofs(&key, [1, 2, 3, 4], b"kopg", b"rumpf").lock, p.lock);
+        assert_ne!(proofs(&key, [1, 2, 3, 4], b"kopf", b"rumpg").lock, p.lock);
+    }
+
+    #[test]
+    fn step_matches_the_firmware() {
+        // derselbe Wert steht in firmware/test/host_test.cpp
+        let x = step([1, 2, 3, 4], [8, 7, 6, 5, 4, 3, 2, 1]);
+        assert_eq!(x, [14, 204, 18, 227, 70, 17, 72, 142]);
+    }
+
+    #[test]
+    fn names_and_tags_change_and_stay_private() {
+        let (a, b, c) = ids();
+        assert_eq!(adv_id(&a, 5), adv_id(&a, 5));
+        assert_ne!(adv_id(&a, 5), adv_id(&a, 6));
+        assert_ne!(adv_id(&a, 5), adv_id(&b, 5));
+        assert!((0..500).all(|h| adv_id(&a, h)[0] < 0x80));
+        let (k, pa, pb) = pair(&a, &b);
+        let t = pair_tag(&k, &pb, 9);
+        assert_ne!(t, pair_tag(&k, &pb, 10));
+        assert_ne!(t, pair_tag(&k, &pa, 9), "je Richtung eine");
+        assert_ne!(t, pair_tag(&pair(&c, &b).0, &pb, 9), "je Absender eine");
+        assert_ne!(open_tag(&pa, 9), open_tag(&pa, 10));
+        assert_eq!(reply_tag(&a, &t), reply_tag(&a, &t));
+        assert_ne!(reply_tag(&a, &t), reply_tag(&b, &t));
     }
 }
 

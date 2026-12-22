@@ -168,3 +168,29 @@ fn state_is_encrypted() {
     // zweimal speichern ergibt verschiedene Bytes (neue Nonce)
     assert_ne!(blob, s.nodes[0].save_state(now));
 }
+
+/// Abbild einer App vor Funkformat 2 (echt erzeugt mit dem Stand davor): Notruf,
+/// Lagekarte und Gruppen bleiben, Nachrichten im alten Format entfallen.
+#[test]
+fn state_from_before_wire_version_2_still_loads() {
+    let old = include_bytes!("data/state_v3.bin");
+    let mut s = Sim::chain(3, 21, lora());
+    s.run(30_000);
+    // gleicher Startwert wie beim Erzeugen (gleiche Schluessel): der Nachbar
+    // braucht anderen Zufall, sonst wiederholt er IDs aus dem Abbild
+    s.nodes[1] = s.nodes[1].fresh(Box::new(og_core::util::TestRng(500)));
+    assert!(s.restart_with(0, Some(old)));
+    let now = s.now;
+    assert_eq!(s.nodes[0].extra, b"gruppen");
+    assert_eq!(s.nodes[0].sos_list(now).len(), 1);
+    assert_eq!(s.nodes[0].safes().len(), 1);
+    // der Punkt bleibt, die Stimme ohne Unterschrift nicht
+    let m = &s.nodes[0].marks(now)[0];
+    assert_eq!((m.yes, m.yes_known), (1, 0));
+    // alles, was er jetzt weitergibt, verstehen die anderen
+    s.run(20_000);
+    assert_eq!(s.nodes[1].marks(now).len(), 1);
+    // und das neue Abbild laedt wieder
+    s.restart(0);
+    assert_eq!(s.nodes[0].sos_list(now).len(), 1);
+}

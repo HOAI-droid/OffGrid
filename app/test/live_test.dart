@@ -13,6 +13,7 @@ import 'package:offgrid/backend/live_backend.dart';
 import 'package:offgrid/backend/storage.dart';
 import 'package:offgrid/l10n/strings.dart';
 import 'package:offgrid/src/rust/frb_generated.dart';
+import 'package:og_ble/og_ble.dart';
 
 const _lib = 'rust/target/debug/libog_bridge.so';
 
@@ -76,7 +77,7 @@ void main() {
 
     // Sticker: 1 Byte Inhalt
     final st = ben.sendSticker(1, 7);
-    expect(st.wireBytes, lessThan(32));
+    expect(st.wireBytes, 36); // kopf 10, schloss 8, tag 16, art 1, nummer 1
     ev = await run(air, [anna, ben], 2000);
     expect(ev[0].any((e) => e.kind == EvKind.message && e.text == '[sticker:7]'), isTrue);
   }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
@@ -284,6 +285,63 @@ void main() {
     expect(sb.points.single.no, 1);
   }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
 
+  test('neuer werbe-name jede stunde: verbindung bleibt, keine doppelten, chat laeuft weiter', () async {
+    final air = LoopbackAir();
+    final ps = [for (final n in ['anna', 'ben', 'cara']) await phone(air, n)];
+    await run(air, ps, 2000);
+    final [anna, ben, _] = ps;
+    anna.addContact(anna.nearby.firstWhere((n) => n.name == 'ben').key);
+    ben.addContact(ben.nearby.firstWhere((n) => n.name == 'anna').key);
+    final names = {anna.advertisedName};
+    for (var h = 0; h < 6; h++) {
+      now = now.add(const Duration(minutes: 59));
+      // die Uhr springt: auch getrennte und neu verbundene Handys sind danach einmal verbunden
+      if (h == 3) air.separate(anna, ben);
+      await run(air, ps, 1000);
+      now = now.add(const Duration(minutes: 1));
+      await run(air, ps, 3000);
+      names.add(anna.advertisedName);
+      printOnFailure('anna: ${anna.log.join("\n")}\nben: ${ben.log.join("\n")}');
+      expect(anna.nearby.map((n) => n.name).toSet(), h < 3 ? {'ben', 'cara'} : {'cara'});
+      expect(anna.nearby.length, h < 3 ? 2 : 1, reason: 'stunde $h: keine zweite verbindung');
+    }
+    expect(names.length, 7, reason: 'jede stunde ein anderer name: $names');
+    // verschuettet: fest und gross geschrieben, danach wieder wechselnd
+    anna.setBuried(true);
+    final fixed = anna.advertisedName;
+    expect(fixed, anna.buriedAdvName(anna.contacts.first.key));
+    now = now.add(const Duration(hours: 1));
+    await run(air, ps, 1000);
+    expect(anna.advertisedName, fixed);
+    anna.setBuried(false);
+    expect(names.contains(anna.advertisedName), isFalse);
+  }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+
+  test('aeltere version daneben: gekennzeichnet, aendert keinen kontakt, nachricht wartet', () async {
+    final air = LoopbackAir();
+    final anna = await phone(air, 'anna');
+    final benKv = MemStore(), benSecret = MemSecret();
+    final ben = await phone(air, 'ben', kv: benKv, secret: benSecret);
+    await run(air, [anna, ben], 1500);
+    anna.addContact(anna.nearby.single.key);
+    air.separate(anna, ben);
+    await run(air, [anna], 200);
+    expect(anna.nearby, isEmpty);
+    // bens Schluessel mit altem HELLO (ohne Funkformat und Nachweis) und anderem Namen
+    final key = [for (var i = 0; i < 64; i += 2) int.parse(ben.contacts.first.key.substring(i, i + 2), radix: 16)];
+    final old = air.device();
+    final up = old.events.firstWhere((e) => e is BleLinkUp);
+    await old.start('og000001');
+    await old.connect('dev0');
+    final link = (await up as BleLinkUp).link;
+    await old.send(link, Uint8List.fromList([0x80, 1, 1, ...key, 0x10, 0, 1, 5, ...'boese'.codeUnits]));
+    final s = anna.sendText(1, 'hallo');
+    final ev = await run(air, [anna], 3000);
+    expect(anna.nearby.single.outdated, isTrue);
+    expect(anna.contacts[1].name, 'ben', reason: 'ohne nachweis kein neuer name');
+    expect(ev[0].any((e) => e.kind == EvKind.handed && e.msgId == s.msgId), isFalse, reason: 'nicht unterwegs');
+  }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+
   test('leise: zwei finden sich nur mit "kurz sichtbar", unter zufaelligem namen', () async {
     final air = LoopbackAir();
     final anna = await phone(air, 'anna');
@@ -309,7 +367,7 @@ void main() {
     printOnFailure('anna: ${anna.log.join("\n")}\nben: ${ben.log.join("\n")}');
     expect(ben.nearby.map((n) => n.name), ['anna'], reason: 'ben hat anna im fenster gesehen und verbunden');
     expect(names, isNotEmpty);
-    expect(names.contains(anna.radio.advName()), isFalse, reason: 'nie unter dem echten namen');
+    expect(names.contains(anna.radio.advName(nowMs: BigInt.from(now.millisecondsSinceEpoch))), isFalse, reason: 'nie unter dem echten namen');
     expect(names.every((n) => n != null && RegExp(r'^og[0-9a-f]{6}$').hasMatch(n)), isTrue);
     expect((anna.ble as dynamic).hidden, isTrue, reason: 'nach dem fenster wieder unsichtbar');
     // ausschalten

@@ -668,7 +668,7 @@ class SFr implements S {
   @override
   String markSent(String k) => '« $k » envoyé';
   @override
-  String markInfo(int yes, int no, String ago) => 'Confirmé par $yes${no > 0 ? ' · $no : plus vrai' : ''} · Dernier $ago';
+  String markInfo(int yes, int no, String ago, int known) => 'Confirmé par $yes${known > 0 ? ' · $known ${known == 1 ? 'contact' : 'contacts'}' : ''}${no > 0 ? ' · $no : plus vrai' : ''} · Dernier $ago';
   @override
   String markLeft(String d) => 'Valable encore $d';
   @override
@@ -1190,6 +1190,8 @@ class SFr implements S {
   String get radioModule => 'External Radio Module';
   @override
   String get noModule => 'Aucun module LoRa connecté';
+  @override
+  String get outdated => 'Version ancienne, mets-la à jour';
   @override
   String loraRows(int air, int queued, int held) => 'Temps d’émission : $air %\nFile : $queued paq.\nConservés : $held paq.';
   @override

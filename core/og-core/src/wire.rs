@@ -2,18 +2,18 @@
 //!
 //! ```text
 //! byte  bits   feld
-//! 0     4|4    version (=1) | art
+//! 0     4|4    version (1 oder 2, je Art, siehe [`Kind::version`]) | art
 //! 1     2|4|2  prio | hops (0-15) | reichweite (0, 7, 11, 15 spruenge)
 //! 2-5   32     nachrichten-id
 //! 6-8   24     ziel (node-id, kanal-id, ffffff = alle, 000000 = rueckweg)
 //! 9     8      restlaufzeit in 6-min-schritten (240 = 24 h)
 //! ```
 
-use crate::identity::NodeId;
+use crate::crypto::{step, LOCK_LEN};
+use crate::identity::{Identity, NodeId, PublicId};
 use crate::util::Reader;
 use crate::{Error, Result};
 
-pub const VERSION: u8 = 1;
 pub const HEADER_LEN: usize = 10;
 /// 6 Minuten je Laufzeit-Einheit.
 pub const TTL_UNIT_MS: u64 = 6 * 60 * 1000;
@@ -84,6 +84,17 @@ impl Kind {
         })
     }
 
+    /// Version des Rahmens. Nachrichten, Quittungen und Stimmen haben seit
+    /// Version 2 einen anderen Aufbau; aeltere Apps und LoRa-Module verwerfen
+    /// sie. Notrufe, Sicherheits- und Gefunden-Meldungen, Suche, Lagepunkte und
+    /// der Abgleich sind gleich geblieben und gelten zwischen alt und neu.
+    pub fn version(self) -> u8 {
+        match self {
+            Kind::Data | Kind::Frag | Kind::Ack | Kind::Vote => 2,
+            _ => 1,
+        }
+    }
+
     /// Wird diese Art im Netz gespeichert und an spaeter auftauchende Nachbarn weitergegeben?
     pub fn store_and_forward(self) -> bool {
         matches!(
@@ -148,7 +159,7 @@ impl Header {
 
     pub fn encode(&self) -> [u8; HEADER_LEN] {
         let mut b = [0u8; HEADER_LEN];
-        b[0] = (VERSION << 4) | (self.kind as u8);
+        b[0] = (self.kind.version() << 4) | (self.kind as u8);
         b[1] = ((self.prio.0 & 3) << 6) | (self.hops.min(15) << 2) | reach_code(self.max_hops);
         b[2..6].copy_from_slice(&self.msg_id);
         b[6..9].copy_from_slice(&self.dst.0);
@@ -160,10 +171,10 @@ impl Header {
         if buf.len() < HEADER_LEN {
             return Err(Error::Truncated);
         }
-        if buf[0] >> 4 != VERSION {
+        let kind = Kind::from_u8(buf[0] & 0x0f)?;
+        if buf[0] >> 4 != kind.version() {
             return Err(Error::Unknown(buf[0]));
         }
-        let kind = Kind::from_u8(buf[0] & 0x0f)?;
         let h = Header {
             kind,
             prio: Prio(buf[1] >> 6).allowed(kind),
@@ -200,52 +211,68 @@ pub fn frame(h: &Header, body: &[u8]) -> Vec<u8> {
 
 // ---------------------------------------------------------------- ACK
 
-/// Zustand in einer Quittung.
+/// Was eine gueltige Quittung aussagt.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[repr(u8)]
 pub enum AckState {
     /// Geraet hat die Nachricht erhalten.
-    Delivered = 1,
+    Delivered,
     /// Person hat sie geoeffnet.
-    Read = 2,
-    /// Empfaenger kennt den Absender nicht.
-    Rejected = 3,
+    Read,
 }
 
-impl AckState {
-    pub fn from_u8(v: u8) -> Result<Self> {
-        Ok(match v {
-            1 => AckState::Delivered,
-            2 => AckState::Read,
-            3 => AckState::Rejected,
-            x => return Err(Error::Unknown(x)),
-        })
-    }
-}
+/// Eine Quittung: Bezug (untere 16 bit der Nachrichten-ID) und Nachweis
+/// ([`crate::crypto::proofs`]), den nur der Empfaenger bilden kann.
+pub type Ack = (u16, [u8; LOCK_LEN]);
 
 /// Untere 16 bit der Nachrichten-ID, auf die sich eine Quittung bezieht.
 pub fn ack_ref(msg_id: [u8; 4]) -> u16 {
     u16::from_be_bytes([msg_id[2], msg_id[3]])
 }
 
-/// `[anzahl 1 B] + n x ([ref 2 B][zustand 1 B])` – 3 B pro Quittung.
-pub fn encode_acks(acks: &[(u16, AckState)]) -> Vec<u8> {
-    let n = acks.len().min(255);
-    let mut v = Vec::with_capacity(1 + 3 * n);
+/// Schloss einer Nachricht an einen Kontakt: die ersten 8 B des Rumpfs. Bei
+/// Gruppen steht dort Geheimtext; dazu gibt es keinen Nachweis, also auch nie
+/// eine gueltige Quittung.
+pub fn lock_of(kind: Kind, body: &[u8]) -> Option<[u8; LOCK_LEN]> {
+    if !matches!(kind, Kind::Data | Kind::Frag) {
+        return None;
+    }
+    body.get(..LOCK_LEN)?.try_into().ok()
+}
+
+/// Passt der Nachweis zum Schloss dieser Nachricht?
+pub fn check_ack(msg_id: [u8; 4], lock: [u8; LOCK_LEN], proof: [u8; LOCK_LEN]) -> Option<AckState> {
+    let one = step(msg_id, proof);
+    if one == lock {
+        Some(AckState::Delivered)
+    } else if step(msg_id, one) == lock {
+        Some(AckState::Read)
+    } else {
+        None
+    }
+}
+
+/// Bytes je Quittung und so viele passen in einen Rahmen.
+pub const ACK_LEN: usize = 2 + LOCK_LEN;
+pub const ACKS_MAX: usize = (MAX_FRAME - HEADER_LEN - 1) / ACK_LEN;
+
+/// `[anzahl 1 B] + n x ([ref 2 B][nachweis 8 B])`, hoechstens [`ACKS_MAX`].
+pub fn encode_acks(acks: &[Ack]) -> Vec<u8> {
+    let n = acks.len().min(ACKS_MAX);
+    let mut v = Vec::with_capacity(1 + ACK_LEN * n);
     v.push(n as u8);
-    for (r, s) in &acks[..n] {
+    for (r, p) in &acks[..n] {
         v.extend_from_slice(&r.to_be_bytes());
-        v.push(*s as u8);
+        v.extend_from_slice(p);
     }
     v
 }
 
-pub fn decode_acks(body: &[u8]) -> Result<Vec<(u16, AckState)>> {
+pub fn decode_acks(body: &[u8]) -> Result<Vec<Ack>> {
     let mut r = Reader::new(body);
     let n = r.u8()? as usize;
     let mut out = Vec::with_capacity(n);
     for _ in 0..n {
-        out.push((r.u16()?, AckState::from_u8(r.u8()?)?));
+        out.push((r.u16()?, r.array()?));
     }
     r.finish()?;
     Ok(out)
@@ -843,35 +870,54 @@ impl Mark {
     }
 }
 
-/// Bestaetigung zu einem Punkt: `[punkt 4][wert 1][waehler 4][zeit 4]` = 13 B.
-/// `waehler` = 4 B Hash des Schluessels, damit jede Stimme nur einmal zaehlt
-/// (faelschbar; geprueft wird erst mit Stufe 3).
+/// Stimme zu einem Punkt, unterschrieben:
+/// `[punkt 4][wert 1][waehler 32][zeit 4][signatur 64]` = 105 B. Jeder Schluessel
+/// zaehlt je Punkt einmal. Wie viele Schluessel sich jemand anlegt, verhindert
+/// das nicht; verlaesslich ist deshalb nur die Zahl der eigenen Kontakte.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Vote {
     pub mark: [u8; 4],
     /// true = stimmt, false = stimmt nicht mehr
     pub yes: bool,
-    pub voter: [u8; 4],
+    pub voter: PublicId,
     pub time_s: u32,
+    pub sig: [u8; 64],
 }
 
 impl Vote {
-    pub fn voter_tag(p: &crate::identity::PublicId) -> [u8; 4] {
-        use blake2::{Blake2s256, Digest};
-        let h: [u8; 32] = Blake2s256::new()
-            .chain_update(b"og/1/voter")
-            .chain_update(p.0)
-            .finalize()
-            .into();
-        [h[0], h[1], h[2], h[3]]
+    pub fn sign(me: &Identity, mark: [u8; 4], yes: bool, time_s: u32) -> Self {
+        let mut v = Vote {
+            mark,
+            yes,
+            voter: me.public(),
+            time_s,
+            sig: [0; 64],
+        };
+        v.sig = me.sign(&v.signed());
+        v
+    }
+
+    fn signed(&self) -> Vec<u8> {
+        let mut v = b"og/2/vote".to_vec();
+        self.fields(&mut v);
+        v
+    }
+
+    fn fields(&self, v: &mut Vec<u8>) {
+        v.extend_from_slice(&self.mark);
+        v.push(self.yes as u8);
+        v.extend_from_slice(&self.voter.0);
+        v.extend_from_slice(&self.time_s.to_be_bytes());
+    }
+
+    pub fn verify(&self) -> Result<()> {
+        self.voter.verify(&self.signed(), &self.sig)
     }
 
     pub fn encode(&self) -> Vec<u8> {
-        let mut v = Vec::with_capacity(13);
-        v.extend_from_slice(&self.mark);
-        v.push(self.yes as u8);
-        v.extend_from_slice(&self.voter);
-        v.extend_from_slice(&self.time_s.to_be_bytes());
+        let mut v = Vec::with_capacity(105);
+        self.fields(&mut v);
+        v.extend_from_slice(&self.sig);
         v
     }
 
@@ -886,8 +932,9 @@ impl Vote {
         let v = Vote {
             mark,
             yes,
-            voter: r.array()?,
+            voter: PublicId(r.array()?),
             time_s: u32::from_be_bytes(r.array()?),
+            sig: r.array()?,
         };
         r.finish()?;
         Ok(v)
@@ -1149,6 +1196,8 @@ pub const FRAG_OVERHEAD: usize = 6;
 
 /// Nutzdaten pro Fragment.
 pub const FRAG_ROOM: usize = MAX_FRAME - HEADER_LEN - FRAG_OVERHEAD;
+/// Dasselbe bei Nachrichten an einen Kontakt: jedes Stueck traegt sein Schloss.
+pub const FRAG_ROOM_LOCKED: usize = FRAG_ROOM - LOCK_LEN;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FragHead {
@@ -1267,15 +1316,25 @@ mod tests {
         assert_eq!(Mark::decode(&b).unwrap().id(), m.id());
         assert_eq!(m.expires_ms(), 7000 + 6 * 3_600_000);
 
-        let v = Vote {
-            mark: m.id(),
-            yes: false,
-            voter: Vote::voter_tag(&other),
-            time_s: 9,
-        };
+        let v = Vote::sign(&me, m.id(), false, 9);
         let b = v.encode();
-        assert_eq!(b.len(), 13);
-        assert_eq!(Vote::decode(&b).unwrap(), v);
+        assert_eq!(b.len(), 105);
+        let d = Vote::decode(&b).unwrap();
+        assert_eq!(d, v);
+        assert!(d.verify().is_ok());
+        // fremder Name oder umgedrehte Stimme: Unterschrift passt nicht
+        assert!(Vote {
+            voter: other,
+            ..v.clone()
+        }
+        .verify()
+        .is_err());
+        assert!(Vote {
+            yes: true,
+            ..v.clone()
+        }
+        .verify()
+        .is_err());
         let mut b2 = b.clone();
         b2[4] = 7;
         assert!(Vote::decode(&b2).is_err());
@@ -1361,11 +1420,43 @@ mod tests {
     }
 
     #[test]
-    fn acks_three_bytes_each() {
-        let a = vec![(0x1234, AckState::Delivered), (0xbeef, AckState::Read)];
+    fn acks_carry_their_proof() {
+        let id = [1, 2, 3, 4];
+        let p = crate::crypto::proofs(&[5; 32], id, b"kopf", b"rumpf");
+        let a = vec![(ack_ref(id), p.got), (0xbeef, p.read)];
         let e = encode_acks(&a);
-        assert_eq!(e.len(), 1 + 6);
+        assert_eq!(e.len(), 1 + 20);
         assert_eq!(decode_acks(&e).unwrap(), a);
+        assert_eq!(check_ack(id, p.lock, p.got), Some(AckState::Delivered));
+        assert_eq!(check_ack(id, p.lock, p.read), Some(AckState::Read));
+        assert_eq!(check_ack(id, p.lock, [0; 8]), None);
+        assert_eq!(check_ack(id, p.lock, p.lock), None);
+        assert_eq!(check_ack([1, 2, 3, 5], p.lock, p.got), None);
+        // ein voller Rahmen passt noch ueber LoRa
+        assert!(HEADER_LEN + encode_acks(&vec![a[0]; 99]).len() <= MAX_FRAME);
+    }
+
+    #[test]
+    fn versions_split_old_and_new() {
+        let h = |k| Header::new(k, Prio::MESSAGE, [1; 4], NodeId([1, 2, 3])).encode();
+        // gleich geblieben: alte und neue Apps verstehen sich
+        for k in [
+            Kind::Sos,
+            Kind::Safe,
+            Kind::Seek,
+            Kind::Found,
+            Kind::Mark,
+            Kind::SosHelp,
+        ] {
+            assert_eq!(h(k)[0] >> 4, 1);
+        }
+        for k in [Kind::Data, Kind::Frag, Kind::Ack, Kind::Vote] {
+            let mut b = h(k);
+            assert_eq!(b[0] >> 4, 2);
+            assert!(Header::decode(&b).is_ok());
+            b[0] = 0x10 | k as u8;
+            assert!(Header::decode(&b).is_err(), "altes Format gilt nicht mehr");
+        }
     }
 
     #[test]

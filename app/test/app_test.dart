@@ -758,6 +758,9 @@ void main() {
     await frames(t, 4);
     expect(findText('(~) wasser'), findsOneWidget);
     expect(findTextContaining('von 4 bestätigt · zuletzt vor 20 min'), findsOneWidget);
+    // wie viele davon ich kenne, steht extra (nur diese Zahl ist verlaesslich)
+    expect(tr.markInfo(7, 1, '2 h', 2), allOf(contains('7'), contains(RegExp('2 kontakte ·', caseSensitive: false))));
+    expect(tr.markInfo(7, 0, '2 h', 1), contains(RegExp('· 1 kontakt ·', caseSensitive: false)));
     await t.tap(findText('[ stimmt nicht mehr ]'));
     await t.pump();
     final w = store.points.firstWhere((p) => p.id == 0x51);

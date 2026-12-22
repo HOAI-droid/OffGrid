@@ -96,6 +96,13 @@ pub fn channel(id: &GroupId, day: u16) -> NodeId {
     NodeId(c)
 }
 
+/// Internet-Marke einer Gruppe an einem Tag. Nur wer die Gruppen-ID kennt
+/// (Mitglieder), kann sie berechnen.
+pub fn net_tag(id: &GroupId, day: u16) -> [u8; 8] {
+    let h = blake(&[b"og/2/net-group", id, &day.to_be_bytes()]);
+    h[..8].try_into().expect("8 von 32")
+}
+
 fn day_of(now: u64) -> u16 {
     crypto::epoch_day(now)
 }
@@ -419,6 +426,25 @@ impl GroupBook {
 
     pub fn take_events(&mut self) -> Vec<GroupEvent> {
         std::mem::take(&mut self.events)
+    }
+
+    /// Marken, unter denen im Internet Post fuer meine Gruppen liegt (heute und
+    /// gestern).
+    pub fn net_inbox(&self, now: u64) -> Vec<[u8; 8]> {
+        let d = day_of(now);
+        self.groups()
+            .flat_map(|g| [d, d.wrapping_sub(1)].map(|x| net_tag(&g.id, x)))
+            .collect()
+    }
+
+    /// Marke zu einer Kanal-Adresse, wenn sie zu einer meiner Gruppen gehoert.
+    pub fn net_tag_of(&self, ch: NodeId, now: u64) -> Option<[u8; 8]> {
+        let d = day_of(now);
+        self.groups().find_map(|g| {
+            let days = [d, d.wrapping_sub(1), d.wrapping_add(1)];
+            let x = days.into_iter().find(|&x| channel(&g.id, x) == ch)?;
+            Some(net_tag(&g.id, x))
+        })
     }
 
     /// Kanal-Adressen aller Gruppen fuer gestern, heute, morgen (Uhren gehen

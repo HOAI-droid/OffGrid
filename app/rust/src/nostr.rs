@@ -2,11 +2,11 @@
 //!
 //! Die Rahmen des Mesh (schon Ende-zu-Ende verschluesselt bzw. signiert)
 //! werden in Nostr-Ereignisse verpackt. Jedes Ereignis traegt einen
-//! Wegwerf-Schluessel, eine Empfaenger-Marke `x` (taeglich wechselnd, aus der
-//! Knoten-ID oder dem Gebiet) und die Marke `r` des Absenders fuer Antworten.
-//! Das Relay sieht weder Inhalt noch Namen. Die Marken sind aber nicht anonym:
-//! Die Knoten-ID hat nur 3 Byte, wer ausprobiert, rechnet sie zurueck und sieht,
-//! welche Geraete einander schreiben (PROTOKOLL.md, Abschnitt 6.5).
+//! Wegwerf-Schluessel, eine Empfaenger-Marke `x` und die Marke `r` des Absenders
+//! fuer Antworten. Die Marken wechseln taeglich; die eines Kontakt-Paars koennen
+//! nur die beiden berechnen (og-core `crypto::pair_tag`), die eines Gebiets jeder.
+//! Das Relay sieht weder Inhalt noch Namen, aber IP-Adresse, Zeit, Menge und
+//! welche Marken ein Geraet abonniert (PROTOKOLL.md, Abschnitt 6.5).
 
 use k256::schnorr::SigningKey;
 use rand_core::{OsRng, RngCore};
@@ -27,17 +27,12 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-pub fn day_of(now_s: u64) -> u32 {
-    (now_s / 86_400) as u32
-}
-
-/// Marke fuer einen Knoten an einem Tag (16 Hex-Zeichen).
-pub fn node_tag(node: [u8; 3], day: u32) -> String {
-    let mut h = Sha256::new();
-    h.update(b"og-net-1");
-    h.update(node);
-    h.update(day.to_le_bytes());
-    hex(&h.finalize()[..8])
+/// Marke aus 16 Hex-Zeichen.
+pub fn unhex8(s: &str) -> Option<[u8; 8]> {
+    if s.len() != 16 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    u64::from_str_radix(s, 16).ok().map(u64::to_be_bytes)
 }
 
 /// Gebietsfeld zu einer Position.
@@ -226,12 +221,11 @@ mod tests {
     }
 
     #[test]
-    fn tags_change_daily_and_differ() {
-        let a = node_tag([1, 2, 3], 100);
-        assert_eq!(a.len(), 16);
-        assert_eq!(a, node_tag([1, 2, 3], 100));
-        assert_ne!(a, node_tag([1, 2, 3], 101));
-        assert_ne!(a, node_tag([1, 2, 4], 100));
+    fn area_tags_change_daily_and_differ() {
+        let a = area_tag((250, 43), 100);
+        assert_eq!(unhex8(&a).map(|b| hex(&b)), Some(a.clone()));
+        assert!(unhex8("zz").is_none() && unhex8("+123456789abcdef").is_none());
+        assert_ne!(a, area_tag((250, 43), 101));
         assert_eq!(area_cell(50.11, 8.68), (250, 43));
         assert_eq!(area_cell(-0.1, -0.1), (-1, -1));
         assert_ne!(area_tag((250, 43), 1), area_tag((250, 44), 1));

@@ -416,6 +416,7 @@ class LoraPage extends StatelessWidget {
               for (final n in modules) ...[
                 InfoLine('${normalCase ? 'Hardware' : 'hardware'}: ${n.handle}'),
                 StateLine(tr.statusLabel, true, yes: 'Connected via ${n.link >= 0x10000 ? 'WLAN' : 'BLE'}'),
+                if (n.outdated) InfoLine(tr.outdated, color: Og.amber),
                 if (n.link < 0x10000) InfoLine('RSSI: ${n.rssi} dBm'),
                 if (n.lora case final l?)
                   for (final x in tr.loraRows(l.airtime, l.queued, l.held).split('\n')) InfoLine(x),

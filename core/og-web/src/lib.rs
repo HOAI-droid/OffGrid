@@ -11,7 +11,7 @@
 
 use og_core::content::{Content, Phrase, Position};
 use og_core::identity::{Identity, Logo, PublicId};
-use og_core::link::{Hello, LinkCodec, Packet};
+use og_core::link::{Hello, Intro, LinkCodec, Packet, Trust, PROTO};
 use og_core::mesh::{Action, Config, Event, Node, RxInfo};
 use rand_core::{OsRng, RngCore};
 use wasm_bindgen::prelude::*;
@@ -81,7 +81,9 @@ fn safe_json(s: &og_core::wire::Safe) -> String {
 pub struct Guest {
     node: Node,
     hello: Hello,
-    codec: Option<LinkCodec>,
+    codec: Option<(LinkCodec, Intro)>,
+    /// zuletzt gemeldete Gegenseite
+    told: String,
     out: Vec<Vec<u8>>,
     events: Vec<String>,
 }
@@ -103,8 +105,8 @@ impl Guest {
         // Logo aus dem Schluessel, wie in der App ohne eigenes Profil
         let k = id.public().0;
         let logo = Logo::new(k[0] % 12, (u16::from(k[1]) << 4 | u16::from(k[2] >> 4)) & 0x0fff).map_err(|e| format!("{e:?}"))?;
-        let hello = Hello { key: id.public(), logo, profile_version: 1, name: name.chars().take(24).collect(), max_write: 0 };
-        Ok(Guest { node: Node::new(id, Box::new(OsRng), Config::default()), hello, codec: None, out: vec![], events: vec![] })
+        let hello = Hello { key: id.public(), logo, profile_version: 1, name: name.chars().take(24).collect(), max_write: 0, proto: PROTO, uplink: false, nonce: None };
+        Ok(Guest { node: Node::new(id, Box::new(OsRng), Config::default()), hello, codec: None, told: String::new(), out: vec![], events: vec![] })
     }
 
     pub fn key(&self) -> String {
@@ -122,13 +124,19 @@ impl Guest {
     /// Verbindung zum Handy steht. `chunk` = Bytes je WebSocket-Nachricht.
     pub fn link_up(&mut self, chunk: u32, now: f64) {
         let mut codec = LinkCodec::new(chunk as usize);
-        self.out.extend(codec.split(&Packet::Hello(self.hello.clone())));
-        self.codec = Some(codec);
+        let mut nonce = [0u8; 8];
+        OsRng.fill_bytes(&mut nonce);
+        let mut intro = Intro::new(nonce);
+        for p in intro.hello(self.node.identity(), &self.hello) {
+            self.out.extend(codec.split(&p));
+        }
+        self.codec = Some((codec, intro));
         self.node.link_up(LINK, now as u64);
         self.pump();
     }
 
     pub fn link_down(&mut self) {
+        self.told.clear();
         if self.codec.take().is_some() {
             self.node.link_down(LINK);
             self.events.push(r#"{"k":"gone"}"#.into());
@@ -137,19 +145,17 @@ impl Guest {
 
     /// Eine Nachricht vom WebSocket.
     pub fn on_chunk(&mut self, data: &[u8], now: f64) {
-        let Some(c) = self.codec.as_mut() else { return };
+        let Some((c, intro)) = self.codec.as_mut() else { return };
         match c.push(data) {
             Some(Ok(Packet::Hello(h))) => {
-                // das Handy, ueber das wir verbunden sind: gleich als Kontakt
-                self.node.add_contact(h.key);
-                self.events.push(format!(
-                    r#"{{"k":"hello","key":"{}","name":{},"handle":{}}}"#,
-                    hex(&h.key.0),
-                    js(&h.name),
-                    js(&h.key.handle(&h.name))
-                ));
+                if let Some(p) = intro.on_hello(self.node.identity(), h) {
+                    self.out.extend(c.split(&p));
+                }
+                self.met();
             }
-            Some(Ok(Packet::Frame(f))) => {
+            Some(Ok(Packet::Proof(sig))) if intro.on_proof(&self.hello.key, &sig) => self.met(),
+            // (die Internet-Marke dazu braucht nur, wer selbst Internet hat)
+            Some(Ok(Packet::Frame(f) | Packet::NetFrame(_, f))) => {
                 let rx = RxInfo { rssi: -40, snr_q: 20, transport: 2 };
                 let _ = self.node.on_frame(LINK, &f, rx, now as u64);
                 self.pump();
@@ -239,6 +245,26 @@ impl Guest {
         Ok(u32::from_be_bytes(id))
     }
 
+    /// Gegenseite steht fest: das Handy, ueber das wir verbunden sind, gleich als
+    /// Kontakt (nur, wenn es sich ausgewiesen hat; ein LoRa-Modul tut das nicht).
+    fn met(&mut self) {
+        let Some((h, trust)) = self.codec.as_ref().and_then(|(_, i)| i.known()) else { return };
+        let e = format!(
+            r#"{{"k":"hello","key":"{}","name":{},"handle":{}}}"#,
+            hex(&h.key.0),
+            js(&h.name),
+            js(&h.key.handle(&h.name))
+        );
+        if self.told == e {
+            return;
+        }
+        if trust == Trust::Proved {
+            self.node.add_contact(h.key);
+        }
+        self.events.push(e.clone());
+        self.told = e;
+    }
+
     fn pump(&mut self) {
         for a in self.node.take_actions() {
             let frame = match a {
@@ -246,7 +272,7 @@ impl Guest {
                 Action::Broadcast { frame, except } if except != Some(LINK) => frame,
                 Action::Broadcast { .. } => continue,
             };
-            if let Some(c) = self.codec.as_mut() {
+            if let Some((c, _)) = self.codec.as_mut() {
                 self.out.extend(c.split(&Packet::Frame(frame)));
             }
         }
@@ -355,6 +381,42 @@ mod tests {
         pass(&mut a, &mut b, 40.0);
         assert!(a.take_events().contains(r#""k":"seek","q":"weber""#));
         assert!(b.send_seek("w", 50.0).is_err());
+    }
+
+    #[test]
+    fn a_lora_module_is_shown_but_no_contact_and_tagged_frames_are_read() {
+        let (mut a, mut b) = pair();
+        a.take_events();
+        b.take_events();
+        a.link_down();
+        a.link_up(512, 0.0);
+        let key = Identity::from_secret([9; 32]).public();
+        let h = Hello { key, name: "lora-ab12".into(), nonce: None, ..b.hello.clone() };
+        for c in LinkCodec::new(200).split(&Packet::Hello(h)) {
+            a.on_chunk(&c, 1.0);
+        }
+        assert!(a.take_events().contains(r#""name":"lora-ab12""#));
+        assert!(a.node.net_tag(key.node_id(), 1).is_none(), "kein Kontakt");
+        // ein Handy ohne Internet gibt die Marke mit: der Inhalt kommt trotzdem an
+        b.send_text(&a.key(), "mit marke", 10.0).unwrap();
+        b.tick(20.0);
+        let mut c = LinkCodec::new(512);
+        while let Some(d) = b.take_chunk() {
+            if let Some(Ok(Packet::Frame(f))) = c.push(&d) {
+                for x in LinkCodec::new(200).split(&Packet::NetFrame([7; 8], f)) {
+                    a.on_chunk(&x, 30.0);
+                }
+            }
+        }
+        assert!(a.take_events().contains("mit marke"));
+        // neu verbunden: wieder melden
+        a.link_down();
+        b.link_down();
+        a.link_up(512, 40.0);
+        b.link_up(512, 40.0);
+        pass(&mut a, &mut b, 40.0);
+        assert!(a.take_events().contains(r#""name":"ben""#));
+        assert!(b.take_events().contains(r#""name":"anna""#));
     }
 
     #[test]

@@ -143,6 +143,35 @@ void main() {
     await b.stop();
   });
 
+  test('umbenennen: verbindung bleibt, eigener alter eintrag wird uebergangen', () async {
+    final hub = LocalDiscovery();
+    final a = WlanTransport(port: 0, discovery: hub.member(), loopback: true);
+    final b = WlanTransport(port: 0, discovery: hub.member(), loopback: true);
+    final seen = <String?>[], own = <String?>[], down = <int>[];
+    b.events.listen((e) {
+      if (e is BleFound) seen.add(e.name);
+    });
+    a.events.listen((e) {
+      if (e is BleFound) own.add(e.name);
+      if (e is BleLinkDown) down.add(e.link);
+    });
+    await b.start('ogbb0000');
+    await a.start('ogaa0000');
+    await a.connect('wlan:127.0.0.1:${b.boundPort}');
+    // ein Echo des eigenen, alten Namens (mDNS haelt Eintraege eine Weile)
+    final echo = hub.member();
+    await a.rename('ogaa1111');
+    await a.rename('ogaa1111');
+    await echo.start('ogaa0000', 1, (_, _, _) {});
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(seen.toSet(), {'ogaa0000', 'ogaa1111'});
+    expect(own.toSet(), {'ogbb0000'});
+    expect(down, isEmpty);
+    await a.stop();
+    await b.stop();
+    await a.rename('ogaa2222'); // aus: nichts passiert
+  });
+
   test('nicht erreichbar: fehler, kein link', () async {
     final a = WlanTransport(port: 0, loopback: true);
     final ev = <BleEvent>[];

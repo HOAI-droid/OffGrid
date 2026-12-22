@@ -67,12 +67,20 @@ Die 12 Logo-Generatoren sind Teil der App und deterministisch. `stil + variante`
 
 ```
 byte  bits  feld
-0     4|4   version (=1) | art
+0     4|4   version (1 oder 2, je art) | art
 1     2|4|2 prio | hops (bisher, 0-15) | reichweite (0, 7, 11, 15 sprünge)
 2-5   32    nachrichten-id (zufall)         -> duplikate erkennen
 6-8   24    ziel (node-id, kanal-id oder 0xFFFFFF = alle)
 9     8     restlaufzeit in 6-min-schritten (240 = 24 h)
 ```
+
+**Version je Art:** `DATA`, `FRAG`, `ACK` und `VOTE` haben Version 2, alle anderen Version 1. Ein Rahmen mit
+der falschen Version wird verworfen. Alte Apps (nur Version 1) und neue verstehen sich deshalb weiter bei
+Notruf, „gehört“/„ich komme“, „in Sicherheit“, Suche, Gefunden, Lagepunkten und Abgleich, aber nicht bei
+Nachrichten, Quittungen und Stimmen. Das gilt auch für LoRa-Module: Alte Firmware leitet Nachrichten neuer
+Apps nicht weiter. Verbindet sich eine alte Version, zeigt die App „ältere Version, bitte aktualisieren“ und
+schickt ihr nur Rahmen der Version 1. Nachrichten im alten Format, die beim Update noch unterwegs waren, gehen
+verloren und müssen neu geschickt werden.
 
 **`art`:**
 
@@ -206,12 +214,27 @@ genau, was der anderen fehlt, ohne Lücken.
 
 ### 3.5 Quittungen (Lesebestätigung)
 
+Eine Quittung trägt einen **Nachweis**, den nur der echte Empfänger bilden kann. Dazu gehört zu jeder
+Nachricht an einen Kontakt (und zu jedem ihrer Fragmente) eine Kette aus drei Werten zu je 8 B:
+
 ```
-ACK:  [anzahl 1 B] + n x ( [ref 2 B = untere 16 bit der nachrichten-id] [zustand 1 B] )
-zustand: 1 = zugestellt (gerät), 2 = gelesen (person), 3 = abgelehnt/unbekannt
+schlüssel = blake2s("og/2/ack" ‖ gemeinsam)
+read      = blake2s("og/2/read" ‖ schlüssel ‖ kopf ‖ rumpf)[..8]    gelesen
+got       = blake2s("og/2/step" ‖ nachrichten-id ‖ read)[..8]       angekommen
+lock      = blake2s("og/2/step" ‖ nachrichten-id ‖ got)[..8]        steht offen vorn im Rahmen
+
+ACK:  [anzahl 1 B] + n x ( [ref 2 B = untere 16 bit der nachrichten-id] [nachweis 8 B] )   höchstens 18
 ```
 
-- **Eine Quittung kostet 3 B.** Sie wird gesammelt und an die nächste Nachricht in Gegenrichtung angehängt, wenn diese innerhalb von 30 s kommt.
+- **Prüfen kann jeder**, ohne einen Schlüssel zu kennen: Ein Schritt vom Nachweis zum Schloss heißt „angekommen“,
+  zwei Schritte „gelesen“. Handys und LoRa-Module löschen eine getragene Nachricht nur nach einer gültigen
+  Quittung. Fremde können also weder Häkchen erfinden noch Nachrichten aus dem Netz räumen, und aus
+  „angekommen“ lässt sich „gelesen“ nicht machen.
+- **Eine Quittung kostet 10 B**; wartende werden in einem Rahmen gesammelt.
+- **Gruppen** haben kein Schloss (kein einzelner Empfänger); ihr Zustellstand kommt signiert (4.3).
+- **Grenze:** Verändert jemand unterwegs eine Kopie und ist damit schneller als das Original, halten Handys, die
+  nur die veränderte Kopie kennen, das Original für doppelt. Die Nachricht kommt dort dann erst mit der
+  Wiederholung über einen anderen Weg an; ein falsches Häkchen entsteht dabei nicht.
 - **Anzeige:** `~ wartet` · `> im netz` · `>> zugestellt` · `>>> gelesen`.
 - Lesebestätigungen lassen sich abschalten (Datenschutz). Dann wird nur `zugestellt` gesendet.
 
@@ -292,13 +315,15 @@ nicht wiederholen und nicht alles mit einem einzigen Schlüssel verschlüsselt w
 
 Ein voller Double Ratchet wie bei Signal ist über LoRa schwierig, weil Nachrichten verloren gehen und in falscher Reihenfolge ankommen können. Als optionale Stufe 2 bleibt er auf der Liste für BLE/WLAN-Verbindungen.
 
-### 4.2 Overhead pro Nachricht: 28 B
+### 4.2 Overhead pro Nachricht: 34 B
 
 ```
-mesh-kopf 10 B + absender-hinweis 2 B + poly1305-tag 16 B = 28 B
+mesh-kopf 10 B + schloss 8 B + poly1305-tag 16 B = 34 B
 ```
 
-**Absender-Hinweis:** 2 B, gebildet aus dem Hash von Absender-Schlüssel und Epoche. Der Empfänger probiert damit nur 1–2 Kontakte statt aller. Für Fremde ist das unlesbar, weil es sich täglich ändert.
+**Schloss:** 8 B, siehe 3.5. Es ersetzt den früheren Absender-Hinweis (2 B): Der Empfänger rechnet es für seine
+Kontakte nach und weiß so, von wem die Nachricht ist, bevor er entschlüsselt. Für Fremde sieht es bei jeder
+Nachricht zufällig aus.
 
 ### 4.3 Gruppen (umgesetzt in `og-core/src/group.rs`)
 
@@ -426,10 +451,12 @@ Die Punkt-ID sind die ersten 4 B von `blake2s("og/1/mark" + punkt)`; derselbe Pu
 Punkte verfallen je Art: Feuer nach 6 h; Essen, Strom, Netz nach 12 h; Unterkunft, Sammelpunkt, Einsturz
 nach 3 Tagen; alles andere nach 24 h.
 
-**VOTE** (Art 14, Priorität Status, 13 B): `[punkt-id 4 B][stimmt 1 B][wähler 4 B][zeit 4 B]`.
-`wähler` = erste 4 B von `blake2s("og/1/voter" + schlüssel)`: jede Person zählt je Punkt einmal (neueste
-Stimme gilt), ohne dass ihr Schlüssel sichtbar wird. Wer einen Punkt setzt, zählt als erste Bestätigung.
-Die Karte zeigt „von 7 bestätigt · zuletzt vor 40 min“; Punkte verblassen mit dem Alter der letzten
+**VOTE** (Art 14, Priorität Status, 105 B): `[punkt-id 4 B][stimmt 1 B][wähler 32 B][zeit 4 B][signatur 64 B]`.
+`wähler` ist der öffentliche Schlüssel, unterschrieben wird `"og/2/vote"` und alles davor. Jeder Schlüssel zählt je
+Punkt einmal (neueste Stimme gilt), niemand kann im Namen eines anderen abstimmen. Wer einen Punkt setzt, zählt
+als erste Bestätigung. Dafür ist jetzt sichtbar, wer abgestimmt hat. Neue Schlüssel kann sich jeder beliebig
+viele machen; verlässlich ist deshalb die Zahl der eigenen Kontakte, die die Karte getrennt nennt.
+Die Karte zeigt „von 7 bestätigt · 2 Kontakte · zuletzt vor 40 min“; Punkte verblassen mit dem Alter der letzten
 Bestätigung und noch stärker, wenn mehr „stimmt nicht mehr“ als „stimmt“ sagen. Gefahren (Feuer,
 Überflutung, Einsturz, Gefahr) haben eine gepunktete Fläche.
 
@@ -481,7 +508,7 @@ letzten Lebenszeichen bzw. dem Ende sichtbar (höchstens 500).
 
 ## 5. Inhalte (im verschlüsselten Teil)
 
-Erstes Byte: **Inhaltstyp**. Danach folgt das feste Format des Typs. Die Größen in der Tabelle sind ohne dieses Typ-Byte; auf dem Funk kommt also 28 B + 1 B Typ + Nutzlast zusammen (ein Status „OK“ = 30 B).
+Erstes Byte: **Inhaltstyp**. Danach folgt das feste Format des Typs. Die Größen in der Tabelle sind ohne dieses Typ-Byte; auf dem Funk kommt also 34 B + 1 B Typ + Nutzlast zusammen (ein Status „OK“ = 36 B).
 
 | Typ | Name | Größe | Format |
 |---|---|---|---|
@@ -619,8 +646,10 @@ normale Nachricht verschlüsselt (Kopf mit der Nachrichten-ID als Gruppen-ID). D
 verschlüsselten Rumpf teilt der Sender in Stücke:
 
 ```
-FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 1 B | daten ≤ 184 B
+FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | schloss 8 B | gruppe 4 B | index 1 B | anzahl 1 B | daten ≤ 176 B
 ```
+
+Das Schloss (3.5) hat jedes Fragment für sich. Bei Gruppen fehlt es, dort sind es bis zu 184 B Daten.
 
 - Jedes Fragment hat eine **eigene Nachrichten-ID** und wird wie jede Nachricht gespeichert,
   weitergeleitet, quittiert und wiederholt. Weiterleiter sehen nur einzelne Stücke.
@@ -642,8 +671,8 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
   [len 1 B][cmd 1 B][daten]
   cmd: 0x01 SEND  0x02 RECV  0x03 CONFIG(region, preset, leistung)  0x04 STATUS(akku, airtime, nachbarn)
   ```
-- **Werbung:** Werbe-Name `og` + 6 Hex-Zeichen der Node-ID; in GROSSBUCHSTABEN als Notfall-Kennzeichen
-  (Verschüttet-Modus). Im Schutzmodus *leise* und *unsichtbar* wird nicht geworben. Im Suchmodus meldet
+- **Werbung:** Werbe-Name `og` + 6 Hex-Zeichen, jede Stunde andere (6.1.1); im Verschüttet-Modus fest die
+  Node-ID in GROSSBUCHSTABEN als Notfall-Kennzeichen. Im Schutzmodus *leise* und *unsichtbar* wird nicht geworben. Im Suchmodus meldet
   Android Funde alle 250 ms statt alle 2 s.
 - **Hintergrund (Android):** ein Vordergrund-Dienst (`connectedDevice`) mit dauerhafter, leiser
   Benachrichtigung („funkt im hintergrund · 3 in der nähe“), abschaltbar unter *ich*. Die Flutter-Engine
@@ -656,7 +685,8 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
   - Die App verbindet sich deshalb auch mit Funden ohne Namen (höchstens alle 30 s je Gerät, mit Namen alle 8 s);
     wer es ist, sagt das HELLO.
   - Doppelte Verbindungen (beide Seiten haben sich verbunden): Die Seite mit dem größeren Schlüssel trennt
-    ihre eigene Verbindung als Zentrale, die andere bleibt.
+    ihre eigene Verbindung als Zentrale, die andere bleibt. Hat eine Seite beide aufgebaut (sie fand denselben
+    Nachbarn unter neuem Namen), trennt sie die neue und merkt sich das Gerät, solange die alte steht.
   - Wiederherstellung: Zentrale und Peripherie laufen mit Restore-IDs (`offgrid.central`,
     `offgrid.peripheral`). Beendet iOS die App im Hintergrund, startet es sie bei Bluetooth-Ereignissen neu und
     gibt die Verbindungen und den Dienst zurück.
@@ -672,10 +702,15 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
 
 - **UUIDs:** Dienst `4F470001-2C7A-4B8E-9F3D-6F6666677264`, RX `…0002` (Central schreibt ohne Antwort), TX `…0003` (Peripheral benachrichtigt).
 - **Jedes Handy ist beides:** Es wirbt als Peripheral und sucht als Central.
-- **Werbe-Name `og` + Node-ID (6 Hex-Zeichen):**
+- **Werbe-Name `og` + 6 Hex-Zeichen**, wechselt zu jeder vollen Stunde:
+  - `blake2s("og/2/adv" ‖ geheimer schlüssel ‖ stunde)[..3]`, oberstes Bit 0 (`ff…` gehört LoRa-Modulen). Fremde
+    können zwei Namen nicht demselben Handy zuordnen. Bestehende Verbindungen bleiben beim Wechsel.
+  - Nur im Verschüttet-Modus steht fest die Node-ID darin, damit Retter ein Handy wiederfinden.
+  - Grenze: Die Bluetooth-Adresse wechselt das Betriebssystem in eigenem Takt (meist etwa alle 15 min). Wer genau
+    über den Wechsel hinweg mithört, kann alten und neuen Namen verbinden.
   - iOS setzt ihn als lokalen Namen.
   - Android kann den Namen nicht frei setzen und schickt ihn in den Herstellerdaten der Scan-Antwort (Kennung `0xFFFF`).
-- **Nur eine Verbindung pro Paar:** Es verbindet sich das Gerät mit der kleineren Node-ID.
+- **Nur eine Verbindung pro Paar:** Es verbindet sich das Gerät mit dem kleineren Werbe-Namen.
 - **Verschüttet-Modus:** Der Werbe-Name steht in Großbuchstaben (`OG9B6E01` statt `og9b6e01`).
   - Er ist gleich lang und passt weiter in die Werbung. Retter erkennen den Notfall schon beim Suchen, ohne Verbindung.
   - Ein verschüttetes Handy baut selbst keine Verbindung auf, das spart Strom. Jedes andere Handy verbindet sich sofort zu ihm, unabhängig von der Node-ID (`link::should_connect_to`).
@@ -686,12 +721,20 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
 - **Stücke:** `[kopf 1 B][daten]`, Kopf = `ende (1 bit) | folge (7 bit)`.
   - Die Stückgröße ergibt sich aus der MTU (iOS meist 182 B, mindestens 20 B).
   - Fehlt ein Stück, wird nur dieses Paket verworfen. Die Mesh-Schicht wiederholt es.
-- **Pakete:** `0x01 HELLO`, `0x02 FRAME` (Mesh-Rahmen) und `0x03 STATUS` (nur vom LoRa-Modul, 6.3.1).
-  - HELLO (ca. 40 B): `version 1 B`, `öffentlicher Schlüssel 32 B`, `logo 2 B`, `profil-version 1 B`, `name`,
+- **Pakete:** `0x01 HELLO`, `0x02 FRAME` (Mesh-Rahmen), `0x03 STATUS` (nur vom LoRa-Modul, 6.3.1),
+  `0x04 PROOF`, `0x05 NET-FRAME` und `0x06 NET-TAGS` (6.5). Unbekannte Pakete werden übersprungen.
+  - HELLO (ca. 52 B): `version 1 B`, `öffentlicher Schlüssel 32 B`, `logo 2 B`, `profil-version 1 B`, `name`,
     optional `max_write 2 B`: so groß darf die Gegenseite auf dieser Verbindung Stücke an mich schreiben
-    (ausgehandelte MTU − 3). Es fehlt, wenn der Transport die MTU nicht kennt. Ältere Versionen lesen darüber
-    hinweg.
-  - Direkt nach dem Verbinden schickt jede Seite ihr HELLO. Daraus entsteht die Liste „in der Nähe“.
+    (ausgehandelte MTU − 3), 0 = unbekannt. Dahinter `funkformat 1 B` (= 2), `flags 1 B` (Bit 0: `nonce` folgt,
+    Bit 1: ich habe gerade Internet) und `nonce 8 B` (Zufall je Verbindung). Ältere Versionen lesen darüber
+    hinweg; fehlt `funkformat`, ist die Gegenseite eine ältere Version.
+  - PROOF (65 B): Ed25519-Signatur über `"og/2/hello" ‖ nonce der gegenseite ‖ schlüssel der gegenseite ‖ mein
+    schlüssel ‖ logo ‖ profil-version ‖ funkformat ‖ name`. Damit weist sich jede Seite für genau diese
+    Verbindung aus; eine Aufzeichnung lässt sich nicht wieder abspielen.
+  - Ablauf: Jede Seite schickt ihr HELLO, und auf das HELLO der anderen ihren PROOF. Erst danach steht der
+    Nachbar in der Liste „in der Nähe“ und Mesh-Rahmen laufen. Name und Logo eines Kontakts ändern sich nur nach
+    einem gültigen PROOF. Geht etwas verloren, wiederholt jede Seite ihr HELLO nach 2, 4, 8 … s (bis 6-mal).
+  - LoRa-Module schicken kein `nonce` und keinen PROOF; sie erscheinen als Nachbar, aber nie als Kontakt.
     Wird später eine größere MTU ausgehandelt, kommt ein neues HELLO mit dem neuen Wert.
   - Ist `max_write` größer als die eigene Stückgröße, schreibt man ab dann in dieser Größe (bis 512 B).
     Das braucht vor allem der Browser (siehe unten).
@@ -706,7 +749,7 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
   können sie nicht, und für Reichweite ist LoRa da.
 - **Kontakt:** Ein Kontakt wird nur von Hand hinzugefügt, nach dem Vergleich der Fingerabdrücke. Nachrichten von Nicht-Kontakten kann der Knoten nicht entschlüsseln; er leitet sie nur weiter.
 - **Offen:**
-  - Das HELLO verrät den öffentlichen Schlüssel allen in Reichweite. Später könnte es nur noch Kontakten gegenüber vollständig sein.
+  - Wer sich aktiv verbindet, sieht im HELLO weiterhin Name und öffentlichen Schlüssel. Später könnte es nur noch Kontakten gegenüber vollständig sein.
   - Im iOS-Hintergrund fehlt der Werbe-Name. Die App verbindet sich deshalb auch mit Funden ohne Namen (siehe oben).
 
 #### 6.1.1 Browser (Web Bluetooth)
@@ -714,7 +757,7 @@ FRAG-rahmen:  kopf 10 B (art FRAG, eigene id) | gruppe 4 B | index 1 B | anzahl 
 - Chrome und Edge (Android, Windows, macOS, Linux) können über Web Bluetooth nur Zentrale sein. Der Browser wirbt nicht und sucht nicht selbst.
 - Der Nutzer wählt ein Gerät in der Auswahl des Browsers (Filter: OffGrid-Dienst `4f470001-…`). Das kann ein OffGrid-Handy oder ein OffGrid-LoRa-Modul sein. Browser untereinander gehen nicht.
 - Ablauf wie bei Handys: Benachrichtigungen auf `TX` einschalten (erst dann legt die Gegenstelle die Verbindung an), dann HELLO und Mesh-Abgleich über `RX`.
-- Web Bluetooth verrät die ausgehandelte MTU nicht. Der Browser schreibt deshalb zuerst Stücke von 20 B. Nennt das Handy im HELLO `max_write` (die MTU, die es für genau diese Verbindung kennt), schreibt der Browser danach in dieser Größe. Auf dem Mac schneidet der Browser zu große Stücke stillschweigend ab, deshalb wird nicht einfach ausprobiert. Die Gegenstelle sendet ohnehin in ihrer eigenen Stückgröße. LoRa-Module nennen `max_write` noch nicht; zu ihnen bleibt es bei 20 B.
+- Web Bluetooth verrät die ausgehandelte MTU nicht. Der Browser schreibt deshalb zuerst Stücke von 20 B. Nennt das Handy im HELLO `max_write` (die MTU, die es für genau diese Verbindung kennt), schreibt der Browser danach in dieser Größe. Auf dem Mac schneidet der Browser zu große Stücke stillschweigend ab, deshalb wird nicht einfach ausprobiert. Die Gegenstelle sendet ohnehin in ihrer eigenen Stückgröße. LoRa-Module nennen `max_write` nicht (0); zu ihnen bleibt es bei 20 B.
 - Reißt die Verbindung ab, versucht der Browser es einige Male neu, ohne neue Auswahl.
 - Safari (iPhone) und Firefox können kein Web Bluetooth. Dort bleibt das WLAN eines OffGrid-Handys (6.2).
 
@@ -812,7 +855,8 @@ den Modulen; die Handys bekommen nur den Rahmen.
   inzwischen zwei Kopien gehört hat, schweigt (außer SOS).
 - **Gelernte Wege** (nach dem Vorbild von MeshCore, ohne Pfad im Mesh-Kopf):
   Jedes Modul merkt sich je Nachricht, von welchem Modul es sie zuerst gehört
-  hat. Die Quittung (`Ack`, Bezug = letzte 2 B der Nachrichten-ID) geht
+  hat, und ihr Schloss (3.5): Quittungen ohne passenden Nachweis verwirft es,
+  sobald es die Nachricht kennt. Die Quittung (`Ack`, Bezug = letzte 2 B der Nachrichten-ID) geht
   gerichtet genau dorthin zurück, Schritt für Schritt. Wer eine Quittung von
   Modul X hört, lernt: das Ziel der quittierten Nachricht erreicht man über X.
   Quittiert ein Handy am eigenen Modul, sitzt das Ziel „hier“. Danach gehen
@@ -871,7 +915,8 @@ FromNum, Protobuf) und sieht das Gerät als **eine** Verbindung wie Bluetooth.
   des Hauptkanals, er stört also kein anderes Band.
 - **Paket:** jedes Stück der Verbindungsschicht (genau ein Rahmen, `[kopf][0x02][rahmen]`)
   ist ein Meshtastic-Paket an alle, Port `PRIVATE_APP` (256), im Kanal `OffGrid`.
-  HELLO geht nicht hinaus; das Gerät ist kein Nachbar mit Profil.
+  HELLO und PROOF gehen nicht hinaus: Auf dem Kanal funken viele zugleich, es gibt keine einzelne Gegenseite.
+  Das Gerät ist kein Nachbar mit Profil, Rahmen laufen sofort.
 - **Nur Wichtiges:** SOS, „ich komme“, Ack, „ich bin in Sicherheit“, Suche, Gefunden und
   Nachrichten bis 160 B Rahmen. „Gehört“ geht nicht über Meshtastic. Keine Fragmente (Fotos, Sprache), kein
   Abgleich, keine Lagekarte.
@@ -900,23 +945,34 @@ Kein eigener Server: Treffpunkt sind öffentliche Nostr-Relays (NIP-01), mehrere
 - **Was rausgeht:** nur `DATA`, `FRAG`, `ACK` und `SOS`, `SAFE`, `SEEK`, `FOUND`, `SOS_HELP`. Keine HELLOs,
   kein Abgleich. Rundsendungen einmal, und nie zurück ins Internet, wenn sie von dort kamen.
   `BACKGROUND` (Foto, Sprache) nicht über Mobilfunk, wenn abgeschaltet.
-- **Ziel-Marke** (Tag `x`) aus dem Mesh-Kopf:
-  - an einen Knoten: `hex(sha256("og-net-1" ‖ node_id(3 B) ‖ tag_le))[..16]`, wechselt täglich;
-  - Rundsendung: Gebietsmarke `sha256("og-area-1" ‖ zelle_y ‖ zelle_x ‖ tag)`, Zelle 0,2° (~20 km);
-  - Antwort an eine Gegenstelle im Internet: deren Antwort-Marke.
-- **Ereignis:** Art 7368, Tags `["x", ziel]`, `["r", eigene Marke]`, `["expiration", jetzt+24 h]` (NIP-40),
+- **Ziel-Marke** (Tag `x`, 8 B als Hex), alle wechseln täglich:
+  - an einen Kontakt: `blake2s("og/2/net" ‖ gemeinsam ‖ schlüssel des empfängers ‖ tag)[..8]`. Nur die beiden
+    können sie berechnen, je Richtung eine eigene;
+  - Gruppe: `blake2s("og/2/net-group" ‖ gruppen-id ‖ tag)[..8]`, nur Mitglieder kennen sie;
+  - an jemanden, der gerade um Hilfe ruft: `blake2s("og/2/net-open" ‖ sein schlüssel ‖ tag)[..8]`, damit auch
+    Fremde antworten können (sein Schlüssel steht im Notruf);
+  - Rundsendung: Gebietsmarke `sha256("og-area-1" ‖ zelle_y ‖ zelle_x ‖ tag)`, Zelle 0,2° (~20 km), wie bisher;
+  - Antwort auf Post, die über eine Brücke oder die Gebietsmarke kam: Antwort-Marke der Gegenstelle
+    (`blake2s("og/2/net-reply" ‖ ihr geheimer schlüssel ‖ ziel-marke)[..8]`), 24 h gemerkt.
+- **Brücke:** Ein Nachbar mit Internet (Flag im HELLO) kann die Marken nicht mehr selbst berechnen. Wer keins hat,
+  gibt ihm deshalb seine Empfangs-Marken (`NET-TAGS`, höchstens 200) und zu jeder eigenen Nachricht die Ziel-Marke
+  (`NET-FRAME`: `[marke 8 B][rahmen]`). Das geht nur über Bluetooth und WLAN, einen Sprung weit. Liegt LoRa oder
+  ein weiteres Handy dazwischen, kommt die Marke nicht mit und die Nachricht geht nicht ins Internet. Notrufe und
+  andere Rundsendungen brauchen keine und gehen von jedem Handy mit Internet hinaus.
+- **Ereignis:** Art 7368, Tags `["x", ziel]`, `["r", antwort-marke]`, `["expiration", jetzt+24 h]` (NIP-40),
   `["nonce", n, "8"]` (NIP-13, 8 Bit). Für jedes Ereignis ein neuer Wegwerf-Schlüssel (Schnorr, secp256k1):
   der Schlüssel des Ereignisses verrät also nichts, die Marken schon (siehe unten). Inhalt: base64 von längenpräfixierten Rahmen,
   höchstens 12 KiB je Ereignis. Die Rahmen sind die gleichen verschlüsselten wie über Funk.
-- **Abo:** eigene Marke, die der direkten Funk-Nachbarn (Brücke) und die 3×3 Gebietszellen um die eigene
-  Position, je für heute und gestern; ab dem letzten Empfang (höchstens 24 h zurück).
-- **Schutzmodus** leise/unsichtbar: alle Relays getrennt.
-- **Sichtbar fürs Relay:** IP-Adresse, Zeitpunkt, Größe und die Marken. Nicht: Name, Schlüssel, Inhalt.
-  Die Marken sind **nicht anonym**: Sie werden aus der Knoten-ID (nur 3 B) und dem Tag berechnet und lassen
-  sich durch Ausprobieren zurückrechnen. Ein Relay kann also erkennen, welche Gerätenummern wann und wie viel
-  miteinander schreiben (auch über mehrere Tage), wer gerade in Funknähe ist (Brücken-Abos) und in welcher
-  Gegend (~20 km) jemand ist. Bei Notrufen und Sicherheitsmeldungen ist auch der Inhalt offen (gewollt).
-  Wer das nicht will, schaltet das Internet unter *mesh* aus. Bessere Marken sind offen (Abschnitt 10).
+- **Abo:** je Kontakt und Gruppe eine Marke, die der direkten Nachbarn ohne Internet (Brücke) und die 3×3
+  Gebietszellen um die eigene Position, je für heute und gestern; ab dem letzten Empfang, neue Marken 24 h zurück.
+- **Schutzmodus** leise/unsichtbar: alle Relays getrennt, auch Nachbarn bekommen keine Marken.
+- **Sichtbar fürs Relay:** IP-Adresse, Zeitpunkt, Größe und Zahl der Marken. Nicht: Name, Schlüssel, Inhalt und
+  wer mit wem schreibt. Aus Knoten-ID oder Schlüssel lässt sich keine Kontakt-Marke mehr ausrechnen.
+- **Grenzen:** Ein Relay sieht, von welcher IP-Adresse eine Marke gefüllt und von welcher sie abonniert wird, und
+  kann ein Handy über Mitternacht verfolgen (es abonniert heute und gestern zusammen). Die Gebietsmarke verrät die
+  Gegend (~20 km). Ein Nachbar, der als Brücke hilft, lernt die Marken des anderen. Bei Notrufen und
+  Sicherheitsmeldungen ist auch der Inhalt offen (gewollt). Wer das nicht will, schaltet das Internet unter *mesh*
+  aus.
 
 ---
 
@@ -1045,7 +1101,7 @@ ganz ohne Internet.
 
 - Jedes Handy nimmt TCP-Verbindungen auf Port 47474 an (belegt: freier Port).
 - Suche per mDNS/Bonjour, Dienst `_offgrid._tcp`, Dienstname = BLE-Werbename
-  (`og` + Knoten-ID). Wer verbindet, entscheidet dieselbe Regel wie bei BLE
+  (`og` + 6 Zeichen, wechselt stündlich mit). Wer verbindet, entscheidet dieselbe Regel wie bei BLE
   (`should_connect`), es entsteht also genau eine Verbindung.
 - Ohne mDNS (manche Hotspots filtern Multicast): Adresse `ip[:port]` von Hand
   eingeben (Mesh-Screen, Feld *wlan*).
@@ -1077,6 +1133,8 @@ Kein Router, kein Hotspot: die Handys verbinden sich direkt per WLAN.
 - Funde erscheinen als `direct:aware:…`, `direct:p2p:…` bzw. `direct:mp:…`; wer
   verbindet, entscheidet wieder `should_connect`. Bekannte Funde werden alle 10 s
   erneut gemeldet (nach 2 min vergessen), damit ein gescheiterter Versuch wiederholt wird.
+- Der Name wechselt stündlich mit. Ausnahme: Der Gruppenname `DIRECT-og-…` bei Wi-Fi Direct ist zufällig und bleibt
+  bis zum Neustart der App.
 - Betriebsarten: *leise* und *unsichtbar* werben nicht (suchen aber), im
   Verschüttet-Modus ist der Direktweg ganz aus (Bluetooth reicht, spart Strom).
 - Rechte: Android 13+ `NEARBY_WIFI_DEVICES` (ohne Standort), Android 10–12 Standort.
@@ -1132,16 +1190,17 @@ Jede WebSocket-Nachricht ist ein Stück der Verbindungsschicht (bis 512 B), wie 
 
 ## 9. Beispielrechnung: was kostet was über LoRa (OGL-STD, ~1,76 kbit/s)
 
-| Aktion | Nutzlast | + 28 B | Sendezeit ca. |
+| Aktion | Nutzlast | + 34 B | Sendezeit ca. |
 |---|---|---|---|
-| Status „OK“ | 1 B | 30 B | 0,14 s |
-| Sticker | 1 B | 30 B | 0,14 s |
-| Lesebestätigung (angehängt) | 3 B | 0 B extra | 0 s |
-| Position | 11 B | 39 B | 0,18 s |
-| Text „bin gleich am treffpunkt, bringe wasser mit“ (43 Zeichen) | ~13 B | ~41 B | 0,19 s |
-| Kontaktkarte | 44 B | 72 B | 0,33 s |
-| Sprachnotiz 5 s | 437 B | 3 Fragmente | ~2,4 s |
-| Foto 64 Zeichen breit, Farbe | ~0,9 kB | 5 Fragmente | ~4,7 s |
+| Status „OK“ | 1 B | 36 B | 0,16 s |
+| Sticker | 1 B | 36 B | 0,16 s |
+| Quittung (allein) | 10 B | 21 B | 0,10 s |
+| Position | 11 B | 45 B | 0,20 s |
+| Text „bin gleich am treffpunkt, bringe wasser mit“ (43 Zeichen) | ~13 B | ~47 B | 0,21 s |
+| Kontaktkarte | 44 B | 78 B | 0,35 s |
+| Stimme zur Lagekarte | 105 B | 115 B (offen, ohne Verschlüsselung) | 0,52 s |
+| Sprachnotiz 5 s | 437 B | 3 Fragmente | ~2,5 s |
+| Foto 64 Zeichen breit, Farbe | ~0,9 kB | 6 Fragmente | ~4,9 s |
 
 Zum Vergleich: Bei 1 % Duty-Cycle stehen in EU868 **36 s Sendezeit pro Stunde** zur Verfügung.
 
@@ -1156,8 +1215,8 @@ Zum Vergleich: Bei 1 % Duty-Cycle stehen in EU868 **36 s Sendezeit pro Stunde** 
 4. **Kartengrößen:** an echten OSM-Extrakten verifizieren.
 5. **Funk- und Rechtsfragen je Land:** Leistung, Duty-Cycle, Amateurfunk, PMR.
 6. **Metadaten-Schutz:** Auffüllen auf feste Größenklassen kostet Bytes. Vermutlich nur als Option.
-   Internet: Marken aus dem gemeinsamen Geheimnis zweier Kontakte statt aus der Knoten-ID, damit ein Relay
-   nicht sieht, wer mit wem schreibt.
+   Internet: Die Marken sind umgesetzt (6.5); offen ist, dass ein Relay IP-Adressen sieht und Abos über Tage
+   zusammenhalten kann.
 7. **Last und Reichweite** (`core/og-core/examples/load.rs`, 100 Handys im 10×10-Gitter über Bluetooth):
    100–3000 Nachrichten pro Minute kosten je Handy ~30–500 B/s. Das tragen Bluetooth und WLAN
    leicht; LoRa (~2 B/s im Mittel je Gerät) ist der Engpass.

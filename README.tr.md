@@ -47,6 +47,8 @@ GitHub her değişiklikte iki dosyayı da yeniden derler. Bunlar test sürümler
 4. Uygulamayı açın, bir ad girin; Bluetooth, konum (Bluetooth araması için gerekli) ve bildirimlere izin verin.
 5. Güncelleme: yeni APK'yı aynı şekilde yükleyin. Android "Uygulama yüklenmedi" derse (farklı anahtar)
    önce eski uygulamayı kaldırın; kişiler ve sohbetler silinir.
+   **Aralık 2026:** yeni telsiz biçimi. Lütfen tüm telefonları güncelleyin ve LoRa modüllerini yeniden yükleyin. Eski ve yeni
+   sürümler yalnızca acil çağrılarda ve "Güvendeyim" bildirimlerinde anlaşır, normal mesajlarda değil.
 
 **iPhone** (App Store olmadan; Apple buna yalnızca kendi imzanızla izin verir)
 1. Bir PC veya Mac'e [Sideloadly](https://sideloadly.io) kurun (Windows: ayrıca apple.com'dan iTunes ve
@@ -233,7 +235,7 @@ Daha sonra: acil durum yolu olarak telsizler (UV-K5) ve alıcılar (ATS-20+), gr
   Taşıyıcılar:  Bluetooth · wifi · LoRa · telsiz
 ```
 
-Bir mesaj havada içeriğe ek olarak **28 bayt yönetim** tutar. Tipik bir cümle sıkıştırıldıktan sonra
+Bir mesaj havada içeriğe ek olarak **34 bayt yönetim** tutar. Tipik bir cümle sıkıştırıldıktan sonra
 15–40 bayttır. Ayrıntılar [`docs/PROTOKOLL.md`](docs/PROTOKOLL.md) içinde (Almanca).
 
 ## Geliştiriciler için
