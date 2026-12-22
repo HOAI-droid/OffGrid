@@ -193,15 +193,15 @@ void main() {
     final log = <String>[];
     final kv = CountStore(log), secret = MemSecret()..v = rs.newSecret();
     await kv.write('profile', '{"name":"anna","ls":3,"lv":5}');
-    await kv.write('contacts', jsonEncode([contact(ben, 'ben'), contact(cara, 'cara')]));
+    await kv.write('contacts', jsonEncode([contact(ben, 'benjamin'), contact(cara, 'cara')]));
     await kv.write('verified', jsonEncode([ben.key()]));
     await kv.write(
       'chats',
       jsonEncode({
         ben.key(): [msg('geheim eins')],
         cara.key(): [msg('geheim zwei')],
-        'g:abc': [msg('geheim drei')],
-        'gnames': {'abc': 'wandern'},
+        'g:abcabcabcabc': [msg('geheim drei')],
+        'gnames': {'abcabcabcabc': 'wandern'},
       }),
     );
     Future<(LiveBackend, ChatStore)> start() async {
@@ -213,7 +213,7 @@ void main() {
 
     var (b, s) = await start();
     void check() {
-      expect(b.contacts.map((c) => c.name), ['anna', 'ben', 'cara']);
+      expect(b.contacts.map((c) => c.name), ['anna', 'benjamin', 'cara']);
       expect(s.verified, {ben.key()});
       expect([for (final p in [1, 2, ...s.groupChats]) s.of(p).single.text], ['geheim eins', 'geheim zwei', 'geheim drei']);
       expect(s.groupName(s.groupChats.single), 'wandern');
@@ -223,7 +223,8 @@ void main() {
     expect(kv.data.containsKey('chats'), isFalse, reason: 'die alte datei ist weg');
     expect(kv.data.keys.where((k) => k.startsWith('chat.')), hasLength(3));
     for (final e in kv.data.entries) {
-      for (final word in ['geheim', 'anna', 'ben', 'cara', 'wandern', ben.key(), 'abc']) {
+      // nur lange woerter: drei zeichen kommen im verschluesselten auch zufaellig vor
+      for (final word in ['geheim', 'anna', 'benjamin', 'cara', 'wandern', ben.key(), 'abcabcabcabc']) {
         expect('${e.key} ${e.value}', isNot(contains(word)), reason: e.key);
       }
     }
