@@ -123,7 +123,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget _build(BuildContext context, Color a, ChatStore s, Contact? p) {
     final g = p == null ? s.groupOf(widget.peer) : null;
     final gone = p == null && g == null;
-    final msgs = s.of(widget.peer);
+    final msgs = s.shown(widget.peer);
     if (msgs.length != _lastCount) {
       _lastCount = msgs.length;
       _toBottom();
@@ -173,7 +173,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 ? (g == null ? s.groupName(widget.peer) : '${s.groupName(widget.peer)} · ${tr.members(g.members.length)}')
                 : s.typing.contains(p.index)
                 ? '${p.handle} · ${tr.typing}'
-                : '${p.handle} · ${tr.hops(p.hops)} · ${tr.encrypted}',
+                : '${p.handle} · ${p.blocked ? tr.blocked : '${tr.hops(p.hops)} · ${tr.encrypted}'}',
           ),
         ),
         // aus der Gruppe entfernt: Verlauf bleibt, schreiben geht nicht mehr
@@ -192,6 +192,26 @@ class _ChatScreenState extends State<ChatScreen> {
                 SizedBox(
                   width: 110,
                   child: OgButton(tr.deleteChat, color: Og.amber, onTap: () => s.leaveGroup(widget.peer)),
+                ),
+              ],
+            ),
+          ),
+        // blockiert: seine Antworten kaemen nicht an, also auch kein Eingabefeld
+        if (p != null && p.blocked)
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
+            decoration: BoxDecoration(
+              color: Og.tint(Og.amber),
+              border: Border.all(color: Og.amber, width: 1.2),
+            ),
+            child: Row(
+              children: [
+                Expanded(child: Text(tr.blockedNote, style: ogStyle(10, Og.amber))),
+                const SizedBox(width: 6),
+                SizedBox(
+                  width: 110,
+                  child: OgButton(tr.unblock, color: Og.amber, onTap: () => s.setBlocked(widget.peer, false)),
                 ),
               ],
             ),
@@ -230,7 +250,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
         ),
-        if (gone)
+        if (gone || (p?.blocked ?? false))
           const SizedBox(height: 8)
         else ...[
           if (_menu) AttachMenu(onPick: _attach),

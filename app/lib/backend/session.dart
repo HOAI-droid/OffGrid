@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleState;
@@ -172,6 +171,7 @@ class Session extends ChangeNotifier {
     }
     if (s == AppLifecycleState.hidden || s == AppLifecycleState.paused) _store?.foreground = false;
     if (s == AppLifecycleState.resumed || s == AppLifecycleState.inactive) return;
+    await _store?.flush();
     await _store?.backend.persist();
   }
 
@@ -196,10 +196,36 @@ class Session extends ChangeNotifier {
     setLang(lang ?? deviceLang());
     await loadLook();
     bgFunk = await kv.read('bg') != '0';
-    calcCode = await kv.read('calcCode');
-    calc = calcCode != null && await kv.read('calc') == '1';
+    calc = await kv.read('calc') == '1';
+    try {
+      calcCode = await _readCode().timeout(const Duration(seconds: 3));
+      // ohne Code kaeme niemand mehr hinein
+      if (calcCode == null) calc = false;
+    } catch (e) {
+      // Schluesselbund gerade gesperrt: getarnt bleiben, [tryUnlock] liest noch einmal
+      debugPrint('code: ${e.runtimeType}');
+    }
     prepared = true;
     notifyListeners();
+  }
+
+  /// Der Code liegt im Schluesselbund; aeltere Versionen hatten ihn in einer Datei.
+  Future<String?> _readCode() async {
+    final old = await kv.read('calcCode');
+    if (old == null) return secret.readCode();
+    if (old.isNotEmpty) await _saveCode(old);
+    return old.isEmpty ? null : old;
+  }
+
+  Future<void> _saveCode(String code) async {
+    try {
+      await secret.writeCode(code);
+      await kv.remove('calcCode');
+    } catch (e) {
+      // lieber in der Datei als ausgesperrt
+      debugPrint('code: ${e.runtimeType}');
+      await kv.write('calcCode', code);
+    }
   }
 
   bool prepared = false;
@@ -276,7 +302,7 @@ class Session extends ChangeNotifier {
     if (!validCode(code)) return;
     calcCode = code;
     calc = true;
-    await kv.write('calcCode', code);
+    await _saveCode(code);
     await kv.write('calc', '1');
     unawaited(background.clearNotifications());
     _bgText = '#';
@@ -286,7 +312,13 @@ class Session extends ChangeNotifier {
 
   /// Eingabe im Rechner vor "=": stimmt sie, geht es zurueck in die App.
   Future<bool> tryUnlock(String typed) async {
-    if (!calc || typed != calcCode) return false;
+    if (!calc) return false;
+    try {
+      calcCode ??= await _readCode();
+    } catch (e) {
+      debugPrint('code: ${e.runtimeType}');
+    }
+    if (calcCode == null || typed != calcCode) return false;
     calc = false;
     await kv.write('calc', '');
     _bgText = '#';
@@ -312,7 +344,7 @@ class Session extends ChangeNotifier {
         // Browser: localStorage fasst nur wenige MB
         storeLimit: kIsWeb ? webStoreLimit : null);
     _fresh = false;
-    final st = ChatStore(b, store: gate)
+    final st = ChatStore(b, store: b.kv)
       // laufender Notruf: alle 5 min frische Position und Akku
       ..locate = () async {
         final f = await device.locate();
@@ -464,11 +496,6 @@ class Session extends ChangeNotifier {
     if (n.isEmpty) return;
     final me = store.backend.contacts.first;
     store.backend.setProfile(n, me.logoStyle, me.logoVariant);
-    final p = await readJson(kv, 'profile', <String, dynamic>{});
-    p['name'] = n;
-    p['ls'] ??= me.logoStyle;
-    p['lv'] ??= me.logoVariant;
-    await kv.write('profile', jsonEncode(p));
     notifyListeners();
   }
 }

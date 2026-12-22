@@ -31,7 +31,8 @@ Stand: 22. Dezember 2026. Grundlage ist die Gesamtanalyse vom 9. Dezember. Jeder
 | 14b | Internet als zusätzlicher Weg über 5 öffentliche Nostr-Relays (kein eigener Server), standardmäßig an, in „leise“/„unsichtbar“ immer aus: (1) eigene Chats übers Internet, Relay hält sie bis 24 h; (2) Brücke: ein Handy mit Internet trägt Post für seine Funk-Nachbarn hinaus und holt ihre Antworten; (3) Notruf, „in Sicherheit“, Suche gehen auch an alle in der Gegend (Gebietsmarke ~20 km). Fotos/Sprache auch über Mobilfunk, abschaltbar („nur im WLAN“). Anzeige „internet: 3 von 5 relays verbunden“, Schalter unter ich, Hilfe-Eintrag. Bluetooth-Warnleiste verschwindet, solange Internet trägt | 443d911 |
 | 10 | Gruppen bis 16 Leute mit gemeinsamem Schlüssel (ohne Server): gründen unter *chats* („+gruppe“), einladen per Nachricht im 1:1-Chat mit „beitreten“ oder direkt nebeneinander (Code vergleichen, dann einladen). Jedes Mitglied darf einladen, der Gründer und Admins dürfen entfernen und Admins ernennen, jeder darf austreten; beim Entfernen bekommen alle anderen einen neuen Schlüssel. Jede Nachricht ist signiert und trägt eine laufende Nummer je Absender; fehlt etwas, holt das Handy es bis 7 Tage zurück von jedem Mitglied (Funk oder Internet). Fremde Handys und alte LoRa-Module tragen Gruppen-Nachrichten mit, ohne sie lesen zu können. Zustellstand „angekommen bei 3 von 5 · gelesen von 2 von 5“, Antippen zeigt, wer. Namen über den Blasen, Hilfe-Eintrag „Gruppe“ | 257caa8 |
 | 8 | iPhone: iOS-Build in der CI (macOS, ohne Signatur, IPA als Artefakt), Installation über eigenen Mac mit Xcode (kostenloses Apple-Konto, 7 Tage). Bluetooth-Wiederherstellung (Restore-IDs), Verbinden auch mit Funden ohne Namen, doppelte Verbindungen werden aufgelöst. Mitteilung bei neuer Nachricht im Hintergrund (iPhone und Android, nicht in „unsichtbar“). Hinweis „App offen lassen“ unter *mesh* auf dem iPhone. Mindestens iOS 15 | (dieser Stand) |
-| P1 | Fehler aus der Gesamtprüfung im Dezember, Paket 1: Beim Treffen gehen getragene Nachrichten nicht mehr in der Sendebremse verloren; Vorrang „SOS“ gilt nur für echte Notrufe (Handy und LoRa-Modul); alte, wieder abgespielte Notrufe und Meldungen werden verworfen; Nachrichten von Handys mit vorgehender Uhr lassen sich lesen; keine Sicherung in iCloud/Google; keine Mitteilungen im Taschenrechner-Modus; Schnell-Löschen entfernt zuerst Schlüssel und Daten; iPhone-Schlüssel auch bei gesperrtem Bildschirm lesbar; sofort sichtbarer Start statt weißem Bild; unlesbare Dateien verhindern den Start nicht mehr | (dieser Stand) |
+| P1 | Fehler aus der Gesamtprüfung im Dezember, Paket 1: Beim Treffen gehen getragene Nachrichten nicht mehr in der Sendebremse verloren; Vorrang „SOS“ gilt nur für echte Notrufe (Handy und LoRa-Modul); alte, wieder abgespielte Notrufe und Meldungen werden verworfen; Nachrichten von Handys mit vorgehender Uhr lassen sich lesen; keine Sicherung in iCloud/Google; keine Mitteilungen im Taschenrechner-Modus; Schnell-Löschen entfernt zuerst Schlüssel und Daten; iPhone-Schlüssel auch bei gesperrtem Bildschirm lesbar; sofort sichtbarer Start statt weißem Bild; unlesbare Dateien verhindern den Start nicht mehr | 025538d |
+| P2 | Paket 2: Sparsamer speichern (eine Datei je Chat, nur Geändertes; Funkzustand höchstens einmal je Minute und nur nach einer echten Änderung, Eigenes sofort); Chats, Kontakte und Profil verschlüsselt, Taschenrechner-Code im Schlüsselbund, alte Daten stellen sich beim ersten Start um; Kontakte löschen und blockieren (Notrufe kommen immer an, der andere merkt nichts) | (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -210,6 +211,15 @@ Erledigt: Punkte 11–14 und 14b.
 3. Taschenrechner-Modus an, App in den Hintergrund, vom anderen Handy schreiben: keine Mitteilung. Nach dem
    Code ist die Nachricht im Chat.
 4. Schnell-Löschen bei laufender Verbindung: sofort nichts mehr zu sehen, dann die Einrichtung.
+
+**P2 (Speichern, Verschlüsselung, Kontakte)**
+1. App über die vorhandene Version spielen: Name, Kontakte, Gruppen und alle Chats sind noch da. War der
+   Taschenrechner-Modus an, geht der alte Code weiter.
+2. Nachricht senden und die App sofort hart beenden (aus der App-Übersicht wischen): Nach dem Start ist sie noch da
+   und geht raus.
+3. Auf Handy A B blockieren, B schreibt: Bei A kommt nichts, bei B bleibt „unterwegs“. B ruft SOS: A sieht ihn.
+   Zulassen, B schreibt: kommt an.
+4. Auf A B löschen, B schreibt: nichts. B wieder hinzufügen: leerer Chat, Nachrichten kommen an.
 
 ## Nächster Schritt
 

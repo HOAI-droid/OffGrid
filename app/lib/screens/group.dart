@@ -14,7 +14,7 @@ Future<int?> createGroupDialog(BuildContext context, ChatStore store) {
   final a = OgScope.of(context).accent;
   final name = TextEditingController();
   final pick = <int>{};
-  final peers = [for (final c in store.backend.contacts.skip(1)) if (!c.fromSos) c];
+  final peers = [for (final c in store.backend.contacts.skip(1)) if (!c.blocked && !c.fromSos) c];
   return ogDialog<int>(
     context,
     tr.newGroup,
@@ -156,7 +156,7 @@ Future<void> _inviteDialog(BuildContext context, ChatStore store, int peer) {
       final g = store.groupOf(peer);
       if (g == null) return const SizedBox();
       final b = store.backend;
-      final peers = [for (final c in b.contacts.skip(1)) if (!c.fromSos && g.member(c.key) == null) c];
+      final peers = [for (final c in b.contacts.skip(1)) if (!c.blocked && !c.fromSos && g.member(c.key) == null) c];
       final near = [for (final n in b.nearby) if (!n.module && b.contacts.every((c) => c.key != n.key)) n];
       Widget row(String label, String sub, VoidCallback onTap) => InkWell(
             onTap: onTap,

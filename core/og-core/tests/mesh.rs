@@ -1007,3 +1007,109 @@ fn sos_from_a_fast_clock_still_counts() {
     s.nodes[1].on_frame(5, &f, near(), now + 300_000).unwrap();
     assert_eq!(s.nodes[1].take_events().len(), 1);
 }
+
+// ---------------------------------------------------------------- loeschen und blockieren
+
+/// Bluetooth: schnell, ohne Verluste.
+fn fast() -> LinkParams {
+    LinkParams {
+        rssi: -60,
+        ms_per_byte: 0.01,
+        ..LinkParams::default()
+    }
+}
+
+/// Text, der sich kaum packen laesst: geht in mehreren Stuecken raus.
+fn long() -> String {
+    let mut x = 88_172_645u32;
+    (0..600)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            char::from(b'a' + (x % 26) as u8)
+        })
+        .collect()
+}
+
+/// 0 kennt 1, aber 1 kennt 0 nicht (mehr): nichts kommt an, und bei 0 steht
+/// nie "angekommen", auch nicht nach Wiederholungen und bei grossen Nachrichten.
+#[test]
+fn blocked_and_removed_senders_get_no_receipt() {
+    for block in [true, false] {
+        for relay in [true, false] {
+            let cfg = og_core::mesh::Config {
+                relay,
+                ..Default::default()
+            };
+            let mut s = Sim::with_config(2, 11, cfg);
+            s.all_contacts();
+            s.connect(0, 1, fast());
+            let (a, b) = (s.nodes[0].public(), s.nodes[1].public());
+            s.send(0, 1, &text("vorher"));
+            s.run(2_000);
+            assert_eq!(s.messages(1).len(), 1);
+            if block {
+                s.nodes[1].set_blocked(a, true);
+            } else {
+                s.nodes[1].remove_contact(&a);
+            }
+            let done = |s: &Sim| {
+                s.events[0]
+                    .iter()
+                    .filter(|e| matches!(e, Event::Delivered { .. }))
+                    .count()
+            };
+            let before = done(&s);
+            s.send(0, 1, &text("kurz"));
+            s.send(0, 1, &text(&long()));
+            s.run(20 * 60_000);
+            assert_eq!(s.messages(1).len(), 1, "blockiert {block}, relay {relay}");
+            assert_eq!(done(&s), before, "blockiert {block}, relay {relay}");
+            // der Notruf kommt durch
+            let now = s.now;
+            s.nodes[0].send_sos(Position::from_degrees(50.0, 8.0, 10.0, 0), 1, None, now);
+            s.run(2_000);
+            assert!(s.events[1].iter().any(|e| matches!(e, Event::Sos { .. })));
+            // wieder zugelassen: Neues kommt an und wird quittiert
+            s.nodes[1].set_blocked(a, false);
+            s.send(0, 1, &text("wieder da"));
+            s.send(1, 0, &text("ja"));
+            s.run(5_000);
+            assert!(s
+                .messages(1)
+                .iter()
+                .any(|c| format!("{c:?}").contains("wieder da")));
+            assert!(done(&s) > before);
+            let _ = b;
+        }
+    }
+}
+
+#[test]
+fn removing_a_contact_drops_what_was_still_waiting() {
+    let mut s = Sim::new(2, 12);
+    s.all_contacts();
+    s.send(0, 1, &text("kurz"));
+    s.send(0, 1, &text(&long()));
+    let waiting = s.nodes[0].stored();
+    assert!(waiting > 2, "{waiting}");
+    let b = s.nodes[1].public();
+    s.nodes[0].remove_contact(&b);
+    assert_eq!(s.nodes[0].stored(), 0);
+}
+
+#[test]
+fn state_is_only_written_when_something_changed() {
+    let mut s = Sim::new(2, 13);
+    s.all_contacts();
+    let now = s.now;
+    assert!(s.nodes[0].save_state_if_changed(now).is_some());
+    assert!(s.nodes[0].save_state_if_changed(now + 1000).is_none());
+    s.send(0, 1, &text("neu"));
+    let d = s.nodes[0].save_state_if_changed(now + 2000).unwrap();
+    assert!(s.nodes[0].save_state_if_changed(now + 3000).is_none());
+    let mut again = s.nodes[0].fresh(Box::new(og_core::util::TestRng(1)));
+    again.load_state(&d, now + 3000).unwrap();
+    assert_eq!(again.stored(), 1);
+}

@@ -743,6 +743,14 @@ abstract class S {
   String get rendering;
   String get moduleHint;
   String get wipeChat;
+
+  /// Kontakt loeschen und blockieren.
+  String get blocked;
+  String get blockedNote;
+  String get unblock;
+  String get deleteContact;
+  String get blockContact;
+  String get unblockContact;
   String get youHere;
   List<List<String>> get protectPoints;
   List<String> get guestPoints;

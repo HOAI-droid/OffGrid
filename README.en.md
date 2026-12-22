@@ -200,7 +200,7 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
 - ✅ No demo mode: never made-up contacts or SOS calls. If the radio cannot send (bluetooth off,
   no permission, browser), a red bar at the top of every page says why, with a button to fix it.
   An SOS without a connection says "waiting for connection" and goes out as soon as someone is in range
-- ✅ Keys in the keychain (Keychain/Keystore), contacts and chats saved
+- ✅ Keys in the keychain (Keychain/Keystore), contacts and chats stored encrypted; contacts can be deleted and blocked
 
 ## Roadmap
 

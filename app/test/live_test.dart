@@ -392,6 +392,99 @@ void main() {
     final a3 = await LiveBackend.open(ble: LoopbackAir().device(), kv: kv, secret: secret, clock: clock);
     expect(a3.contacts.first.key, anna.contacts.first.key);
   }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+
+  test('loeschen und blockieren: privates kommt nicht an, der andere merkt nichts, notrufe schon', () async {
+    final air = LoopbackAir();
+    final kv = MemStore(), secret = MemSecret();
+    var anna = await phone(air, 'anna', kv: kv, secret: secret);
+    final ben = await phone(air, 'ben');
+    final sa = ChatStore(anna, store: anna.kv, autoTick: false, clock: clock);
+    final sb = ChatStore(ben, autoTick: false, clock: clock);
+    Future<void> go(int ms) async {
+      for (var t = 0; t < ms; t += 50) {
+        now = now.add(const Duration(milliseconds: 50));
+        if (t % 1000 == 0) air.announceAll();
+        sa.tick(50);
+        sb.tick(50);
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    await go(1500);
+    sa.addContact(anna.nearby.single.key);
+    sb.addContact(ben.nearby.single.key);
+    final g = sb.createGroup('wandern', [1])!;
+    await go(3000);
+    final ga = sa.joinGroup(sa.of(1).single.attach!)!;
+    await go(3000);
+    sb.send(1, 'eins');
+    await go(2000);
+    expect(sa.of(1).last.text, 'eins');
+    expect(sb.of(1).last.receipt, Receipt.delivered);
+
+    // blockiert
+    sa.setBlocked(1, true);
+    sa.openChat(1);
+    sb.send(1, 'zwei');
+    sb.send(g, 'an alle');
+    await go(60000);
+    expect(sa.of(1).last.text, 'eins');
+    expect(sb.of(1).last.receipt, Receipt.inMesh, reason: 'fuer ben sieht es aus wie unterwegs');
+    expect(sb.of(1)[1].receipt, Receipt.delivered, reason: 'nicht verraten, dass ich den alten chat oeffne');
+    expect(sa.of(ga).single.text, 'an alle');
+    expect(sa.shown(ga), isEmpty);
+    expect(sa.unread(ga), 0);
+    sb.sendSos(50.11, 8.68, 20, 1);
+    await go(2000);
+    expect(sa.sos.single.peer, 1, reason: 'der notruf kommt durch');
+
+    // bleibt nach einem neustart, und laesst sich aufheben
+    await sa.flush();
+    await anna.persist();
+    air.separate(anna, ben);
+    await anna.dispose();
+    anna = await LiveBackend.open(ble: air.device(), kv: kv, secret: secret, clock: clock);
+    expect(anna.contacts[1].blocked, isTrue);
+    final s2 = ChatStore(anna, store: anna.kv, autoTick: false, clock: clock);
+    await s2.load();
+    Future<void> go2(int ms) async {
+      for (var t = 0; t < ms; t += 50) {
+        now = now.add(const Duration(milliseconds: 50));
+        if (t % 1000 == 0) air.announceAll();
+        s2.tick(50);
+        sb.tick(50);
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    await go2(1500);
+    sb.send(1, 'drei');
+    await go2(2000);
+    expect(s2.of(1).last.text, 'eins');
+    s2.setBlocked(1, false);
+    expect(s2.shown(s2.groupChats.single).single.text, 'an alle');
+    sb.send(1, 'vier');
+    await go2(2000);
+    expect(s2.of(1).last.text, 'vier');
+    expect(sb.of(1).last.receipt, Receipt.delivered);
+
+    // geloescht: weg, und neu hinzugefuegt beginnt er von vorn
+    s2.removeContact(1);
+    expect(anna.contacts, hasLength(1));
+    sb.send(1, 'fuenf');
+    await go2(3000);
+    expect(anna.contacts, hasLength(1));
+    expect(sb.of(1).last.receipt, Receipt.inMesh);
+    sb.send(g, 'noch da');
+    await go2(2000);
+    expect(s2.shown(s2.groupChats.single).last.text, 'noch da', reason: 'in gruppen weiter zu sehen');
+    s2.addContact(anna.nearby.firstWhere((n) => n.name == 'ben').key);
+    expect(s2.of(1), isEmpty);
+    sb.send(1, 'sechs');
+    await go2(2000);
+    expect(s2.of(1).single.text, 'sechs');
+  }, skip: have ? false : 'rust-bibliothek fehlt ($_lib)');
+
   test('notruf mit rueckkanal: gehoert, ich komme, antworten ohne kontakt, entwarnung', () async {
     final air = LoopbackAir();
     final kvA = MemStore(), secA = MemSecret();

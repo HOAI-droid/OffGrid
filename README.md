@@ -201,7 +201,7 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 - ✅ Kein Demo-Modus: nie erfundene Kontakte oder Notrufe. Kann der Funk nicht senden (Bluetooth aus,
   keine Berechtigung, Browser), sagt ein roter Balken oben auf jeder Seite warum, mit Knopf zur Abhilfe.
   Ein Notruf ohne Verbindung heißt „wartet auf Verbindung“ und geht raus, sobald jemand in Reichweite ist
-- ✅ Schlüssel im Schlüsselbund (Keychain/Keystore), Kontakte und Chats gespeichert
+- ✅ Schlüssel im Schlüsselbund (Keychain/Keystore), Kontakte und Chats verschlüsselt gespeichert; Kontakte lassen sich löschen und blockieren
 
 ## Fahrplan
 

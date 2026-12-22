@@ -686,7 +686,7 @@ void main() {
 
     // neustart: der rechner bleibt (braucht den echten kern)
     if (haveRust) {
-      final again = Session(kv: kv, secret: MemSecret(), ble: null, device: FakeDevice());
+      final again = Session(kv: kv, secret: ses.secret, ble: null, device: FakeDevice());
       await t.runAsync(again.init);
       setLang(Lang.de); // init nimmt die sprache des geraets
       expect(again.calc, isTrue);

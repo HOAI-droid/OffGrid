@@ -130,6 +130,21 @@ where
     None
 }
 
+/// Passt der Absender-Hinweis am Anfang von `data` zu einem dieser Kontakte?
+pub fn hint_matches<'a>(
+    contacts: impl IntoIterator<Item = &'a PublicId>,
+    today: u16,
+    data: &[u8],
+) -> bool {
+    let Some(hint) = data.get(..HINT_LEN) else {
+        return false;
+    };
+    let days = [today, today.wrapping_sub(1), today.wrapping_add(1)];
+    contacts
+        .into_iter()
+        .any(|p| days.iter().any(|&d| sender_hint(p, d) == hint))
+}
+
 /// Kanal (Gruppe) mit gemeinsamem 32-B-Schluessel aus der QR-Einladung.
 pub struct Channel {
     pub key: [u8; 32],
@@ -220,9 +235,62 @@ pub fn open_state(me: &Identity, data: &[u8]) -> Result<Vec<u8>> {
         .map_err(|_| Error::Crypto)
 }
 
+/// Eigene Dateien (Chats, Kontakte, Profil) mit dem eigenen Schluessel
+/// verschluesseln. `name` ist mit eingeschlossen: eine Datei laesst sich nicht
+/// unbemerkt gegen eine andere tauschen. Ausgabe: `nonce (12) || chiffrat + tag`.
+pub fn seal_file(me: &Identity, name: &str, nonce: [u8; 12], plain: &[u8]) -> Vec<u8> {
+    let ct = cipher(&blake(&[b"og/1/file", &me.secret_bytes()]))
+        .encrypt(
+            Nonce::from_slice(&nonce),
+            Payload {
+                msg: plain,
+                aad: name.as_bytes(),
+            },
+        )
+        .expect("chacha20poly1305 verschluesselt immer");
+    let mut out = nonce.to_vec();
+    out.extend_from_slice(&ct);
+    out
+}
+
+/// Gegenstueck zu [`seal_file`].
+pub fn open_file(me: &Identity, name: &str, data: &[u8]) -> Result<Vec<u8>> {
+    if data.len() < 12 + TAG_LEN {
+        return Err(Error::Truncated);
+    }
+    cipher(&blake(&[b"og/1/file", &me.secret_bytes()]))
+        .decrypt(
+            Nonce::from_slice(&data[..12]),
+            Payload {
+                msg: &data[12..],
+                aad: name.as_bytes(),
+            },
+        )
+        .map_err(|_| Error::Crypto)
+}
+
+/// Dateiname, der nicht verraet, zu wem ein Chat gehoert.
+pub fn file_tag(me: &Identity, name: &str) -> [u8; 8] {
+    let h = blake(&[b"og/1/name", &me.secret_bytes(), name.as_bytes()]);
+    h[..8].try_into().expect("8 byte")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn files_open_only_with_key_and_name() {
+        let (a, b, _) = ids();
+        let f = seal_file(&a, "chats", [7; 12], b"hallo");
+        assert_eq!(open_file(&a, "chats", &f).unwrap(), b"hallo");
+        assert!(open_file(&a, "contacts", &f).is_err());
+        assert!(open_file(&b, "chats", &f).is_err());
+        assert!(open_file(&a, "chats", &f[..20]).is_err());
+        assert_eq!(file_tag(&a, "x"), file_tag(&a, "x"));
+        assert_ne!(file_tag(&a, "x"), file_tag(&a, "y"));
+        assert_ne!(file_tag(&a, "x"), file_tag(&b, "x"));
+    }
 
     fn ids() -> (Identity, Identity, Identity) {
         (

@@ -1262,6 +1262,24 @@ class STrLower implements S {
   String get moduleHint => 'offgrid yazılımlı bir modül (Heltec V3, XIAO S3) bluetooth ile kendiliğinden bağlanır.';
   @override
   String get wipeChat => '[ hızlı silme: sohbeti yok et (3s) ]';
+
+  @override
+  String get blocked => 'engelli';
+
+  @override
+  String get blockedNote => 'engelli: özel mesajlar ulaşmaz, sos çağrıları ulaşır.';
+
+  @override
+  String get unblock => 'izin ver';
+
+  @override
+  String get deleteContact => '[ kişiyi sil (3s) ]';
+
+  @override
+  String get blockContact => '[ kişiyi engelle (3s) ]';
+
+  @override
+  String get unblockContact => '[ engeli kaldır (3s) ]';
   @override
   String get youHere => 'buradasın';
 }

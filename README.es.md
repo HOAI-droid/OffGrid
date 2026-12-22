@@ -200,7 +200,7 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
 - ✅ Sin modo demo: nunca contactos ni SOS inventados. Si la radio no puede enviar (bluetooth apagado,
   sin permiso, navegador), una barra roja arriba en cada página dice por qué, con un botón para arreglarlo.
   Un SOS sin conexión dice "esperando conexión" y sale en cuanto haya alguien al alcance
-- ✅ Claves en el llavero (Keychain/Keystore), contactos y chats guardados
+- ✅ Claves en el llavero (Keychain/Keystore), contactos y chats guardados cifrados; los contactos se pueden eliminar y bloquear
 
 ## Hoja de ruta
 

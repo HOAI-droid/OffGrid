@@ -195,7 +195,7 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
 - ✅ Demo modu yok: asla uydurma kişiler ya da SOS çağrıları yok. Telsiz gönderemezse (bluetooth kapalı,
   izin yok, tarayıcı), her sayfanın üstündeki kırmızı şerit nedenini söyler ve çözüm için bir düğme sunar.
   Bağlantı yokken bir SOS "bağlantı bekleniyor" der ve menzilde biri olur olmaz gider
-- ✅ Anahtarlar anahtar zincirinde (Keychain/Keystore), kişiler ve sohbetler kaydedilir
+- ✅ Anahtarlar anahtar zincirinde (Keychain/Keystore), kişiler ve sohbetler şifreli kaydedilir; kişiler silinebilir ve engellenebilir
 
 ## Yol haritası
 

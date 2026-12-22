@@ -198,7 +198,7 @@ Telas reais do app (geradas automaticamente pelos testes; o app estava em alemã
 - ✅ Sem modo demo: nunca contatos ou SOS inventados. Se o rádio não puder enviar (bluetooth desligado,
   sem permissão, navegador), uma barra vermelha no topo de cada página diz por quê, com um botão para resolver.
   Um SOS sem conexão mostra "aguardando conexão" e sai assim que houver alguém ao alcance
-- ✅ Chaves no chaveiro (Keychain/Keystore), contatos e conversas salvos
+- ✅ Chaves no chaveiro (Keychain/Keystore), contatos e conversas salvos com criptografia; é possível apagar e bloquear contatos
 
 ## Roteiro
 

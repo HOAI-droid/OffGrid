@@ -45,6 +45,9 @@ abstract class Radio implements RustOpaqueInterface {
   /// dann muss man gefunden werden.
   bool advertises();
 
+  /// Dateiname (Hex), der nicht verraet, zu wem ein Chat gehoert.
+  String fileTag({required String name});
+
   String fingerprint();
 
   /// Alle Gefunden-Meldungen, neueste zuerst.
@@ -181,12 +184,24 @@ abstract class Radio implements RustOpaqueInterface {
     required BigInt nowMs,
   });
 
+  /// Gegenstueck zu [seal_file]; None bei beschaedigter oder fremder Datei.
+  String? openFile({required String name, required List<int> data});
+
+  /// Kontakt entfernen: seine privaten Nachrichten kommen nicht mehr an.
+  void removeContact({required String key});
+
   /// Alle bekannten Sicherheitsmeldungen, neueste zuerst.
   List<Payload> safes();
 
   /// Verschluesseltes Abbild des Zustands zum Speichern (ueberlebt einen
   /// Neustart der App: getragene Nachrichten, Warteschlange, Lagekarte ...).
   Uint8List saveState({required BigInt nowMs});
+
+  /// Wie [save_state], aber None, wenn sich seit dem letzten Mal nichts geaendert hat.
+  Uint8List? saveStateIfChanged({required BigInt nowMs});
+
+  /// Eigene Datei verschluesseln; `name` gehoert dazu (Verwechslung faellt auf).
+  Uint8List sealFile({required String name, required String data});
 
   /// Beliebiger Inhalt (Umfrage, Position, Foto, Sprache ...). Grosse Inhalte
   /// werden im Kern automatisch in Fragmente geteilt.
@@ -252,6 +267,9 @@ abstract class Radio implements RustOpaqueInterface {
     required String text,
     required BigInt nowMs,
   });
+
+  /// Kontakt blockieren oder wieder zulassen (Notrufe kommen immer an).
+  void setBlocked({required String key, required bool on_});
 
   /// Verschuettet-Modus an/aus (aendert [Self::adv_name] und wer verbindet).
   void setBuried({required bool buried});

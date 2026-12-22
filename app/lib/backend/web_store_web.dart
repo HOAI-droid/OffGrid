@@ -11,6 +11,9 @@ class WebStore implements KeyValueStore {
   Future<void> write(String key, String value) async => web.window.localStorage.setItem('og.$key', value);
 
   @override
+  Future<void> remove(String key) async => web.window.localStorage.removeItem('og.$key');
+
+  @override
   Future<void> clear() async {
     final ls = web.window.localStorage;
     final keys = [for (var i = 0; i < ls.length; i++) ls.key(i)].whereType<String>().where((k) => k.startsWith('og.')).toList();

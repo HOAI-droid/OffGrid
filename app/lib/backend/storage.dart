@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 abstract class KeyValueStore {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
+  Future<void> remove(String key);
 
   /// Alles loeschen (Schnell-Loeschen im Schutzmodus).
   Future<void> clear();
@@ -56,9 +57,68 @@ class GatedStore implements KeyValueStore {
   }
 
   @override
+  Future<void> remove(String key) async {
+    if (!closed) await _kv.remove(key);
+  }
+
+  @override
   Future<void> clear() async {
     if (!closed) await _kv.clear();
   }
+}
+
+/// Verschluesselt, was ueber Menschen Auskunft gibt (Chats, Kontakte, Profil),
+/// mit dem eigenen Schluessel. Wer nur die Dateien kopiert, kann sie nicht
+/// lesen. Alles andere (Einstellungen) geht unveraendert durch.
+class SealedStore implements KeyValueStore {
+  SealedStore(this._kv, {required this.seal, required this.open});
+  final KeyValueStore _kv;
+
+  /// (Name, Klartext) → Chiffrat und zurueck; null: beschaedigt oder fremd.
+  final List<int> Function(String key, String plain) seal;
+  final String? Function(String key, List<int> data) open;
+
+  static const mark = 'og1:';
+  static const _names = {'contacts', 'profile', 'verified', 'gone', 'chats', 'chatlist'};
+
+  static bool secret(String key) => _names.contains(key.replaceFirst('.broken', '')) || key.startsWith('chat.');
+
+  @override
+  Future<String?> read(String key) async {
+    final raw = await _kv.read(key);
+    if (raw == null || !raw.startsWith(mark) || !secret(key)) return raw;
+    try {
+      // unlesbar: roh weitergeben, [readJson] legt es beiseite
+      return open(key, base64Decode(raw.substring(mark.length))) ?? raw;
+    } on FormatException {
+      return raw;
+    }
+  }
+
+  @override
+  Future<void> write(String key, String value) =>
+      _kv.write(key, secret(key) && !value.startsWith(mark) ? '$mark${base64Encode(seal(key, value))}' : value);
+
+  /// Was eine aeltere Version offen gespeichert hat, verschluesseln.
+  Future<void> upgrade() async {
+    for (final n in _names) {
+      // die alten Chats teilt der [ChatStore] in einzelne Dateien auf
+      for (final k in [if (n != 'chats') n, '$n.broken']) {
+        try {
+          final raw = await _kv.read(k);
+          if (raw != null && raw.isNotEmpty && !raw.startsWith(mark)) await write(k, raw);
+        } catch (e) {
+          debugPrint('$k: ${e.runtimeType}');
+        }
+      }
+    }
+  }
+
+  @override
+  Future<void> remove(String key) => _kv.remove(key);
+
+  @override
+  Future<void> clear() => _kv.clear();
 }
 
 /// Dateien im App-Verzeichnis. Sie kommen in keine Sicherung: iOS schliesst
@@ -108,6 +168,12 @@ class FileStore implements KeyValueStore {
         await tmp.writeAsString(value, flush: true);
         await tmp.rename(f.path);
       });
+
+  @override
+  Future<void> remove(String key) => _next(() async {
+        final f = File('${(await _d()).path}/$key.json');
+        if (await f.exists()) await f.delete();
+      });
 }
 
 /// Im Speicher, fuer Tests.
@@ -121,13 +187,23 @@ class MemStore implements KeyValueStore {
   Future<void> write(String key, String value) async => data[key] = value;
 
   @override
+  Future<void> remove(String key) async => data.remove(key);
+
+  @override
   Future<void> clear() async => data.clear();
 }
 
-/// Der geheime Schluessel liegt im Schluesselbund (iOS Keychain / Android Keystore).
+/// Der geheime Schluessel und der Taschenrechner-Code liegen im Schluesselbund
+/// (iOS Keychain / Android Keystore).
 abstract class SecretStore {
   Future<List<int>?> read();
   Future<void> write(List<int> secret);
+
+  /// Code des Taschenrechner-Modus.
+  Future<String?> readCode();
+  Future<void> writeCode(String code);
+
+  /// Beides loeschen.
   Future<void> clear();
 }
 
@@ -149,7 +225,7 @@ class KeychainSecret implements SecretStore {
     iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
     aOptions: AndroidOptions(resetOnError: false),
   );
-  static const _k = 'og.identity.v1';
+  static const _k = 'og.identity.v1', _code = 'og.calc.v1';
 
   @override
   Future<List<int>?> read() async {
@@ -178,11 +254,21 @@ class KeychainSecret implements SecretStore {
       _s.write(key: _k, value: secret.map((b) => b.toRadixString(16).padLeft(2, '0')).join());
 
   @override
-  Future<void> clear() => _s.delete(key: _k);
+  Future<String?> readCode() => _s.read(key: _code);
+
+  @override
+  Future<void> writeCode(String code) => _s.write(key: _code, value: code);
+
+  @override
+  Future<void> clear() async {
+    await _s.delete(key: _k);
+    await _s.delete(key: _code);
+  }
 }
 
 class MemSecret implements SecretStore {
   List<int>? v;
+  String? code;
 
   @override
   Future<List<int>?> read() async => v;
@@ -191,5 +277,11 @@ class MemSecret implements SecretStore {
   Future<void> write(List<int> secret) async => v = secret;
 
   @override
-  Future<void> clear() async => v = null;
+  Future<String?> readCode() async => code;
+
+  @override
+  Future<void> writeCode(String c) async => code = c;
+
+  @override
+  Future<void> clear() async => v = code = null;
 }

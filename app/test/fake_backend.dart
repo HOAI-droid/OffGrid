@@ -10,7 +10,20 @@ class FakeBackend extends Backend {
   final _todo = <(int, MeshEv)>[];
 
   @override
-  final contacts = const [
+  final contacts = [..._people];
+
+  @override
+  void removeContact(int peer) {
+    contacts.removeAt(peer);
+    for (var i = peer; i < contacts.length; i++) {
+      contacts[i] = contacts[i].copyWith(index: i);
+    }
+  }
+
+  @override
+  void setBlocked(int peer, bool on) => contacts[peer] = contacts[peer].copyWith(blocked: on);
+
+  static const _people = [
     Contact(index: 0, name: 'ich', handle: 'ich#5a21', fingerprint: '5a21 77c0 19de 04b2', logoStyle: 0, logoVariant: 0xa21, hops: 0),
     Contact(index: 1, name: 'ben', handle: 'ben#b31c', fingerprint: 'b31c 0e4a 92f1 6d03', logoStyle: 8, logoVariant: 0x31c, hops: 1),
     Contact(index: 2, name: 'anna', handle: 'anna#9b6e', fingerprint: '9b6e 4c1a e7d2 3b90', logoStyle: 6, logoVariant: 0xb6e, hops: 2),

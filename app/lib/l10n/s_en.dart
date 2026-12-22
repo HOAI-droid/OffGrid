@@ -1258,6 +1258,24 @@ class SEn implements S {
   String get moduleHint => 'A module with OffGrid firmware (Heltec V3, XIAO S3) connects over Bluetooth by itself.';
   @override
   String get wipeChat => '[ Quick wipe: destroy chat (3s) ]';
+
+  @override
+  String get blocked => 'blocked';
+
+  @override
+  String get blockedNote => 'Blocked: private messages do not get through, SOS calls do.';
+
+  @override
+  String get unblock => 'Unblock';
+
+  @override
+  String get deleteContact => '[ Delete contact (3s) ]';
+
+  @override
+  String get blockContact => '[ Block contact (3s) ]';
+
+  @override
+  String get unblockContact => '[ Unblock contact (3s) ]';
   @override
   String get youHere => 'You are here';
 }

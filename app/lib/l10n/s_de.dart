@@ -1258,6 +1258,24 @@ class SDe implements S {
   String get moduleHint => 'Ein Modul mit OffGrid-Firmware (Heltec V3, XIAO S3) verbindet sich per Bluetooth von selbst.';
   @override
   String get wipeChat => '[ Schnell-Löschen: Chat vernichten (3s) ]';
+
+  @override
+  String get blocked => 'blockiert';
+
+  @override
+  String get blockedNote => 'Blockiert: Private Nachrichten kommen nicht an, Notrufe schon.';
+
+  @override
+  String get unblock => 'Zulassen';
+
+  @override
+  String get deleteContact => '[ Kontakt löschen (3s) ]';
+
+  @override
+  String get blockContact => '[ Kontakt blockieren (3s) ]';
+
+  @override
+  String get unblockContact => '[ Blockierung aufheben (3s) ]';
   @override
   String get youHere => 'Du hier';
 }

@@ -1260,6 +1260,24 @@ class SPtLower implements S {
   String get moduleHint => 'um módulo com firmware offgrid (Heltec V3, XIAO S3) liga-se sozinho por bluetooth.';
   @override
   String get wipeChat => '[ apagar já: destruir chat (3s) ]';
+
+  @override
+  String get blocked => 'bloqueado';
+
+  @override
+  String get blockedNote => 'bloqueado: as mensagens privadas não chegam, os sos sim.';
+
+  @override
+  String get unblock => 'permitir';
+
+  @override
+  String get deleteContact => '[ apagar contato (3s) ]';
+
+  @override
+  String get blockContact => '[ bloquear contato (3s) ]';
+
+  @override
+  String get unblockContact => '[ desbloquear contato (3s) ]';
   @override
   String get youHere => 'estás aqui';
 }

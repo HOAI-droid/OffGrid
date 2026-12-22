@@ -153,8 +153,21 @@ Nicht erhalten: Verbindungen und gelernte Wege (gelten nach dem Neustart nicht m
 - **Form:** ein Abbild (kein Protokoll-Log). Klartext: Version (1 B), Zeitpunkt, dann die Abschnitte oben.
 - **Verschlüsselt:** ChaCha20-Poly1305, Schlüssel = BLAKE2s(`og/1/state` ‖ eigener geheimer Schlüssel), AAD `og/1/state`, Datei = `[Nonce 12 B][Chiffrat + Tag 16 B]`. Der geheime Schlüssel liegt im Schlüsselbund, das Abbild in der App-Ablage (`state.json`, Base64), im Browser im localStorage (`og.state`).
 - **Laden:** erst vollständig lesen, dann übernehmen. Eine beschädigte oder fremde Datei ändert nichts (sauberer Start). Abgelaufenes fällt beim Laden weg; die Speichergrenze gilt sofort.
-- **Wann gespeichert wird:** höchstens alle 5 s, solange sich etwas tut; sofort bei SOS und wenn die App in den Hintergrund geht oder beendet wird. Schnell-Löschen entfernt das Abbild mit.
+- **Wann gespeichert wird:** höchstens einmal je Minute und nur, wenn sich wirklich etwas geändert hat (Prüfsumme über das Abbild; Begrüßungen und Abgleich allein zählen nicht). Sofort bei eigenen Nachrichten, Gruppen- und Kartenaktionen, SOS und wenn die App in den Hintergrund geht. Bei einem Absturz fehlt also höchstens eine Minute getragener fremder Post. Bietet ein Nachbar danach eine schon angezeigte Nachricht noch einmal an, erkennt die App sie an Absender und ID. Schnell-Löschen entfernt das Abbild mit.
 - **Browser:** Speicher für fremde Nachrichten nur 512 kB (localStorage fasst wenige MB).
+
+**Chats, Kontakte, Profil** liegen als eigene Dateien daneben, ebenfalls verschlüsselt (`crypto::seal_file`):
+
+- ChaCha20-Poly1305, Schlüssel = BLAKE2s(`og/1/file` ‖ eigener geheimer Schlüssel), AAD = Name der Datei
+  (Dateien lassen sich nicht unbemerkt vertauschen), Inhalt `og1:` + Base64(`[Nonce 12 B][Chiffrat + Tag 16 B]`).
+- **Eine Datei je Chat**, `chat.<Kennung>`, die letzten 500 Nachrichten. Kennung = die ersten 8 B von
+  BLAKE2s(`og/1/name` ‖ geheimer Schlüssel ‖ `c:<Kontakt>` bzw. `g:<Gruppe>`): Der Dateiname verrät nicht, mit wem.
+  Geschrieben wird nur der Chat, der sich geändert hat. Gruppennamen stehen in `chatlist`.
+- Der Code des Taschenrechner-Modus liegt wie der geheime Schlüssel im Schlüsselbund.
+- **Umstellung:** Daten älterer Versionen (offen, alle Chats in einer Datei) werden beim ersten Start umgestellt;
+  die alte Datei verschwindet erst, wenn alles Neue geschrieben ist (Browser: vorher, der Platz reicht sonst nicht).
+- **Grenzen:** Das schützt kopierte Dateien, nicht ein entsperrtes Handy. Im Browser liegt der Schlüssel neben den
+  Daten, dort hilft es wenig. Einstellungen (Sprache, Schrift, Schutzmodus) sind nicht verschlüsselt.
 
 #### 3.4.2 Abgleich beim Treffen (umgesetzt: Bereichsabgleich)
 
@@ -232,6 +245,24 @@ weiterleiten, quittieren, auf Suchen antworten, Lesebestätigungen.
 - **Keine Sicherung:** Kontakte, Chats und Schlüssel sind von iCloud-, Google- und Umzugs-Sicherungen
   ausgenommen. Auf dem iPhone ist der Schlüssel ab dem ersten Entsperren nach dem Einschalten lesbar (sonst
   könnte iOS die App nicht im Hintergrund starten) und verlässt das Gerät nicht.
+
+#### 3.6.1 Kontakte löschen und blockieren (umgesetzt: `Node::remove_contact`, `Node::set_blocked`)
+
+| | Löschen | Blockieren |
+|---|---|---|
+| Kontakt und Chat | weg | bleiben, Hinweis „blockiert“ |
+| neue private Nachrichten | kommen nicht an | kommen nicht an |
+| Nachrichten in Gruppen | weiter zu sehen | ausgeblendet (gespeichert, nach dem Aufheben wieder da) |
+| Notrufe, „in Sicherheit“ | kommen an | kommen an |
+| rückgängig | neu hinzufügen, der Chat bleibt weg | jederzeit |
+
+- Der andere erfährt nichts: Seine private Nachricht wird nicht geöffnet und nicht quittiert, bei ihm steht
+  „unterwegs“ und nach 24 h „nicht angekommen“. Bei großen Nachrichten bleibt dafür das erste Stück ohne
+  Quittung. Das gilt für alle unbekannten Absender. Auch „gelesen“ geht an Blockierte nicht mehr hinaus.
+- In Gruppen quittiert das Handy weiter „angekommen“, aber nicht „gelesen“.
+- Post von und für Gelöschte und Blockierte trägt das Handy für andere weiter mit.
+- Beim Löschen verfällt, was noch an diesen Kontakt wartete. Auf einen eigenen Notruf darf ein gelöschter
+  Kontakt wieder antworten wie jeder Fremde (4.8), ein blockierter nicht.
 
 ---
 

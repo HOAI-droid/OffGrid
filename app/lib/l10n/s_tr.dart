@@ -1260,6 +1260,24 @@ class STr implements S {
   String get moduleHint => 'OffGrid yazılımlı bir modül (Heltec V3, XIAO S3) Bluetooth ile kendiliğinden bağlanır.';
   @override
   String get wipeChat => '[ Hızlı silme: sohbeti yok et (3s) ]';
+
+  @override
+  String get blocked => 'engelli';
+
+  @override
+  String get blockedNote => 'Engelli: özel mesajlar ulaşmaz, SOS çağrıları ulaşır.';
+
+  @override
+  String get unblock => 'İzin ver';
+
+  @override
+  String get deleteContact => '[ Kişiyi sil (3s) ]';
+
+  @override
+  String get blockContact => '[ Kişiyi engelle (3s) ]';
+
+  @override
+  String get unblockContact => '[ Engeli kaldır (3s) ]';
   @override
   String get youHere => 'Buradasın';
 }

@@ -1260,6 +1260,24 @@ class SEnLower implements S {
   String get moduleHint => 'a module with offgrid firmware (Heltec V3, XIAO S3) connects over bluetooth by itself.';
   @override
   String get wipeChat => '[ quick wipe: destroy chat (3s) ]';
+
+  @override
+  String get blocked => 'blocked';
+
+  @override
+  String get blockedNote => 'blocked: private messages do not get through, sos calls do.';
+
+  @override
+  String get unblock => 'unblock';
+
+  @override
+  String get deleteContact => '[ delete contact (3s) ]';
+
+  @override
+  String get blockContact => '[ block contact (3s) ]';
+
+  @override
+  String get unblockContact => '[ unblock contact (3s) ]';
   @override
   String get youHere => 'you are here';
 }

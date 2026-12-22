@@ -26,6 +26,7 @@ class Contact {
     required this.hops,
     this.key = '',
     this.sosKey = '',
+    this.blocked = false,
   });
   final int index;
   final String name, handle, fingerprint;
@@ -40,7 +41,12 @@ class Contact {
   final String sosKey;
   bool get fromSos => sosKey.isNotEmpty;
 
-  Contact copyWith({int? index, String? name, String? handle, int? logoStyle, int? logoVariant, int? hops, String? sosKey}) => Contact(
+  /// Blockiert: private Nachrichten kommen nicht an, seine Nachrichten in
+  /// Gruppen sind ausgeblendet. Notrufe kommen immer an.
+  final bool blocked;
+
+  Contact copyWith({int? index, String? name, String? handle, int? logoStyle, int? logoVariant, int? hops, String? sosKey, bool? blocked}) =>
+      Contact(
         index: index ?? this.index,
         name: name ?? this.name,
         handle: handle ?? this.handle,
@@ -50,11 +56,13 @@ class Contact {
         hops: hops ?? this.hops,
         key: key,
         sosKey: sosKey ?? this.sosKey,
+        blocked: blocked ?? this.blocked,
       );
 
   Map<String, Object> toJson() => {
         'key': key,
         if (sosKey.isNotEmpty) 'sos': sosKey,
+        if (blocked) 'bl': true,
         'name': name,
         'handle': handle,
         'fp': fingerprint,
@@ -73,6 +81,7 @@ class Contact {
         logoVariant: j['lv'] as int,
         hops: j['hops'] as int? ?? 1,
         sosKey: j['sos'] as String? ?? '',
+        blocked: j['bl'] == true,
       );
 }
 
@@ -378,6 +387,9 @@ class MeshEv {
   final String text;
   final int? sticker;
   final Attach? attach;
+
+  MeshEv withPeer(int p) => MeshEv(kind,
+      peer: p, msgId: msgId, text: text, hops: hops, sticker: sticker, attach: attach, module: module, group: group, from: from, timeS: timeS);
 }
 
 class Sent {
@@ -559,6 +571,17 @@ abstract class Backend {
   /// Nachbarn als Kontakt aufnehmen (Schluessel aus dem HELLO).
   void addContact(String key) {}
 
+  /// Kontakt loeschen: private Nachrichten von ihm kommen nicht mehr an. Alle
+  /// folgenden Kontakte ruecken einen Platz auf.
+  void removeContact(int peer) {}
+
+  /// Kontakt blockieren oder wieder zulassen ([Contact.blocked]).
+  void setBlocked(int peer, bool on) {}
+
+  /// Name der Datei zu einem Chat (`c:<Schluessel>`, `g:<Gruppe>`), der nicht
+  /// verraet, zu wem er gehoert.
+  String fileTag(String id) => id.replaceAll(':', '_');
+
   /// Eigenes Profil aendern.
   void setProfile(String name, int logoStyle, int logoVariant) {}
 
@@ -731,6 +754,24 @@ class ChatStore extends ChangeNotifier {
   final typing = <int>{};
   int? open;
 
+  /// Gespeicherter Stand je Chat (`c:<Schluessel>`, `g:<Gruppe>`): nur was sich
+  /// geaendert hat, wird geschrieben.
+  final _written = <String, int>{};
+
+  /// Chats, deren Datei schon gelesen ist (neue Kontakte: noch nicht).
+  final _loaded = <String>{};
+  String _listed = '{"g":{}}';
+
+  /// Es gibt noch die eine grosse Datei aelterer Versionen.
+  bool _legacy = false;
+  Future<void> _writing = Future.value();
+
+  /// So viele Nachrichten je Chat bleiben gespeichert.
+  static const keepMsgs = 500;
+
+  /// Datei eines Chats; [tag] aus [Backend.fileTag].
+  static String fileOf(String tag) => 'chat.$tag';
+
   /// Empfangene Notrufe, neueste zuletzt.
   final sos = <SosAlert>[];
 
@@ -777,9 +818,20 @@ class ChatStore extends ChangeNotifier {
       (m.attach?.kind == AttachKind.image || m.attach?.kind == AttachKind.voice) &&
       backend.onlyLora;
 
-  int unread(int peer) => of(peer).where((m) => !m.out && !m.readByMe).length;
+  /// Nachrichten zum Anzeigen: in Gruppen ohne die von Blockierten. Sie bleiben
+  /// gespeichert und sind wieder da, wenn die Blockierung aufgehoben wird.
+  List<Msg> shown(int peer) {
+    final l = of(peer);
+    if (!isGroup(peer)) return l;
+    final b = _blocked();
+    return b.isEmpty ? l : [for (final m in l) if (!b.contains(m.from)) m];
+  }
 
-  Msg? last(int peer) => of(peer).isEmpty ? null : of(peer).last;
+  Set<String> _blocked() => {for (final c in backend.contacts) if (c.blocked) c.key};
+
+  int unread(int peer) => shown(peer).where((m) => !m.out && !m.readByMe).length;
+
+  Msg? last(int peer) => shown(peer).lastOrNull;
 
   /// Gespeicherte Chats laden (nur im Funk-Modus).
   Future<void> load() async {
@@ -792,65 +844,171 @@ class ChatStore extends ChangeNotifier {
         // unlesbar: dann gilt niemand als geprueft
       }
     }
-    final raw = await store?.read('chats');
-    if (raw == null) return;
-    final j = await readJson(store!, 'chats', <String, dynamic>{});
-    // eine unlesbare Nachricht kostet nur sich selbst, nicht den ganzen Verlauf
-    var bad = false;
-    List<Msg> msgs(Object? l) {
-      final out = <Msg>[];
-      if (l is! List<dynamic>) {
-        bad = true;
-        return out;
-      }
-      for (final m in l) {
-        try {
-          out.add(Msg.fromJson(m as Map<String, dynamic>));
-        } catch (_) {
-          bad = true;
-        }
-      }
-      return out;
-    }
-
-    for (final c in backend.contacts.skip(1)) {
-      if (j[c.key] case final l?) chats[c.index] = msgs(l);
-    }
+    final st = store;
+    if (st == null) return;
     // Gruppen-Chats (auch solche, aus denen ich entfernt wurde: der Verlauf bleibt)
     _refreshGroups();
-    if (j['gnames'] case final Map<String, dynamic> names) {
-      for (final e in names.entries) {
-        if (e.value case final String n) _groupNames.putIfAbsent(e.key, () => n);
+    final list = await readJson(st, 'chatlist', <String, dynamic>{});
+    _addGroupNames(list['g']);
+    if (list.isNotEmpty) _listed = jsonEncode(list);
+    // aeltere Versionen: alle Chats in einer Datei
+    final raw = await st.read('chats');
+    final old = raw == null ? const <String, dynamic>{} : await readJson(st, 'chats', <String, dynamic>{});
+    _legacy = raw != null;
+    for (final k in old.keys) {
+      if (k.startsWith('g:')) groupPeer(k.substring(2));
+    }
+    _addGroupNames(old['gnames']);
+    var bad = false;
+    for (final id in _chatIds()) {
+      if (await _loadChat(id)) continue;
+      final l = old[id.startsWith('c:') ? id.substring(2) : id];
+      if (l == null) continue;
+      final (msgs, broken) = _parse(l);
+      bad = bad || broken;
+      chats[_peerOf(id)!] = msgs;
+    }
+    if (bad) await putAside(st, 'chats', raw!);
+    if (_legacy) await flush();
+    notifyListeners();
+  }
+
+  void _addGroupNames(Object? j) {
+    if (j is! Map<String, dynamic>) return;
+    for (final e in j.entries) {
+      if (e.value case final String n) {
+        groupPeer(e.key);
+        _groupNames.putIfAbsent(e.key, () => n);
       }
     }
-    for (final e in j.entries) {
-      if (!e.key.startsWith('g:')) continue;
-      chats[groupPeer(e.key.substring(2))] = msgs(e.value);
+  }
+
+  /// Eine unlesbare Nachricht kostet nur sich selbst, nicht den ganzen Verlauf
+  /// (zweiter Wert: etwas war unlesbar).
+  static (List<Msg>, bool) _parse(Object? l) {
+    final out = <Msg>[];
+    if (l is! List<dynamic>) return (out, true);
+    var bad = false;
+    for (final m in l) {
+      try {
+        out.add(Msg.fromJson(m as Map<String, dynamic>));
+      } catch (_) {
+        bad = true;
+      }
     }
-    if (bad) await putAside(store!, 'chats', raw);
-    notifyListeners();
+    return (out, bad);
+  }
+
+  List<String> _chatIds() => [
+        for (final c in backend.contacts.skip(1))
+          if (c.key.isNotEmpty) 'c:${c.key}',
+        for (final g in _slotGroup.values) 'g:$g',
+      ];
+
+  int? _peerOf(String id) {
+    final k = id.substring(2);
+    if (id.startsWith('g:')) return _groupSlot[k];
+    final i = backend.contacts.indexWhere((c) => c.key == k);
+    return i > 0 ? i : null;
+  }
+
+  String _file(String id) => fileOf(backend.fileTag(id));
+
+  /// Datei eines Chats lesen und vor das setzen, was inzwischen ankam.
+  /// false: es gibt keine.
+  Future<bool> _loadChat(String id) async {
+    _loaded.add(id);
+    final raw = await store!.read(_file(id));
+    if (raw == null || raw.isEmpty) return false;
+    var (msgs, bad) = (<Msg>[], true);
+    try {
+      (msgs, bad) = _parse(jsonDecode(raw));
+    } on FormatException {
+      // ganz unlesbar
+    }
+    if (bad) await putAside(store!, _file(id), raw);
+    final p = _peerOf(id);
+    if (p == null) return true;
+    _written[id] = _stamp(msgs);
+    of(p).insertAll(0, msgs);
+    return true;
+  }
+
+  /// Kennzahl ueber alles, was sich an einem Verlauf aendern kann.
+  static int _stamp(List<Msg> l) {
+    var h = l.length;
+    for (final m in l) {
+      h = Object.hash(h, m.msgId, m.at.millisecondsSinceEpoch, m.receipt.index, m.readByMe, m.times.length,
+          m.votes.isEmpty ? 0 : Object.hashAllUnordered([for (final v in m.votes.entries) Object.hash(v.key, v.value)]));
+    }
+    return h;
+  }
+
+  /// Geaenderte Chats jetzt sichern (App geht in den Hintergrund, Loeschen).
+  Future<void> flush() {
+    _save?.cancel();
+    _save = null;
+    return _writing = _writing.then((_) => _writeChats());
+  }
+
+  Future<void> _writeChats() async {
+    final st = store;
+    if (st == null) return;
+    var ok = true;
+    Future<void> tryTo(Future<void> Function() f, void Function() undo) async {
+      try {
+        await f();
+      } catch (e) {
+        // Speicher voll (Browser): beim naechsten Mal wieder versuchen
+        debugPrint('chats: ${e.runtimeType}');
+        ok = false;
+        undo();
+      }
+    }
+
+    // Browser: fuer beides zugleich ist oft kein Platz
+    if (_legacy && kIsWeb) await tryTo(() => st.remove('chats'), () {});
+    final live = <String>{};
+    for (final id in _chatIds()) {
+      // neuer Kontakt: vielleicht liegt sein Verlauf noch hier (Kontaktliste war unlesbar)
+      if (!_loaded.contains(id) && await _loadChat(id)) notifyListeners();
+      final p = _peerOf(id);
+      final l = p == null ? null : chats[p];
+      if (l == null || l.isEmpty) continue;
+      live.add(id);
+      final keep = l.length > keepMsgs ? l.sublist(l.length - keepMsgs) : l;
+      final stamp = _stamp(keep), before = _written[id];
+      if (stamp == before) continue;
+      _written[id] = stamp;
+      await tryTo(() => st.write(_file(id), jsonEncode([for (final m in keep) m.toJson()])),
+          () => before == null ? _written.remove(id) : _written[id] = before);
+    }
+    for (final id in [..._written.keys]) {
+      if (live.contains(id)) continue;
+      final before = _written.remove(id)!;
+      if (_peerOf(id) == null) _loaded.remove(id);
+      await tryTo(() => st.remove(_file(id)), () => _written[id] = before);
+    }
+    final list = jsonEncode({
+      'g': {
+        for (final id in _slotGroup.values)
+          id: ?_groupNames[id]
+      }
+    });
+    if (list != _listed) {
+      final before = _listed;
+      _listed = list;
+      await tryTo(() => st.write('chatlist', list), () => _listed = before);
+    }
+    if (_legacy && ok) await tryTo(() => st.remove('chats'), () {});
+    if (ok) _legacy = false;
   }
 
   void _changed() {
     notifyListeners();
     // eine Eingabe (senden, Modus ...) soll sofort raus, nicht erst beim naechsten Takt
     if (autoTick && !_ticking) wake();
-    if (store == null) return;
-    _save?.cancel();
-    _save = Timer(const Duration(milliseconds: 500), () {
-      final j = <String, Object>{};
-      for (final c in backend.contacts.skip(1)) {
-        final l = chats[c.index];
-        // die letzten 500 pro Chat behalten
-        if (l != null && c.key.isNotEmpty) j[c.key] = [for (final m in l.skip(l.length > 500 ? l.length - 500 : 0)) m.toJson()];
-      }
-      for (final e in _slotGroup.entries) {
-        final l = chats[e.key];
-        if (l != null) j['g:${e.value}'] = [for (final m in l.skip(l.length > 500 ? l.length - 500 : 0)) m.toJson()];
-      }
-      if (_groupNames.isNotEmpty) j['gnames'] = {for (final id in _slotGroup.values) if (_groupNames[id] != null) id: _groupNames[id]!};
-      store!.write('chats', jsonEncode(j));
-    });
+    if (store != null) _save ??= Timer(const Duration(milliseconds: 500), () => unawaited(flush()));
   }
 
   void send(int peer, String text, {int? sticker}) {
@@ -1334,13 +1492,67 @@ class ChatStore extends ChangeNotifier {
 
   void setVerified(String key) {
     if (key.isEmpty || !verified.add(key)) return;
-    unawaited(store?.write('verified', jsonEncode([...verified])) ?? Future<void>.value());
+    _saveVerified();
     notifyListeners();
   }
+
+  void _saveVerified() => unawaited(store?.write('verified', jsonEncode([...verified])) ?? Future<void>.value());
 
   /// Verlauf mit einem Kontakt auf diesem Handy loeschen.
   void clearChat(int peer) {
     chats.remove(peer);
+    _changed();
+  }
+
+  /// Kontakt und Verlauf loeschen. Rueckgaengig: neu hinzufuegen (der Verlauf
+  /// bleibt weg).
+  void removeContact(int peer) {
+    final c = backend.contacts;
+    if (peer <= 0 || peer >= c.length) return;
+    final key = c[peer].key;
+    backend.removeContact(peer);
+    // die folgenden Kontakte sind einen Platz aufgerueckt
+    int? at(int p) => p == peer
+        ? null
+        : p > peer && p < _strangers
+            ? p - 1
+            : p;
+    final old = Map.of(chats);
+    chats.clear();
+    for (final e in old.entries) {
+      final p = at(e.key);
+      if (p == null) continue;
+      chats[p] = e.value;
+      for (final m in e.value) {
+        if (!m.votes.keys.any((k) => k >= peer)) continue;
+        final v = Map.of(m.votes);
+        m.votes.clear();
+        for (final x in v.entries) {
+          m.votes[at(x.key) ?? _stranger(key)] = x.value;
+        }
+      }
+    }
+    final typed = [for (final p in typing) ?at(p)];
+    typing
+      ..clear()
+      ..addAll(typed);
+    safePeer
+      ..removeWhere((_, p) => p == peer)
+      ..updateAll((_, p) => at(p)!);
+    for (final a in sos) {
+      a.peer = at(a.peer) ?? 0;
+    }
+    if (open case final o?) open = at(o);
+    if (verified.remove(key)) _saveVerified();
+    _changed();
+    // nicht erst in einer halben Sekunde: weg ist weg
+    unawaited(flush());
+  }
+
+  /// Blockieren oder wieder zulassen: Kontakt und Verlauf bleiben.
+  void setBlocked(int peer, bool on) {
+    backend.setBlocked(peer, on);
+    if (on) typing.remove(peer);
     _changed();
   }
 
@@ -1359,11 +1571,13 @@ class ChatStore extends ChangeNotifier {
   void _readAll(int peer) {
     final g = _group(peer);
     final upTo = <String, int>{};
-    for (final m in of(peer)) {
+    // einem Blockierten nicht verraten, dass ich seine alten Nachrichten oeffne
+    final quiet = g == null && peer < backend.contacts.length && backend.contacts[peer].blocked;
+    for (final m in shown(peer)) {
       if (!m.out && !m.readByMe) {
         m.readByMe = true;
         if (g == null) {
-          backend.markRead(m.msgId);
+          if (!quiet) backend.markRead(m.msgId);
         } else if (m.msgId > (upTo[m.from] ?? 0)) {
           upTo[m.from] = m.msgId;
         }
@@ -1573,7 +1787,17 @@ class ChatStore extends ChangeNotifier {
   /// Stimme in einer Gruppen-Umfrage: Kontakt-Index, sonst eine Zahl aus dem Schluessel.
   int _voter(String key) {
     final i = backend.contacts.indexWhere((c) => c.key.isNotEmpty && c.key == key);
-    return i > 0 ? i : 1000 + (key.hashCode & 0xffffff);
+    return i > 0 ? i : _stranger(key);
+  }
+
+  static const _strangers = 1000;
+  static int _stranger(String key) => _strangers + (key.hashCode & 0xffffff);
+
+  /// Schon da? Nach einem Absturz fehlt dem Kern bis zu einer Minute, dann
+  /// bieten ihm Nachbarn dieselbe Nachricht noch einmal an.
+  bool _twice(int peer, MeshEv e) {
+    final l = of(peer);
+    return l.reversed.take(200).any((m) => !m.out && m.msgId == e.msgId && m.from == e.from);
   }
 
   Msg? _groupMessage(MeshEv e) {
@@ -1591,6 +1815,7 @@ class ChatStore extends ChangeNotifier {
       }
       return null;
     }
+    if (_twice(p, e)) return null;
     final st = e.attach == null ? (e.sticker ?? int.tryParse(RegExp(_stickerRe).firstMatch(e.text)?.group(1) ?? '')) : null;
     // nachgeholte Nachrichten an ihrer Zeit einsortieren (hoechstens bis jetzt)
     final now = clock();
@@ -1611,7 +1836,7 @@ class ChatStore extends ChangeNotifier {
     }
     l.insert(i, m);
     if (open == p) _readAll(p);
-    return m;
+    return _blocked().contains(e.from) ? null : m;
   }
 
   /// Zustellstand eigener Gruppen-Nachrichten aus dem Kern: angekommen,
@@ -1839,6 +2064,8 @@ class ChatStore extends ChangeNotifier {
               break;
             }
           }
+        case EvKind.message when _twice(e.peer, e):
+          break;
         case EvKind.message when e.attach != null:
           typing.remove(e.peer);
           final m = Msg(out: false, text: '', attach: e.attach, at: clock(), msgId: e.msgId, hops: e.hops);

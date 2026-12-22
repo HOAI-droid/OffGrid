@@ -10,6 +10,7 @@
 use crate::api::content::{self as ct, Payload};
 use flutter_rust_bridge::frb;
 use og_core::content::{Content, Position};
+use og_core::crypto;
 use og_core::identity::{Identity, Logo, PublicId};
 use og_core::link::{self, Hello, LinkCodec, Packet};
 use og_core::mesh::{Action, Config, Event, LinkId, Node, RxInfo};
@@ -678,6 +679,42 @@ impl Radio {
         Ok(())
     }
 
+    /// Kontakt entfernen: seine privaten Nachrichten kommen nicht mehr an.
+    #[frb(sync)]
+    pub fn remove_contact(&mut self, key: String) -> anyhow::Result<()> {
+        self.node.remove_contact(&peer_key(&key)?);
+        self.pump();
+        Ok(())
+    }
+
+    /// Kontakt blockieren oder wieder zulassen (Notrufe kommen immer an).
+    #[frb(sync)]
+    pub fn set_blocked(&mut self, key: String, on: bool) -> anyhow::Result<()> {
+        self.node.set_blocked(peer_key(&key)?, on);
+        Ok(())
+    }
+
+    /// Eigene Datei verschluesseln; `name` gehoert dazu (Verwechslung faellt auf).
+    #[frb(sync)]
+    pub fn seal_file(&self, name: String, data: String) -> Vec<u8> {
+        let mut nonce = [0u8; 12];
+        OsRng.fill_bytes(&mut nonce);
+        crypto::seal_file(self.node.identity(), &name, nonce, data.as_bytes())
+    }
+
+    /// Gegenstueck zu [seal_file]; None bei beschaedigter oder fremder Datei.
+    #[frb(sync)]
+    pub fn open_file(&self, name: String, data: Vec<u8>) -> Option<String> {
+        let p = crypto::open_file(self.node.identity(), &name, &data).ok()?;
+        String::from_utf8(p).ok()
+    }
+
+    /// Dateiname (Hex), der nicht verraet, zu wem ein Chat gehoert.
+    #[frb(sync)]
+    pub fn file_tag(&self, name: String) -> String {
+        hex(&crypto::file_tag(self.node.identity(), &name))
+    }
+
     /// Neue Verbindung. `chunk` = nutzbare Bytes pro BLE-Schreibvorgang.
     #[frb(sync)]
     pub fn link_up(&mut self, link: u32, chunk: u32, now_ms: u64) {
@@ -1052,6 +1089,13 @@ impl Radio {
     pub fn save_state(&mut self, now_ms: u64) -> Vec<u8> {
         self.node.extra = self.groups.encode();
         self.node.save_state(now_ms)
+    }
+
+    /// Wie [save_state], aber None, wenn sich seit dem letzten Mal nichts geaendert hat.
+    #[frb(sync)]
+    pub fn save_state_if_changed(&mut self, now_ms: u64) -> Option<Vec<u8>> {
+        self.node.extra = self.groups.encode();
+        self.node.save_state_if_changed(now_ms)
     }
 
     /// Gespeichertes Abbild laden, direkt nach dem Start. `false` bei einer
@@ -1541,6 +1585,41 @@ mod tests {
             air.r[a].add_contact(kb).unwrap();
             air.r[b].add_contact(ka).unwrap();
         }
+    }
+
+    #[test]
+    fn blocked_and_removed_contacts_and_sealed_files() {
+        let mut air = Air::new(&["anna", "ben"], 180);
+        contacts(&mut air, &[(0, 1)]);
+        air.connect(0, 1);
+        air.run(1500);
+        let (anna, ben) = (air.r[0].key(), air.r[1].key());
+        let got = |ev: &Vec<Vec<RadioEvent>>, i: usize, k: RadioEventKind| ev[i].iter().filter(|e| e.kind == k).count();
+        for step in 0..3 {
+            match step {
+                0 => air.r[1].set_blocked(anna.clone(), true).unwrap(),
+                1 => air.r[1].remove_contact(anna.clone()).unwrap(),
+                _ => air.r[1].add_contact(anna.clone()).unwrap(),
+            }
+            let now = air.now;
+            air.r[0].send_text(ben.clone(), format!("hallo {step}"), now).unwrap();
+            let ev = air.run(4000);
+            let want = usize::from(step == 2);
+            assert_eq!(got(&ev, 1, RadioEventKind::Message), want, "schritt {step}");
+            assert_eq!(got(&ev, 0, RadioEventKind::Delivered), want, "schritt {step}");
+        }
+        assert!(air.r[0].remove_contact("xyz".into()).is_err());
+
+        let r = &air.r[0];
+        let f = r.seal_file("chats".into(), "geheim ä".into());
+        assert_eq!(r.open_file("chats".into(), f.clone()).as_deref(), Some("geheim ä"));
+        assert_eq!(r.open_file("profile".into(), f.clone()), None);
+        assert_eq!(air.r[1].open_file("chats".into(), f), None);
+        assert_eq!(r.file_tag("x".into()).len(), 16);
+
+        let now = air.now;
+        assert!(air.r[0].save_state_if_changed(now).is_some());
+        assert!(air.r[0].save_state_if_changed(now + 60_000).is_none());
     }
 
     #[test]

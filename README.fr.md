@@ -204,7 +204,7 @@ Vrais écrans de l'app (générés automatiquement par les tests ; l'app était 
   (bluetooth désactivé, pas d'autorisation, navigateur), une barre rouge en haut de chaque page dit pourquoi,
   avec un bouton pour y remédier. Un SOS sans connexion indique « en attente de connexion » et part dès
   qu'un appareil est à portée
-- ✅ Clés dans le trousseau (Keychain/Keystore), contacts et discussions enregistrés
+- ✅ Clés dans le trousseau (Keychain/Keystore), contacts et discussions enregistrés chiffrés ; on peut supprimer et bloquer des contacts
 
 ## Feuille de route
 

@@ -1258,6 +1258,24 @@ class SEs implements S {
   String get moduleHint => 'Un módulo con firmware OffGrid (Heltec V3, XIAO S3) se conecta solo por Bluetooth.';
   @override
   String get wipeChat => '[ Borrado rápido: destruir chat (3s) ]';
+
+  @override
+  String get blocked => 'bloqueado';
+
+  @override
+  String get blockedNote => 'Bloqueado: los mensajes privados no llegan, los SOS sí.';
+
+  @override
+  String get unblock => 'Permitir';
+
+  @override
+  String get deleteContact => '[ Eliminar contacto (3s) ]';
+
+  @override
+  String get blockContact => '[ Bloquear contacto (3s) ]';
+
+  @override
+  String get unblockContact => '[ Desbloquear contacto (3s) ]';
   @override
   String get youHere => 'Estás aquí';
 }

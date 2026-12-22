@@ -1260,6 +1260,24 @@ class SFrLower implements S {
   String get moduleHint => 'un module avec le firmware offgrid (Heltec V3, XIAO S3) se connecte tout seul en bluetooth.';
   @override
   String get wipeChat => '[ effacer : détruire le chat (3s) ]';
+
+  @override
+  String get blocked => 'bloqué';
+
+  @override
+  String get blockedNote => 'bloqué : les messages privés n\'arrivent pas, les sos si.';
+
+  @override
+  String get unblock => 'débloquer';
+
+  @override
+  String get deleteContact => '[ supprimer le contact (3s) ]';
+
+  @override
+  String get blockContact => '[ bloquer le contact (3s) ]';
+
+  @override
+  String get unblockContact => '[ débloquer le contact (3s) ]';
   @override
   String get youHere => 'tu es ici';
 }

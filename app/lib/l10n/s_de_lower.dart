@@ -1260,6 +1260,24 @@ class SDeLower implements S {
   String get moduleHint => 'ein modul mit offgrid-firmware (Heltec V3, XIAO S3) verbindet sich per bluetooth von selbst.';
   @override
   String get wipeChat => '[ schnell-löschen: chat vernichten (3s) ]';
+
+  @override
+  String get blocked => 'blockiert';
+
+  @override
+  String get blockedNote => 'blockiert: private nachrichten kommen nicht an, notrufe schon.';
+
+  @override
+  String get unblock => 'zulassen';
+
+  @override
+  String get deleteContact => '[ kontakt löschen (3s) ]';
+
+  @override
+  String get blockContact => '[ kontakt blockieren (3s) ]';
+
+  @override
+  String get unblockContact => '[ blockierung aufheben (3s) ]';
   @override
   String get youHere => 'du hier';
 }

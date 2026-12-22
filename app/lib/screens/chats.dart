@@ -114,7 +114,7 @@ class ChatsScreen extends StatelessWidget {
                             children: [
                               Row(children: [
                                 Flexible(child: Text(p.handle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ogStyle(13, Og.text))),
-                                Text(' · ${tr.hops(p.hops)}', style: ogMeta(Og.mid)),
+                                Text(' · ${p.blocked ? tr.blocked : tr.hops(p.hops)}', style: ogMeta(p.blocked ? Og.red : Og.mid)),
                               ]),
                               const SizedBox(height: 3),
                               Text(preview,

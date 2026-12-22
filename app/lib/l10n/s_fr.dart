@@ -1258,6 +1258,24 @@ class SFr implements S {
   String get moduleHint => 'Un module avec le firmware OffGrid (Heltec V3, XIAO S3) se connecte tout seul en Bluetooth.';
   @override
   String get wipeChat => '[ Effacer : détruire le chat (3s) ]';
+
+  @override
+  String get blocked => 'bloqué';
+
+  @override
+  String get blockedNote => 'Bloqué : les messages privés n\'arrivent pas, les SOS si.';
+
+  @override
+  String get unblock => 'Débloquer';
+
+  @override
+  String get deleteContact => '[ Supprimer le contact (3s) ]';
+
+  @override
+  String get blockContact => '[ Bloquer le contact (3s) ]';
+
+  @override
+  String get unblockContact => '[ Débloquer le contact (3s) ]';
   @override
   String get youHere => 'Tu es ici';
 }

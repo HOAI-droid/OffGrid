@@ -405,6 +405,13 @@ pub struct Node {
     public: PublicId,
     node_id: NodeId,
     contacts: Vec<PublicId>,
+    /// Blockierte: ihre privaten Nachrichten oeffne und quittiere ich nicht,
+    /// auch nicht als Antwort auf meinen Notruf.
+    blocked: HashSet<PublicId>,
+    /// An mich, aber von niemandem, den ich kenne: nie quittieren.
+    refused: HashSet<[u8; 4]>,
+    /// Pruefsumme des zuletzt gesicherten Zustands
+    saved_sum: Option<u64>,
     pub cfg: Config,
     rng: Box<dyn RngCore + Send + Sync>,
     links: BTreeSet<LinkId>,
@@ -567,6 +574,9 @@ impl Node {
             public,
             me,
             contacts: vec![],
+            blocked: HashSet::new(),
+            refused: HashSet::new(),
+            saved_sum: None,
             cfg,
             rng,
             links: BTreeSet::new(),
@@ -619,6 +629,11 @@ impl Node {
     pub fn public(&self) -> PublicId {
         self.public
     }
+
+    pub fn identity(&self) -> &Identity {
+        &self.me
+    }
+
     /// Derselbe Knoten frisch gestartet: gleicher Schluessel, gleiche
     /// Einstellungen und Kontakte, sonst leer (fuer Neustart-Tests).
     pub fn fresh(&self, rng: Box<dyn RngCore + Send + Sync>) -> Self {
@@ -628,6 +643,7 @@ impl Node {
             self.cfg.clone(),
         );
         n.contacts = self.contacts.clone();
+        n.blocked = self.blocked.clone();
         n
     }
     pub fn node_id(&self) -> NodeId {
@@ -636,6 +652,39 @@ impl Node {
     pub fn add_contact(&mut self, p: PublicId) {
         if !self.contacts.contains(&p) {
             self.contacts.push(p);
+        }
+    }
+
+    /// Kontakt entfernen: seine Nachrichten kann ich dann nicht mehr oeffnen, und
+    /// was ich ihm noch schicken wollte, wird nicht weiter versucht.
+    pub fn remove_contact(&mut self, p: &PublicId) {
+        self.contacts.retain(|c| c != p);
+        self.blocked.remove(p);
+        self.intro_to.remove(p);
+        let to = p.node_id();
+        let ids: Vec<[u8; 4]> = self
+            .outbox
+            .iter()
+            .filter(|(_, o)| o.dst == to)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in &ids {
+            self.outbox.remove(id);
+            self.store.remove(id);
+        }
+        self.groups_out
+            .retain(|_, g| !g.open.iter().any(|id| ids.contains(id)));
+    }
+
+    /// Kontakt blockieren oder wieder zulassen. Notrufe und Meldungen an alle
+    /// kommen weiter an, fremde Post wird weiter mitgetragen.
+    pub fn set_blocked(&mut self, p: PublicId, on: bool) {
+        if on {
+            self.contacts.retain(|c| *c != p);
+            self.blocked.insert(p);
+        } else {
+            self.blocked.remove(&p);
+            self.add_contact(p);
         }
     }
     pub fn take_actions(&mut self) -> Vec<Action> {
@@ -1247,7 +1296,7 @@ impl Node {
         if sos_sender == self.public {
             return;
         }
-        self.add_contact(sos_sender);
+        self.set_blocked(sos_sender, false);
         self.intro_to.insert(sos_sender);
     }
 
@@ -1393,7 +1442,7 @@ impl Node {
         }
         let key = PublicId(body[..32].try_into().ok()?);
         let known = self.contacts.contains(&key);
-        if key == self.public || (!known && !self.sos_accepts(now)) {
+        if key == self.public || self.blocked.contains(&key) || (!known && !self.sos_accepts(now)) {
             return None;
         }
         let (_, plain) = crypto::open(
@@ -1409,6 +1458,21 @@ impl Node {
             self.events.push(Event::SosContact { key });
         }
         Some((key, plain))
+    }
+
+    /// Anfang einer grossen Nachricht an mich: kenne ich den Absender? Sonst
+    /// wird das erste Stueck nicht quittiert, und beim Absender steht nicht
+    /// faelschlich "angekommen".
+    fn knows_sender(&self, head: &[u8], now: u64) -> bool {
+        let day = crypto::epoch_day(now);
+        if crypto::hint_matches(&self.contacts, day, head) {
+            return true;
+        }
+        let Some(key) = head.get(..32).and_then(|k| k.try_into().ok()) else {
+            return true; // zu kurz zum Beurteilen
+        };
+        let key = PublicId(key);
+        !self.blocked.contains(&key) && (self.contacts.contains(&key) || self.sos_accepts(now))
     }
 
     /// Alle Gefunden-Meldungen.
@@ -1591,7 +1655,7 @@ impl Node {
             if matches!(h.kind, Kind::Data | Kind::Frag) && h.max_hops > m.max {
                 m.max = h.max_hops;
                 m.last = now;
-                if h.dst == self.node_id {
+                if h.dst == self.node_id && !self.refused.contains(&h.msg_id) {
                     if !self.store.contains_key(&h.msg_id) {
                         let st = if self.read_in.contains(&h.msg_id) {
                             AckState::Read
@@ -1616,7 +1680,10 @@ impl Node {
             if again {
                 self.seen.get_mut(&h.msg_id).expect("da").last = now;
                 let r = wire::ack_ref(h.msg_id);
-                if h.dst == self.node_id && !self.store.contains_key(&h.msg_id) {
+                if h.dst == self.node_id
+                    && !self.store.contains_key(&h.msg_id)
+                    && !self.refused.contains(&h.msg_id)
+                {
                     let st = if self.read_in.contains(&h.msg_id) {
                         AckState::Read
                     } else {
@@ -1664,6 +1731,7 @@ impl Node {
                         return Ok(());
                     }
                     // ID-Kollision oder unbekannter absender: wie fremde nachricht behandeln
+                    self.refused.insert(h.msg_id);
                 } else if self.channels.contains(&h.dst) {
                     // Gruppe: hier abgeben und trotzdem weiter fluten (die anderen Mitglieder)
                     self.events.push(Event::Channel {
@@ -1960,7 +2028,15 @@ impl Node {
 
     /// Fragment an mich: quittieren, sammeln, bei Vollstaendigkeit entschluesseln.
     fn on_fragment(&mut self, h: &Header, body: &[u8], link: LinkId, now: u64) -> Result<()> {
-        let (fh, _) = FragHead::decode(body)?;
+        let (fh, part) = FragHead::decode(body)?;
+        if fh.index == 0
+            && !self.group_last.contains_key(&fh.group)
+            && !self.knows_sender(part, now)
+        {
+            self.refused.insert(h.msg_id);
+            self.groups_in.remove(&fh.group);
+            return Ok(());
+        }
         self.queue_ack(link, wire::ack_ref(h.msg_id), AckState::Delivered, now);
         if self.group_last.contains_key(&fh.group) {
             return Ok(()); // schon fertig
@@ -2542,6 +2618,8 @@ impl Node {
         self.safes.retain(|_, (_, t)| now < *t + SAFE_KEEP_MS);
         self.echoed.retain(|_, t| now < *t + ECHO_PAUSE_MS);
         self.seen.retain(|_, m| m.expires > now);
+        let seen = &self.seen;
+        self.refused.retain(|id| seen.contains_key(id));
         self.routes.retain(|_, (_, t)| *t > now);
         let gap = self.cfg.sos_gap_ms;
         self.sos_last.retain(|_, t| now < *t + gap);
@@ -2584,6 +2662,14 @@ fn put_u64(v: &mut Vec<u8>, x: u64) {
     v.extend_from_slice(&x.to_be_bytes());
 }
 
+/// Pruefsumme ohne Version und Zeitpunkt (die ersten 9 Byte).
+fn state_sum(plain: &[u8]) -> u64 {
+    use std::hash::Hasher;
+    let mut h = std::hash::DefaultHasher::new();
+    h.write(&plain[9..]);
+    h.finish()
+}
+
 fn get_u64(r: &mut crate::util::Reader) -> Result<u64> {
     Ok(u64::from_be_bytes(r.array::<8>()?))
 }
@@ -2621,6 +2707,30 @@ impl Node {
     /// Gefunden) und Sicherheitsmeldungen. Nicht dabei: Verbindungen und Wege
     /// (gelten nach einem Neustart nicht mehr), halbe grosse Nachrichten.
     pub fn save_state(&mut self, now: u64) -> Vec<u8> {
+        let v = self.plain_state(now);
+        self.saved_sum = Some(state_sum(&v));
+        self.seal(&v)
+    }
+
+    /// Wie [`Node::save_state`], aber `None`, wenn sich seit dem letzten Sichern
+    /// nichts geaendert hat (spart Schreibvorgaenge).
+    pub fn save_state_if_changed(&mut self, now: u64) -> Option<Vec<u8>> {
+        let v = self.plain_state(now);
+        let sum = Some(state_sum(&v));
+        if sum == self.saved_sum {
+            return None;
+        }
+        self.saved_sum = sum;
+        Some(self.seal(&v))
+    }
+
+    fn seal(&mut self, plain: &[u8]) -> Vec<u8> {
+        let mut nonce = [0u8; 12];
+        self.rng.fill_bytes(&mut nonce);
+        crypto::seal_state(&self.me, nonce, plain)
+    }
+
+    fn plain_state(&self, now: u64) -> Vec<u8> {
         let mut v = vec![STATE_VERSION];
         put_u64(&mut v, now);
 
@@ -2736,10 +2846,7 @@ impl Node {
         }
         // ab Version 3
         put_blob(&mut v, &self.extra);
-
-        let mut nonce = [0u8; 12];
-        self.rng.fill_bytes(&mut nonce);
-        crypto::seal_state(&self.me, nonce, &v)
+        v
     }
 
     /// Gespeichertes Abbild laden (direkt nach dem Start, vor den ersten

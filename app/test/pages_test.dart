@@ -1,11 +1,12 @@
 // Unterseiten nach den Bildvorlagen: oeffnen, Aussehen, "zurueck".
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show TextField;
 import 'package:offgrid/backend/backend.dart';
 import 'package:offgrid/backend/session.dart';
 import 'package:offgrid/l10n/strings.dart';
 import 'package:offgrid/main.dart';
 
-import 'app_test.dart' show done, frames, loadFonts, phone, tapSeen;
+import 'app_test.dart' show done, frames, hold, loadFonts, phone, tapSeen;
 import 'fake_backend.dart';
 import 'finders.dart';
 
@@ -66,6 +67,45 @@ void main() {
     await tapSeen(t, findText(tr.backBtn));
     await frames(t, 4);
     expect(findTextContaining('anna#9b6e'), findsWidgets);
+    done();
+  });
+
+  testWidgets('kontakt blockieren, zulassen, loeschen', (t) async {
+    final ses = await app(t), s = ses.store;
+    s.of(2).add(Msg(out: false, text: 'bin am brunnen', at: DateTime(2026, 12, 7, 12, 30), msgId: 3));
+    Future<void> contact() async {
+      await t.tap(findText('anna#9b6e').first);
+      await frames(t, 4);
+      await t.tap(find.bySemanticsLabel(RegExp(tr.pageContact)).first);
+      await frames(t, 14);
+    }
+
+    await contact();
+    await t.ensureVisible(findText(tr.blockContact));
+    await hold(t, findText(tr.blockContact));
+    await frames(t, 4);
+    expect(s.backend.contacts[2].blocked, isTrue);
+    expect(findTextContaining(tr.blocked), findsOneWidget);
+    expect(findText(tr.unblockContact), findsOneWidget);
+    await tapSeen(t, findText(tr.backBtn));
+    await frames(t, 4);
+    expect(findText(tr.blockedNote), findsOneWidget);
+    expect(find.byType(TextField), findsNothing, reason: 'antworten kaemen nicht an');
+    expect(findTextContaining('bin am brunnen'), findsOneWidget);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/chat_blocked.png'));
+    await t.tap(findText(tr.unblock));
+    await frames(t, 2);
+    expect(s.backend.contacts[2].blocked, isFalse);
+    expect(find.byType(TextField), findsOneWidget);
+
+    await t.tap(find.bySemanticsLabel(RegExp(tr.pageContact)).first);
+    await frames(t, 14);
+    await t.ensureVisible(findText(tr.deleteContact));
+    await hold(t, findText(tr.deleteContact));
+    await frames(t, 6);
+    expect(findTextContaining('anna#9b6e'), findsNothing);
+    expect(findTextContaining('cara#2e77'), findsOneWidget);
+    expect(s.open, isNull);
     done();
   });
 

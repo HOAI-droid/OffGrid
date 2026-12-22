@@ -88,8 +88,17 @@ class LiveBackend extends Backend with RustMedia {
   DateTime _savedAt = DateTime(2000);
   Future<void> _saving = Future.value();
 
-  /// Hoechstens so oft sichern, solange sich etwas tut.
-  static const saveEvery = Duration(seconds: 5);
+  /// Letztes Sichern misslang: beim naechsten Mal auf jeden Fall schreiben.
+  bool _again = false;
+
+  /// Hoechstens so oft sichern, solange sich etwas tut (es sind bis zu einige
+  /// MB). Eigene Nachrichten, Notrufe und der Wechsel in den Hintergrund
+  /// sichern sofort.
+  static const saveEvery = Duration(minutes: 1);
+
+  /// Geloeschte Kontakte: Browser-Gaeste werden sonst beim naechsten Verbinden
+  /// von selbst wieder Kontakt.
+  final _gone = <String>{};
 
   /// Laedt (oder erzeugt) Identitaet, Profil und Kontakte und startet Bluetooth.
   static Future<LiveBackend> open({
@@ -118,9 +127,15 @@ class LiveBackend extends Backend with RustMedia {
       s = rs.newSecret();
       await secret.write(s);
     }
+    var r = rs.Radio(secret: s, name: defaultName, logoStyle: 0, logoVariant: 0);
+    // ab hier: Chats, Kontakte und Profil verschluesselt
+    final plain = kv;
+    final sealer = r;
+    final sealed = kv = SealedStore(plain,
+        seal: (n, t) => sealer.sealFile(name: n, data: t), open: (n, d) => sealer.openFile(name: n, data: d));
+    await sealed.upgrade();
     final p = await readJson(kv, 'profile', <String, dynamic>{});
     final name = p['name'] is String ? p['name'] as String : defaultName;
-    var r = rs.Radio(secret: s, name: name, logoStyle: 0, logoVariant: 0);
     // ohne gespeichertes Profil: Logo aus dem eigenen Schluessel ableiten
     final k = r.key();
     final ls = _int(p['ls']) ?? int.parse(k.substring(0, 2), radix: 16) % 12;
@@ -155,8 +170,11 @@ class LiveBackend extends Backend with RustMedia {
     for (final j in saved ?? const <dynamic>[]) {
       try {
         final c = Contact.fromJson(contacts.length, j as Map<String, dynamic>);
-        if (c.fromSos && !sosKeys.contains(c.sosKey)) continue;
-        r.addContact(key: c.key);
+        if (c.fromSos && !c.blocked && !sosKeys.contains(c.sosKey)) {
+          await kv.remove(ChatStore.fileOf(r.fileTag(name: 'c:${c.key}')));
+          continue;
+        }
+        c.blocked ? r.setBlocked(key: c.key, on_: true) : r.addContact(key: c.key);
         contacts.add(c);
       } catch (_) {
         lost = true;
@@ -170,6 +188,7 @@ class LiveBackend extends Backend with RustMedia {
     final t = wlan == null && mt == null ? ble : MultiTransport(ble, wlan, mt: mt);
     final pool = relayConnect == null ? null : RelayPool(relayUrls, connect: relayConnect);
     final b = LiveBackend._(r, t, kv, contacts, wlan: wlan, mt: mt, net: pool, clock: clock);
+    b._gone.addAll((await readJson<List<dynamic>>(kv, 'gone', const [])).whereType<String>());
     b._sub = t.events.listen(b._onBle);
     b._mtSub = mt?.changes.listen((_) {
       b._pending.add(const MeshEv(EvKind.changed));
@@ -320,21 +339,21 @@ class LiveBackend extends Backend with RustMedia {
   @override
   Sent sendText(int peer, String text) {
     final s = radio.sendText(to: _contacts[peer].key, text: text, nowMs: _now);
-    _flush();
+    _own();
     return _sent(s);
   }
 
   @override
   Sent sendSticker(int peer, int sticker) {
     final s = radio.sendSticker(to: _contacts[peer].key, sticker: sticker, nowMs: _now);
-    _flush();
+    _own();
     return _sent(s);
   }
 
   @override
   Sent sendAttach(int peer, Attach a) {
     final s = radio.send(to: _contacts[peer].key, payload: toPayload(a), nowMs: _now);
-    _flush();
+    _own();
     return _sent(s);
   }
 
@@ -342,9 +361,8 @@ class LiveBackend extends Backend with RustMedia {
   int sendSos(double lat, double lon, double accM, int code, {int? battery}) {
     if (accM > 0) setArea(lat, lon);
     final id = radio.sendSos(lat: lat, lon: lon, accM: accM, code: code, battery: battery?.clamp(0, 100), nowMs: _now);
-    _flush();
     // ein Notruf muss einen Neustart (leerer Akku, App beendet) ueberleben
-    unawaited(persist());
+    _own();
     return id;
   }
 
@@ -353,7 +371,7 @@ class LiveBackend extends Backend with RustMedia {
     if (at != null) setArea(at.lat, at.lon);
     final id = radio.sendSafe(
         status: status, people: people, withPosition: at != null, lat: at?.lat ?? 0, lon: at?.lon ?? 0, name: name, nowMs: _now);
-    _flush();
+    _own();
     return id;
   }
 
@@ -385,14 +403,14 @@ class LiveBackend extends Backend with RustMedia {
   String groupCreate(String name) {
     final id = radio.groupCreate(name: name, nowMs: _now);
     _netTagsAt = DateTime(2000);
-    _flush();
+    _own();
     return id;
   }
 
   @override
   Sent groupInvite(String group, int peer) {
     final s = radio.groupInvite(group: group, to: _contacts[peer].key, nowMs: _now);
-    _flush();
+    _own();
     return _sent(s);
   }
 
@@ -400,47 +418,47 @@ class LiveBackend extends Backend with RustMedia {
   String groupJoin(Attach invite) {
     final id = radio.groupJoin(data: invite.data, nowMs: _now);
     _netTagsAt = DateTime(2000);
-    _flush();
+    _own();
     return id;
   }
 
   @override
   Sent groupSendText(String group, String text) {
     final s = radio.groupSendText(group: group, text: text, nowMs: _now);
-    _flush();
+    _own();
     return _sent(s);
   }
 
   @override
   Sent groupSendSticker(String group, int sticker) {
     final s = radio.groupSendSticker(group: group, sticker: sticker, nowMs: _now);
-    _flush();
+    _own();
     return _sent(s);
   }
 
   @override
   Sent groupSendAttach(String group, Attach a) {
     final s = radio.groupSend(group: group, payload: toPayload(a), nowMs: _now);
-    _flush();
+    _own();
     return _sent(s);
   }
 
   @override
   void groupLeave(String group) {
     radio.groupLeave(group: group, nowMs: _now);
-    _flush();
+    _own();
   }
 
   @override
   void groupRemove(String group, String member) {
     radio.groupRemove(group: group, member: member, nowMs: _now);
-    _flush();
+    _own();
   }
 
   @override
   void groupMakeAdmin(String group, String member) {
     radio.groupMakeAdmin(group: group, member: member, nowMs: _now);
-    _flush();
+    _own();
   }
 
   @override
@@ -528,7 +546,7 @@ class LiveBackend extends Backend with RustMedia {
   @override
   void sendFound(String key) {
     radio.sendFound(key: key, nowMs: _now);
-    _flush();
+    _own();
   }
 
   @override
@@ -551,14 +569,14 @@ class LiveBackend extends Backend with RustMedia {
   @override
   int sendMark(int kind, double lat, double lon) {
     final id = radio.sendMark(kind: kind, lat: lat, lon: lon, nowMs: _now);
-    _flush();
+    _own();
     return id;
   }
 
   @override
   void voteMark(int id, bool yes) {
     radio.vote(mark: id, yes: yes, nowMs: _now);
-    _flush();
+    _own();
   }
 
   @override
@@ -577,10 +595,13 @@ class LiveBackend extends Backend with RustMedia {
 
   @override
   void addContact(String key) {
-    if (_peerIndex(key) >= 0) return;
+    final known = _peerIndex(key);
+    if (known > 0 && _contacts[known].blocked) setBlocked(known, false);
+    if (known >= 0) return;
     final n = _nearby.values.where((n) => n.key == key).firstOrNull;
     if (n == null) return;
     radio.addContact(key: key);
+    if (_gone.remove(key)) _saveGone();
     _contacts.add(Contact(
       index: _contacts.length,
       key: key,
@@ -604,6 +625,48 @@ class LiveBackend extends Backend with RustMedia {
     _flush();
     _pending.add(const MeshEv(EvKind.changed));
   }
+
+  @override
+  void removeContact(int peer) {
+    if (peer <= 0 || peer >= _contacts.length) return;
+    final c = _contacts.removeAt(peer);
+    for (var i = peer; i < _contacts.length; i++) {
+      _contacts[i] = _contacts[i].copyWith(index: i);
+    }
+    // was noch auf den Store wartet, nennt Kontakte nach ihrem Platz in der Liste
+    final wait = [
+      for (final e in _pending)
+        if (e.peer < peer)
+          e
+        else if (e.peer > peer)
+          e.withPeer(e.peer - 1)
+        else if (e.kind == EvKind.sos || e.kind == EvKind.safe)
+          e.withPeer(0)
+    ];
+    _pending
+      ..clear()
+      ..addAll(wait)
+      ..add(const MeshEv(EvKind.changed));
+    radio.removeContact(key: c.key);
+    _gone.add(c.key);
+    _saveGone();
+    _saveContacts();
+    unawaited(persist());
+  }
+
+  @override
+  void setBlocked(int peer, bool on) {
+    if (peer <= 0 || peer >= _contacts.length || _contacts[peer].blocked == on) return;
+    radio.setBlocked(key: _contacts[peer].key, on_: on);
+    _contacts[peer] = _contacts[peer].copyWith(blocked: on);
+    _saveContacts();
+    _pending.add(const MeshEv(EvKind.changed));
+  }
+
+  @override
+  String fileTag(String id) => radio.fileTag(name: id);
+
+  void _saveGone() => kv.write('gone', jsonEncode([..._gone]));
 
   void _saveContacts() => kv.write('contacts', jsonEncode([for (final c in _contacts.skip(1)) c.toJson()]));
 
@@ -704,7 +767,7 @@ class LiveBackend extends Backend with RustMedia {
   @override
   void sendComing(String sosKey, int etaMin, {({double lat, double lon})? at}) {
     radio.sendComing(sosKey: sosKey, etaMin: etaMin.clamp(0, 255), lat: at?.lat, lon: at?.lon, nowMs: _now);
-    _flush();
+    _own();
   }
 
   @override
@@ -722,6 +785,7 @@ class LiveBackend extends Backend with RustMedia {
   /// Vorlaeufigen Kontakt anlegen (Name unbekannt, Logo aus dem Schluessel).
   int _addSosContact(String key, String sosKey) {
     final i = _contacts.length;
+    if (_gone.remove(key)) _saveGone();
     _contacts.add(Contact(
       index: i,
       key: key,
@@ -759,13 +823,18 @@ class LiveBackend extends Backend with RustMedia {
   Future<void> persist() {
     _dirty = false;
     _savedAt = _clock();
-    final data = base64Encode(radio.saveState(nowMs: _now));
+    // Bluetooth-Verkehr allein (Begruessung, Abgleich) aendert nichts: dann nicht schreiben
+    final raw = _again ? radio.saveState(nowMs: _now) : radio.saveStateIfChanged(nowMs: _now);
+    if (raw == null) return _saving;
+    _again = false;
+    final data = base64Encode(raw);
     final seen = _netSeen;
     return _saving = _saving.then((_) async {
       try {
         await kv.write('state', data);
         if (seen > 0) await kv.write('netSeen', '$seen');
       } catch (e) {
+        _again = true;
         _say('state: $e');
       }
     });
@@ -853,7 +922,7 @@ class LiveBackend extends Backend with RustMedia {
         // Bruecke: Post fuer den neuen Nachbarn auch aus dem Internet holen
         _netTagsAt = DateTime(2000);
         // Browser-Gast, der die Seite von diesem Handy hat: gleich als Kontakt (der Gast macht es auch so)
-        if (i <= 0 && (_linkDevice[e.link]?.startsWith(WlanTransport.guestPrefix) ?? false)) addContact(e.key);
+        if (i <= 0 && !_gone.contains(e.key) && (_linkDevice[e.link]?.startsWith(WlanTransport.guestPrefix) ?? false)) addContact(e.key);
         // verbunden mit einem Verschuetteten: Schluessel und Name zum Signal
         final sig = _signals[_devAdv[_linkDevice[e.link]]];
         if (sig != null) {
@@ -929,6 +998,12 @@ class LiveBackend extends Backend with RustMedia {
           _pending.add(const MeshEv(EvKind.changed));
         }
     }
+  }
+
+  /// Nach einer eigenen Nachricht: raus damit und sofort sichern.
+  void _own() {
+    _flush();
+    unawaited(persist());
   }
 
   /// Gesammelte Rahmen an die Verbindungen geben. `touched`: der Aufruf kam

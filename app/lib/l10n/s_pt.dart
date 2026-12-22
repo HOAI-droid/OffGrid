@@ -1258,6 +1258,24 @@ class SPt implements S {
   String get moduleHint => 'Um módulo com firmware OffGrid (Heltec V3, XIAO S3) liga-se sozinho por Bluetooth.';
   @override
   String get wipeChat => '[ Apagar já: destruir chat (3s) ]';
+
+  @override
+  String get blocked => 'bloqueado';
+
+  @override
+  String get blockedNote => 'Bloqueado: as mensagens privadas não chegam, os SOS sim.';
+
+  @override
+  String get unblock => 'Permitir';
+
+  @override
+  String get deleteContact => '[ Apagar contato (3s) ]';
+
+  @override
+  String get blockContact => '[ Bloquear contato (3s) ]';
+
+  @override
+  String get unblockContact => '[ Desbloquear contato (3s) ]';
   @override
   String get youHere => 'Estás aqui';
 }

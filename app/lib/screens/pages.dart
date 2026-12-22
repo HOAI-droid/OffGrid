@@ -642,7 +642,10 @@ class _ContactPageState extends State<ContactPage> {
     return SubScreen(
       title: tr.pageContact,
       children: [
-        Text('${p.handle} · ${tr.hops(p.hops)}${direct ? ' · ${tr.connected}' : ''}', style: ogStyle(13, a)),
+        Text(
+          '${p.handle} · ${p.blocked ? tr.blocked : '${tr.hops(p.hops)}${direct ? ' · ${tr.connected}' : ''}'}',
+          style: ogStyle(13, p.blocked ? Og.red : a),
+        ),
         const SizedBox(height: 14),
         Text(tr.fpLabel, style: ogStyle(13, Og.text)),
         const SizedBox(height: 5),
@@ -700,6 +703,20 @@ class _ContactPageState extends State<ContactPage> {
           onHold: () {
             s.clearChat(p.index);
             Shell.open(context, null);
+          },
+        ),
+        OgHoldButton(
+          tr.deleteContact,
+          onHold: () {
+            Shell.open(context, null);
+            s.removeContact(p.index);
+          },
+        ),
+        OgHoldButton(
+          p.blocked ? tr.unblockContact : tr.blockContact,
+          onHold: () {
+            s.setBlocked(p.index, !p.blocked);
+            setState(() {});
           },
         ),
       ],
