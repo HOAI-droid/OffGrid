@@ -20,9 +20,12 @@ int _mb(int bytes) => (bytes / (1 << 20)).ceil().clamp(1, 1 << 20);
 
 /// Auswahl der Stufen am eigenen Ort; startet die Downloads.
 class MapChooser extends StatefulWidget {
-  const MapChooser({super.key, required this.maps, required this.device, this.embedded = false});
+  const MapChooser({super.key, required this.maps, required this.device, this.embedded = false, this.at});
   final MapsService maps;
   final Device device;
+
+  /// Schon bekannter Ort (vom Hinweis auf der Karte): gleich Vorschlaege zeigen.
+  final ({double lat, double lon})? at;
 
   /// In der Einrichtung: ohne eigenen Lade-Knopf, [MapChooserState.start] ruft
   /// die Seite selbst auf.
@@ -40,6 +43,9 @@ class MapChooserState extends State<MapChooser> {
   Continent? cont;
   bool showCountries = false;
 
+  /// Andere Laender mit allen Strassen statt grob.
+  bool exact = false;
+
   /// Auswahl: 'area', 'state', 'country' oder 'c:N' (grob).
   final picked = <String>{};
   final req = <String, MapRequest>{};
@@ -48,6 +54,10 @@ class MapChooserState extends State<MapChooser> {
   @override
   void initState() {
     super.initState();
+    if (widget.at case final at?) {
+      locating = true;
+      unawaited(_suggest(at.lat, at.lon));
+    }
     unawaited(() async {
       final b = await BaseMap.load(), r = await Regions.load();
       if (mounted) {
@@ -63,15 +73,17 @@ class MapChooserState extends State<MapChooser> {
     setState(() => locating = true);
     final f = await widget.device.locate();
     if (!mounted) return;
+    if (f != null) return _suggest(f.lat, f.lon);
+    setState(() {
+      locating = false;
+      noGps = true;
+    });
+  }
+
+  Future<void> _suggest(double lat, double lon) async {
     final b = base ?? await BaseMap.load(), r = regions ?? await Regions.load();
-    if (f == null) {
-      setState(() {
-        locating = false;
-        noGps = true;
-      });
-      return;
-    }
-    var p = placeAt(f.lat, f.lon, b, r);
+    if (!mounted) return;
+    var p = placeAt(lat, lon, b, r);
     p = await widget.maps.refine(p);
     if (!mounted) return;
     setState(() {
@@ -81,20 +93,32 @@ class MapChooserState extends State<MapChooser> {
       _add('area', areaRequest(p));
       if (p.state != null) _add('state', regionRequest(p.state!, PackStage.state));
       if (p.country != null) _add('country', regionRequest(p.country!, PackStage.country));
-      picked.add('area');
+      // Umgebung und das eigene Land genau, soweit sie noch fehlen
+      final near = widget.maps.packs.any((m) =>
+          m.stage == PackStage.area && !m.old && lat > m.box.$1 && lat < m.box.$3 && lon > m.box.$2 && lon < m.box.$4);
+      if (!near) picked.add('area');
+      if (p.country case final c? when widget.maps.countryState(c) != CountryMap.ok) picked.add('country');
     });
   }
 
+  void _setExact(bool on) => setState(() {
+        exact = on;
+        // Groessen gelten nicht mehr
+        picked.removeWhere((id) => id.startsWith('c:'));
+        req.removeWhere((id, _) => id.startsWith('c:'));
+        est.removeWhere((id, _) => id.startsWith('c:'));
+      });
+
   void _add(String id, MapRequest r) {
     req[id] = r;
-    est[id] = estimate(r.stage, r.z, tilesFor(r.box, r.z, r.clip).length);
+    est[id] = estimate(r.tiles());
   }
 
   void _toggle(String id, bool on) => setState(() {
         if (on) {
           if (!req.containsKey(id) && id.startsWith('c:')) {
             final c = regions!.countries[int.parse(id.substring(2))];
-            _add(id, regionRequest(c, noGps ? PackStage.country : PackStage.coarse));
+            _add(id, regionRequest(c, exact ? PackStage.country : PackStage.coarse));
           }
           picked.add(id);
         } else {
@@ -153,9 +177,10 @@ class MapChooserState extends State<MapChooser> {
           OgTick(tr.stageCoarse(tr.continents[cont!.name.toLowerCase()] ?? ''), showCountries, onTap: () => setState(() => showCountries = !showCountries),
               sub: tr.stageInfo['coarse']),
         if (showCountries || noGps) ...[
-          const SizedBox(height: 4),
+          OgTick(tr.mapsExact, exact, onTap: () => _setExact(!exact)),
           Wrap(spacing: 14, children: [
-            _Chip(tr.mapsAll, countries.isNotEmpty && countries.every((c) => picked.contains('c:${c.index}')), () {
+            // alle Laender eines Kontinents genau: waeren viele Gigabyte
+            if (!exact) _Chip(tr.mapsAll, countries.isNotEmpty && countries.every((c) => picked.contains('c:${c.index}')), () {
               final all = countries.every((c) => picked.contains('c:${c.index}'));
               for (final c in countries) {
                 _toggle('c:${c.index}', !all);
@@ -220,9 +245,10 @@ String jobLabel(MapJob j) {
 
 /// Seite "Karten": laufende Downloads, geladene Pakete, neue laden.
 class MapsScreen extends StatelessWidget {
-  const MapsScreen({super.key, required this.maps, required this.device, this.onSend, this.hosts});
+  const MapsScreen({super.key, required this.maps, required this.device, this.onSend, this.hosts, this.at});
   final MapsService maps;
   final Device device;
+  final ({double lat, double lon})? at;
 
   /// Adressen von Handys in der Naehe (WLAN-Nachbarn, Hotspot).
   final List<String> Function()? hosts;
@@ -245,7 +271,7 @@ class MapsScreen extends StatelessWidget {
               title: tr.mapsNewHead,
               upper: false,
               padding: const EdgeInsets.fromLTRB(14, 5, 14, 9),
-              child: MapChooser(maps: maps, device: device),
+              child: MapChooser(maps: maps, device: device, at: at),
             ),
             if (maps.available)
               HatchPanel(
@@ -336,6 +362,7 @@ class _PackRow extends StatelessWidget {
       color: a,
       children: [
         Text(tr.mapsStand(standOf(p)), style: ogMeta(Og.mid)),
+        if (p.old) Text(tr.mapsOldHint, style: ogMeta(Og.amber)),
         OgLeft([
           if (maps.available)
             OgButton(tr.mapsRefresh, upper: false, color: a, onTap: () async => maps.refresh(p, regions: await Regions.load())),

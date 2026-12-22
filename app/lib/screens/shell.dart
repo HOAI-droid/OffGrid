@@ -17,11 +17,32 @@ import 'me.dart';
 import 'maps.dart';
 import 'mesh.dart';
 import 'pages.dart';
+import 'settings.dart';
 import 'sos.dart';
 import 'transfer.dart';
 
 /// Unterseiten mit eigener Kopfzeile; die Navigation unten bleibt.
-enum SubPage { power, audio, lora, share, contact, maps, link, backup, find }
+enum SubPage {
+  power,
+  audio,
+  lora,
+  share,
+  contact,
+  maps,
+  link,
+  backup,
+  find,
+  settings,
+  lang,
+  look,
+  calc,
+  net,
+  wlan,
+  tech,
+  help,
+  legend,
+  name,
+}
 
 /// Haupt-Rahmen: Statuszeile, Inhalt, Navigationsleiste – immer sichtbar,
 /// auch im geoeffneten Chat und auf Unterseiten.
@@ -29,7 +50,7 @@ class Shell extends StatefulWidget {
   const Shell({super.key, required this.session});
   final Session session;
 
-  /// Unterseite oeffnen bzw. (null) zurueck.
+  /// Unterseite oeffnen bzw. (null) zurueck zur vorigen.
   static void open(BuildContext context, SubPage? p) =>
       (context is StatefulElement && context.state is _ShellState
               ? context.state as _ShellState
@@ -42,7 +63,13 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int tab = 0;
-  SubPage? sub;
+
+  /// Offene Unterseiten, die oberste zuletzt (ich > einstellungen > karten).
+  /// Die Nummer merkt sich beim Zurueckgehen, wie weit gerollt war.
+  final subs = <(SubPage, int)>[];
+  SubPage? get sub => subs.lastOrNull?.$1;
+  int _opened = 0;
+
   bool _locating = false, _wasBuried = false;
 
   /// Bei neuem Notruf einmal die eigene Position holen (fuer die Entfernung).
@@ -62,16 +89,22 @@ class _ShellState extends State<Shell> {
     if (t == 4 && tab == 4) s.notfallPage = 0;
     setState(() {
       tab = t;
-      sub = null;
+      subs.clear();
     });
     if (t != 0) s.openChat(null);
   }
 
-  void openSub(SubPage? p) => setState(() => sub = p);
+  void openSub(SubPage? p) => setState(() {
+    if (p != null) {
+      if (sub != p) subs.add((p, _opened++));
+    } else if (subs.isNotEmpty) {
+      subs.removeLast();
+    }
+  });
 
   void _jump(int t) {
     tab = t;
-    sub = null;
+    subs.clear();
   }
 
   /// Zurueck-Taste/-Geste: erst Unterseite, dann Chat, dann erste Seite.
@@ -133,7 +166,17 @@ class _ShellState extends State<Shell> {
         if (s.open != null && tab != 0) _jump(0);
         if (s.mapFocus != null && tab != 1) _jump(1);
         final dark = buried && tab == 4;
-        final Widget body = switch (sub) {
+        final Widget page = switch (sub) {
+          SubPage.settings => SettingsPage(session: ses, from: tab < 4 ? tr.tabs[tab].substring(2) : null),
+          SubPage.lang => LangPage(session: ses),
+          SubPage.look => LookPage(session: ses),
+          SubPage.calc => CalcPage(session: ses),
+          SubPage.net => NetPage(session: ses),
+          SubPage.wlan => WlanPage(session: ses),
+          SubPage.tech => TechPage(session: ses),
+          SubPage.help => const HelpPage(),
+          SubPage.legend => const LegendPage(),
+          SubPage.name => NamePage(store: s),
           SubPage.power => PowerPage(session: ses),
           SubPage.audio => AudioPage(session: ses),
           SubPage.lora => LoraPage(session: ses),
@@ -146,6 +189,7 @@ class _ShellState extends State<Shell> {
             device: ses.device,
             onSend: (ctx, p) => sendMapDialog(ctx, ses, p),
             hosts: ses.mapHosts,
+            at: tab == 1 && s.here != null ? (lat: s.here!.lat, lon: s.here!.lon) : null,
           ),
           SubPage.contact when s.open != null && !ChatStore.isGroup(s.open!) => ContactPage(session: ses, peer: s.open!),
           _ => switch (tab) {
@@ -168,6 +212,7 @@ class _ShellState extends State<Shell> {
             _ => SosScreen(store: s, device: ses.device, onCancel: () => go(0)),
           },
         };
+        final body = subs.isEmpty ? page : KeyedSubtree(key: PageStorageKey('sub${subs.last.$2}'), child: page);
         final alert = tab == 4 ? null : s.sos.where((a) => !a.mine && !a.seen && !a.ended).lastOrNull;
         if (alert != null) _locateFor(s);
         final seek = tab == 4 || alert != null ? null : s.seekingMe;
@@ -471,7 +516,12 @@ class OgHeader extends StatelessWidget {
             children: [
               _HeadLine(ogUpper(bare), a, lead: 23),
               const SizedBox(height: 3),
-              Text('> ${bare.toLowerCase()}', maxLines: 1, overflow: TextOverflow.ellipsis, style: ogStyle(13, Og.mid)),
+              DefaultTextStyle(
+                style: ogStyle(13, Og.mid),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                child: sub ?? Text('> ${bare.toLowerCase()}'),
+              ),
             ],
           ),
         );

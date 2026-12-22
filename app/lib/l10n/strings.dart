@@ -41,7 +41,7 @@ enum Lang {
   static Lang? byCode(String? code) => Lang.values.where((l) => l.name == code).firstOrNull;
 }
 
-/// Normale Gross-/Kleinschreibung (Einstellung unter ich); sonst alles klein.
+/// Normale Gross-/Kleinschreibung (Einstellungen > Darstellung); sonst alles klein.
 bool normalCase = false;
 
 S of(Lang l) => normalCase
@@ -66,6 +66,11 @@ S of(Lang l) => normalCase
 S tr = const SEnLower();
 
 void setLang(Lang l) => tr = of(l);
+
+/// Text in der eingestellten Schreibung (fuer die wenigen, die auch im
+/// Kleinschrift-Stil gross geschrieben vorliegen).
+String inCase(String s) =>
+    normalCase ? s : (tr.lang == Lang.tr ? s.replaceAll('İ', 'i').replaceAll('I', 'ı') : s).toLowerCase();
 
 /// Schreibung umschalten (behaelt die Sprache).
 void setNormalCase(bool on) {
@@ -566,7 +571,6 @@ abstract class S {
   /// iPhone-Hinweis unter mesh (Punkt 8).
   String get iosHint;
   // Offline-Karten
-  String get mapsBtn;
   String get mapsInfo;
   String get mapsNoWeb;
   String mapsSize(int dl, int kept);
@@ -602,6 +606,40 @@ abstract class S {
   String get mapsSendTitle;
   String get mapsSendInfo;
   String get mapsStop;
+  // Einstellungen und Legende
+  String get settingsTitle;
+  String get grpGeneral;
+  String get grpSecurity;
+  String get grpConnect;
+  String get grpMaps;
+  String get grpMore;
+  String get setLang;
+  String get setCalc;
+  String get setShake;
+  String get valOn;
+  String get valOff;
+  String get notConnected;
+  String get pageLegend;
+  String get legendPlaces;
+  String get legendWays;
+  String get legendMarks;
+  String get legendHow;
+  String get setPower;
+  String get setShare;
+  String get wipeShort;
+  String get pageMedia;
+  String get pageName;
+  String get linkQr;
+  String get meshSettings;
+  String get mapsExact;
+  String get mapsOldHint;
+  String mapsCount(int n);
+  String mapNoCountry(String c);
+  String mapOldCountry(String c);
+  /// Reihenfolge wie poiSigns (map/map_scene.dart).
+  List<String> get legendPoi;
+  /// Autobahn, Haupt-, Land-, Nebenstrasse, Weg, Bahn, Wasser, Wald, Haeuser.
+  List<String> get legendLines;
   // Statuszeile oben
   String statusPeers(int n);
   String statusBattery(int p);
@@ -614,11 +652,7 @@ abstract class S {
   String get quickTitle;
   String get rescueBtn;
   String modeActive(String m);
-  String get quickCmds;
-  String get shakeBtn;
   String get identityTitle;
-  String get moreTitle;
-  String get pageLogo;
   String get pagePower;
   String get pageLora;
   String get pageShare;

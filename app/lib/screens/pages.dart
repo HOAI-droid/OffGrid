@@ -12,20 +12,22 @@ import '../backend/session.dart';
 import '../l10n/strings.dart';
 import '../net/meshtastic.dart';
 import '../net/share_native.dart';
-import 'attach_ui.dart' show ViewSwitch;
+import 'attach_ui.dart' show ViewSwitch, ogDialog;
 import 'search.dart' show beepWav;
-import 'setup.dart' show LangPicker;
 import 'shell.dart';
 import 'transfer.dart' show ChatSettings;
 
 /// Unterseite: Kopf, Inhalt zum Rollen, am Ende `[ zurueck ]`.
 class SubScreen extends StatelessWidget {
-  const SubScreen({super.key, required this.title, this.lined = false, required this.children, this.onBack});
+  const SubScreen({super.key, required this.title, this.lined = false, this.trail, required this.children, this.onBack});
   final String title;
 
   /// Kopf mit Titellinie und grauer Zeile (`── LORA & MESHTASTIC ──`),
   /// sonst `┌─ > teilen ohne netz ──┐`.
   final bool lined;
+
+  /// Wo man ist (`> ich > einstellungen`), statt des Titels in der grauen Zeile.
+  final String? trail;
   final List<Widget> children;
   final VoidCallback? onBack;
 
@@ -33,7 +35,12 @@ class SubScreen extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      OgHeader(lined ? title : '> $title', upper: false, style: lined ? HeaderStyle.lined : HeaderStyle.frame),
+      OgHeader(
+        lined ? title : '> $title',
+        upper: false,
+        style: lined ? HeaderStyle.lined : HeaderStyle.frame,
+        sub: trail == null ? null : Text(trail!),
+      ),
       Expanded(
         child: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(OgSp.lg, lined ? 0 : 20, OgSp.lg, OgSp.lg),
@@ -215,7 +222,7 @@ class _PowerPageState extends State<PowerPage> {
   }
 }
 
-// ------------------------------------------------------- sprache & audio
+// ------------------------------------------------------- foto & sprache
 
 class AudioPage extends StatefulWidget {
   const AudioPage({super.key, required this.session});
@@ -229,8 +236,7 @@ class _AudioPageState extends State<AudioPage> {
   @override
   Widget build(BuildContext context) {
     final a = OgScope.of(context).accent;
-    final ses = widget.session, s = ses.store;
-    final me = s.backend.contacts.first;
+    final ses = widget.session;
     final look = photoLook;
     void setLook(void Function() f) {
       setState(f);
@@ -238,14 +244,9 @@ class _AudioPageState extends State<AudioPage> {
     }
 
     return SubScreen(
-      title: tr.pageLogo,
+      title: tr.pageMedia,
       lined: true,
       children: [
-        HatchPanel(
-          title: tr.langSelector,
-          padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
-          child: LangPicker(lang: ses.lang, onPick: ses.setLanguage),
-        ),
         HatchPanel(
           title: tr.voiceBox,
           padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
@@ -311,6 +312,66 @@ class _AudioPageState extends State<AudioPage> {
                   ),
                 ],
               ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------- name & logo
+
+/// Wie andere mich sehen: Name, Logo und Fingerprint.
+class NamePage extends StatefulWidget {
+  const NamePage({super.key, required this.store});
+  final ChatStore store;
+
+  @override
+  State<NamePage> createState() => _NamePageState();
+}
+
+class _NamePageState extends State<NamePage> {
+  Contact get me => widget.store.backend.contacts.first;
+
+  Future<void> _rename() async {
+    final c = TextEditingController(text: me.name);
+    final n = await ogDialog<String>(
+      context,
+      tr.name,
+      (context, set) => SizedBox(
+        width: 326,
+        child: OgInput(controller: c, autofocus: true, maxLength: 24, onSubmitted: (v) => Navigator.pop(context, v)),
+      ),
+      actions: (context) => [OgButton('ok', bare: true, color: OgScope.of(context).accent, onTap: () => Navigator.pop(context, c.text))],
+    );
+    // das Logo bleibt, der Name geht per HELLO an die Nachbarn
+    if (n != null && n.trim().isNotEmpty && mounted) setState(() => widget.store.setProfile(n.trim(), me.logoStyle, me.logoVariant));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    final s = widget.store, me = this.me;
+    final fp = [
+      for (final g in me.fingerprint.toUpperCase().split(' ')) ...[g.substring(0, g.length ~/ 2), g.substring(g.length ~/ 2)],
+    ].join(':');
+    return SubScreen(
+      title: tr.pageName,
+      lined: true,
+      children: [
+        HatchPanel(
+          title: tr.identityTitle,
+          upper: false,
+          padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                label: tr.renameSem,
+                child: OgLink('${tr.nameLabel} ${me.name}', onTap: _rename),
+              ),
+              InfoLine('Fingerprint: $fp'),
             ],
           ),
         ),

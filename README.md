@@ -103,9 +103,9 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 |:---:|:---:|:---:|:---:|
 | <img src="app/test/goldens/sos.png" width="190"> | <img src="app/test/goldens/safe.png" width="190"> | <img src="app/test/goldens/people.png" width="190"> | <img src="app/test/goldens/phrases.png" width="190"> |
 
-| Karte | Karte (Stadt) | Lagekarte | Ich |
-|:---:|:---:|:---:|:---:|
-| <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map.png" width="190"> | <img src="app/test/goldens/map_points.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> |
+| Karte | Karte (Stadt) | Lagekarte | Ich | Einstellungen |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map_city.png" width="190"> | <img src="app/test/goldens/map_points.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> | <img src="app/test/goldens/settings.png" width="190"> |
 
 | Verschüttet | Suchmodus für Retter | Schutzmodus | Taschenrechner-Modus |
 |:---:|:---:|:---:|:---:|
@@ -170,12 +170,13 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
   Anzahl Personen und auf Wunsch eine ungefähre Position (~1 km) offen an alle. Andere finden
   dich über deinen Namen, auch Tage später: Handys, die deine Meldung kennen, antworten auf
   die Suche. Sucht jemand nach dir, erscheint ein gelber Balken; ein Tippen, und die Antwort ist raus
-- ✅ **Offline-Karte:** eingebaute Grundkarte (Küsten, Grenzen, Bundesländer, Flüsse, ~7 300 Orte),
-  zoombar im Punktraster-Stil; zeigt dich, geteilte Positionen, Treffpunkte und Notrufe.
-  Aus jeder Positions- oder Treffpunkt-Blase geht es per Antippen direkt auf die Karte
+- ✅ **Offline-Karte:** eingebaute Grundkarte (Küsten, Grenzen, Bundesländer, Flüsse, ~7 300 Orte), zoombar;
+  zeigt dich, geteilte Positionen, Treffpunkte und Notrufe. Aus jeder Positions- oder Treffpunkt-Blase geht es per
+  Antippen direkt auf die Karte
 - ✅ **Offline-Karten zum Laden:** die App erkennt den Ort (z. B. Darmstadt → Hessen → Deutschland → Europa)
-  und bietet gestaffelt an: Umgebung mit allen Straßen und Wegen (~2 MB), Bundesland, Land, einzelne Länder
-  grob. Quelle OpenStreetMap über OpenFreeMap, nur im WLAN (Mobilfunk per Schalter), fortsetzbar.
+  und bietet gestaffelt an: Umgebung mit Häusern, Straßennamen, Geschäften und Haltestellen (~11 MB), Bundesland,
+  das eigene Land mit allen Straßen (Deutschland ~97 MB auf dem Handy, ~245 MB laden), andere Länder grob oder genau.
+  Mit Legende. Quelle OpenStreetMap über OpenFreeMap, nur im WLAN (Mobilfunk per Schalter), fortsetzbar.
   Geladene Karten gehen per WLAN oder Hotspot an Handys in der Nähe (nicht über Bluetooth: zu groß)
 - ✅ **WLAN Handy zu Handy:** im selben WLAN oder Hotspot finden sich die Handys von selbst
   (Bonjour), sonst Adresse eingeben. Fotos und Sprache gehen dort in Sekundenbruchteilen;
@@ -185,7 +186,7 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
 - ✅ **LoRa-Funkmodule** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): eigene Firmware, Aufspielen im Browser mit Länderwahl
   ([Flash-Seite](https://hoai-droid.github.io/OffGrid/flash/)). Handys verbinden sich per Bluetooth, Nachrichten gehen kilometerweit per LoRa.
   Allein arbeitet das Modul als Relais. Dazu ein offenes **Notfall-WLAN**: Wer sich verbindet, bekommt die Notfall-Seite, ohne App
-- ✅ **Meshtastic-Geräte mitnutzen:** Ein vorhandenes Meshtastic-Funkgerät lässt sich unter *3 mesh* koppeln. SOS,
+- ✅ **Meshtastic-Geräte mitnutzen:** Ein vorhandenes Meshtastic-Funkgerät lässt sich unter *einstellungen → lora & meshtastic* koppeln. SOS,
   „ich bin in Sicherheit“, Personensuche und kurze Nachrichten gehen dann auch über das Meshtastic-Netz, in einem
   eigenen Kanal „OffGrid“, gebremst und ohne Fotos, damit das fremde Netz nicht leidet. MeshCore folgt
 - ✅ **App weitergeben ohne Internet:** Das Handy startet ein eigenes WLAN und zeigt zwei QR-Codes
@@ -198,7 +199,7 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
   das WLAN eines OffGrid-Handys. Zum Ausprobieren:
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Sechs Sprachen:** Deutsch, English, Español, Français, Português, Türkçe. Die App nimmt
-  die Sprache des Handys (sonst Englisch); umstellen bei der Einrichtung oder unter *ich*.
+  die Sprache des Handys (sonst Englisch); umstellen bei der Einrichtung oder unter *einstellungen*.
   Notrufe und Quittungen gehen als Code über den Funk, jeder liest sie in seiner Sprache
 - ✅ Kein Demo-Modus: nie erfundene Kontakte oder Notrufe. Kann der Funk nicht senden (Bluetooth aus,
   keine Berechtigung, Browser), sagt ein roter Balken oben auf jeder Seite warum, mit Knopf zur Abhilfe.
@@ -324,11 +325,11 @@ Mit einem dritten Handy dazwischen läuft die Nachricht über das mittlere Gerä
 *!sos* → lange drücken für einen Notruf, *verschüttet* für den Verschüttet-Modus; Reiter *sicher*,
 *personen* und *orten* (Suchmodus, braucht ein zweites Handy im Verschüttet-Modus). Auf der
 Karte lange drücken, um einen Punkt zu setzen; einen Punkt antippen, um abzustimmen.
-Schutzmodus, Taschenrechner-Modus, Schnell-Löschen und (Android) *im hintergrund weiterfunken* stehen unter *4 ich*.
+Schutzmodus, und Schnell-Löschen stehen unter *4 ich*, Taschenrechner-Modus und (Android) *im hintergrund weiterfunken* unter *4 ich → einstellungen*.
 
 **WLAN ausprobieren:** beide Handys ins selbe WLAN (oder eins macht einen Hotspot,
 das andere verbindet sich), Modus *funk*. Die Handys erscheinen unter *in der nähe*
-mit dem Zusatz *wlan*. Finden sie sich nicht, steht unter *wlan* die eigene Adresse;
+mit dem Zusatz *wlan*. Finden sie sich nicht, steht unter *einstellungen → wlan* die eigene Adresse;
 die auf dem anderen Handy eintragen und *verbinden* drücken.
 
 **Automatische Builds (GitHub Actions):**

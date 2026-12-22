@@ -1,12 +1,14 @@
 // Handy: Pakete als Dateien, Kacheln von OpenFreeMap.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:og_ble/og_ble.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'maps.dart';
+import 'pack.dart';
 
 PackStore? packStore() => FilePackStore();
 TileSource? tileSource() => OpenFreeMap();
@@ -26,24 +28,44 @@ class FilePackStore implements PackStore {
   Future<File> _f(String name) async => File('${(await _d()).path}/$name');
 
   @override
-  Future<List<String>> list() async => [
-        await for (final e in (await _d()).list())
-          if (e is File && e.path.endsWith('.ogk')) e.uri.pathSegments.last.replaceAll('.ogk', '')
-      ];
-
-  @override
-  Future<Uint8List?> read(String id) async {
-    final f = await _f('$id.ogk');
-    return await f.exists() ? f.readAsBytes() : null;
+  Future<List<String>> list() async {
+    final out = <String>[];
+    await for (final e in (await _d()).list()) {
+      if (e is! File) continue;
+      final n = e.uri.pathSegments.last;
+      // Reste einer abgebrochenen Uebernahme
+      if (n.endsWith('.tmp') || n.startsWith('eingang-') || n.startsWith('fertig-')) {
+        await e.delete();
+      } else if (n.endsWith('.ogk')) {
+        out.add(n.substring(0, n.length - 4));
+      }
+    }
+    return out;
   }
 
   @override
-  Future<void> write(String id, Uint8List bytes) async {
+  Future<PackReader?> open(String id) async => _reader(await _f('$id.ogk'));
+
+  Future<PackReader?> _reader(File f) async => await f.exists() ? FileReader(await f.open()) : null;
+
+  @override
+  Future<void> write(String id, Stream<List<int>> bytes) async {
     final f = await _f('$id.ogk');
     final tmp = File('${f.path}.tmp');
-    await tmp.writeAsBytes(bytes, flush: true);
+    final out = await tmp.open(mode: FileMode.write);
+    try {
+      await for (final c in bytes) {
+        await out.writeFrom(c);
+      }
+      await out.flush();
+    } finally {
+      await out.close();
+    }
     await tmp.rename(f.path);
   }
+
+  @override
+  Future<void> rename(String from, String to) async => (await _f('$from.ogk')).rename((await _f('$to.ogk')).path);
 
   @override
   Future<void> delete(String id) async {
@@ -56,9 +78,16 @@ class FilePackStore implements PackStore {
       (await _f('$id.part')).writeAsBytes(record, mode: FileMode.append, flush: true);
 
   @override
-  Future<Uint8List?> readPart(String id) async {
-    final f = await _f('$id.part');
-    return await f.exists() ? f.readAsBytes() : null;
+  Future<PackReader?> openPart(String id) async => _reader(await _f('$id.part'));
+
+  @override
+  Future<void> truncatePart(String id, int length) async {
+    final f = await (await _f('$id.part')).open(mode: FileMode.append);
+    try {
+      await f.truncate(length);
+    } finally {
+      await f.close();
+    }
   }
 
   @override
@@ -67,6 +96,32 @@ class FilePackStore implements PackStore {
     if (await f.exists()) await f.delete();
   }
 }
+
+/// Liest einzelne Stuecke aus der Datei; das Paket bleibt auf dem Speicher.
+class FileReader implements PackReader {
+  FileReader(this._f) : length = _f.lengthSync();
+  final RandomAccessFile _f;
+  bool _closed = false;
+  @override
+  final int length;
+
+  @override
+  Uint8List range(int off, int len) {
+    if (off < 0 || off + len > length) throw RangeError('kartenpaket');
+    _f.setPositionSync(off);
+    return _f.readSync(len);
+  }
+
+  @override
+  void close() {
+    if (_closed) return;
+    _closed = true;
+    _f.closeSync();
+  }
+}
+
+/// Umwandeln neben der Oberflaeche: sonst ruckelt die App beim Laden.
+Future<Uint8List> convertAside(Uint8List raw, int zoom) => Isolate.run(() => convertTile(raw, zoom));
 
 /// https://openfreemap.org – frei, ohne Konto. Kartenstand aus der TileJSON.
 class OpenFreeMap implements TileSource {
@@ -104,18 +159,22 @@ class OpenFreeMap implements TileSource {
 }
 
 /// Einfaches GET im lokalen Netz (Karten von einem anderen Handy).
-Future<Uint8List> httpGet(String url) async {
+Stream<List<int>> httpStream(String url) async* {
   final c = HttpClient()..connectionTimeout = const Duration(seconds: 4);
   try {
     final req = await c.getUrl(Uri.parse(url));
     final res = await req.close().timeout(const Duration(seconds: 10));
-    final b = BytesBuilder(copy: false);
-    await for (final x in res.timeout(const Duration(seconds: 30))) {
-      b.add(x);
-    }
     if (res.statusCode != 200) throw HttpException('http ${res.statusCode}');
-    return b.toBytes();
+    yield* res.timeout(const Duration(seconds: 30));
   } finally {
     c.close(force: true);
   }
+}
+
+Future<Uint8List> httpGet(String url) async {
+  final b = BytesBuilder(copy: false);
+  await for (final x in httpStream(url)) {
+    b.add(x);
+  }
+  return b.toBytes();
 }

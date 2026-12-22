@@ -102,9 +102,9 @@ Vrais écrans de l'app (générés automatiquement par les tests ; l'app était 
 |:---:|:---:|:---:|:---:|
 | <img src="app/test/goldens/sos.png" width="190"> | <img src="app/test/goldens/safe.png" width="190"> | <img src="app/test/goldens/people.png" width="190"> | <img src="app/test/goldens/phrases.png" width="190"> |
 
-| Carte | Carte (ville) | Carte de situation | Moi |
-|:---:|:---:|:---:|:---:|
-| <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map.png" width="190"> | <img src="app/test/goldens/map_points.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> |
+| Carte | Carte (ville) | Carte de situation | Moi | Réglages |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map_city.png" width="190"> | <img src="app/test/goldens/map_points.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> | <img src="app/test/goldens/settings.png" width="190"> |
 
 | Coincé | Recherche de secours | Protection | Mode calculatrice |
 |:---:|:---:|:---:|:---:|
@@ -173,12 +173,14 @@ Vrais écrans de l'app (générés automatiquement par les tests ; l'app était 
   de personnes et, si tu veux, une position approximative (~1 km), ouvertement pour tous. Les autres te
   trouvent par ton nom, même des jours plus tard : les téléphones qui connaissent ton message répondent à la
   recherche. Si quelqu'un te cherche, une barre jaune apparaît ; un appui et la réponse part
-- ✅ **Carte hors ligne :** carte de base intégrée (côtes, frontières, régions, fleuves, ~7 300 lieux),
-  zoomable en style trame de points ; montre ta position, les positions partagées, les rendez-vous et les SOS.
-  Un appui sur une bulle de position ou de rendez-vous mène directement à la carte
+- ✅ **Carte hors ligne :** carte de base intégrée (côtes, frontières, régions, fleuves, ~7 300 lieux), zoomable ;
+  montre ta position, les positions partagées, les rendez-vous et les SOS. Un appui sur une bulle de position ou de
+  rendez-vous mène directement à la carte
 - ✅ **Cartes hors ligne à télécharger :** l'app détecte où tu es (p. ex. Darmstadt → Hesse → Allemagne → Europe)
-  et propose des niveaux : les environs avec toutes les rues et chemins (~2 Mo), la région, le pays, des pays
-  en grossier. Source OpenStreetMap via OpenFreeMap, seulement en wifi (données mobiles par un interrupteur), reprise possible.
+  et propose des niveaux : les environs avec bâtiments, noms de rues, magasins et arrêts (~11 Mo), la région, ton
+  propre pays avec toutes les rues (Allemagne ~97 Mo sur le téléphone, ~245 Mo à charger), les autres pays en grossier
+  ou en détail. Avec légende. Source OpenStreetMap via OpenFreeMap, seulement en wifi (données mobiles par un
+  interrupteur), reprise possible.
   Les cartes chargées passent aux téléphones proches par wifi ou point d'accès (pas par Bluetooth : trop grandes)
 - ✅ **Wifi de téléphone à téléphone :** sur le même wifi ou point d'accès, les téléphones se trouvent tout
   seuls (Bonjour), sinon on saisit l'adresse. Photos et voix y passent en une fraction de seconde ;
@@ -188,7 +190,7 @@ Vrais écrans de l'app (générés automatiquement par les tests ; l'app était 
 - ✅ **Modules radio LoRa** (Heltec V3, XIAO ESP32S3 + Wio-SX1262) : firmware propre, installé depuis le navigateur en choisissant le pays
   ([page d'installation](https://hoai-droid.github.io/OffGrid/flash/)). Les téléphones s'y connectent en Bluetooth, les messages parcourent des kilomètres en LoRa.
   Seul, le module sert de relais. Et un **wifi d'urgence** ouvert : qui s'y connecte reçoit la page d'urgence, sans app
-- ✅ **Utiliser aussi les radios Meshtastic :** une radio Meshtastic existante s'associe dans *3 maillage*. SOS,
+- ✅ **Utiliser aussi les radios Meshtastic :** une radio Meshtastic existante s'associe dans *réglages → LoRa & Meshtastic*. SOS,
   « je suis en sécurité », recherche de personnes et messages courts passent alors aussi par le réseau Meshtastic,
   dans un canal à part nommé « OffGrid », freinés et sans photos pour ménager l'autre réseau. MeshCore suivra
 - ✅ **Partager l'app sans internet :** le téléphone lance son propre wifi et affiche deux QR codes (wifi et
@@ -200,7 +202,7 @@ Vrais écrans de l'app (générés automatiquement par les tests ; l'app était 
   complet du maillage. Safari/iPhone et Firefox n'ont pas Web Bluetooth ; le wifi d'un téléphone OffGrid aide alors. Essayer :
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Six langues :** Deutsch, English, Español, Français, Português, Türkçe. L'app prend la langue du
-  téléphone (sinon l'anglais) ; on la change à la configuration ou sous *moi*. SOS et accusés circulent sous
+  téléphone (sinon l'anglais) ; on la change à la configuration ou dans les *réglages*. SOS et accusés circulent sous
   forme de codes, chacun les lit dans sa langue
 - ✅ Pas de mode démo : jamais de contacts ni d'appels SOS inventés. Si la radio ne peut pas envoyer
   (bluetooth désactivé, pas d'autorisation, navigateur), une barre rouge en haut de chaque page dit pourquoi,
@@ -326,12 +328,12 @@ du milieu.
 **Essayer les fonctions d'urgence** (aussi sans second téléphone ; l'envoi se fait dès qu'un appareil est à portée) :
 *!sos* → appui long pour un SOS, *[ mode coincé ]* pour le mode coincé ; onglets *sécurité*, *personnes* et
 *localiser* (recherche de secours, nécessite un second téléphone en mode coincé). Appui long sur la carte pour
-poser un point ; appuie sur un point pour voter. Mode protégé, mode calculatrice, effacement rapide et
-(Android) *continuer à relayer en arrière-plan* se trouvent sous *4 moi*.
+poser un point ; appuie sur un point pour voter. Le mode protégé et l'effacement rapide sont sous
+*4 moi* ; le mode calculatrice et (Android) *continuer à relayer en arrière-plan* sous *4 moi → réglages*.
 
 **Essayer le wifi :** mets les deux téléphones sur le même wifi (ou l'un ouvre un point d'accès et l'autre s'y
 connecte), mode *radio*. Les téléphones apparaissent sous *à proximité* avec la mention *wifi*. S'ils ne se
-trouvent pas, *wifi* affiche ta propre adresse ; saisis-la sur l'autre téléphone et appuie sur *connecter*.
+trouvent pas, *réglages → wifi* affiche ta propre adresse ; saisis-la sur l'autre téléphone et appuie sur *connecter*.
 
 **Constructions automatiques (GitHub Actions) :**
 

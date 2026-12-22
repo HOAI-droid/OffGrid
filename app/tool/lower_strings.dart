@@ -35,7 +35,7 @@ String lowerFile(String src, String lang) {
 
 /// Texte, die in den Bildvorlagen normal geschrieben sind und so bleiben;
 /// nur ein Zusatz in Klammern (`(+ wasser, ! gefahr)`) wird klein.
-const asWritten = {'quickCmds', 'identityTitle', 'phrasesTitle', 'markHint', 'protectPoints'};
+const asWritten = {'identityTitle', 'phrasesTitle', 'markHint', 'protectPoints'};
 
 /// Eigennamen und Einheiten.
 const _names = r'\b1 Byte\b|\bBLE\b|\b[KM]B\b|\bRSSI\b|\bbps\b|OpenStreetMap|OpenFreeMap|Ed25519|X25519|ChaCha20-Poly1305|Codec2|Heltec V3|XIAO S3';

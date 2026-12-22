@@ -67,7 +67,28 @@ geschrieben (`asWritten` in `app/tool/lower_strings.dart`), ebenso Eigennamen
 4. **Navigation**: `[1:chats] [2:karte] [3:mesh] [4:ich] [!sos]`, aktiver
    Reiter im Akzent, SOS immer rot.
 
-Unterseiten enden mit `[ zurück ]`; die Zurück-Taste von Android tut dasselbe.
+Unterseiten enden mit `[ zurück ]`; die Zurück-Taste von Android tut dasselbe
+und führt immer auf die Seite, von der man kam (ich > einstellungen > karten).
+
+**Die Reiter bleiben frei**, alles zum Einstellen steht in *einstellungen*:
+
+- *karte*: nur Karte, Maßstab, `[*]` und `[-] [+]`. Der Hinweis „lange drücken“
+  verschwindet nach dem ersten Mal.
+- *mesh*: wer in der Nähe ist und ob weitergeleitet wird, dazu „verbindungen
+  einstellen“.
+- *ich*: Logo, Schutzmodus, Kontakt-Link, Name & Logo, Einstellungen und
+  „alles löschen“.
+- *einstellungen* (`lib/screens/settings.dart`): fünf Kästen (allgemein,
+  sicherheit, verbindung, karten, mehr), je Zeile `> name` und rechts grau, was
+  gerade gilt.
+
+**Karte:** dunkler Grund, Häuser etwas heller mit feiner Kante, Straßen als
+durchgehende Linien (je wichtiger, desto heller und breiter, Autobahn amber),
+Wege gestrichelt grün, Bahn violett, Wasser blau, Wald dunkelgrün. Straßennamen
+liegen entlang der Straße, Stadtteile in Großbuchstaben, Stellen als Zeichen im
+kleinen Kasten (H Krankenhaus, + Apotheke, P Polizei, $ Laden …). Farben und
+Zeichen stehen in `lib/map/map_scene.dart` (`MapColors`, `poiSigns`); die Seite
+*symbole & legende* liest sie von dort.
 
 ## 5. Bausteine
 

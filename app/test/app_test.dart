@@ -102,6 +102,16 @@ Future<void> tapSeen(WidgetTester t, Finder f) async {
   await t.pump();
 }
 
+/// ich > einstellungen > [label].
+Future<void> openSetting(WidgetTester t, String label) async {
+  await t.tap(findText('[4:ich]'));
+  await frames(t, 4);
+  await tapSeen(t, findText(tr.settingsTitle));
+  await frames(t, 4);
+  await tapSeen(t, findText(label));
+  await frames(t, 4);
+}
+
 String b2s(List<int> v) => v.join(',');
 
 /// Verlauf mit Kanten, wie ein Foto.
@@ -200,11 +210,21 @@ void main() {
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/me.png'));
     await t.tap(findText('[3:mesh]'));
     await frames(t, 10);
-    expect(findTextContaining('aufwachen:'), findsNothing, reason: 'technik ist zugeklappt');
+    expect(findTextContaining('aufwachen:'), findsNothing, reason: 'technik steht in den einstellungen');
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/mesh.png'));
+    await tapSeen(t, findText(tr.meshSettings));
+    await frames(t, 14);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/settings.png'));
     await tapSeen(t, findText(tr.techTitle));
     await frames(t, 2);
     expect(findTextContaining('aufwachen:'), findsOneWidget);
+    // zurueck: erst die einstellungen, dann mesh
+    await tapSeen(t, findText(tr.backBtn));
+    await frames(t, 2);
+    expect(findText(tr.setShake), findsOneWidget);
+    await tapSeen(t, findText(tr.backBtn));
+    await frames(t, 2);
+    expect(findText(tr.meshSettings), findsOneWidget);
     await t.tap(findText('[!sos]'));
     await frames(t, 10);
     expect(findTextContaining('S O S'), findsOneWidget);
@@ -573,7 +593,7 @@ void main() {
     await t.pumpWidget(OffGridApp(session: ses, stage: Stage.app));
     await t.tap(findText('[4:ich]'));
     await frames(t, 10);
-    expect(findTextContaining(tr.protectPoints[0].first), findsOneWidget);
+    expect(findTextContaining(inCase(tr.protectPoints[0].first)), findsOneWidget);
     await t.tap(findText('leise'));
     await t.pump();
     expect(fake.protect, Protect.quiet);
@@ -584,10 +604,11 @@ void main() {
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/protect.png'));
 
     // schuetteln einschalten (gespeichert)
-    await tapSeen(t, findText(tr.shakeBtn));
-    await t.pump();
+    await openSetting(t, tr.setShake);
     expect(ses.shakeWipe, isTrue);
     expect(await kv.read('shakeWipe'), '1');
+    await t.tap(findText('[4:ich]'));
+    await frames(t, 4);
 
     // kurzes tippen loescht nicht, langes druecken schon
     await tapSeen(t, findText(tr.wipeBtn));
@@ -653,9 +674,7 @@ void main() {
     final store = ChatStore(FakeBackend(), autoTick: false, clock: () => DateTime(2026, 12, 8, 9, 15));
     final ses = Session.fixed(store, kv: kv);
     await t.pumpWidget(OffGridApp(session: ses, stage: Stage.app));
-    await t.tap(findText('[4:ich]'));
-    await frames(t, 10);
-    await tapSeen(t, findText(tr.calcBtn));
+    await openSetting(t, tr.setCalc);
     await t.enterText(find.byType(TextField).last, '12');
     await tapSeen(t, findText(tr.calcStart));
     await t.pump();
@@ -699,7 +718,8 @@ void main() {
     await frames(t, 10);
     expect(ses.calc, isFalse);
     expect(find.byType(CalculatorScreen), findsNothing);
-    expect(findText(tr.calcBtn, skipOffstage: false), findsOneWidget, reason: 'wieder da, wo man war (unter ich)');
+    expect(findText('[4:ich]'), findsOneWidget, reason: 'wieder da, wo man war');
+    expect(findTextContaining(tr.setCalc), findsWidgets);
     expect(await kv.read('calc'), '');
     done();
   });
@@ -807,16 +827,17 @@ void main() {
     await t.pump();
     await t.tap(findText('[2:karte]'));
     await frames(t, 4);
-    expect(findTextContaining('z1'), findsOneWidget); // eingepasst auf die Marker
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/map.png'));
 
     // Antippen der Mitte waehlt den naechsten Marker; Europa-Ansicht
-    for (var i = 0; i < 12 && findText('z5').evaluate().isEmpty; i++) {
+    double zoom() => t.widget<MapView>(find.byType(MapView)).controller.zoom;
+    expect(zoom(), greaterThan(10), reason: 'eingepasst auf die marker');
+    for (var i = 0; i < 12 && zoom() > 5.5; i++) {
       await t.tap(findText('-'));
       await t.pump();
     }
     await frames(t, 2);
-    expect(findTextContaining('z5'), findsOneWidget);
+    expect(zoom(), lessThanOrEqualTo(5.5));
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/map_europe.png'));
 
     // aus der Chat-Blase auf die Karte

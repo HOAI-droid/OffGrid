@@ -36,7 +36,7 @@ class Session extends ChangeNotifier {
       this.netLinks,
       MapsService? maps,
       this.background = const NoBackground()})
-      : maps = maps ?? MapsService(store: defaultPackStore(), source: defaultTileSource(), kv: kv);
+      : maps = maps ?? MapsService(store: defaultPackStore(), source: defaultTileSource(), kv: kv, convert: convertAside);
 
   /// Feste Sitzung (Tests, Vorschau ohne Rust).
   Session.fixed(ChatStore s,
@@ -125,7 +125,7 @@ class Session extends ChangeNotifier {
   /// liefert die eigenen Adressen.
   Future<List<String>> offerMap(MapPack p, String stand) async {
     final s = await startShare();
-    s.maps[MapsService.packId(p)] = (MapsService.describe(p, stand), p.bytes);
+    s.maps[MapsService.packId(p)] = (MapsService.describe(p, stand), p);
     return s.urls();
   }
 

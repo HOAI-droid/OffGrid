@@ -14,7 +14,7 @@ import 'package:offgrid/backend/storage.dart';
 import 'package:offgrid/l10n/strings.dart';
 import 'package:offgrid/main.dart';
 
-import 'app_test.dart' show done, frames, loadFonts, phone;
+import 'app_test.dart' show done, frames, loadFonts, openSetting, phone, tapSeen;
 import 'fake_backend.dart';
 
 double _lum(Color c) {
@@ -126,8 +126,7 @@ void main() {
     final ses = await app(t, kv: kv);
     expect(find.text('[1:chats]'), findsOneWidget, reason: 'wie in der vorlage alle klein');
     expect(find.text('[2:karte]'), findsOneWidget, reason: 'standard: inaktive klein');
-    await t.tap(find.text('[4:ich]'));
-    await frames(t, 6);
+    await openSetting(t, tr.appearance);
     final toggle = find.textContaining(tr.normalCaseToggle);
     await t.dragUntilVisible(toggle, find.byType(Scrollable).first, const Offset(0, -300));
     await t.ensureVisible(toggle);
@@ -145,6 +144,7 @@ void main() {
     expect(await kv.read('bigText'), '1');
 
     // technische angaben: logo-details erscheinen
+    await openSetting(t, tr.techTitle);
     final tech = find.textContaining(tr.techToggle);
     await t.ensureVisible(tech);
     await t.pump();
@@ -152,10 +152,9 @@ void main() {
     await t.tap(tech);
     await frames(t, 2);
     expect(await kv.read('tech'), '1');
-    final page = find.textContaining(tr.pageLogo);
-    await t.ensureVisible(page);
-    await t.pump();
-    await t.tap(page);
+    await t.tap(findText('[4:ich]'));
+    await frames(t, 4);
+    await tapSeen(t, findText(tr.pageName));
     await frames(t, 4);
     expect(find.textContaining('2 b, einmal'), findsOneWidget);
 

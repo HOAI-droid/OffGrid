@@ -25,16 +25,23 @@ abstract class TileSource {
   Future<Uint8List> fetch(String version, int z, int x, int y);
 }
 
-/// Wo Pakete und angefangene Downloads liegen.
+/// Wo Pakete und angefangene Downloads liegen. Grosse Pakete (ein ganzes Land:
+/// rund 100 MB) werden nie am Stueck in den Speicher geholt.
 abstract class PackStore {
   Future<List<String>> list();
-  Future<Uint8List?> read(String id);
-  Future<void> write(String id, Uint8List bytes);
+  Future<PackReader?> open(String id);
+
+  /// Paket am Stueck oder stueckweise schreiben (ersetzt ein vorhandenes).
+  Future<void> write(String id, Stream<List<int>> bytes);
+  Future<void> rename(String from, String to);
   Future<void> delete(String id);
 
   /// Angefangene Downloads: umgewandelte Kacheln anhaengen und lesen.
   Future<void> appendPart(String id, Uint8List record);
-  Future<Uint8List?> readPart(String id);
+  Future<PackReader?> openPart(String id);
+
+  /// Halb geschriebenes Ende abschneiden (App wurde mitten im Schreiben beendet).
+  Future<void> truncatePart(String id, int length);
   Future<void> deletePart(String id);
 }
 
@@ -45,15 +52,30 @@ class MemPackStore implements PackStore {
   @override
   Future<List<String>> list() async => packs.keys.toList();
   @override
-  Future<Uint8List?> read(String id) async => packs[id];
+  Future<PackReader?> open(String id) async => switch (packs[id]) { final b? => BytesReader(b), _ => null };
   @override
-  Future<void> write(String id, Uint8List bytes) async => packs[id] = bytes;
+  Future<void> write(String id, Stream<List<int>> bytes) async {
+    final b = BytesBuilder();
+    await for (final c in bytes) {
+      b.add(c);
+    }
+    packs[id] = b.toBytes();
+  }
+
+  @override
+  Future<void> rename(String from, String to) async => packs[to] = packs.remove(from)!;
   @override
   Future<void> delete(String id) async => packs.remove(id);
   @override
   Future<void> appendPart(String id, Uint8List record) async => (parts[id] ??= BytesBuilder()).add(record);
   @override
-  Future<Uint8List?> readPart(String id) async => parts[id]?.toBytes();
+  Future<PackReader?> openPart(String id) async => switch (parts[id]) { final b? => BytesReader(b.toBytes()), _ => null };
+  @override
+  Future<void> truncatePart(String id, int length) async {
+    final b = parts[id]!.toBytes();
+    parts[id] = BytesBuilder()..add(Uint8List.sublistView(b, 0, length));
+  }
+
   @override
   Future<void> deletePart(String id) async => parts.remove(id);
 }
@@ -61,6 +83,7 @@ class MemPackStore implements PackStore {
 /// Dateien im App-Verzeichnis und OpenFreeMap; im Browser beides null.
 PackStore? defaultPackStore() => platform.packStore();
 TileSource? defaultTileSource() => platform.tileSource();
+Future<Uint8List> convertAside(Uint8List raw, int zoom) => platform.convertAside(raw, zoom);
 
 /// Was geladen werden soll.
 class MapRequest {
@@ -82,6 +105,12 @@ class MapRequest {
   final Region? clip;
 
   int get z => zoom ?? stage.zoom;
+
+  /// Alle Kacheln: die zum Herauszoomen zuerst, dann die genauen.
+  List<(int, int, int)> tiles() => [
+        for (final z in stage.levels(z).reversed)
+          for (final (x, y) in tilesFor(box, z, clip)) (z, x, y)
+      ];
   String get id => '${stage.name}-${key.replaceAll(RegExp(r'[^a-zA-Z0-9.,-]'), '_')}';
 
   Map<String, Object> toJson() => {
@@ -94,14 +123,15 @@ class MapRequest {
 }
 
 /// Hoechstens so viele Kacheln je Paket; groessere Gebiete werden groeber.
-const maxTiles = 3000;
+/// Deutschland mit allen Strassen hat rund 10 000.
+int maxTiles(PackStage s) => switch (s) { PackStage.country => 12000, PackStage.state => 9000, _ => 3000 };
 
 /// Mittlere Groesse einer Kachel (komprimiert uebertragen), gemessen bei
-/// OpenFreeMap im Dezember 2026 (Mitteleuropa), je Zoom in kB.
-const _kbPerTile = {5: 200, 6: 120, 7: 100, 8: 80, 9: 150, 10: 75, 11: 40, 12: 24, 13: 20, 14: 22};
+/// OpenFreeMap im Dezember 2026 (Deutschland), je Zoom in kB.
+const _kbPerTile = {5: 200, 6: 120, 7: 100, 8: 80, 9: 172, 10: 91, 11: 44, 12: 25, 13: 16, 14: 25};
 
-/// Umgewandelt bleibt etwa so viel (Anteil).
-const _kept = {PackStage.area: .1, PackStage.state: .13, PackStage.country: .14, PackStage.coarse: .14};
+/// Umgewandelt bleiben im Mittel so viele kB je Kachel.
+const _keptKb = {5: 6, 6: 6, 7: 6, 8: 12, 9: 20, 10: 16, 11: 10, 12: 10, 13: 7, 14: 15};
 
 /// Kacheln eines Gebiets beim Zoom z (nur die, die den Umriss beruehren).
 List<(int, int)> tilesFor((double, double, double, double) box, int z, [Region? clip]) {
@@ -109,26 +139,62 @@ List<(int, int)> tilesFor((double, double, double, double) box, int z, [Region? 
   int tx(double lon) => ((lon + 180) / 360 * n).floor().clamp(0, n - 1);
   int ty(double lat) => (mercY(lat) * n).floor().clamp(0, n - 1);
   final (s, w, nn, e) = box;
-  final out = <(int, int)>[];
-  for (var x = tx(w); x <= tx(e); x++) {
-    for (var y = ty(nn); y <= ty(s); y++) {
-      if (clip != null) {
-        final lw = lonOf(x / n), le = lonOf((x + 1) / n), ln = latOf(y / n), ls = latOf((y + 1) / n);
-        if (!clip.touches(ls, lw, ln, le)) continue;
+  final x0 = tx(w), x1 = tx(e), y0 = ty(nn), y1 = ty(s), cols = x1 - x0 + 1, rows = y1 - y0 + 1;
+  if (clip == null) {
+    return [for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) (x, y)];
+  }
+  // Umriss auf das Kachelraster malen: Rand entlang der Kanten, innen zeilenweise
+  final hit = Uint8List(cols * rows);
+  final cross = List.generate(rows, (_) => <double>[]);
+  void mark(double x, double y) {
+    final c = x.floor() - x0, r = y.floor() - y0;
+    if (c >= 0 && r >= 0 && c < cols && r < rows) hit[r * cols + c] = 1;
+  }
+
+  for (final ring in clip.rings) {
+    final m = ring.length ~/ 2;
+    if (m == 0) continue;
+    double px(int i) => (ring[i * 2 + 1] + 180) / 360 * n;
+    double py(int i) => mercY(ring[i * 2]) * n;
+    var xa = px(m - 1), ya = py(m - 1);
+    for (var i = 0; i < m; i++) {
+      final xb = px(i), yb = py(i);
+      final steps = (math.max((xb - xa).abs(), (yb - ya).abs()) * 3).ceil();
+      for (var k = 0; k <= steps; k++) {
+        final t = steps == 0 ? 0.0 : k / steps;
+        mark(xa + (xb - xa) * t, ya + (yb - ya) * t);
       }
-      out.add((x, y));
+      final lo = math.min(ya, yb), hi = math.max(ya, yb);
+      for (var r = math.max(0, (lo - .5).ceil() - y0); r < rows && r + y0 + .5 < hi; r++) {
+        cross[r].add(xa + (r + y0 + .5 - ya) / (yb - ya) * (xb - xa));
+      }
+      xa = xb;
+      ya = yb;
     }
   }
-  return out;
+  for (var r = 0; r < rows; r++) {
+    final c = cross[r]..sort();
+    for (var k = 0; k + 1 < c.length; k += 2) {
+      for (var x = math.max(x0, c[k].ceil()); x <= x1 && x < c[k + 1]; x++) {
+        hit[r * cols + x - x0] = 1;
+      }
+    }
+  }
+  return [
+    for (var x = 0; x < cols; x++)
+      for (var y = 0; y < rows; y++)
+        if (hit[y * cols + x] == 1) (x + x0, y + y0)
+  ];
 }
 
 /// Zoom fuer ein Gebiet: der Stufe, aber hoechstens [maxTiles] Kacheln.
 int zoomFor((double, double, double, double) box, PackStage stage, [Region? clip]) {
+  final most = maxTiles(stage);
   var z = stage.zoom;
-  while (z > 5 && _roughCount(box, z) > maxTiles * 3) {
+  while (z > 5 && _roughCount(box, z) > most * 6) {
     z--;
   }
-  while (z > 5 && tilesFor(box, z, clip).length > maxTiles) {
+  while (z > 5 && tilesFor(box, z, clip).length > most) {
     z--;
   }
   return z;
@@ -142,9 +208,13 @@ int _roughCount((double, double, double, double) box, int z) {
 }
 
 /// Geschaetzte Groessen in Byte: (Download, auf dem Handy).
-(int, int) estimate(PackStage stage, int z, int tiles) {
-  final dl = tiles * (_kbPerTile[z] ?? 60) * 1024;
-  return (dl, (dl * _kept[stage]!).round());
+(int, int) estimate(List<(int, int, int)> tiles) {
+  var dl = 0, kept = 0;
+  for (final (z, _, _) in tiles) {
+    dl += _kbPerTile[z] ?? 60;
+    kept += _keptKb[z] ?? 10;
+  }
+  return (dl * 1024, kept * 1024);
 }
 
 /// Gegend um einen Ort: Name des naechsten Orts, Bundesland, Land.
@@ -190,6 +260,9 @@ MapRequest regionRequest(Region r, PackStage stage) {
   return MapRequest(stage: stage, key: key, names: r.names, box: r.box, zoom: z, clip: r);
 }
 
+/// Zustand der genauen Karte eines Landes.
+enum CountryMap { missing, old, ok }
+
 enum JobState { running, waitWifi, waitNet, paused, failed }
 
 /// Karte, die ein Handy in der Naehe anbietet.
@@ -211,7 +284,7 @@ class MapOffer {
 class MapJob {
   MapJob(this.req, this.tiles);
   final MapRequest req;
-  final List<(int, int)> tiles;
+  final List<(int, int, int)> tiles;
   final done = <int>{};
   JobState state = JobState.running;
   String version = '';
@@ -222,13 +295,17 @@ class MapJob {
 
 /// Verwaltet Pakete und Downloads.
 class MapsService extends ChangeNotifier {
-  MapsService({required this.store, required this.source, required this.kv, this.clock = DateTime.now, this.parallel = 4});
+  MapsService({required this.store, required this.source, required this.kv, this.clock = DateTime.now, this.parallel = 4, Future<Uint8List> Function(Uint8List raw, int zoom)? convert})
+      : convert = convert ?? ((raw, z) async => convertTile(raw, z));
 
   final PackStore? store;
   final TileSource? source;
   final KeyValueStore kv;
   final DateTime Function() clock;
   final int parallel;
+
+  /// Umwandeln einer Kachel; in der App ausserhalb der Oberflaeche.
+  final Future<Uint8List> Function(Uint8List raw, int zoom) convert;
 
   final packs = <MapPack>[];
   final jobs = <MapJob>[];
@@ -260,10 +337,8 @@ class MapsService extends ChangeNotifier {
       return;
     }
     for (final id in ids) {
-      final b = await st.read(id);
-      if (b == null) continue;
       try {
-        packs.add(MapPack.parse(b));
+        if (await st.open(id) case final r?) packs.add(MapPack.open(r));
       } catch (_) {
         // kaputtes Paket: liegen lassen, nicht abstuerzen
       }
@@ -282,7 +357,11 @@ class MapsService extends ChangeNotifier {
           }(),
           zoom: j['zoom'] as int?,
         );
-        final tiles = [for (final t in (j['tiles'] as List).cast<List>()) (t[0] as int, t[1] as int)];
+        // aeltere Fassung: nur x und y, alle im Zoom des Pakets
+        final tiles = [
+          for (final t in (j['tiles'] as List).cast<List>())
+            if (t.length == 2) (req.z, t[0] as int, t[1] as int) else (t[0] as int, t[1] as int, t[2] as int)
+        ];
         final job = MapJob(req, tiles)
           ..version = j['version'] as String? ?? ''
           ..state = JobState.paused;
@@ -322,7 +401,7 @@ class MapsService extends ChangeNotifier {
     if (!available) return;
     final had = jobFor(req.id);
     if (had != null) return resume(had);
-    final job = MapJob(req, tilesFor(req.box, req.z, req.clip));
+    final job = MapJob(req, req.tiles());
     jobs.add(job);
     await _saveJobs();
     notifyListeners();
@@ -352,8 +431,21 @@ class MapsService extends ChangeNotifier {
 
   Future<void> remove(MapPack p) async {
     packs.remove(p);
-    await store?.delete(packId(p));
     notifyListeners();
+    p.close();
+    await store?.delete(packId(p));
+  }
+
+  /// Genaue Karte dieses Landes: fehlt sie, ist sie veraltet, oder ist alles gut?
+  CountryMap countryState(Country c) {
+    final key = 'c:${c.index}';
+    if (jobs.any((j) => j.req.key == key && j.req.stage == PackStage.country)) return CountryMap.ok;
+    final p = packs.where((p) => p.key == key && p.stage == PackStage.country).firstOrNull;
+    return p == null
+        ? CountryMap.missing
+        : p.old
+            ? CountryMap.old
+            : CountryMap.ok;
   }
 
   /// Neu laden (neuerer Kartenstand).
@@ -365,7 +457,8 @@ class MapsService extends ChangeNotifier {
       if (i != null && k.startsWith('c:') && i < regions.countries.length) clip = regions.countries[i];
       if (i != null && k.startsWith('s:') && i < regions.states.length) clip = regions.states[i];
     }
-    await start(MapRequest(stage: p.stage, key: k, names: p.names, box: p.box, zoom: p.zoom, clip: clip));
+    // Stufe neu bestimmen: alte Pakete waren groeber
+    await start(MapRequest(stage: p.stage, key: k, names: p.names, box: p.box, zoom: zoomFor(p.box, p.stage, clip), clip: clip));
   }
 
   /// Genauerer Ortsname aus der Kachel am Ort (Natural Earth kennt nur
@@ -381,14 +474,12 @@ class MapsService extends ChangeNotifier {
       final x = mercX(p.lon), y = mercY(p.lat);
       String? best;
       var bd = double.infinity;
-      for (final t in [decodeChunk(convertTile(raw, PackStage.state), z, tx, ty)]) {
-        for (final q in t.points) {
-          if (q.kind > PK.village) continue;
-          final d = (q.x - x) * (q.x - x) + (q.y - y) * (q.y - y);
-          if (d < bd) {
-            bd = d;
-            best = q.name;
-          }
+      for (final q in decodeChunk(await convert(raw, z), z, tx, ty).points) {
+        if (q.kind > PK.village) continue;
+        final d = (q.x - x) * (q.x - x) + (q.y - y) * (q.y - y);
+        if (d < bd) {
+          bd = d;
+          best = q.name;
         }
       }
       if (best == null) return p;
@@ -427,7 +518,7 @@ class MapsService extends ChangeNotifier {
   /// Ein angebotenes Paket laden und uebernehmen.
   Future<MapPack?> fetchOffer(MapOffer o) async {
     try {
-      return await import(await _get(o.url));
+      return await import(_stream(o.url));
     } catch (_) {
       return null;
     }
@@ -436,24 +527,55 @@ class MapsService extends ChangeNotifier {
   /// Fuer Tests austauschbar.
   Future<Uint8List> Function(String url) get _get => httpGetOverride ?? platform.httpGet;
   Future<Uint8List> Function(String url)? httpGetOverride;
+  Stream<List<int>> _stream(String url) => httpGetOverride == null ? platform.httpStream(url) : Stream.fromFuture(httpGetOverride!(url));
+
+  /// Groesser wird kein Paket; mehr nimmt die App von anderen Handys nicht an.
+  static const maxImport = 1 << 29;
 
   /// Beschreibung zum Anbieten (siehe ShareServer).
   static Map<String, Object> describe(MapPack p, String stand) =>
       {'names': p.names, 'stage': p.stage.index, 'size': p.size, 'stand': stand};
 
   /// Fertiges Paket von einem anderen Handy uebernehmen.
-  Future<MapPack?> import(Uint8List bytes) async {
-    final MapPack p;
+  Future<MapPack?> import(Stream<List<int>> bytes) async {
+    final st = store;
+    if (st == null) return null;
+    final tmp = 'eingang-${_imports++}';
+    var got = 0;
     try {
-      p = MapPack.parse(bytes);
+      await st.write(tmp, bytes.map((c) {
+        got += c.length;
+        if (got > maxImport) throw const FormatException('kartenpaket zu gross');
+        return c;
+      }));
+      final r = await st.open(tmp);
+      if (r == null) return null;
+      final String id;
+      try {
+        id = packId(MapPack.open(r));
+      } finally {
+        r.close();
+      }
+      return await _adopt(tmp, id);
     } catch (_) {
+      await st.delete(tmp);
       return null;
     }
-    final id = packId(p);
-    packs.removeWhere((o) => packId(o) == id);
+  }
+
+  int _imports = 0;
+
+  /// Fertig geschriebenes Paket [tmp] unter seinem Namen einsetzen.
+  Future<MapPack> _adopt(String tmp, String id) async {
+    final st = store!;
+    for (final o in packs.where((o) => packId(o) == id).toList()) {
+      packs.remove(o);
+      o.close();
+    }
+    await st.rename(tmp, id);
+    final p = MapPack.open((await st.open(id))!);
     packs.add(p);
     _sortPacks();
-    await store?.write(id, bytes);
     notifyListeners();
     return p;
   }
@@ -479,24 +601,38 @@ class MapsService extends ChangeNotifier {
           {
             ...j.req.toJson(),
             'version': j.version,
-            'tiles': [for (final (x, y) in j.tiles) [x, y]],
+            'tiles': [for (final (z, x, y) in j.tiles) [z, x, y]],
           }
       ]));
 
-  Future<void> _readDone(MapJob j) async {
-    final part = await store?.readPart(j.req.id);
-    if (part == null) return;
-    final bd = ByteData.sublistView(part);
-    final idx = {for (var i = 0; i < j.tiles.length; i++) j.tiles[i]: i};
+  /// Fertige Stuecke eines angefangenen Downloads: (Zoom, x, y) -> (Anfang, Laenge).
+  Future<Map<(int, int, int), (int, int)>> _scan(MapJob j) async {
+    final out = <(int, int, int), (int, int)>{};
+    final part = await store?.openPart(j.req.id);
+    if (part == null) return out;
     var p = 0;
-    while (p + 12 <= part.length) {
-      final x = bd.getUint32(p), y = bd.getUint32(p + 4), n = bd.getUint32(p + 8);
-      if (p + 12 + n > part.length) break;
-      final i = idx[(x, y)];
-      if (i != null) j.done.add(i);
-      j.bytes += n;
-      p += 12 + n;
+    try {
+      while (p + 12 <= part.length) {
+        final h = ByteData.sublistView(part.range(p, 12));
+        final v = h.getUint32(0), y = h.getUint32(4), n = h.getUint32(8);
+        if (p + 12 + n > part.length) break;
+        final z = v >> 24;
+        out[(z == 0 ? j.req.z : z, v & 0xffffff, y)] = (p + 12, n);
+        p += 12 + n;
+      }
+    } finally {
+      part.close();
     }
+    if (p < part.length) await store!.truncatePart(j.req.id, p);
+    return out;
+  }
+
+  Future<void> _readDone(MapJob j) async {
+    final have = await _scan(j);
+    for (final (i, t) in j.tiles.indexed) {
+      if (have.containsKey(t)) j.done.add(i);
+    }
+    j.bytes = have.values.fold(0, (s, e) => s + e.$2);
     _autoResume.add(j);
   }
 
@@ -507,6 +643,10 @@ class MapsService extends ChangeNotifier {
     _running.add(j);
     try {
       await _work(j);
+    } catch (_) {
+      // z. B. Speicher voll: anhalten, spaeter von Hand weiter
+      j.state = JobState.failed;
+      if (!_disposed) notifyListeners();
     } finally {
       _running.remove(j);
     }
@@ -532,6 +672,7 @@ class MapsService extends ChangeNotifier {
     }
     final todo = [for (var i = 0; i < j.tiles.length; i++) if (!j.done.contains(i)) i];
     var next = 0, fails = 0;
+    var writing = Future<void>.value();
     var lastNote = clock();
     Future<void> worker() async {
       while (next < todo.length && j.state == JobState.running && !_disposed && fails < 8) {
@@ -540,11 +681,11 @@ class MapsService extends ChangeNotifier {
           return;
         }
         final i = todo[next++];
-        final (x, y) = j.tiles[i];
+        final (z, x, y) = j.tiles[i];
         Uint8List? raw;
         for (var a = 0; a < 3 && raw == null; a++) {
           try {
-            raw = await src.fetch(j.version, j.req.z, x, y);
+            raw = await src.fetch(j.version, z, x, y);
           } catch (_) {
             if (a < 2) await Future<void>.delayed(Duration(milliseconds: 500 << (a * 2)));
           }
@@ -553,12 +694,19 @@ class MapsService extends ChangeNotifier {
           fails++;
           continue;
         }
-        final chunk = raw.isEmpty ? Uint8List(0) : convertTile(raw, j.req.stage);
+        final chunk = raw.isEmpty ? Uint8List(0) : await convert(raw, z);
+        if (_disposed || !jobs.contains(j)) return;
         final rec = ByteData(12)
-          ..setUint32(0, x)
+          ..setUint32(0, z * (1 << 24) + x)
           ..setUint32(4, y)
           ..setUint32(8, chunk.length);
-        await st.appendPart(j.req.id, Uint8List.fromList([...rec.buffer.asUint8List(), ...chunk]));
+        final all = (BytesBuilder(copy: false)
+              ..add(rec.buffer.asUint8List())
+              ..add(chunk))
+            .toBytes();
+        // nacheinander schreiben, damit sich Stuecke nie vermischen
+        final w = writing = writing.then((_) => st.appendPart(j.req.id, all));
+        await w;
         j.done.add(i);
         j.bytes += chunk.length;
         if (clock().difference(lastNote).inMilliseconds > 300) {
@@ -583,17 +731,9 @@ class MapsService extends ChangeNotifier {
 
   Future<void> _finish(MapJob j) async {
     final st = store!;
-    final part = await st.readPart(j.req.id) ?? Uint8List(0);
-    final bd = ByteData.sublistView(part);
-    final chunks = <(int, int), Uint8List>{};
-    var p = 0;
-    while (p + 12 <= part.length) {
-      final x = bd.getUint32(p), y = bd.getUint32(p + 4), n = bd.getUint32(p + 8);
-      if (p + 12 + n > part.length) break;
-      chunks[(x, y)] = Uint8List.sublistView(part, p + 12, p + 12 + n);
-      p += 12 + n;
-    }
-    final bytes = writePack(
+    final have = await _scan(j);
+    final parts = [for (final e in have.entries) if (e.value.$2 > 0) e];
+    final head = packHead(
       stage: j.req.stage,
       zoom: j.req.z,
       key: j.req.key,
@@ -601,18 +741,22 @@ class MapsService extends ChangeNotifier {
       source: 'openfreemap ${j.version}',
       names: j.req.names,
       box: j.req.box,
-      chunks: [
-        for (final e in chunks.entries)
-          if (e.value.isNotEmpty) (e.key.$1, e.key.$2, e.value)
-      ],
+      tiles: [for (final e in parts) (e.key.$1, e.key.$2, e.key.$3, e.value.$2)],
     );
-    final pack = MapPack.parse(bytes);
-    final id = packId(pack);
-    await st.write(id, bytes);
+    final part = await st.openPart(j.req.id);
+    final tmp = 'fertig-${j.req.id}';
+    try {
+      await st.write(tmp, () async* {
+        yield head;
+        for (final e in parts) {
+          yield part!.range(e.value.$1, e.value.$2);
+        }
+      }());
+    } finally {
+      part?.close();
+    }
+    await _adopt(tmp, j.req.id);
     await st.deletePart(j.req.id);
-    packs.removeWhere((o) => packId(o) == id);
-    packs.add(pack);
-    _sortPacks();
     jobs.remove(j);
     _autoResume.remove(j);
     await _saveJobs();
@@ -627,10 +771,12 @@ class MapsService extends ChangeNotifier {
       await store?.deletePart(j.req.id);
     }
     jobs.clear();
-    for (final p in [...packs]) {
-      await store?.delete(packId(p));
-    }
+    final all = [...packs];
     packs.clear();
     notifyListeners();
+    for (final p in all) {
+      p.close();
+      await store?.delete(packId(p));
+    }
   }
 }

@@ -103,9 +103,9 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
 |:---:|:---:|:---:|:---:|
 | <img src="app/test/goldens/sos.png" width="190"> | <img src="app/test/goldens/safe.png" width="190"> | <img src="app/test/goldens/people.png" width="190"> | <img src="app/test/goldens/phrases.png" width="190"> |
 
-| Map | Map (city) | Situation map | Me |
-|:---:|:---:|:---:|:---:|
-| <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map.png" width="190"> | <img src="app/test/goldens/map_points.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> |
+| Map | Map (city) | Situation map | Me | Settings |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map_city.png" width="190"> | <img src="app/test/goldens/map_points.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> | <img src="app/test/goldens/settings.png" width="190"> |
 
 | Trapped | Rescuer search | Protection | Calculator mode |
 |:---:|:---:|:---:|:---:|
@@ -170,12 +170,12 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
   if you want, an approximate position (~1 km) openly to everyone. Others find you by your name, even
   days later: phones that know your report answer the search. If someone is looking for you, a yellow
   bar appears; one tap and the answer is out
-- ✅ **Offline map:** built-in base map (coasts, borders, states, rivers, ~7,300 places), zoomable in a
-  dot-matrix style; shows you, shared positions, meeting points and SOS calls. Tapping a position or
-  meeting-point bubble jumps straight to the map
+- ✅ **Offline map:** built-in base map (coasts, borders, states, rivers, ~7,300 places), zoomable; shows you, shared
+  positions, meeting points and SOS calls. Tapping a position or meeting-point bubble jumps straight to the map
 - ✅ **Downloadable offline maps:** the app detects where you are (e.g. Darmstadt → Hesse → Germany → Europe)
-  and offers levels: the area with all streets and paths (~2 MB), the state, the country, single countries
-  coarse. Source OpenStreetMap via OpenFreeMap, Wi-Fi only (mobile data via a switch), resumable.
+  and offers levels: the area with buildings, street names, shops and stops (~11 MB), the state, your own country with
+  every road (Germany ~97 MB on the phone, ~245 MB to load), other countries coarse or in detail. With a legend.
+  Source OpenStreetMap via OpenFreeMap, Wi-Fi only (mobile data via a switch), resumable.
   Loaded maps can be passed on to nearby phones over Wi-Fi or hotspot (not over Bluetooth: too big)
 - ✅ **Wi-Fi phone to phone:** on the same Wi-Fi or hotspot the phones find each other automatically
   (Bonjour), otherwise enter the address. Photos and voice take fractions of a second there;
@@ -185,7 +185,7 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
 - ✅ **LoRa radio modules** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): own firmware, installed from the browser with a country choice
   ([flash page](https://hoai-droid.github.io/OffGrid/flash/)). Phones connect via Bluetooth, messages travel kilometres over LoRa.
   On its own the module works as a relay. Plus an open **emergency Wi-Fi**: whoever joins gets the emergency page, no app needed
-- ✅ **Use Meshtastic radios too:** an existing Meshtastic radio can be paired under *3 mesh*. SOS, "I am safe",
+- ✅ **Use Meshtastic radios too:** an existing Meshtastic radio can be paired under *settings → LoRa & Meshtastic*. SOS, "I am safe",
   person search and short messages then also travel over the Meshtastic network, in a channel of their own named
   "OffGrid", rate-limited and without photos so the other network does not suffer. MeshCore follows
 - ✅ **Share the app without internet:** the phone starts its own Wi-Fi and shows two QR codes
@@ -197,7 +197,7 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
   Safari/iPhone and Firefox have no Web Bluetooth; there the wifi of an OffGrid phone helps. Try it:
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Six languages:** Deutsch, English, Español, Français, Português, Türkçe. The app uses the phone's
-  language (otherwise English); change it during setup or under *me*. SOS calls and receipts travel
+  language (otherwise English); change it during setup or under *settings*. SOS calls and receipts travel
   as codes over the air, everyone reads them in their own language
 - ✅ No demo mode: never made-up contacts or SOS calls. If the radio cannot send (bluetooth off,
   no permission, browser), a red bar at the top of every page says why, with a button to fix it.
@@ -321,12 +321,12 @@ write. With a third phone in between, the message travels through the middle dev
 **Try the emergency features** (also without a second phone; it is sent as soon as someone is in range):
 *!sos* → long press for an SOS, *[ trapped mode ]* for trapped mode; tabs *safe*, *people* and *locate*
 (rescuer search, needs a second phone in trapped mode). Long-press the map to set a point; tap a point
-to vote. Protection mode, calculator mode, quick wipe and (Android) *keep relaying in the background* are
-under *4 me*.
+to vote. Protection mode and quick wipe are under *4 me*, calculator mode and (Android) *keep relaying in the
+background* under *4 me → settings*.
 
 **Try Wi-Fi:** put both phones on the same Wi-Fi (or one opens a hotspot and the other joins), mode *radio*.
-The phones appear under *nearby* with the tag *wifi*. If they don't find each other, *wifi* shows your own
-address; enter it on the other phone and press *connect*.
+The phones appear under *nearby* with the tag *wifi*. If they don't find each other, *settings → wifi* shows
+your own address; enter it on the other phone and press *connect*.
 
 **Automatic builds (GitHub Actions):**
 

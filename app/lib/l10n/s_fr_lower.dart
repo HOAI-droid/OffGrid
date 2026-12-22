@@ -769,7 +769,7 @@ class SFrLower implements S {
         'remise': '~ en attente : encore sur ton téléphone. > en route : un autre appareil le transporte. >> arrivé : sur le téléphone du destinataire. >>> lu : ouvert (s\'il le partage). x non arrivé : abandonné après 24 h. touche un message pour voir son parcours.',
         'internet': 'si le téléphone a le wifi ou les données mobiles, les messages passent aussi par des relais publics (intermédiaires sur internet). ils y restent jusqu\'à 24 h si le destinataire est hors ligne. les appels d\'urgence atteignent aussi tout le monde dans la zone.',
         'groupe': 'jusqu\'à 16 personnes avec une clé commune. chaque membre peut inviter ; les admins peuvent retirer. ton téléphone récupère auprès des autres les messages manqués des 7 derniers jours.',
-        'cartes': 'rues, chemins et lieux pour quand il n\'y a pas de réseau, par niveaux : environs (tous les chemins), région, pays, grossier. chargées via OpenFreeMap (OpenStreetMap), par défaut seulement en wifi. tu peux transmettre les cartes chargées aux téléphones proches.',
+        'cartes': 'rues, chemins et lieux pour quand il n\'y a pas de réseau, par niveaux : environs (aussi bâtiments, magasins et arrêts), région (toutes les rues et chemins avec noms), pays (toutes les rues), grossier. chargées via OpenFreeMap (OpenStreetMap), par défaut seulement en wifi. tu peux transmettre les cartes chargées aux téléphones proches.',
         'lien de contact': 'permet à quelqu\'un de t\'ajouter sans se rencontrer : par un lien via une autre app ou par un code qr. il contient ton nom et ta clé publique. un nouveau lien annule l\'ancien.',
         'effacement automatique': 'les messages disparaissent après le temps choisi sur tous les téléphones de la discussion. pour l\'expéditeur dès l\'envoi, pour le destinataire dès la lecture.',
         'sauvegarde': 'un fichier chiffré avec ton identité, tes contacts et tes discussions. il sert à passer à un nouveau téléphone.',
@@ -917,8 +917,6 @@ class SFrLower implements S {
   @override
   String get iosHint => 'iphone : le plus fiable avec l\'app ouverte. en arrière-plan, il trouve mal les autres iphone, les android sans souci.';
   @override
-  String get mapsBtn => '[ cartes ]';
-  @override
   String get mapsInfo => 'rues, chemins et lieux pour quand il n\'y a pas de réseau. données © contributeurs OpenStreetMap, chargées via OpenFreeMap.';
   @override
   String get mapsNoWeb => 'le chargement des cartes ne fonctionne que dans l\'appli, pas dans le navigateur.';
@@ -929,7 +927,7 @@ class SFrLower implements S {
   @override
   String stageArea(String town) => 'environs de $town (~20 km)';
   @override
-  Map<String, String> get stageInfo => const {'area': 'toutes les rues et chemins, lieux, hôpital, pharmacie', 'state': 'routes principales et secondaires, train, lieux', 'country': 'autoroutes, routes principales, grandes villes', 'coarse': 'grossier : autoroutes et villes'};
+  Map<String, String> get stageInfo => const {'area': 'tout : bâtiments, noms de rues, magasins, arrêts', 'state': 'toutes les rues et chemins avec noms', 'country': 'toutes les rues, beaucoup de chemins, lieux', 'coarse': 'grossier : autoroutes et villes'};
   @override
   Map<String, String> get stageNames => const {'area': 'environs', 'state': 'région', 'country': 'pays', 'coarse': 'grossier'};
   @override
@@ -967,7 +965,7 @@ class SFrLower implements S {
   @override
   String get mapsDelete => '[ supprimer ]';
   @override
-  String get mapsNearbyInfo => 'un téléphone proche touche “ transmettre ” sur une carte. vous devez être sur le même wifi ou dans son point d\'accès (moi > partager l\'appli).';
+  String get mapsNearbyInfo => 'un téléphone proche touche “ transmettre ” sur une carte. vous devez être sur le même wifi ou dans son point d\'accès (réglages > partager l\'appli).';
   @override
   String get mapsSearch => '[ chercher ]';
   @override
@@ -981,7 +979,7 @@ class SFrLower implements S {
   @override
   String get mapsSendTitle => 'transmettre la carte';
   @override
-  String get mapsSendInfo => 'la carte est maintenant partagée. l\'autre téléphone doit être sur le même wifi ou dans ton point d\'accès (moi > partager l\'appli). là-bas : carte > cartes > depuis des téléphones proches > chercher.';
+  String get mapsSendInfo => 'la carte est maintenant partagée. l\'autre téléphone doit être sur le même wifi ou dans ton point d\'accès (réglages > partager l\'appli). là-bas : réglages > cartes hors ligne > depuis des téléphones proches > chercher.';
   @override
   String get mapsStop => '[ terminé ]';
   @override
@@ -1005,15 +1003,7 @@ class SFrLower implements S {
   @override
   String modeActive(String m) => 'mode $m actif :';
   @override
-  String get quickCmds => 'Quick Emergency Commands';
-  @override
-  String get shakeBtn => '5× secouer : effacer tout';
-  @override
   String get identityTitle => 'Identity & Keys';
-  @override
-  String get moreTitle => 'plus';
-  @override
-  String get pageLogo => 'langue et audio';
   @override
   String get pagePower => 'arrière-plan et batterie';
   @override
@@ -1390,4 +1380,68 @@ class SFrLower implements S {
   }
   @override
   String timerSet(int min) => min == 0 ? 'les messages sont maintenant conservés' : 'les messages s\'effacent maintenant après ${ttlSpan(min)}';
+
+  // einstellungen, legende
+  @override
+  String get settingsTitle => 'réglages';
+  @override
+  String get grpGeneral => 'général';
+  @override
+  String get grpSecurity => 'sécurité';
+  @override
+  String get grpConnect => 'connexion';
+  @override
+  String get grpMaps => 'cartes';
+  @override
+  String get grpMore => 'plus';
+  @override
+  String get setLang => 'langue';
+  @override
+  String get setCalc => 'mode calculatrice';
+  @override
+  String get setShake => '5× secouer efface tout';
+  @override
+  String get valOn => 'oui';
+  @override
+  String get valOff => 'non';
+  @override
+  String get notConnected => 'non connecté';
+  @override
+  String get pageLegend => 'symboles et légende';
+  @override
+  String get legendPlaces => 'lieux importants';
+  @override
+  String get legendWays => 'voies et surfaces';
+  @override
+  String get legendMarks => 'de toi et des autres';
+  @override
+  String get legendHow => 'appui long sur la carte : placer un point, p. ex. eau, danger ou point de rassemblement. plus tu zoomes, plus de symboles et de noms apparaissent.';
+  @override
+  String get setPower => 'notifications et batterie';
+  @override
+  String get setShare => 'partager l\'appli';
+  @override
+  String get wipeShort => 'efface tout de suite tout sur ce téléphone';
+  @override
+  String get pageMedia => 'photo et voix';
+  @override
+  String get pageName => 'nom et logo';
+  @override
+  String get linkQr => 'lien de contact et code qr';
+  @override
+  String get meshSettings => 'régler les connexions';
+  @override
+  String get mapsExact => 'charger en détail (toutes les rues, lourd)';
+  @override
+  String get mapsOldHint => 'carte plus ancienne : la mise à jour apporte noms de rues, bâtiments et plus de lieux.';
+  @override
+  String mapsCount(int n) => '$n chargées';
+  @override
+  String mapNoCountry(String c) => 'carte détaillée absente : $c';
+  @override
+  String mapOldCountry(String c) => 'nouvelle carte plus détaillée : $c';
+  @override
+  List<String> get legendPoi => const ['hôpital', 'gare', 'police', 'pompiers', 'pharmacie', 'eau potable', 'abri', 'sommet', 'camping', 'tramway', 'supermarché, magasin', 'toilettes', 'station-service', 'école, université', 'médecin', 'boulangerie', 'distributeur, banque', 'arrêt de bus', 'borne de recharge'];
+  @override
+  List<String> get legendLines => const ['autoroute, voie rapide', 'route principale', 'route secondaire', 'rue', 'chemin, sentier', 'voie ferrée', 'eau', 'forêt', 'bâtiments'];
 }

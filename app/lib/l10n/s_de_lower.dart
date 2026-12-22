@@ -769,7 +769,7 @@ class SDeLower implements S {
         'zustellung': '~ wartet: noch auf deinem handy. > unterwegs: ein anderes gerät trägt sie weiter. >> angekommen: auf dem handy des empfängers. >>> gelesen: geöffnet (wenn er das zeigt). x nicht angekommen: nach 24 h aufgegeben. antippen zeigt den verlauf.',
         'internet': 'hat das handy wlan oder mobilfunk, gehen nachrichten zusätzlich über öffentliche relays (vermittler im internet). sie bleiben dort bis zu 24 h, falls der empfänger offline ist. notrufe gehen auch an alle in der gegend.',
         'gruppe': 'bis zu 16 leute mit einem gemeinsamen schlüssel. jedes mitglied darf einladen; admins dürfen entfernen. verpasste nachrichten der letzten 7 tage holt dein handy von den anderen nach.',
-        'karten': 'straßen, wege und orte für unterwegs ohne netz, in stufen: umgebung (alle wege), region, land, grob. laden über OpenFreeMap (OpenStreetMap), standardmäßig nur im wlan. geladene karten kannst du an handys in der nähe weitergeben.',
+        'karten': 'straßen, wege und orte für unterwegs ohne netz, in stufen: umgebung (auch häuser, geschäfte und haltestellen), region (alle straßen und wege mit namen), land (alle straßen), grob. laden über OpenFreeMap (OpenStreetMap), standardmäßig nur im wlan. geladene karten kannst du an handys in der nähe weitergeben.',
         'kontakt-link': 'damit nimmt dich jemand als kontakt auf, ohne dass ihr euch trefft: per link über eine andere app oder als qr-code. der link enthält deinen namen und deinen öffentlichen schlüssel. ein neuer link macht den alten ungültig.',
         'selbst löschen': 'nachrichten verschwinden nach der gewählten zeit auf allen handys im chat. beim absender läuft die zeit ab dem senden, beim empfänger ab dem lesen.',
         'sicherung': 'eine verschlüsselte datei mit deiner identität, deinen kontakten und chats. damit ziehst du auf ein neues handy um.',
@@ -917,8 +917,6 @@ class SDeLower implements S {
   @override
   String get iosHint => 'iphone: am zuverlässigsten mit offener app. im hintergrund findet es andere iphones nur schlecht, android-handys schon.';
   @override
-  String get mapsBtn => '[ karten ]';
-  @override
   String get mapsInfo => 'straßen, wege und orte für unterwegs ohne netz. kartendaten © OpenStreetMap-mitwirkende, geladen über OpenFreeMap.';
   @override
   String get mapsNoWeb => 'karten laden geht nur in der app, nicht im browser.';
@@ -929,7 +927,7 @@ class SDeLower implements S {
   @override
   String stageArea(String town) => 'umgebung $town (~20 km)';
   @override
-  Map<String, String> get stageInfo => const {'area': 'alle straßen und wege, orte, krankenhaus, apotheke', 'state': 'haupt- und landstraßen, bahn, orte', 'country': 'autobahnen, hauptstraßen, große orte', 'coarse': 'grob: autobahnen und städte'};
+  Map<String, String> get stageInfo => const {'area': 'alles: häuser, straßennamen, geschäfte, haltestellen', 'state': 'alle straßen und wege mit namen', 'country': 'alle straßen, viele wege, orte', 'coarse': 'grob: autobahnen und städte'};
   @override
   Map<String, String> get stageNames => const {'area': 'umgebung', 'state': 'region', 'country': 'land', 'coarse': 'grob'};
   @override
@@ -967,7 +965,7 @@ class SDeLower implements S {
   @override
   String get mapsDelete => '[ löschen ]';
   @override
-  String get mapsNearbyInfo => 'ein handy in der nähe tippt bei einer karte „weitergeben“. ihr müsst im selben wlan sein oder in seinem hotspot (ich > app weitergeben).';
+  String get mapsNearbyInfo => 'ein handy in der nähe tippt bei einer karte „weitergeben“. ihr müsst im selben wlan sein oder in seinem hotspot (einstellungen > app weitergeben).';
   @override
   String get mapsSearch => '[ suchen ]';
   @override
@@ -981,7 +979,7 @@ class SDeLower implements S {
   @override
   String get mapsSendTitle => 'karte weitergeben';
   @override
-  String get mapsSendInfo => 'die karte ist jetzt freigegeben. das andere handy muss im selben wlan sein oder in deinem hotspot (ich > app weitergeben). dort: karte > karten > von handys in der nähe > suchen.';
+  String get mapsSendInfo => 'die karte ist jetzt freigegeben. das andere handy muss im selben wlan sein oder in deinem hotspot (einstellungen > app weitergeben). dort: einstellungen > offline-karten > von handys in der nähe > suchen.';
   @override
   String get mapsStop => '[ fertig ]';
   @override
@@ -1005,15 +1003,7 @@ class SDeLower implements S {
   @override
   String modeActive(String m) => '$m-modus aktiv:';
   @override
-  String get quickCmds => 'Quick Emergency Commands';
-  @override
-  String get shakeBtn => '5× schütteln: schnell-löschen';
-  @override
   String get identityTitle => 'Identity & Keys';
-  @override
-  String get moreTitle => 'mehr';
-  @override
-  String get pageLogo => 'sprache & audio';
   @override
   String get pagePower => 'hintergrund & akku';
   @override
@@ -1390,4 +1380,68 @@ class SDeLower implements S {
   }
   @override
   String timerSet(int min) => min == 0 ? 'nachrichten bleiben ab jetzt erhalten' : 'nachrichten löschen sich ab jetzt nach ${ttlSpan(min)}';
+
+  // einstellungen, legende
+  @override
+  String get settingsTitle => 'einstellungen';
+  @override
+  String get grpGeneral => 'allgemein';
+  @override
+  String get grpSecurity => 'sicherheit';
+  @override
+  String get grpConnect => 'verbindung';
+  @override
+  String get grpMaps => 'karten';
+  @override
+  String get grpMore => 'mehr';
+  @override
+  String get setLang => 'sprache';
+  @override
+  String get setCalc => 'taschenrechner-modus';
+  @override
+  String get setShake => '5× schütteln löscht alles';
+  @override
+  String get valOn => 'an';
+  @override
+  String get valOff => 'aus';
+  @override
+  String get notConnected => 'nicht verbunden';
+  @override
+  String get pageLegend => 'symbole & legende';
+  @override
+  String get legendPlaces => 'wichtige stellen';
+  @override
+  String get legendWays => 'wege & flächen';
+  @override
+  String get legendMarks => 'von dir und anderen';
+  @override
+  String get legendHow => 'karte lange drücken: lagepunkt setzen, z. b. wasser, gefahr oder sammelpunkt. je näher du heranzoomst, desto mehr symbole und namen erscheinen.';
+  @override
+  String get setPower => 'mitteilungen & akku';
+  @override
+  String get setShare => 'app weitergeben';
+  @override
+  String get wipeShort => 'löscht sofort alles auf diesem handy';
+  @override
+  String get pageMedia => 'foto & sprache';
+  @override
+  String get pageName => 'name & logo';
+  @override
+  String get linkQr => 'kontakt-link & qr-code';
+  @override
+  String get meshSettings => 'verbindungen einstellen';
+  @override
+  String get mapsExact => 'genau laden (alle straßen, groß)';
+  @override
+  String get mapsOldHint => 'ältere karte: aktualisieren bringt straßennamen, häuser und mehr orte.';
+  @override
+  String mapsCount(int n) => '$n geladen';
+  @override
+  String mapNoCountry(String c) => 'genaue karte fehlt: $c';
+  @override
+  String mapOldCountry(String c) => 'neue, genauere karte: $c';
+  @override
+  List<String> get legendPoi => const ['krankenhaus', 'bahnhof', 'polizei', 'feuerwehr', 'apotheke', 'trinkwasser', 'schutzhütte', 'berggipfel', 'campingplatz', 'straßenbahn', 'supermarkt, laden', 'toilette', 'tankstelle', 'schule, hochschule', 'arztpraxis', 'bäckerei', 'geldautomat, bank', 'bushaltestelle', 'ladesäule'];
+  @override
+  List<String> get legendLines => const ['autobahn, schnellstraße', 'hauptstraße', 'land- und kreisstraße', 'nebenstraße', 'weg, pfad', 'bahngleis', 'wasser', 'wald', 'häuser'];
 }

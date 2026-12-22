@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:offgrid/backend/storage.dart';
@@ -40,20 +39,23 @@ void main() {
     final at = tilesFor(a.box, a.z);
     expect(at.length, inInclusiveRange(600, 1000));
     final s = regionRequest(p.state!, PackStage.state);
-    expect(s.z, 11);
+    expect(s.z, 13);
     final st = tilesFor(s.box, s.z, s.clip);
-    expect(st.length, inInclusiveRange(120, 300), reason: 'nur hessen, nicht das ganze rechteck');
+    expect(st.length, inInclusiveRange(1500, 4000), reason: 'nur hessen, nicht das ganze rechteck');
     expect(st.length, lessThan(tilesFor(s.box, s.z).length));
     final c = regionRequest(p.country!, PackStage.country);
-    expect(c.z, 9);
-    final (dl, kept) = estimate(PackStage.area, a.z, at.length);
+    expect(c.z, 12, reason: 'das land mit allen strassen');
+    final (cdl, ckept) = estimate(c.tiles());
+    expect(cdl ~/ (1 << 20), inInclusiveRange(200, 280));
+    expect(ckept ~/ (1 << 20), inInclusiveRange(70, 110));
+    final (dl, kept) = estimate(a.tiles());
     expect(dl ~/ (1 << 20), inInclusiveRange(10, 30));
-    expect(kept, lessThan(dl ~/ 5));
+    expect(kept, lessThan(dl));
     // riesige gebiete werden groeber
     final ru = regions.countries.firstWhere((c) => c.iso == 'RU');
     final r = regionRequest(ru, PackStage.country);
-    expect(r.z, lessThan(9));
-    expect(tilesFor(r.box, r.z, r.clip).length, lessThanOrEqualTo(maxTiles));
+    expect(r.z, lessThan(12));
+    expect(tilesFor(r.box, r.z, r.clip).length, lessThanOrEqualTo(maxTiles(PackStage.country)));
   });
 
   MapsService svc(FakeTiles src, PackStore st, KeyValueStore kv) =>
@@ -108,7 +110,7 @@ void main() {
     final m = svc(src, st, kv);
     await m.init();
     final req = MapRequest(stage: PackStage.area, key: 'a:2,2', names: List.filled(6, 'x'), box: (49.80, 8.55, 49.95, 8.75));
-    final total = tilesFor(req.box, req.z).length;
+    final total = req.tiles().length;
     await m.start(req);
     await until(() => m.jobs.single.state != JobState.running);
     final done = m.jobs.single.done.length;
@@ -127,7 +129,7 @@ void main() {
     final st = MemPackStore();
     final m = svc(FakeTiles(), st, MemStore());
     await m.init();
-    expect(await m.import(Uint8List.fromList([1, 2, 3])), isNull);
+    expect(await m.import(Stream.value([1, 2, 3])), isNull);
     final b = writePack(
       stage: PackStage.state,
       key: 's:1',
@@ -137,7 +139,7 @@ void main() {
       box: (49, 7, 51, 10),
       chunks: [],
     );
-    final p = await m.import(b);
+    final p = await m.import(Stream.fromIterable([b.sublist(0, 9), b.sublist(9)]));
     expect(p!.name, 'hessen');
     expect(st.packs, hasLength(1));
   });
@@ -151,7 +153,7 @@ void main() {
     final s = ShareServer(asset: (_) async => null, port: 0, loopback: true);
     await s.start();
     addTearDown(s.stop);
-    s.maps[MapsService.packId(p)] = (MapsService.describe(p, standOf(p)), p.bytes);
+    s.maps[MapsService.packId(p)] = (MapsService.describe(p, standOf(p)), p);
 
     final b = MapsService(store: MemPackStore(), source: FakeTiles(), kv: MemStore());
     await b.init();

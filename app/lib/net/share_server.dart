@@ -14,6 +14,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../map/pack.dart' show MapPack;
 import '../backend/phrases.dart';
 import '../l10n/strings.dart';
 
@@ -57,8 +58,8 @@ class ShareServer {
 
   HttpServer? _server;
 
-  /// Angebotene Kartenpakete: Name -> (Beschreibung, Inhalt).
-  final maps = <String, (Map<String, Object>, Uint8List)>{};
+  /// Angebotene Kartenpakete: Name -> (Beschreibung, Paket).
+  final maps = <String, (Map<String, Object>, MapPack)>{};
 
   /// gzip-komprimierte Dateien der Gast-Seite (index.html ohne Texte).
   final _gz = <String, Uint8List?>{};
@@ -166,8 +167,8 @@ class ShareServer {
       if (m == null) return _notFound(res);
       res.headers
         ..set(HttpHeaders.contentTypeHeader, 'application/octet-stream')
-        ..contentLength = m.$2.length;
-      res.add(m.$2);
+        ..contentLength = m.$2.size;
+      await res.addStream(m.$2.stream());
       return res.close();
     }
     if (path == '/guest') {

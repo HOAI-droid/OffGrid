@@ -300,7 +300,7 @@ class ViewSwitch extends StatelessWidget {
             ),
           ),
         );
-    return Row(mainAxisSize: MainAxisSize.min, children: [opt(true, tr.viewDots), opt(false, tr.viewAscii)]);
+    return Wrap(children: [opt(true, tr.viewDots), opt(false, tr.viewAscii)]);
   }
 }
 

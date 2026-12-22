@@ -767,7 +767,7 @@ class SEs implements S {
         'Entrega': '~ Esperando: aún en tu móvil. > En camino: otro aparato lo lleva. >> Entregado: en el móvil del destinatario. >>> Leído: abierto (si lo comparte). x No entregado: abandonado tras 24 h. Toca un mensaje para ver su recorrido.',
         'Internet': 'Si el móvil tiene wifi o datos, los mensajes van además por relés públicos (intermediarios en internet). Se guardan hasta 24 h por si el destinatario no está conectado. Las llamadas de emergencia llegan también a todos en la zona.',
         'Grupo': 'Hasta 16 personas con una clave común. Cualquier miembro puede invitar; los admins pueden quitar. Tu móvil recupera de los demás los mensajes perdidos de los últimos 7 días.',
-        'Mapas': 'Calles, caminos y lugares para cuando no hay red, por niveles: alrededores (todos los caminos), región, país, aproximado. Se cargan vía OpenFreeMap (OpenStreetMap), por defecto solo con wifi. Puedes pasar los mapas cargados a móviles cercanos.',
+        'Mapas': 'Calles, caminos y lugares para cuando no hay red, por niveles: alrededores (también edificios, tiendas y paradas), región (todas las calles y caminos con nombre), país (todas las calles), aproximado. Se cargan vía OpenFreeMap (OpenStreetMap), por defecto solo con wifi. Puedes pasar los mapas cargados a móviles cercanos.',
         'Enlace de contacto': 'Permite que alguien te añada sin veros: con un enlace por otra app o con un código QR. Contiene tu nombre y tu clave pública. Un enlace nuevo anula el anterior.',
         'Borrado automático': 'Los mensajes desaparecen tras el tiempo elegido en todos los móviles del chat. Para quien envía corre desde el envío; para quien recibe, desde la lectura.',
         'Copia': 'Un archivo cifrado con tu identidad, tus contactos y tus chats. Con él te cambias a un móvil nuevo.',
@@ -915,8 +915,6 @@ class SEs implements S {
   @override
   String get iosHint => 'iPhone: lo más fiable es con la app abierta. En segundo plano encuentra mal otros iPhone; los Android, sí.';
   @override
-  String get mapsBtn => '[ Mapas ]';
-  @override
   String get mapsInfo => 'Calles, caminos y lugares para cuando no hay red. Datos del mapa © colaboradores de OpenStreetMap, cargados vía OpenFreeMap.';
   @override
   String get mapsNoWeb => 'Cargar mapas solo funciona en la app, no en el navegador.';
@@ -927,7 +925,7 @@ class SEs implements S {
   @override
   String stageArea(String town) => 'Alrededores de $town (~20 km)';
   @override
-  Map<String, String> get stageInfo => const {'area': 'todas las calles y caminos, lugares, hospital, farmacia', 'state': 'carreteras principales y secundarias, tren, lugares', 'country': 'autopistas, carreteras principales, lugares grandes', 'coarse': 'aproximado: autopistas y ciudades'};
+  Map<String, String> get stageInfo => const {'area': 'todo: edificios, nombres de calles, tiendas, paradas', 'state': 'todas las calles y caminos con nombre', 'country': 'todas las calles, muchos caminos, lugares', 'coarse': 'aproximado: autopistas y ciudades'};
   @override
   Map<String, String> get stageNames => const {'area': 'alrededores', 'state': 'región', 'country': 'país', 'coarse': 'aproximado'};
   @override
@@ -965,7 +963,7 @@ class SEs implements S {
   @override
   String get mapsDelete => '[ Borrar ]';
   @override
-  String get mapsNearbyInfo => 'Un móvil cercano toca “Pasar” en un mapa. Tenéis que estar en el mismo wifi o en su punto de acceso (yo > compartir app).';
+  String get mapsNearbyInfo => 'Un móvil cercano toca “Pasar” en un mapa. Tenéis que estar en el mismo wifi o en su punto de acceso (Ajustes > Compartir app).';
   @override
   String get mapsSearch => '[ Buscar ]';
   @override
@@ -979,7 +977,7 @@ class SEs implements S {
   @override
   String get mapsSendTitle => 'Pasar mapa';
   @override
-  String get mapsSendInfo => 'El mapa ya está compartido. El otro móvil tiene que estar en el mismo wifi o en tu punto de acceso (yo > compartir app). Allí: Mapa > Mapas > De móviles cercanos > Buscar.';
+  String get mapsSendInfo => 'El mapa ya está compartido. El otro móvil tiene que estar en el mismo wifi o en tu punto de acceso (Ajustes > Compartir app). Allí: Ajustes > Mapas sin conexión > De móviles cercanos > Buscar.';
   @override
   String get mapsStop => '[ Listo ]';
   @override
@@ -1003,15 +1001,7 @@ class SEs implements S {
   @override
   String modeActive(String m) => 'Modo $m activo:';
   @override
-  String get quickCmds => 'Quick Emergency Commands';
-  @override
-  String get shakeBtn => '5× agitar: borrado rápido';
-  @override
   String get identityTitle => 'Identity & Keys';
-  @override
-  String get moreTitle => 'Más';
-  @override
-  String get pageLogo => 'Idioma y audio';
   @override
   String get pagePower => 'Segundo plano y batería';
   @override
@@ -1388,4 +1378,68 @@ class SEs implements S {
   }
   @override
   String timerSet(int min) => min == 0 ? 'Los mensajes ahora se conservan' : 'Los mensajes ahora se borran tras ${ttlSpan(min)}';
+
+  // einstellungen, legende
+  @override
+  String get settingsTitle => 'Ajustes';
+  @override
+  String get grpGeneral => 'General';
+  @override
+  String get grpSecurity => 'Seguridad';
+  @override
+  String get grpConnect => 'Conexión';
+  @override
+  String get grpMaps => 'Mapas';
+  @override
+  String get grpMore => 'Más';
+  @override
+  String get setLang => 'Idioma';
+  @override
+  String get setCalc => 'Modo calculadora';
+  @override
+  String get setShake => '5× agitar borra todo';
+  @override
+  String get valOn => 'sí';
+  @override
+  String get valOff => 'no';
+  @override
+  String get notConnected => 'no conectado';
+  @override
+  String get pageLegend => 'Símbolos y leyenda';
+  @override
+  String get legendPlaces => 'Lugares importantes';
+  @override
+  String get legendWays => 'Vías y zonas';
+  @override
+  String get legendMarks => 'De ti y de otros';
+  @override
+  String get legendHow => 'Mantén pulsado el mapa: marca un punto, p. ej. agua, peligro o punto de encuentro. Cuanto más acercas, más símbolos y nombres aparecen.';
+  @override
+  String get setPower => 'Avisos y batería';
+  @override
+  String get setShare => 'Compartir app';
+  @override
+  String get wipeShort => 'Borra al instante todo en este móvil';
+  @override
+  String get pageMedia => 'Foto y voz';
+  @override
+  String get pageName => 'Nombre y logo';
+  @override
+  String get linkQr => 'Enlace de contacto y código QR';
+  @override
+  String get meshSettings => 'Ajustar conexiones';
+  @override
+  String get mapsExact => 'Cargar en detalle (todas las calles, grande)';
+  @override
+  String get mapsOldHint => 'Mapa antiguo: al actualizar llegan nombres de calles, edificios y más lugares.';
+  @override
+  String mapsCount(int n) => '$n cargados';
+  @override
+  String mapNoCountry(String c) => 'Falta el mapa detallado: $c';
+  @override
+  String mapOldCountry(String c) => 'Mapa nuevo y más detallado: $c';
+  @override
+  List<String> get legendPoi => const ['Hospital', 'Estación', 'Policía', 'Bomberos', 'Farmacia', 'Agua potable', 'Refugio', 'Cima', 'Camping', 'Tranvía', 'Supermercado, tienda', 'Aseo', 'Gasolinera', 'Escuela, universidad', 'Médico', 'Panadería', 'Cajero, banco', 'Parada de autobús', 'Punto de recarga'];
+  @override
+  List<String> get legendLines => const ['Autopista, autovía', 'Carretera principal', 'Carretera secundaria', 'Calle', 'Camino, sendero', 'Vía férrea', 'Agua', 'Bosque', 'Edificios'];
 }

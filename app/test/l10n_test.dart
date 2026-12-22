@@ -7,6 +7,7 @@ import 'package:offgrid/backend/backend.dart';
 import 'package:offgrid/art/logos.dart';
 import 'package:offgrid/art/stickers.dart';
 import 'package:offgrid/l10n/strings.dart';
+import 'package:offgrid/map/map_scene.dart';
 
 import '../tool/lower_strings.dart' as gen;
 
@@ -46,6 +47,8 @@ void main() {
       expect(x.accentNames.length, 5, reason: why);
       expect(x.strengthWords.length, 3, reason: why);
       expect(x.help.length, 15, reason: why);
+      expect(x.legendPoi.length, poiSigns.length, reason: why);
+      expect(x.legendLines.length, 9, reason: why);
       for (final m in [x.stageInfo, x.stageNames]) {
         expect(m.keys.toSet(), {'area', 'state', 'country', 'coarse'}, reason: why);
       }
@@ -72,6 +75,37 @@ void main() {
       final all = <String>[
         x.back,
         x.pageLink,
+        x.settingsTitle,
+        x.grpGeneral,
+        x.grpSecurity,
+        x.grpConnect,
+        x.grpMaps,
+        x.grpMore,
+        x.setLang,
+        x.setCalc,
+        x.setShake,
+        x.valOn,
+        x.valOff,
+        x.notConnected,
+        x.pageLegend,
+        x.legendPlaces,
+        x.legendWays,
+        x.legendMarks,
+        x.legendHow,
+        x.pageMedia,
+        x.setPower,
+        x.setShare,
+        x.wipeShort,
+        x.pageName,
+        x.linkQr,
+        x.meshSettings,
+        x.mapsExact,
+        x.mapsOldHint,
+        x.mapsCount(2),
+        x.mapNoCountry('Peru'),
+        x.mapOldCountry('Peru'),
+        ...x.legendPoi,
+        ...x.legendLines,
         x.linkLead,
         x.linkMine,
         x.linkMineInfo,
@@ -307,7 +341,6 @@ void main() {
         x.groupCatchUp,
         x.groupInfoSem,
         x.iosHint,
-        x.mapsBtn,
         x.mapsInfo,
         x.mapsNoWeb,
         x.mapsSize(68, 9),

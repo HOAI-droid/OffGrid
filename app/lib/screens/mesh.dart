@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import '../ascii/theme.dart';
@@ -7,11 +6,12 @@ import '../backend/backend.dart';
 import '../backend/session.dart';
 import '../l10n/strings.dart';
 import 'attach_ui.dart' show ogDialog;
+import 'me.dart' show LinkBox;
 import 'pages.dart' show transportsOf;
 import 'shell.dart';
 
-/// Mesh: Funkwege, Geraete in Reichweite, Weiterleitung, Netzbild; darunter
-/// WLAN von Hand, Technik und die Unterseiten LoRa und Teilen.
+/// Mesh: Funkwege, Geraete in Reichweite, Weiterleitung, Netzbild. Einstellen
+/// (LoRa, WLAN, Technik) geht in den Einstellungen.
 class MeshScreen extends StatelessWidget {
   const MeshScreen({super.key, required this.session});
   final Session session;
@@ -91,19 +91,13 @@ class MeshScreen extends StatelessWidget {
                 ),
                 if (near.isNotEmpty)
                   MeshPicture(me: b.contacts.first.name, near: [for (final n in near) n.name], far: [for (final c in far) c.name]),
-                const SizedBox(height: 28),
-                Text(tr.contactHint, style: ogMeta(Og.mid)),
-                const SizedBox(height: 8),
-                Text(b.status, style: ogMeta(Og.mid)),
-                if (b.netState case final n?)
-                  Text(b.netOn && b.protect == Protect.normal ? tr.netLine(n.up, n.total) : tr.netLineOff, style: ogMeta(Og.mid)),
-                // iPhone: im Hintergrund finden sich iPhones kaum (iOS sendet dann keinen Namen)
-                if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS && b.live) Text(tr.iosHint, style: ogMeta(Og.amber)),
-                const SizedBox(height: 8),
-                OgLink(tr.pageLora, trailing: t.lora ? 'connected' : null, onTap: () => Shell.open(context, SubPage.lora)),
-                if (!kIsWeb) OgLink(tr.pageShare, onTap: () => Shell.open(context, SubPage.share)),
-                if (session.wlan != null) _WlanPanel(backend: b),
-                _TechPanel(store: store),
+                // jemand Fremdes in der Naehe: wie man ihn sicher aufnimmt
+                if (near.any((n) => !n.module && n.key.isNotEmpty && !b.contacts.any((c) => c.key == n.key))) ...[
+                  const SizedBox(height: 20),
+                  Text(tr.contactHint, style: ogMeta(Og.mid)),
+                ],
+                const SizedBox(height: 10),
+                LinkBox(tr.meshSettings, onTap: () => Shell.open(context, SubPage.settings)),
               ],
             ),
           ),
@@ -343,72 +337,57 @@ class MeshPicture extends StatelessWidget {
   }
 }
 
-/// Technik: gesendete Pakete, Aufwachen, Paket-Aufbau, Protokoll. Zugeklappt,
-/// ausser "technische angaben" ist an.
-class _TechPanel extends StatefulWidget {
-  const _TechPanel({required this.store});
+/// Technik: gesendete Pakete, Aufwachen, Paket-Aufbau, Protokoll.
+class TechPanels extends StatelessWidget {
+  const TechPanels({super.key, required this.store});
   final ChatStore store;
 
   @override
-  State<_TechPanel> createState() => _TechPanelState();
-}
-
-class _TechPanelState extends State<_TechPanel> {
-  bool? _open;
-
-  @override
   Widget build(BuildContext context) {
-    final open = _open ?? techInfo;
-    final b = widget.store.backend;
+    final b = store.backend;
     final st = b.stats;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          expanded: open,
-          child: OgLink(tr.techTitle, trailing: open ? '[-]' : '[+]', onTap: () => setState(() => _open = !open)),
+        HatchPanel(
+          title: tr.radioTitle,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr.radioStats(st.txFrames, sizeText(st.txBytes), '${st.stored}'), style: ogMeta(Og.text)),
+              // wie oft die App pro Minute aufwacht: niedrig = sparsam
+              Text(tr.wakesPerMin(store.wakesPerMin), style: ogMeta(Og.mid)),
+              Text(tr.radioOverhead, style: ogMeta(Og.mid)),
+            ],
+          ),
         ),
-        if (open) ...[
+        if (b.relays.isNotEmpty)
           HatchPanel(
-            title: tr.radioTitle,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(tr.radioStats(st.txFrames, sizeText(st.txBytes), '${st.stored}'), style: ogMeta(Og.text)),
-                // wie oft die App pro Minute aufwacht: niedrig = sparsam
-                Text(tr.wakesPerMin(widget.store.wakesPerMin), style: ogMeta(Og.mid)),
-                Text(tr.radioOverhead, style: ogMeta(Og.mid)),
-              ],
+            title: tr.netTitle,
+            child: Text(
+              [for (final (u, st) in b.relays) '${Uri.tryParse(u)?.host ?? u}  ${tr.relayStates[st.index]}'].join('\n'),
+              style: ogMeta(Og.mid),
             ),
           ),
-          if (b.relays.isNotEmpty)
-            HatchPanel(
-              title: tr.netTitle,
-              child: Text(
-                [for (final (u, st) in b.relays) '${Uri.tryParse(u)?.host ?? u}  ${tr.relayStates[st.index]}'].join('\n'),
-                style: ogMeta(Og.mid),
-              ),
-            ),
-          HatchPanel(
-            title: tr.logTitle,
-            child: Text('${b.engine}\n${b.log.reversed.take(14).join('\n')}', style: ogMeta(Og.mid)),
-          ),
-        ],
+        HatchPanel(
+          title: tr.logTitle,
+          child: Text('${b.engine}\n${b.log.reversed.take(14).join('\n')}', style: ogMeta(Og.mid)),
+        ),
       ],
     );
   }
 }
 
 /// WLAN: eigene Adresse zeigen, von Hand verbinden.
-class _WlanPanel extends StatefulWidget {
-  const _WlanPanel({required this.backend});
+class WlanPanel extends StatefulWidget {
+  const WlanPanel({super.key, required this.backend});
   final Backend backend;
 
   @override
-  State<_WlanPanel> createState() => _WlanPanelState();
+  State<WlanPanel> createState() => _WlanPanelState();
 }
 
-class _WlanPanelState extends State<_WlanPanel> {
+class _WlanPanelState extends State<WlanPanel> {
   final _addr = TextEditingController();
   String? _msg;
   bool _busy = false, _ok = false;

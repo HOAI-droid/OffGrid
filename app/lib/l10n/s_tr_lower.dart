@@ -771,7 +771,7 @@ class STrLower implements S {
         'teslimat': '~ bekliyor: hâlâ telefonunda. > yolda: başka bir cihaz taşıyor. >> ulaştı: alıcının telefonunda. >>> okundu: açıldı (paylaşıyorsa). x ulaşmadı: 24 saat sonra bırakıldı. geçmişi görmek için mesaja dokun.',
         'internet': 'telefonda wifi ya da mobil veri varsa mesajlar ayrıca herkese açık aktarıcılar (internetteki aracılar) üzerinden gider. alıcı çevrimdışıysa orada 24 saate kadar kalır. acil çağrılar bölgedeki herkese de ulaşır.',
         'grup': 'ortak bir anahtarla en fazla 16 kişi. her üye davet edebilir; yöneticiler çıkarabilir. telefonun son 7 günde kaçırılan mesajları diğerlerinden alır.',
-        'haritalar': 'şebeke yokken yollar, patikalar ve yerler, kademeli: çevre (tüm patikalar), bölge, ülke, kaba. OpenFreeMap (OpenStreetMap) üzerinden yüklenir, varsayılan olarak sadece wi-fi\'de. yüklenen haritaları yakındaki telefonlara aktarabilirsin.',
+        'haritalar': 'şebeke yokken yollar, patikalar ve yerler, kademeli: çevre (binalar, dükkânlar ve duraklar da), bölge (adlarıyla tüm yollar ve patikalar), ülke (tüm yollar), kaba. OpenFreeMap (OpenStreetMap) üzerinden yüklenir, varsayılan olarak sadece wi-fi\'de. yüklenen haritaları yakındaki telefonlara aktarabilirsin.',
         'kişi bağlantısı': 'buluşmadan birinin seni eklemesini sağlar: başka bir uygulamayla bağlantı ya da qr kod olarak. adını ve açık anahtarını içerir. yeni bağlantı eskisini geçersiz kılar.',
         'kendini silme': 'mesajlar seçilen süreden sonra sohbetteki tüm telefonlarda kaybolur. gönderende süre gönderince, alıcıda okuyunca başlar.',
         'yedek': 'kimliğini, kişilerini ve sohbetlerini içeren şifreli bir dosya. yeni telefona bununla geçersin.',
@@ -919,8 +919,6 @@ class STrLower implements S {
   @override
   String get iosHint => "iphone: en güvenilir hali uygulama açıkken. arka planda diğer iphone'ları zor bulur, android telefonları bulur.";
   @override
-  String get mapsBtn => '[ haritalar ]';
-  @override
   String get mapsInfo => 'şebeke yokken yollar, patikalar ve yerler. harita verileri © OpenStreetMap katkıda bulunanları, OpenFreeMap üzerinden yüklenir.';
   @override
   String get mapsNoWeb => 'harita yükleme sadece uygulamada çalışır, tarayıcıda çalışmaz.';
@@ -931,7 +929,7 @@ class STrLower implements S {
   @override
   String stageArea(String town) => '$town çevresi (~20 km)';
   @override
-  Map<String, String> get stageInfo => const {'area': 'tüm yollar ve patikalar, yerler, hastane, eczane', 'state': 'ana yollar ve il yolları, tren, yerler', 'country': 'otoyollar, ana yollar, büyük yerler', 'coarse': 'kaba: otoyollar ve şehirler'};
+  Map<String, String> get stageInfo => const {'area': 'her şey: binalar, yol adları, dükkânlar, duraklar', 'state': 'adlarıyla tüm yollar ve patikalar', 'country': 'tüm yollar, birçok patika, yerler', 'coarse': 'kaba: otoyollar ve şehirler'};
   @override
   Map<String, String> get stageNames => const {'area': 'çevre', 'state': 'bölge', 'country': 'ülke', 'coarse': 'kaba'};
   @override
@@ -969,7 +967,7 @@ class STrLower implements S {
   @override
   String get mapsDelete => '[ sil ]';
   @override
-  String get mapsNearbyInfo => 'yakındaki bir telefon bir haritada „aktar“a dokunur. aynı wi-fi\'de ya da onun hotspot\'unda olmalısınız (ben > uygulamayı paylaş).';
+  String get mapsNearbyInfo => 'yakındaki bir telefon bir haritada „aktar“a dokunur. aynı wi-fi\'de ya da onun hotspot\'unda olmalısınız (ayarlar > uygulamayı paylaş).';
   @override
   String get mapsSearch => '[ ara ]';
   @override
@@ -983,7 +981,7 @@ class STrLower implements S {
   @override
   String get mapsSendTitle => 'haritayı aktar';
   @override
-  String get mapsSendInfo => 'harita artık paylaşılıyor. diğer telefon aynı wi-fi\'de ya da senin hotspot\'unda olmalı (ben > uygulamayı paylaş). orada: harita > haritalar > yakındaki telefonlardan > ara.';
+  String get mapsSendInfo => 'harita artık paylaşılıyor. diğer telefon aynı wi-fi\'de ya da senin hotspot\'unda olmalı (ayarlar > uygulamayı paylaş). orada: ayarlar > çevrimdışı haritalar > yakındaki telefonlardan > ara.';
   @override
   String get mapsStop => '[ tamam ]';
   @override
@@ -1007,15 +1005,7 @@ class STrLower implements S {
   @override
   String modeActive(String m) => '$m modu etkin:';
   @override
-  String get quickCmds => 'Quick Emergency Commands';
-  @override
-  String get shakeBtn => '5× salla: hızlı silme';
-  @override
   String get identityTitle => 'Identity & Keys';
-  @override
-  String get moreTitle => 'daha fazla';
-  @override
-  String get pageLogo => 'dil ve ses';
   @override
   String get pagePower => 'arka plan ve pil';
   @override
@@ -1392,4 +1382,68 @@ class STrLower implements S {
   }
   @override
   String timerSet(int min) => min == 0 ? 'mesajlar artık kalıyor' : 'mesajlar artık ${ttlSpan(min)} sonra siliniyor';
+
+  // einstellungen, legende
+  @override
+  String get settingsTitle => 'ayarlar';
+  @override
+  String get grpGeneral => 'genel';
+  @override
+  String get grpSecurity => 'güvenlik';
+  @override
+  String get grpConnect => 'bağlantı';
+  @override
+  String get grpMaps => 'haritalar';
+  @override
+  String get grpMore => 'diğer';
+  @override
+  String get setLang => 'dil';
+  @override
+  String get setCalc => 'hesap makinesi modu';
+  @override
+  String get setShake => '5× sallamak her şeyi siler';
+  @override
+  String get valOn => 'açık';
+  @override
+  String get valOff => 'kapalı';
+  @override
+  String get notConnected => 'bağlı değil';
+  @override
+  String get pageLegend => 'simgeler ve açıklama';
+  @override
+  String get legendPlaces => 'önemli yerler';
+  @override
+  String get legendWays => 'yollar ve alanlar';
+  @override
+  String get legendMarks => 'senden ve başkalarından';
+  @override
+  String get legendHow => 'haritaya uzun bas: su, tehlike veya toplanma noktası gibi bir nokta koy. yaklaştıkça daha çok simge ve ad görünür.';
+  @override
+  String get setPower => 'bildirimler ve pil';
+  @override
+  String get setShare => 'uygulamayı paylaş';
+  @override
+  String get wipeShort => 'bu telefondaki her şeyi hemen siler';
+  @override
+  String get pageMedia => 'fotoğraf ve ses';
+  @override
+  String get pageName => 'ad ve logo';
+  @override
+  String get linkQr => 'kişi bağlantısı ve qr kodu';
+  @override
+  String get meshSettings => 'bağlantıları ayarla';
+  @override
+  String get mapsExact => 'ayrıntılı yükle (tüm yollar, büyük)';
+  @override
+  String get mapsOldHint => 'eski harita: güncelleme yol adları, binalar ve daha çok yer getirir.';
+  @override
+  String mapsCount(int n) => '$n yüklü';
+  @override
+  String mapNoCountry(String c) => 'ayrıntılı harita eksik: $c';
+  @override
+  String mapOldCountry(String c) => 'yeni, daha ayrıntılı harita: $c';
+  @override
+  List<String> get legendPoi => const ['hastane', 'istasyon', 'polis', 'itfaiye', 'eczane', 'içme suyu', 'barınak', 'dağ zirvesi', 'kamp alanı', 'tramvay', 'market, dükkân', 'tuvalet', 'benzin istasyonu', 'okul, üniversite', 'doktor', 'fırın', 'bankamatik, banka', 'otobüs durağı', 'şarj istasyonu'];
+  @override
+  List<String> get legendLines => const ['otoyol', 'ana yol', 'il yolu', 'sokak', 'patika', 'demiryolu', 'su', 'orman', 'binalar'];
 }

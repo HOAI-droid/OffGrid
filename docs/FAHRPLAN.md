@@ -35,9 +35,10 @@ Stand: 22. Dezember 2026. Grundlage ist die Gesamtanalyse vom 9. Dezember. Jeder
 | P2 | Paket 2: Sparsamer speichern (eine Datei je Chat, nur Geändertes; Funkzustand höchstens einmal je Minute und nur nach einer echten Änderung, Eigenes sofort); Chats, Kontakte und Profil verschlüsselt, Taschenrechner-Code im Schlüsselbund, alte Daten stellen sich beim ersten Start um; Kontakte löschen und blockieren (Notrufe kommen immer an, der andere merkt nichts) | 314b5e1 |
 | P3 | Paket 3, neues Funkformat: Häkchen nur noch mit Nachweis des echten Empfängers, Handys und LoRa-Module prüfen ihn, bevor sie löschen (+6 B je Nachricht); Bluetooth-Name wechselt stündlich (fest nur „verschüttet“), Handys weisen sich beim Verbinden aus, Fremde können Name und Logo eines Kontakts nicht mehr ändern; Internet mit täglicher Marke je Kontaktpaar; Stimmen auf der Lagekarte unterschrieben, „Von 7 bestätigt · 2 Kontakte“. Notrufe und „in Sicherheit“ gehen weiter zwischen alt und neu, normale Nachrichten nur zwischen neuen Versionen („Ältere Version, bitte aktualisieren“). LoRa-Module brauchen die neue Firmware | 9a6ac2c, 6ff0230 |
 | P4 | Paket 4, Bauen und Aufräumen: Android mit festem Schlüssel (`tools/android_key.sh`), dadurch Updates ohne Datenverlust; ein Release *android* statt eines neuen je Push; Rust und Flutter in festen Versionen, auch aus Xcode; iPhone-App startet in der CI im Simulator, Texte für alle Erlaubnis-Fragen werden geprüft; LoRa-Abbilder nur bei Änderungen neu; wöchentliche Prüfung fremder Bausteine auf bekannte Lücken; Nachrichtenspeicher zählt mit statt jedes Mal alles zu summieren (rund 30-mal schneller bei 12 000 Nachrichten), Obergrenzen für Stimmen, Meldungen und gesehene Nachrichten; unbenutzte Texte und Symbolschriften entfernt | 1ac48fd |
-| 9 | Kontakt per Link oder QR-Code, ohne sich zu treffen: Link teilen (WhatsApp, Mail, ausgedruckt), öffnen, einfügen, scannen oder aus einem Bild lesen; eigene Seite `/k/`, die ihn an App oder Browser-Version weitergibt; „neuen link machen“ macht alte ungültig; wer ihn benutzt, steht als „nicht geprüft“ da und lässt sich behalten oder blockieren | (dieser Stand) |
-| 9b | Chat: auf Nachrichten antworten mit Zitat, Text kopieren, einzelne löschen, in allen Chats suchen, Chat stumm schalten (Notrufe melden sich immer), selbstlöschende Nachrichten (1 Stunde, 1 Tag, 1 Woche) auch in Gruppen. Antworten und Selbstlöschen brauchen auf beiden Seiten diese Version | (dieser Stand) |
-| 9c | Sicherung und Umzug: verschlüsselte Datei mit Passwort, einspielen bei der Einrichtung oder unter *ich*. Name, Kontakte, Gruppen, Chats, Einstellungen und der verschickte Link bleiben | (dieser Stand) |
+| 9 | Kontakt per Link oder QR-Code, ohne sich zu treffen: Link teilen (WhatsApp, Mail, ausgedruckt), öffnen, einfügen, scannen oder aus einem Bild lesen; eigene Seite `/k/`, die ihn an App oder Browser-Version weitergibt; „neuen link machen“ macht alte ungültig; wer ihn benutzt, steht als „nicht geprüft“ da und lässt sich behalten oder blockieren | 723821e |
+| 9b | Chat: auf Nachrichten antworten mit Zitat, Text kopieren, einzelne löschen, in allen Chats suchen, Chat stumm schalten (Notrufe melden sich immer), selbstlöschende Nachrichten (1 Stunde, 1 Tag, 1 Woche) auch in Gruppen. Antworten und Selbstlöschen brauchen auf beiden Seiten diese Version | 723821e |
+| 9c | Sicherung und Umzug: verschlüsselte Datei mit Passwort, einspielen bei der Einrichtung oder unter *einstellungen*. Name, Kontakte, Gruppen, Chats, Einstellungen und der verschickte Link bleiben | 723821e |
+| K | Karte und Menü neu (nach Entwurf): Karte mit Häusern, Straßennamen, Flächen und vielen Stellen, gut lesbar; das eigene Land mit allen Straßen (Deutschland ~245 MB), automatisch angeboten; neues Paketformat; Legende. Einstellungen in einem eigenen Menü, *karte*, *mesh* und *ich* aufgeräumt | (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -120,7 +121,7 @@ Erledigt: Punkte 11–14 und 14b.
 **Punkt 6 (Akku)**
 1. Zwei gleiche Android-Handys voll laden, beide mit der neuen Version, beide Bluetooth an, ein Kontakt
    zueinander. Abends den Akkustand notieren.
-2. Handy A normal, Handy B mit *ich* → akku → durchhalte-modus. Beide über Nacht (8 h) liegen lassen,
+2. Handy A normal, Handy B mit *einstellungen → mitteilungen & akku* → durchhalte-modus. Beide über Nacht (8 h) liegen lassen,
    Bildschirm aus, App im Hintergrund. Alle 2 h eine Textnachricht von einem dritten Handy schicken.
 3. Morgens Akkustand notieren und den Verbrauch pro Stunde ausrechnen. Kommen alle Nachrichten an?
    Wie spät (Zeit in der Blase)?
@@ -142,7 +143,7 @@ Erledigt: Punkte 11–14 und 14b.
 **Punkt 11 (Lesbarkeit)**
 1. Am Handy die Systemschrift auf die größte Stufe stellen: Die App wird höchstens 125 % groß,
    nichts ragt aus dem Bild, SOS-Seite und *ich* lassen sich bis unten scrollen.
-2. Unter *ich* „große schrift (125 %)“ an: gleich groß wie eben, auch bei normaler Systemschrift.
+2. Unter *einstellungen → darstellung* „große schrift (125 %)“ an: gleich groß wie eben, auch bei normaler Systemschrift.
 3. „groß- und kleinschreibung“ an: alle Texte normal geschrieben, auch nach einem Neustart der App.
 4. Draußen bei Sonne: Sind graue Texte (Zeiten, Hinweise) noch lesbar?
 
@@ -263,6 +264,13 @@ Erledigt: Punkte 11–14 und 14b.
    iPhone → Android und umgekehrt. Name, Kontakte, Gruppen und Chats sind da, Nachrichten gehen in beide Richtungen.
 2. Zwischen Sicherung und Umzug noch in die Gruppe schreiben: Danach fehlt keine Nachricht und keine ist doppelt.
 3. Falsches Passwort und irgendeine andere Datei: verständliche Meldung, nichts wird gelöscht.
+
+**K (Karte und Menü)**
+1. Unter *einstellungen → offline-karten* alte Karten einmal aktualisieren: Danach stehen Straßennamen und Häuser da.
+2. *karte* öffnen: Hinweis „genaue karte fehlt: deutschland“, laden im WLAN (~245 MB), App zwischendurch schließen: Es
+   geht weiter. Danach ist überall im Land jede Straße zu sehen, auch im Flugmodus.
+3. Verschieben und Zoomen mit zwei Fingern läuft flüssig, auf dem ältesten Handy zuerst.
+4. In einem anderen Land bietet die Karte dessen genaue Karte an; „x“ blendet das für dieses Land aus.
 
 ## Nächster Schritt
 

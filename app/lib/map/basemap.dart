@@ -19,9 +19,11 @@ class MapLayer {
 }
 
 class Place {
-  const Place(this.x, this.y, this.minZoom, this.name);
+  const Place(this.x, this.y, this.minZoom, this.title, this.name);
   final double x, y, minZoom;
-  final String name;
+
+  /// Name wie geschrieben und ganz klein.
+  final String title, name;
 }
 
 double mercX(double lon) => (lon + 180) / 360;
@@ -107,7 +109,7 @@ class BaseMap {
       final len = b[p + 9];
       final name = String.fromCharCodes(b.sublist(p + 10, p + 10 + len));
       p += 10 + len;
-      places.add(Place(mercX(lon), mercY(lat), mz, name.toLowerCase()));
+      places.add(Place(mercX(lon), mercY(lat), mz, name, name.toLowerCase()));
     }
     return BaseMap(layers, places);
   }

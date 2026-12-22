@@ -10,7 +10,7 @@ import 'package:offgrid/backend/session.dart';
 import 'package:offgrid/l10n/strings.dart';
 import 'package:offgrid/main.dart';
 
-import 'app_test.dart' show done, frames, hold, loadFonts, phone, tapSeen;
+import 'app_test.dart' show done, frames, hold, loadFonts, openSetting, phone, tapSeen;
 import 'fake_backend.dart';
 import 'finders.dart';
 
@@ -112,9 +112,7 @@ void main() {
 
   testWidgets('sicherung: seite', (t) async {
     await app(t);
-    await t.tap(findText('[4:ich]'));
-    await frames(t, 4);
-    await tapSeen(t, findTextContaining(tr.pageBackup));
+    await openSetting(t, tr.pageBackup);
     await frames(t, 30);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/page_backup.png'));
     done();
@@ -129,11 +127,16 @@ void main() {
       ses.store.openChat(null);
       await t.pumpWidget(OffGridApp(key: ValueKey(l), session: ses, stage: Stage.app));
       await t.pump();
-      for (final p in [() => tr.pageLink, () => tr.pageBackup]) {
+      for (final way in [
+        [tr.linkQr],
+        [tr.settingsTitle, tr.pageBackup],
+      ]) {
         await t.tap(findText('[${tr.tabs[3].replaceFirst(' ', ':')}]'));
         await frames(t, 2);
-        await tapSeen(t, find.byWidgetPredicate((w) => w is OgLink && w.label == p()));
-        await frames(t, 2);
+        for (final p in way) {
+          await tapSeen(t, find.byWidgetPredicate((w) => w is OgLink && w.label == p));
+          await frames(t, 2);
+        }
         expect(t.takeException(), isNull, reason: l.name);
       }
     }

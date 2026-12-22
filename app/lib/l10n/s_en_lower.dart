@@ -769,7 +769,7 @@ class SEnLower implements S {
         'delivery': '~ waiting: still on your phone. > on the way: another device is carrying it. >> arrived: on the recipient\'s phone. >>> read: opened (if they share that). x not arrived: given up after 24 h. tap a message to see its history.',
         'internet': 'if the phone has wi-fi or mobile data, messages also go via public relays (go-betweens on the internet). they stay there up to 24 h in case the recipient is offline. emergency calls also reach everyone in the area.',
         'group': 'up to 16 people sharing one key. every member can invite; admins can remove. your phone fetches missed messages from the last 7 days from the others.',
-        'maps': 'streets, paths and places for when there is no network, in levels: area (all paths), region, country, coarse. loaded via OpenFreeMap (OpenStreetMap), by default only on wi-fi. you can pass loaded maps on to phones nearby.',
+        'maps': 'streets, paths and places for when there is no network, in levels: area (also buildings, shops and stops), region (all roads and paths with names), country (all roads), coarse. loaded via OpenFreeMap (OpenStreetMap), by default only on wi-fi. you can pass loaded maps on to phones nearby.',
         'contact link': 'lets someone add you without meeting: as a link through another app or as a qr code. it contains your name and your public key. a new link makes the old one invalid.',
         'self-deleting': 'messages disappear after the chosen time on all phones in the chat. for the sender time runs from sending, for the recipient from reading.',
         'backup': 'an encrypted file with your identity, contacts and chats. use it to move to a new phone.',
@@ -917,8 +917,6 @@ class SEnLower implements S {
   @override
   String get iosHint => 'iphone: most reliable with the app open. in the background it finds other iphones poorly, android phones fine.';
   @override
-  String get mapsBtn => '[ maps ]';
-  @override
   String get mapsInfo => 'streets, paths and places for when there is no network. map data © OpenStreetMap contributors, loaded via OpenFreeMap.';
   @override
   String get mapsNoWeb => 'loading maps only works in the app, not in the browser.';
@@ -929,7 +927,7 @@ class SEnLower implements S {
   @override
   String stageArea(String town) => 'around $town (~20 km)';
   @override
-  Map<String, String> get stageInfo => const {'area': 'all streets and paths, places, hospital, pharmacy', 'state': 'main and country roads, rail, places', 'country': 'motorways, main roads, large places', 'coarse': 'coarse: motorways and cities'};
+  Map<String, String> get stageInfo => const {'area': 'everything: buildings, street names, shops, stops', 'state': 'all roads and paths with names', 'country': 'all roads, many paths, places', 'coarse': 'coarse: motorways and cities'};
   @override
   Map<String, String> get stageNames => const {'area': 'area', 'state': 'region', 'country': 'country', 'coarse': 'coarse'};
   @override
@@ -967,7 +965,7 @@ class SEnLower implements S {
   @override
   String get mapsDelete => '[ delete ]';
   @override
-  String get mapsNearbyInfo => 'a phone nearby taps “pass on” at a map. you need to be on the same wi-fi or in its hotspot (me > share app).';
+  String get mapsNearbyInfo => 'a phone nearby taps “pass on” at a map. you need to be on the same wi-fi or in its hotspot (settings > share app).';
   @override
   String get mapsSearch => '[ search ]';
   @override
@@ -981,7 +979,7 @@ class SEnLower implements S {
   @override
   String get mapsSendTitle => 'pass on map';
   @override
-  String get mapsSendInfo => 'the map is now shared. the other phone needs to be on the same wi-fi or in your hotspot (me > share app). there: map > maps > from phones nearby > search.';
+  String get mapsSendInfo => 'the map is now shared. the other phone needs to be on the same wi-fi or in your hotspot (settings > share app). there: settings > offline maps > from phones nearby > search.';
   @override
   String get mapsStop => '[ done ]';
   @override
@@ -1005,15 +1003,7 @@ class SEnLower implements S {
   @override
   String modeActive(String m) => '$m mode active:';
   @override
-  String get quickCmds => 'Quick Emergency Commands';
-  @override
-  String get shakeBtn => '5× shake: quick wipe';
-  @override
   String get identityTitle => 'Identity & Keys';
-  @override
-  String get moreTitle => 'more';
-  @override
-  String get pageLogo => 'language & audio';
   @override
   String get pagePower => 'background & battery';
   @override
@@ -1390,4 +1380,68 @@ class SEnLower implements S {
   }
   @override
   String timerSet(int min) => min == 0 ? 'messages now stay' : 'messages now delete themselves after ${ttlSpan(min)}';
+
+  // einstellungen, legende
+  @override
+  String get settingsTitle => 'settings';
+  @override
+  String get grpGeneral => 'general';
+  @override
+  String get grpSecurity => 'security';
+  @override
+  String get grpConnect => 'connection';
+  @override
+  String get grpMaps => 'maps';
+  @override
+  String get grpMore => 'more';
+  @override
+  String get setLang => 'language';
+  @override
+  String get setCalc => 'calculator mode';
+  @override
+  String get setShake => '5× shake wipes everything';
+  @override
+  String get valOn => 'on';
+  @override
+  String get valOff => 'off';
+  @override
+  String get notConnected => 'not connected';
+  @override
+  String get pageLegend => 'symbols & legend';
+  @override
+  String get legendPlaces => 'important places';
+  @override
+  String get legendWays => 'ways & areas';
+  @override
+  String get legendMarks => 'from you and others';
+  @override
+  String get legendHow => 'long-press the map: set a point such as water, danger or meeting point. the closer you zoom in, the more symbols and names appear.';
+  @override
+  String get setPower => 'notifications & battery';
+  @override
+  String get setShare => 'share app';
+  @override
+  String get wipeShort => 'erases everything on this phone at once';
+  @override
+  String get pageMedia => 'photo & voice';
+  @override
+  String get pageName => 'name & logo';
+  @override
+  String get linkQr => 'contact link & qr code';
+  @override
+  String get meshSettings => 'set up connections';
+  @override
+  String get mapsExact => 'load in detail (all roads, large)';
+  @override
+  String get mapsOldHint => 'older map: updating adds street names, buildings and more places.';
+  @override
+  String mapsCount(int n) => '$n loaded';
+  @override
+  String mapNoCountry(String c) => 'detailed map missing: $c';
+  @override
+  String mapOldCountry(String c) => 'new, more detailed map: $c';
+  @override
+  List<String> get legendPoi => const ['hospital', 'station', 'police', 'fire station', 'pharmacy', 'drinking water', 'shelter', 'mountain peak', 'campsite', 'tram stop', 'supermarket, shop', 'toilet', 'petrol station', 'school, university', 'doctor', 'bakery', 'atm, bank', 'bus stop', 'charging station'];
+  @override
+  List<String> get legendLines => const ['motorway', 'main road', 'secondary road', 'side street', 'path, track', 'railway', 'water', 'forest', 'buildings'];
 }

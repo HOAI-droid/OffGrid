@@ -1,14 +1,23 @@
 // Unterseiten nach den Bildvorlagen: oeffnen, Aussehen, "zurueck".
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show TextField;
+import 'package:material_ui/material_ui.dart' show Size, TextField, ValueKey;
 import 'package:offgrid/backend/backend.dart';
 import 'package:offgrid/backend/session.dart';
 import 'package:offgrid/l10n/strings.dart';
 import 'package:offgrid/main.dart';
+import 'package:offgrid/screens/shell.dart';
 
-import 'app_test.dart' show done, frames, hold, loadFonts, phone, tapSeen;
+import 'app_test.dart' show done, frames, hold, loadFonts, openSetting, phone, tapSeen;
 import 'fake_backend.dart';
 import 'finders.dart';
+
+/// Merkt sich den neuen Namen.
+class _Named extends FakeBackend {
+  String? name;
+
+  @override
+  void setProfile(String name, int logoStyle, int logoVariant) => this.name = name;
+}
 
 Nearby near(int link, String handle, int rssi, {String key = '', LoraState? lora, int trust = 0}) => Nearby(
   link: link,
@@ -31,7 +40,7 @@ void main() {
 
   Future<Session> app(WidgetTester t, {List<Nearby> around = const []}) async {
     await phone(t);
-    final store = ChatStore(FakeBackend()..around = around, autoTick: false, clock: () => DateTime(2026, 12, 7, 12, 40));
+    final store = ChatStore(_Named()..around = around, autoTick: false, clock: () => DateTime(2026, 12, 7, 12, 40));
     final ses = Session.fixed(store);
     await t.pumpWidget(OffGridApp(session: ses, stage: Stage.app));
     await t.pump();
@@ -39,24 +48,68 @@ void main() {
   }
 
   for (final (name, title) in [
-    ('power', () => tr.pagePower),
-    ('audio', () => tr.pageLogo),
+    ('power', () => tr.setPower),
+    ('audio', () => tr.pageMedia),
     ('lora', () => tr.pageLora),
-    ('share', () => tr.pageShare),
+    ('share', () => tr.setShare),
+    ('lang', () => tr.setLang),
+    ('look', () => tr.appearance),
+    ('calc', () => tr.setCalc),
+    ('tech', () => tr.techTitle),
+    ('help', () => tr.helpTitle),
+    ('legend', () => tr.pageLegend),
   ]) {
     testWidgets('unterseite $name', (t) async {
       await app(t, around: [near(1, 'lora-2df4', -64, lora: LoraState.packed(23 | 2 << 8 | 5 << 16))]);
-      await t.tap(findText('[4:ich]'));
-      await frames(t, 4);
-      await tapSeen(t, findTextContaining(title()));
-      await frames(t, 14);
+      await openSetting(t, title());
+      await frames(t, 10);
       await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/page_$name.png'));
       await tapSeen(t, findText(tr.backBtn));
       await frames(t, 4);
-      expect(findTextContaining('fingerprint:'), findsOneWidget, reason: 'wieder auf ich');
+      expect(findText(tr.setShake), findsOneWidget, reason: 'wieder in den einstellungen');
+      await tapSeen(t, findText(tr.backBtn));
+      await frames(t, 4);
+      expect(findText(tr.settingsTitle), findsOneWidget, reason: 'wieder auf ich');
       done();
     });
   }
+
+  testWidgets('name & logo', (t) async {
+    final ses = await app(t);
+    await t.tap(findText('[4:ich]'));
+    await frames(t, 4);
+    await tapSeen(t, findText(tr.pageName));
+    await frames(t, 14);
+    await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/page_name.png'));
+    await tapSeen(t, findTextContaining(tr.nameLabel));
+    await frames(t, 4);
+    await t.enterText(find.byType(TextField), 'mira');
+    await t.tap(findText('ok'));
+    await frames(t, 4);
+    expect((ses.store.backend as _Named).name, 'mira');
+    done();
+  });
+
+  testWidgets('alle seiten passen auf ein schmales handy mit grosser schrift', (t) async {
+    addTearDown(() => setLang(Lang.de));
+    final bad = <String>[];
+    final ses = await app(t);
+    t.view.physicalSize = const Size(320 * 2, 640 * 2);
+    await ses.setBigText(true);
+    for (final l in Lang.values) {
+      setLang(l);
+      await t.pumpWidget(OffGridApp(key: ValueKey(l), session: ses, stage: Stage.app));
+      await t.pump();
+      for (final p in SubPage.values) {
+        if (const [SubPage.contact, SubPage.find, SubPage.share].contains(p)) continue;
+        Shell.open(t.element(find.byType(Shell)), p);
+        await frames(t, 2);
+        if (t.takeException() case final e?) bad.add('${l.name} ${p.name}: ${e.toString().split('\n').first}');
+      }
+    }
+    expect(bad, isEmpty);
+    done();
+  });
 
   testWidgets('kontakt & schluessel aus dem chat', (t) async {
     await app(t);

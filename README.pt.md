@@ -100,9 +100,9 @@ Telas reais do app (geradas automaticamente pelos testes; o app estava em alemã
 |:---:|:---:|:---:|:---:|
 | <img src="app/test/goldens/sos.png" width="190"> | <img src="app/test/goldens/safe.png" width="190"> | <img src="app/test/goldens/people.png" width="190"> | <img src="app/test/goldens/phrases.png" width="190"> |
 
-| Mapa | Mapa (cidade) | Mapa de situação | Eu |
-|:---:|:---:|:---:|:---:|
-| <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map.png" width="190"> | <img src="app/test/goldens/map_points.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> |
+| Mapa | Mapa (cidade) | Mapa de situação | Eu | Configurações |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map_city.png" width="190"> | <img src="app/test/goldens/map_points.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> | <img src="app/test/goldens/settings.png" width="190"> |
 
 | Soterrado | Busca de resgate | Proteção | Modo calculadora |
 |:---:|:---:|:---:|:---:|
@@ -168,12 +168,12 @@ Telas reais do app (geradas automaticamente pelos testes; o app estava em alemã
   se quiser, posição aproximada (~1 km), aberto para todos. Outros te encontram pelo nome, mesmo dias depois:
   celulares que conhecem sua mensagem respondem à busca. Se alguém te procura, aparece uma barra amarela;
   um toque e a resposta é enviada
-- ✅ **Mapa offline:** mapa base embutido (costas, fronteiras, regiões, rios, ~7.300 lugares), com zoom em
-  estilo de pontos; mostra sua posição, posições compartilhadas, encontros e SOS. Um toque numa bolha de
-  posição ou encontro leva direto ao mapa
+- ✅ **Mapa offline:** mapa base embutido (costas, fronteiras, regiões, rios, ~7.300 lugares), com zoom; mostra sua
+  posição, posições compartilhadas, encontros e SOS. Um toque numa bolha de posição ou encontro leva direto ao mapa
 - ✅ **Mapas offline para baixar:** o app detecta onde você está (ex.: Darmstadt → Hesse → Alemanha → Europa)
-  e oferece níveis: os arredores com todas as ruas e caminhos (~2 MB), a região, o país, países avulsos
-  aproximados. Fonte OpenStreetMap via OpenFreeMap, só no wi-fi (dados móveis com um botão), retomável.
+  e oferece níveis: os arredores com prédios, nomes de ruas, lojas e paradas (~11 MB), a região, seu próprio país com
+  todas as ruas (Alemanha ~97 MB no celular, ~245 MB para baixar), outros países aproximados ou em detalhe. Com
+  legenda. Fonte OpenStreetMap via OpenFreeMap, só no wi-fi (dados móveis com um botão), retomável.
   Mapas carregados passam a celulares próximos por wi-fi ou ponto de acesso (não por Bluetooth: grandes demais)
 - ✅ **Wi-fi de celular para celular:** na mesma rede wi-fi ou ponto de acesso, os celulares se encontram
   sozinhos (Bonjour), senão digita-se o endereço. Fotos e voz passam em uma fração de segundo;
@@ -183,7 +183,7 @@ Telas reais do app (geradas automaticamente pelos testes; o app estava em alemã
 - ✅ **Módulos de rádio LoRa** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): firmware próprio, instalado pelo navegador com escolha do país
   ([página de instalação](https://hoai-droid.github.io/OffGrid/flash/)). Os celulares se conectam por Bluetooth e as mensagens viajam quilômetros por LoRa.
   Sozinho, o módulo funciona como repetidor. E um **wi-fi de emergência** aberto: quem se conecta recebe a página de emergência, sem app
-- ✅ **Usar também rádios Meshtastic:** um rádio Meshtastic existente é pareado em *3 malha*. SOS, "estou em segurança",
+- ✅ **Usar também rádios Meshtastic:** um rádio Meshtastic existente é pareado em *configurações → LoRa & Meshtastic*. SOS, "estou em segurança",
   busca de pessoas e mensagens curtas passam então também pela rede Meshtastic, num canal próprio chamado
   "OffGrid", com freio e sem fotos para não sobrecarregar a outra rede. MeshCore vem depois
 - ✅ **Compartilhar o app sem internet:** o celular abre seu próprio wi-fi e mostra dois QR codes (wi-fi e
@@ -195,7 +195,7 @@ Telas reais do app (geradas automaticamente pelos testes; o app estava em alemã
   completo da malha. Safari/iPhone e Firefox não têm Web Bluetooth; aí ajuda o wi-fi de um celular com OffGrid. Experimentar:
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Seis idiomas:** Deutsch, English, Español, Français, Português, Türkçe. O app usa o idioma do celular
-  (senão inglês); dá para trocar na configuração ou em *eu*. SOS e confirmações viajam como códigos, cada um
+  (senão inglês); dá para trocar na configuração inicial ou em *configurações*. SOS e confirmações viajam como códigos, cada um
   os lê no seu idioma
 - ✅ Sem modo demo: nunca contatos ou SOS inventados. Se o rádio não puder enviar (bluetooth desligado,
   sem permissão, navegador), uma barra vermelha no topo de cada página diz por quê, com um botão para resolver.
@@ -319,12 +319,12 @@ podem escrever. Com um terceiro celular no meio, a mensagem passa pelo do meio.
 **Experimentar as funções de emergência** (também sem um segundo celular; é enviado assim que houver alguém ao alcance):
 *!sos* → toque longo para SOS, *[ modo soterrado ]* para o modo soterrado; abas *seguro*, *pessoas* e
 *localizar* (busca de resgate, precisa de um segundo celular em modo soterrado). Toque longo no mapa para
-marcar um ponto; toque num ponto para votar. Modo de proteção, modo calculadora, apagamento rápido e
-(Android) *continuar transmitindo em segundo plano* ficam em *4 eu*.
+marcar um ponto; toque num ponto para votar. O modo de proteção e o apagamento rápido ficam em *4 eu*;
+o modo calculadora e (Android) *continuar transmitindo em segundo plano*, em *4 eu → configurações*.
 
 **Experimentar o wi-fi:** coloque os dois celulares na mesma rede wi-fi (ou um abre um ponto de acesso e o
 outro se conecta), modo *rádio*. Os celulares aparecem em *por perto* com a marca *wi-fi*. Se não se
-encontrarem, *wi-fi* mostra o seu endereço; digite-o no outro celular e toque em *conectar*.
+encontrarem, *configurações → wi-fi* mostra o seu endereço; digite-o no outro celular e toque em *conectar*.
 
 **Builds automáticos (GitHub Actions):**
 

@@ -729,7 +729,7 @@ Das Schloss (3.5) hat jedes Fragment für sich. Bei Gruppen fehlt es, dort sind 
   Node-ID in GROSSBUCHSTABEN als Notfall-Kennzeichen. Im Schutzmodus *leise* und *unsichtbar* wird nicht geworben. Im Suchmodus meldet
   Android Funde alle 250 ms statt alle 2 s.
 - **Hintergrund (Android):** ein Vordergrund-Dienst (`connectedDevice`) mit dauerhafter, leiser
-  Benachrichtigung („funkt im hintergrund · 3 in der nähe“), abschaltbar unter *ich*. Die Flutter-Engine
+  Benachrichtigung („funkt im hintergrund · 3 in der nähe“), abschaltbar unter *einstellungen → mitteilungen & akku*. Die Flutter-Engine
   überlebt das Wegwischen der App, solange der Dienst läuft; Mesh, Bluetooth und Verschüttet-Modus laufen weiter.
 - **Vorrang:** Die Bridge gibt die Stücke wartender Rahmen nach `prio` sortiert heraus (stabil, die
   Stücke eines Rahmens bleiben zusammen).
@@ -831,7 +831,7 @@ Das Schloss (3.5) hat jedes Fragment für sich. Bei Gruppen fehlt es, dort sind 
   Werben und Suchen. Bestehende Verbindungen bleiben unberührt. Verschüttet- und Durchhalte-Modus:
   `LOW_POWER`. Der Suchmodus für Retter bleibt immer schnell.
 - **iOS:** kennt keine Stufen; im Sparmodus sucht es 10 s pro Minute und ohne Duplikate.
-- **Durchhalte-Modus** (*ich* → akku): Funk sparsam, keine Animationen, Takt höchstens alle 30 s,
+- **Durchhalte-Modus** (*einstellungen → mitteilungen & akku*): Funk sparsam, keine Animationen, Takt höchstens alle 30 s,
   WLAN-Prüfung jede Minute. Oben steht „durchhalten“. Bei 20 % Akku schlägt die App ihn einmal vor
   (wieder nach dem Laden über 50 %); sie schaltet ihn nie selbst ein. Nachrichten kommen etwas später an.
 - **Animationen** stehen still, solange die App nicht sichtbar ist.
@@ -1025,7 +1025,7 @@ Kein eigener Server: Treffpunkt sind öffentliche Nostr-Relays (NIP-01), mehrere
 - **Grenzen:** Ein Relay sieht, von welcher IP-Adresse eine Marke gefüllt und von welcher sie abonniert wird, und
   kann ein Handy über Mitternacht verfolgen (es abonniert heute und gestern zusammen). Die Gebietsmarke verrät die
   Gegend (~20 km). Ein Nachbar, der als Brücke hilft, lernt die Marken des anderen. Bei Notrufen und
-  Sicherheitsmeldungen ist auch der Inhalt offen (gewollt). Wer das nicht will, schaltet das Internet unter *mesh*
+  Sicherheitsmeldungen ist auch der Inhalt offen (gewollt). Wer das nicht will, schaltet das Internet unter *einstellungen*
   aus.
 
 ---
@@ -1078,7 +1078,7 @@ gebaut mit `tools/build_basemap.py` (Format dort beschrieben).
 
 - Küsten, Landesgrenzen, Seen, Flüsse (1:50 Mio.), Bundesländer/Provinzen (1:10 Mio.), ~7 300 Orte mit Mindest-Zoom.
 - Vereinfacht mit Douglas-Peucker (~1 km), Koordinaten in 1e-4 Grad als Deltas.
-- Reicht für Welt bis Region (Zoom 1–8). Straßen und Wege für die Nahansicht kommen mit den Kartenpaketen (8.2).
+- Reicht für Welt bis Region (Zoom 1–8). Straßen, Namen und Häuser für die Nahansicht kommen mit den Kartenpaketen (8.2).
 - Darstellung: Punktraster wie Braille (Punktabstand 3 pt), Ebenen nach Zoom ein- und ausgeblendet,
   Ortsnamen ohne Überlappung, Marker für mich, Kontakte, Treffpunkte und Notrufe, nahe Marker zusammengefasst.
 
@@ -1099,37 +1099,54 @@ die Kacheln und wandelt sie selbst um; es gibt keinen eigenen Server. Kartendate
 
 **Stufen** (der Nutzer wählt, mehrere gleichzeitig möglich):
 
-| Stufe | Inhalt | Zoom | Beispiel | Download | auf dem Handy |
+| Stufe | Inhalt | Kachel-Zooms | Beispiel | Download | auf dem Handy |
 |---|---|---|---|---|---|
-| Umgebung | ~20 km um den Ort: alle Straßen und Wege, Orte, Krankenhaus, Apotheke, Polizei, Feuerwehr, Trinkwasser | 14 | Darmstadt | ~16 MB | ~2 MB |
-| Region | Bundesland/Provinz: Haupt- und Landstraßen, Bahn, Orte | 11 | Hessen | ~8 MB | ~1 MB |
-| Land | Autobahnen, Hauptstraßen, große Orte | 9 | Deutschland | ~28 MB | ~4 MB |
+| Umgebung | ~20 km um den Ort: zusätzlich Häuser, Geschäfte, Haltestellen, Toiletten, Ärzte, Schulen, Geldautomaten … | 14 + 11 | Darmstadt | ~18 MB | ~11 MB |
+| Region | Bundesland/Provinz: alle Straßen und Wege mit Namen | 13 + 10 | Hessen | ~42 MB | ~17 MB |
+| Land | alle Straßen, viele Wege, Orte | 12 + 8 | Deutschland | ~245 MB | ~97 MB |
 | grob | einzelne Länder eines Kontinents zum Anklicken: Autobahnen und Städte | 7 | je Land | klein | klein |
 
-Die Größen schätzt die App vor dem Laden aus der Kachelzahl; die Werte oben sind diese Schätzungen.
-Große Länder bekommen automatisch einen gröberen Zoom (höchstens 3 000 Kacheln je Paket). Bei Region
-und Land werden nur Kacheln geladen, die das Gebiet wirklich berühren.
+Die Größen schätzt die App vor dem Laden aus der Kachelzahl mit gemessenen Mittelwerten je Zoom. Der zweite,
+gröbere Zoom ist für das Herauszoomen da. Große Länder bekommen automatisch einen gröberen Zoom (höchstens
+12 000 Kacheln je Land, 9 000 je Region, sonst 3 000). Bei Region und Land werden nur Kacheln geladen, die das
+Gebiet wirklich berühren.
 
-**Umwandlung** (`app/lib/map/pack.dart`): aus jeder Kachel bleiben nur Linien (Straßen nach Klasse, Wege,
-Bahn, Flüsse, Bäche, Wasserflächen als Umriss), Flächen (Wald = Art 12, Bebauung = 13, Wiese und Feld = 14,
-als geschlossener Umriss; sehr kleine fallen weg), Orte mit Name und Rang und wenige Notfall-Punkte. Linien
-und Umrisse werden mit Douglas-Peucker vereinfacht. Pakete ohne Flächen (vor dem 22.12.2026) bleiben lesbar;
-mit *aktualisieren* kommen die Flächen dazu. Eine Kachel schrumpft so auf 7–15 % (z. B. 322 KB → 20 KB).
+**Das eigene Land genau:** Die App schlägt bei der Einrichtung Umgebung und Land vor. Fehlt später dort, wo man
+ist, die genaue Landeskarte, bietet der Reiter *karte* sie einmal an (`[ laden ]` oder ausblenden, je Land
+gemerkt). Andere Länder bleiben grob; mit dem Haken „genau laden“ gehen auch sie mit allen Straßen.
 
-**Format `OGK1`** (eine Datei je Paket):
+**Umwandlung** (`app/lib/map/pack.dart`): aus jeder Kachel bleiben Linien (Straßen nach Klasse, Wege, Bahn, Flüsse,
+Grenzen), Flächen als Ringe (Wasser, Wald, Wiese, Bebauung, Häuser), Namen entlang von Straßen und Flüssen,
+Straßennummern, Orte und wichtige Stellen. `PK.keep` legt fest, was ein Zoom behält. Umrisse werden mit
+Douglas-Peucker vereinfacht, sehr kleine Flächen fallen weg. Als Krankenhaus (rot) gilt nur, was eines ist oder sich
+so nennt; „Kliniken“ wie Fachpraxen oder Plasmaspenden stehen als Arzt da, Pflegeheime gar nicht. Wartehäuschen an
+Haltestellen sind keine Schutzhütten.
+
+**Zeichnen** (`app/lib/map/map_scene.dart`): grobe Kacheln zuerst, genaue darüber, dann Schrift nach Wichtigkeit ohne
+Überlappung. Das fertige Bild ist größer als der Bildschirm und wird beim Verschieben nur bewegt (`MapShot`).
+
+**Format `OGK2`** (eine Datei je Paket):
 
 ```
-"OGK1" | version u8 | stufe u8 | zoom u8 | frei u8 | erstellt u32 (Unix-s)
+"OGK2" | version u8 = 2 | stufe u8 | genauester zoom u8 | frei u8 | erstellt u32 (Unix-s)
 quelle str | schlüssel str | 6 namen str | box 4×f64 (s, w, n, o)
-n u32 | n × (x u32, y u32, offset u32, länge u32) | daten
+n u32 | n × (zoom<<24 | x  u32, y u32, offset u32, länge u32) | daten
 ```
 
-`str` = Länge u16 + UTF-8. Jedes Datenstück ist eine umgewandelte Kachel; die App liest Stücke erst, wenn
-sie im Bild sind (Zwischenspeicher 600 Stücke). Der Schlüssel (`a:lat,lon`, `s:N`, `c:N`) erkennt dasselbe
-Gebiet wieder (Aktualisieren ersetzt das alte Paket).
+`str` = Länge u8 + UTF-8, Zahlen mit dem höchsten Byte zuerst. Ein Datenstück ist eine Kachel: Anzahl als Varint,
+dann je Eintrag die Art (u8). Koordinaten sind Zigzag-Varints in 0…4096 der Kachel, bei Linien als Differenz.
+
+- Linie/Fläche (Art < 20 außer 16): Punktzahl, Punkte.
+- Name (Art 16): Punktzahl, Punkte, Straßenart u8 (`| 0x40`: Nummer wie `A5`, dann ein Punkt), Länge u8, UTF-8.
+- Ort/Stelle (Art ≥ 20): x, y, Rang u8, Länge u8, UTF-8.
+
+Die App liest Stücke aus der Datei erst, wenn sie im Bild sind (Zwischenspeicher 160 Stücke je Paket). Der Schlüssel
+(`a:lat,lon`, `s:N`, `c:N`) erkennt dasselbe Gebiet wieder (Aktualisieren ersetzt das alte Paket). Pakete im alten
+Format `OGK1` bleiben lesbar, haben aber keine Namen und Häuser; mit *aktualisieren* kommen sie dazu. Ältere
+App-Versionen können `OGK2` nicht lesen.
 
 **Laden:** standardmäßig nur im WLAN (Schalter für Mobilfunk), 4 Kacheln gleichzeitig, fortsetzbar: fertige
-Kacheln liegen in einer `.part`-Datei (`x u32, y u32, länge u32, daten`), nach einem Neustart geht es dort
+Kacheln liegen in einer `.part`-Datei (`zoom<<24 | x  u32, y u32, länge u32, daten`), nach einem Neustart geht es dort
 weiter. Fehler werden 3-mal wiederholt; nach mehr als 8 Fehlern hält das Laden an.
 
 **Datenschutz:** Beim Laden sieht OpenFreeMap, welche Gegend geladen wird (wie bei jeder Online-Karte).
@@ -1142,9 +1159,9 @@ selbst baut. Ein Paket von einem anderen Handy wird nur auf gültiges Format gep
 
 1. Sprache und Name.
 2. **Karte für deine Gegend** (überspringbar): *GPS: Wo bin ich?* erkennt Ort, Bundesland, Land und
-   Kontinent (8.1.2) und bietet die Stufen aus 8.2 mit Größe an; vorausgewählt ist die Umgebung. Ohne GPS:
+   Kontinent (8.1.2) und bietet die Stufen aus 8.2 mit Größe an; vorausgewählt sind Umgebung und Land. Ohne GPS:
    Kontinent wählen, dann Länder anklicken. Der Schritt erscheint nur in der App (nicht im Browser).
-3. **Später:** *Karte → [ Karten ]*: laufende Downloads (anhalten, weiter, abbrechen), Karten auf dem Handy
+3. **Später:** *ich → einstellungen → offline-karten*: laufende Downloads (anhalten, weiter, abbrechen), Karten auf dem Handy
    (weitergeben, aktualisieren, löschen), neue Karte laden, Karten von Handys in der Nähe, Mobilfunk-Schalter.
 
 #### 6.2.1 Erste Stufe: TCP im selben Netz (umgesetzt in `app/lib/net/wlan.dart`)
@@ -1199,7 +1216,7 @@ Kein Router, kein Hotspot: die Handys verbinden sich direkt per WLAN.
 1. Handy A tippt bei einer Karte auf *Weitergeben*. Die App startet den Webserver von „App weitergeben“
    (8.5, Port 8080) und bietet das Paket dort an: `GET /maps.json` (Liste: id, Namen, Stufe, Größe, Stand)
    und `GET /maps/<id>.ogk` (das Paket).
-2. Handy B ist im selben WLAN oder im Hotspot von A und tippt *Karten → Von Handys in der Nähe → Suchen*.
+2. Handy B ist im selben WLAN oder im Hotspot von A und tippt *einstellungen → offline-karten → wlan karten-transfer → suchen*.
    B fragt die Adressen seiner WLAN-Nachbarn (6.2.1) und die übliche Router-/Hotspot-Adresse (`x.y.z.1`)
    ab, zeigt die gefundenen Karten und lädt die gewählte als Ganzes.
 3. B prüft das Format und speichert das Paket; ein gleiches Gebiet wird ersetzt.

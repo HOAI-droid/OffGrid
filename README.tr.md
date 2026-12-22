@@ -98,9 +98,9 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
 |:---:|:---:|:---:|:---:|
 | <img src="app/test/goldens/sos.png" width="190"> | <img src="app/test/goldens/safe.png" width="190"> | <img src="app/test/goldens/people.png" width="190"> | <img src="app/test/goldens/phrases.png" width="190"> |
 
-| Harita | Harita (şehir) | Durum haritası | Ben |
-|:---:|:---:|:---:|:---:|
-| <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map.png" width="190"> | <img src="app/test/goldens/map_points.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> |
+| Harita | Harita (şehir) | Durum haritası | Ben | Ayarlar |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map_city.png" width="190"> | <img src="app/test/goldens/map_points.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> | <img src="app/test/goldens/settings.png" width="190"> |
 
 | Enkaz altında | Kurtarma araması | Koruma | Hesap makinesi modu |
 |:---:|:---:|:---:|:---:|
@@ -166,10 +166,11 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
   konum (~1 km), herkese açık. Diğerleri seni adınla bulur, günler sonra bile: mesajını bilen telefonlar
   aramaya yanıt verir. Biri seni ararsa sarı bir çubuk çıkar; bir dokunuşla yanıt gider
 - ✅ **Çevrimdışı harita:** yerleşik temel harita (kıyılar, sınırlar, bölgeler, nehirler, ~7.300 yer),
-  noktalı tarama stilinde yakınlaştırılabilir; konumunu, paylaşılan konumları, buluşmaları ve SOS'ları
+  yakınlaştırılabilir; konumunu, paylaşılan konumları, buluşmaları ve SOS'ları
   gösterir. Bir konum ya da buluşma balonuna dokunmak doğrudan haritaya götürür
 - ✅ **İndirilebilir çevrimdışı haritalar:** uygulama nerede olduğunu bulur (ör. Darmstadt → Hessen → Almanya → Avrupa)
-  ve kademeler sunar: tüm yollar ve patikalarla çevre (~2 MB), bölge, ülke, tek tek ülkeler kaba.
+  ve kademeler sunar: binalar, yol adları, dükkânlar ve duraklarla çevre (~11 MB), bölge, tüm yollarıyla kendi ülken
+  (Almanya telefonda ~97 MB, indirme ~245 MB), diğer ülkeler kaba ya da ayrıntılı. Açıklama sayfasıyla.
   Kaynak OpenFreeMap üzerinden OpenStreetMap, sadece wifi'de (mobil veri bir anahtarla), kaldığı yerden devam eder.
   Yüklenen haritalar wifi ya da erişim noktasıyla yakındaki telefonlara aktarılır (Bluetooth ile değil: çok büyük)
 - ✅ **Telefondan telefona wifi:** aynı wifi ya da erişim noktasında telefonlar birbirini kendiliğinden bulur
@@ -180,7 +181,7 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
 - ✅ **LoRa telsiz modülleri** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): kendi yazılımı, tarayıcıdan ülke seçerek yüklenir
   ([yükleme sayfası](https://hoai-droid.github.io/OffGrid/flash/)). Telefonlar Bluetooth ile bağlanır, mesajlar LoRa ile kilometrelerce gider.
   Tek başına modül bir aktarıcı olarak çalışır. Ayrıca açık bir **acil durum wifi'si**: bağlanan herkes acil durum sayfasını alır, uygulama olmadan
-- ✅ **Meshtastic telsizlerini de kullan:** mevcut bir Meshtastic telsizi *3 ağ* altında eşleştirilir. SOS, "güvendeyim",
+- ✅ **Meshtastic telsizlerini de kullan:** mevcut bir Meshtastic telsizi *ayarlar → LoRa & Meshtastic* altında eşleştirilir. SOS, "güvendeyim",
   kişi arama ve kısa mesajlar o zaman Meshtastic ağı üzerinden de gider, "OffGrid" adlı kendi kanalında,
   frenli ve fotoğrafsız, öbür ağ zarar görmesin diye. MeshCore sonra gelecek
 - ✅ **Uygulamayı internetsiz paylaşma:** telefon kendi wifi'sini açar ve iki QR kod gösterir (wifi ve adres).
@@ -192,7 +193,7 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
   düğümü olur. Safari/iPhone ve Firefox'ta Web Bluetooth yok; orada bir OffGrid telefonunun wifi ağı yardımcı olur. Dene:
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Altı dil:** Deutsch, English, Español, Français, Português, Türkçe. Uygulama telefonun dilini kullanır
-  (yoksa İngilizce); kurulumda ya da *ben* altında değiştirilebilir. SOS ve onaylar kod olarak gider, herkes
+  (yoksa İngilizce); kurulumda ya da *ayarlar* altında değiştirilebilir. SOS ve onaylar kod olarak gider, herkes
   kendi dilinde okur
 - ✅ Demo modu yok: asla uydurma kişiler ya da SOS çağrıları yok. Telsiz gönderemezse (bluetooth kapalı,
   izin yok, tarayıcı), her sayfanın üstündeki kırmızı şerit nedenini söyler ve çözüm için bir düğme sunar.
@@ -316,12 +317,12 @@ yazışabilirsiniz. Arada üçüncü bir telefon varsa, mesaj ortadaki üzerinde
 **Acil durum işlevlerini denemek** (ikinci telefon olmadan da; menzilde biri olur olmaz gönderilir):
 *!acil* → SOS için uzun bas, enkaz modu için *[ enkaz modu ]*; *güvende*, *kişiler* ve *bul* sekmeleri
 (kurtarma araması, enkaz modunda ikinci bir telefon gerekir). Nokta koymak için haritaya uzun bas; oy vermek
-için bir noktaya dokun. Koruma modu, *[ hesap makinesi modu ]*, hızlı silme ve (Android)
-*arka planda iletmeye devam et* *4 ben* altında.
+için bir noktaya dokun. Koruma modu ve hızlı silme *4 ben* altında; hesap makinesi modu ve (Android)
+*arka planda iletmeye devam et* *4 ben → ayarlar* altında.
 
 **Wifi'yi denemek:** iki telefonu aynı wifi'ye bağla (ya da biri erişim noktası açsın, diğeri bağlansın),
-*telsiz* modu. Telefonlar *yakında* altında *wifi* işaretiyle görünür. Birbirlerini bulamazlarsa *wifi* kendi
-adresini gösterir; onu diğer telefona gir ve *bağlan*'a dokun.
+*telsiz* modu. Telefonlar *yakında* altında *wifi* işaretiyle görünür. Birbirlerini bulamazlarsa *ayarlar → wifi*
+kendi adresini gösterir; onu diğer telefona gir ve *bağlan*'a dokun.
 
 **Otomatik derlemeler (GitHub Actions):**
 

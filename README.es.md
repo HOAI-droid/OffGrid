@@ -102,9 +102,9 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
 |:---:|:---:|:---:|:---:|
 | <img src="app/test/goldens/sos.png" width="190"> | <img src="app/test/goldens/safe.png" width="190"> | <img src="app/test/goldens/people.png" width="190"> | <img src="app/test/goldens/phrases.png" width="190"> |
 
-| Mapa | Mapa (ciudad) | Mapa de situación | Yo |
-|:---:|:---:|:---:|:---:|
-| <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map.png" width="190"> | <img src="app/test/goldens/map_points.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> |
+| Mapa | Mapa (ciudad) | Mapa de situación | Yo | Ajustes |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="app/test/goldens/map_europe.png" width="190"> | <img src="app/test/goldens/map_city.png" width="190"> | <img src="app/test/goldens/map_points.png" width="190"> | <img src="app/test/goldens/me.png" width="190"> | <img src="app/test/goldens/settings.png" width="190"> |
 
 | Atrapado | Búsqueda de rescate | Protección | Modo calculadora |
 |:---:|:---:|:---:|:---:|
@@ -171,12 +171,13 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
   si quieres, una posición aproximada (~1 km) abierta para todos. Otros te encuentran por tu nombre, incluso
   días después: los móviles que conocen tu aviso responden a la búsqueda. Si alguien te busca, aparece una
   barra amarilla; un toque y la respuesta sale
-- ✅ **Mapa sin conexión:** mapa base integrado (costas, fronteras, regiones, ríos, ~7.300 lugares),
-  con zoom y estilo de puntos; muestra tu posición, posiciones compartidas, puntos de encuentro y SOS.
-  Tocar una burbuja de posición o de encuentro lleva directo al mapa
+- ✅ **Mapa sin conexión:** mapa base integrado (costas, fronteras, regiones, ríos, ~7.300 lugares), con zoom;
+  muestra tu posición, posiciones compartidas, puntos de encuentro y SOS. Tocar una burbuja de posición o de
+  encuentro lleva directo al mapa
 - ✅ **Mapas sin conexión para descargar:** la app detecta dónde estás (p. ej. Darmstadt → Hesse → Alemania → Europa)
-  y ofrece niveles: los alrededores con todas las calles y caminos (~2 MB), la región, el país, países sueltos
-  en aproximado. Fuente OpenStreetMap vía OpenFreeMap, solo con wifi (datos móviles con un interruptor), reanudable.
+  y ofrece niveles: los alrededores con edificios, nombres de calles, tiendas y paradas (~11 MB), la región, tu propio
+  país con todas las calles (Alemania ~97 MB en el móvil, ~245 MB de descarga), otros países aproximados o en detalle.
+  Con leyenda. Fuente OpenStreetMap vía OpenFreeMap, solo con wifi (datos móviles con un interruptor), reanudable.
   Los mapas cargados se pasan a móviles cercanos por wifi o hotspot (no por Bluetooth: demasiado grandes)
 - ✅ **Wifi de móvil a móvil:** en el mismo wifi o hotspot los móviles se encuentran solos (Bonjour);
   si no, se introduce la dirección. Fotos y voz tardan fracciones de segundo; Bluetooth y wifi funcionan a la vez
@@ -185,7 +186,7 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
 - ✅ **Módulos de radio LoRa** (Heltec V3, XIAO ESP32S3 + Wio-SX1262): firmware propio, se instala desde el navegador eligiendo el país
   ([página de instalación](https://hoai-droid.github.io/OffGrid/flash/)). Los móviles se conectan por Bluetooth y los mensajes viajan kilómetros por LoRa.
   Solo, el módulo funciona como repetidor. Además, un **wifi de emergencia** abierto: quien se conecta recibe la página de emergencia, sin app
-- ✅ **Usar también radios Meshtastic:** una radio Meshtastic existente se vincula en *3 malla*. SOS, "estoy a salvo",
+- ✅ **Usar también radios Meshtastic:** una radio Meshtastic existente se vincula en *ajustes → LoRa & Meshtastic*. SOS, "estoy a salvo",
   búsqueda de personas y mensajes cortos viajan entonces también por la red Meshtastic, en un canal propio llamado
   "OffGrid", con freno y sin fotos para no cargar la otra red. MeshCore vendrá después
 - ✅ **Compartir la app sin internet:** el móvil crea su propio wifi y muestra dos códigos QR (wifi y
@@ -197,7 +198,7 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
   la malla. Safari/iPhone y Firefox no tienen Web Bluetooth; ahí ayuda el wifi de un móvil OffGrid. Probar:
   [hoai-droid.github.io/OffGrid](https://hoai-droid.github.io/OffGrid/)
 - ✅ **Seis idiomas:** Deutsch, English, Español, Français, Português, Türkçe. La app usa el idioma del móvil
-  (si no, inglés); se cambia en la configuración o en *yo*. SOS y confirmaciones viajan como códigos por
+  (si no, inglés); se cambia en la configuración inicial o en *ajustes*. SOS y confirmaciones viajan como códigos por
   radio, cada uno los lee en su idioma
 - ✅ Sin modo demo: nunca contactos ni SOS inventados. Si la radio no puede enviar (bluetooth apagado,
   sin permiso, navegador), una barra roja arriba en cada página dice por qué, con un botón para arreglarlo.
@@ -321,12 +322,12 @@ tercer móvil en medio, el mensaje pasa por el dispositivo del centro.
 **Probar las funciones de emergencia** (también sin un segundo móvil; se envía en cuanto haya alguien al alcance):
 *!sos* → mantener pulsado para un SOS, *[ modo atrapado ]* para el modo atrapado; pestañas *a salvo*,
 *personas* y *localizar* (búsqueda de rescate, necesita un segundo móvil en modo atrapado). Mantén pulsado
-el mapa para poner un punto; toca un punto para votar. Modo protegido, modo calculadora, borrado rápido y
-(Android) *seguir transmitiendo en segundo plano* están en *4 yo*.
+el mapa para poner un punto; toca un punto para votar. El modo protegido y el borrado rápido están
+en *4 yo*; el modo calculadora y (Android) *seguir transmitiendo en segundo plano*, en *4 yo → ajustes*.
 
 **Probar wifi:** pon ambos móviles en el mismo wifi (o uno crea un hotspot y el otro se conecta), modo
-*radio*. Los móviles aparecen en *cerca* con la etiqueta *wifi*. Si no se encuentran, en *wifi* aparece tu
-dirección; introdúcela en el otro móvil y pulsa *conectar*.
+*radio*. Los móviles aparecen en *cerca* con la etiqueta *wifi*. Si no se encuentran, en *ajustes → wifi*
+aparece tu dirección; introdúcela en el otro móvil y pulsa *conectar*.
 
 **Compilaciones automáticas (GitHub Actions):**
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../ascii/theme.dart';
@@ -8,7 +10,9 @@ import '../map/basemap.dart';
 import '../map/map_view.dart';
 import '../map/maps.dart';
 import '../map/pack.dart';
+import '../map/regions.dart';
 import '../backend/session.dart';
+import '../backend/storage.dart' show KeyValueStore;
 import 'maps.dart';
 import 'attach_ui.dart';
 import 'shell.dart';
@@ -112,7 +116,15 @@ class MapScreen extends StatefulWidget {
 class _MapScreenState extends State<MapScreen> {
   final ctl = MapController();
   BaseMap? base;
+  Regions? regions;
   String? note;
+
+  /// Hinweis "lange druecken": nur, bis man es einmal gemacht hat.
+  bool hint = false;
+
+  /// Hier fehlt die genaue Karte des Landes (oder sie ist veraltet).
+  Country? lacking;
+  bool lackingOld = false;
 
   /// Lange gedrueckt: hier einen Punkt setzen (Auswahl der Art offen).
   ({double lat, double lon})? pick;
@@ -127,6 +139,41 @@ class _MapScreenState extends State<MapScreen> {
     final p = maps?.packs ?? const <MapPack>[];
     if (p.length == packs.length && Iterable.generate(p.length).every((i) => identical(p[i], packs[i]))) return;
     if (mounted) setState(() => packs = List.unmodifiable(p));
+    unawaited(_checkCountry());
+  }
+
+  KeyValueStore? get _kv => widget.session?.kv;
+
+  /// Ist das Land, in dem man gerade ist, genau geladen? Sonst einmal anbieten.
+  Future<void> _checkCountry() async {
+    final h = s.here, m = maps, r = regions;
+    if (h == null || m == null || r == null || !m.available) return;
+    final c = r.countryAt(h.lat, h.lon);
+    final st = c == null ? CountryMap.ok : m.countryState(c);
+    final skip = c != null && (await _kv?.read('mapSkip') ?? '').split(',').contains('${c.iso}${st.name}');
+    if (!mounted) return;
+    setState(() {
+      lacking = st == CountryMap.ok || skip ? null : c;
+      lackingOld = st == CountryMap.old;
+    });
+  }
+
+  Future<void> _skipCountry() async {
+    final c = lacking;
+    if (c == null) return;
+    final tag = '${c.iso}${(lackingOld ? CountryMap.old : CountryMap.missing).name}';
+    setState(() => lacking = null);
+    final had = await _kv?.read('mapSkip') ?? '';
+    await _kv?.write('mapSkip', had.isEmpty ? tag : '$had,$tag');
+  }
+
+  void _longPress(double lat, double lon) {
+    setState(() {
+      ctl.select(null);
+      pick = (lat: lat, lon: lon);
+      hint = false;
+    });
+    unawaited(_kv?.write('mapHint', '1'));
   }
 
   @override
@@ -137,6 +184,15 @@ class _MapScreenState extends State<MapScreen> {
     BaseMap.load().then((b) {
       if (mounted) setState(() => base = b);
     });
+    Regions.load().then((r) {
+      if (!mounted) return;
+      setState(() => regions = r);
+      _checkCountry();
+    });
+    unawaited(() async {
+      final seen = await _kv?.read('mapHint') == '1';
+      if (mounted) setState(() => hint = !seen);
+    }());
     ctl.addListener(() => setState(() {}));
     WidgetsBinding.instance.addPostFrameCallback((_) => _start());
   }
@@ -182,7 +238,8 @@ class _MapScreenState extends State<MapScreen> {
     }
     s.here = (lat: f.lat, lon: f.lon, acc: f.accM);
     setState(() => note = null);
-    if (center) ctl.moveTo(f.lat, f.lon, zoom: 12);
+    unawaited(_checkCountry());
+    if (center) ctl.moveTo(f.lat, f.lon, zoom: 13);
   }
 
   @override
@@ -192,42 +249,38 @@ class _MapScreenState extends State<MapScreen> {
     if (s.mapFocus != null) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focus() : null);
     final markers = markersOf(s);
     final sel = ctl.selected;
-    final sc = scaleOf(ctl.lat, ctl.zoom);
     final town = _town();
     Widget tap(String t, String sem, VoidCallback on, {double w = 34}) => Semantics(
           button: true,
           label: sem,
           child: InkWell(
             onTap: on,
-            child: Container(width: w, height: 48, alignment: Alignment.center, child: Text(t, style: ogMeta(Og.mid))),
+            child: Container(width: w, height: 48, alignment: Alignment.center, child: Text(t, style: ogStyle(13, Og.text))),
           ),
         );
-    final hint = MediaQuery.textScalerOf(context).scale(OgType.body) * 1.27 * 2 + 18;
-    final plain = pick == null && sel == null;
+    final hintH = MediaQuery.textScalerOf(context).scale(OgType.body) * 1.27 * 2 + 18;
+    final plain = hint && pick == null && sel == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         OgHeader(town == null ? tr.mapTitle.replaceFirst('> ', '') : '${tr.mapTitle.replaceFirst('> ', '')}: $town',
-            right: 'z${ctl.zoom.toStringAsFixed(0)}',
             action: Row(mainAxisSize: MainAxisSize.min, children: [
-              tap('[+]', tr.zoomIn, () => ctl.zoomBy(1)),
               tap('[-]', tr.zoomOut, () => ctl.zoomBy(-1)),
+              tap('[+]', tr.zoomIn, () => ctl.zoomBy(1)),
             ]),
             sub: Text('${ctl.lat.abs().toStringAsFixed(4)} ${ogUpper(ctl.lat >= 0 ? tr.compass[0] : tr.compass[4])}  '
-                '${ctl.lon.abs().toStringAsFixed(4)} ${ogUpper(ctl.lon >= 0 ? tr.compass[2] : tr.compass[6])} · |── ${sc.label} ──|')),
+                '${ctl.lon.abs().toStringAsFixed(4)} ${ogUpper(ctl.lon >= 0 ? tr.compass[2] : tr.compass[6])}')),
         Expanded(
           child: Stack(children: [
             Positioned.fill(
               child: MapView(
                 base: base,
+                regions: regions,
                 packs: packs,
                 markers: markers,
                 controller: ctl,
-                foot: plain ? hint + 20 : 0,
-                onLongPress: (lat, lon) => setState(() {
-                  ctl.select(null);
-                  pick = (lat: lat, lon: lon);
-                }),
+                foot: plain ? hintH + 20 : 0,
+                onLongPress: _longPress,
               ),
             ),
             if (base == null) Center(child: DecodeText(tr.loadingMap, style: ogStyle(13, a))),
@@ -241,14 +294,26 @@ class _MapScreenState extends State<MapScreen> {
                   child: Container(color: Og.bg.o(.8), padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(note!, style: ogStyle(13, Og.amber))),
                 ),
               ),
-            // zu mir / Offline-Karten: klein, unten rechts auf Hoehe des Massstabs
+            if (lacking case final c? when note == null)
+              Positioned(
+                left: 12,
+                right: 12,
+                top: 10,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+                  decoration: BoxDecoration(color: Og.panelActive, border: Border.all(color: Og.frame, width: 1.2)),
+                  child: Row(children: [
+                    Expanded(child: Text(lackingOld ? tr.mapOldCountry(c.name) : tr.mapNoCountry(c.name), style: ogStyle(13, Og.text))),
+                    OgButton(tr.mapsGet, upper: false, color: a, onTap: () => Shell.open(context, SubPage.maps)),
+                    _MapWord('x', tr.close, _skipCountry),
+                  ]),
+                ),
+              ),
+            // zu mir: klein, unten rechts auf Hoehe des Massstabs
             Positioned(
               right: 14,
-              bottom: plain ? hint + 14 : 0,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                _MapWord('[*]', tr.toMe, () => s.here == null ? _locate() : ctl.moveTo(s.here!.lat, s.here!.lon, zoom: 12)),
-                if (widget.session != null) _MapWord(ogUpper(tr.mapsBtn), null, () => Shell.open(context, SubPage.maps)),
-              ]),
+              bottom: plain ? hintH + 14 : 0,
+              child: _MapWord('[*]', tr.toMe, () => s.here == null ? _locate() : ctl.moveTo(s.here!.lat, s.here!.lon, zoom: 13)),
             ),
             if (plain)
               Positioned(
@@ -258,7 +323,7 @@ class _MapScreenState extends State<MapScreen> {
                 child: IgnorePointer(
                   child: Container(
                     alignment: Alignment.center,
-                    height: hint,
+                    height: hintH,
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     decoration: BoxDecoration(color: Og.panelActive, border: Border.all(color: Og.frame, width: 1.4)),
                     child: FittedBox(
@@ -287,8 +352,13 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  /// Naechster groesserer Ort zur Kartenmitte (erst ab Stadt-Massstab).
+  /// Naechster groesserer Ort zur Kartenmitte (erst ab Stadt-Massstab); aus den
+  /// geladenen Karten, sonst aus der Grundkarte.
   String? _town() {
+    if (ctl.zoom < 8) return null;
+    for (final p in packs) {
+      if (p.townNear(ctl.cx, ctl.cy) case final t?) return t;
+    }
     final b = base;
     if (b == null || ctl.zoom < 8) return null;
     var best = double.infinity;
