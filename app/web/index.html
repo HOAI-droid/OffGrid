@@ -45,6 +45,11 @@
   <title>OffGrid</title>
   <!-- GitHub Pages kann keine COOP/COEP-Header setzen; der Service Worker holt das nach
        (noetig fuer den Rust-Kern als WebAssembly mit Threads). -->
+  <script>
+    // Neu geladen wird unten, an einer Stelle: das Skript selbst laedt beim ersten
+    // Besuch manchmal neu, bevor der Service Worker die Seite uebernommen hat.
+    window.coi = { doReload: () => {} };
+  </script>
   <script src="coi-serviceworker.js"></script>
   <link rel="manifest" href="manifest.json">
 </head>
@@ -57,6 +62,29 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
-  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    // Erst starten, wenn der Kern laufen kann (crossOriginIsolated). Sonst warten,
+    // bis der Service Worker bereit ist, und neu laden, hoechstens dreimal.
+    (() => {
+      const start = () => {
+        const s = document.createElement('script');
+        s.src = 'flutter_bootstrap.js';
+        document.body.append(s);
+      };
+      const sw = navigator.serviceWorker, key = 'ogReloads';
+      let n = 3;
+      try { n = +sessionStorage.getItem(key) || 0; } catch (e) { /* gesperrt: nicht neu laden */ }
+      if (window.crossOriginIsolated !== false || !window.isSecureContext || !sw || n >= 3) {
+        try { sessionStorage.removeItem(key); } catch (e) { /* egal */ }
+        return start();
+      }
+      const giveUp = setTimeout(start, 8000);
+      sw.ready.then(() => {
+        clearTimeout(giveUp);
+        sessionStorage.setItem(key, n + 1);
+        location.reload();
+      });
+    })();
+  </script>
 </body>
 </html>
