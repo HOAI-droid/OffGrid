@@ -40,6 +40,8 @@ jobs:
           targets: aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
       - run: flutter pub get
       - run: flutter build ios --release --no-codesign
+      - name: Erlaubnis-Fragen in allen Sprachen in der App
+        run: for l in en de es fr pt tr; do test -s "build/ios/iphoneos/Runner.app/$l.lproj/InfoPlist.strings" || { echo "::error::$l fehlt"; exit 1; }; done
       - name: App als Artefakt (unsigniert)
         run: |
           cd build/ios/iphoneos

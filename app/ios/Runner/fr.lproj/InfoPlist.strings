@@ -1,0 +1,8 @@
+/* Texte der Erlaubnis-Fragen */
+NSLocationWhenInUseUsageDescription = "OffGrid envoie ta position uniquement quand tu la partages, fixes un point de rencontre ou lances un SOS.";
+NSCameraUsageDescription = "Pour prendre des photos, envoyées sous forme d’image ASCII ou en points.";
+NSPhotoLibraryUsageDescription = "Pour choisir des photos, envoyées sous forme d’image ASCII ou en points.";
+NSMicrophoneUsageDescription = "Pour enregistrer des messages vocaux. OffGrid n’écoute que pendant l’enregistrement.";
+NSLocalNetworkUsageDescription = "OffGrid trouve les autres téléphones sur le même Wi-Fi ou partage de connexion et leur envoie directement messages, photos et voix, sans internet.";
+NSMotionUsageDescription = "OffGrid utilise la boussole et la pression de l’air pour localiser des personnes ensevelies et pour ton altitude lors d’un SOS.";
+NSBluetoothAlwaysUsageDescription = "OffGrid envoie les messages directement de téléphone à téléphone par Bluetooth, sans réseau mobile.";

@@ -46,6 +46,25 @@ void main() {
     }
   });
 
+  test('iphone: erlaubnis-fragen in allen 6 sprachen', () {
+    final plist = File('ios/Runner/Info.plist').readAsStringSync();
+    final keys = RegExp(r'<key>(NS\w+UsageDescription)</key>').allMatches(plist).map((m) => m.group(1)!).toSet();
+    final project = File('ios/Runner.xcodeproj/project.pbxproj').readAsStringSync();
+    final seen = <String>{};
+    for (final l in ['en', 'de', 'es', 'fr', 'pt', 'tr']) {
+      // ohne Eintrag im Projekt landet die Datei nicht in der App
+      expect(project, contains('path = $l.lproj/InfoPlist.strings;'), reason: l);
+      final texts = {
+        for (final m in RegExp(r'^(\w+) = "([^"]+)";$', multiLine: true).allMatches(File('ios/Runner/$l.lproj/InfoPlist.strings').readAsStringSync())) m.group(1)!: m.group(2)!,
+      };
+      expect(texts.keys.toSet(), keys, reason: l);
+      for (final t in texts.values) {
+        expect(t.length, greaterThan(20), reason: l);
+        expect(seen.add(t), isTrue, reason: '$l: nicht uebersetzt: $t');
+      }
+    }
+  });
+
   test('android: rechte im manifest', () {
     final m = [
       'android/app/src/main/AndroidManifest.xml',

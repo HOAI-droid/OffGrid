@@ -1,0 +1,8 @@
+/* Texte der Erlaubnis-Fragen */
+NSLocationWhenInUseUsageDescription = "OffGrid konumunu yalnızca sen paylaştığında, buluşma noktası belirlediğinde veya SOS gönderdiğinde iletir.";
+NSCameraUsageDescription = "ASCII veya nokta görüntü olarak gönderilen fotoğrafları çekmek için.";
+NSPhotoLibraryUsageDescription = "ASCII veya nokta görüntü olarak gönderilen fotoğrafları seçmek için.";
+NSMicrophoneUsageDescription = "Sesli mesaj kaydetmek için. OffGrid yalnızca sen kayıt yaparken dinler.";
+NSLocalNetworkUsageDescription = "OffGrid aynı Wi-Fi veya erişim noktasındaki diğer telefonları bulur; mesaj, fotoğraf ve sesi internetsiz doğrudan onlara gönderir.";
+NSMotionUsageDescription = "OffGrid, enkaz altındakileri bulmak ve SOS’te yüksekliğini bildirmek için pusulayı ve hava basıncını kullanır.";
+NSBluetoothAlwaysUsageDescription = "OffGrid mesajları mobil şebeke olmadan, Bluetooth ile doğrudan telefondan telefona gönderir.";

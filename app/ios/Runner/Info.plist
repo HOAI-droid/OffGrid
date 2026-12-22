@@ -82,20 +82,20 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>OffGrid schickt deine Position nur, wenn du sie teilst, einen Treffpunkt setzt oder einen Notruf sendest.</string>
+	<string>OffGrid sends your location only when you share it, set a meeting point or send an SOS.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Fotos werden als ASCII-Bild verschickt.</string>
+	<string>To take photos, which are sent as ASCII or dot images.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Fotos aus der Galerie werden als ASCII-Bild verschickt.</string>
+	<string>To pick photos, which are sent as ASCII or dot images.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Fuer Sprachnachrichten, stark komprimiert mit Codec2.</string>
+	<string>To record voice messages. OffGrid only listens while you are recording.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>OffGrid findet andere Handys im selben WLAN oder Hotspot und sendet Nachrichten, Fotos und Sprache direkt dorthin, ohne Internet.</string>
+	<string>OffGrid finds other phones on the same Wi-Fi or hotspot and sends messages, photos and voice straight to them, without internet.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_offgrid._tcp</string>
@@ -103,9 +103,9 @@
 		<string>_offgrid-mesh._udp</string>
 	</array>
 	<key>NSMotionUsageDescription</key>
-	<string>OffGrid nutzt Kompass und Luftdruck fuer den Peiler und die Hoehe bei Notrufen.</string>
+	<string>OffGrid uses the compass and air pressure to find buried people and for your altitude in an SOS.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>OffGrid sendet Nachrichten ohne Mobilfunk direkt von Handy zu Handy ueber Bluetooth.</string>
+	<string>OffGrid sends messages straight from phone to phone over Bluetooth, without a mobile network.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>

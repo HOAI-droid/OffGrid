@@ -1,0 +1,8 @@
+/* Texte der Erlaubnis-Fragen */
+NSLocationWhenInUseUsageDescription = "OffGrid schickt deine Position nur, wenn du sie teilst, einen Treffpunkt setzt oder einen Notruf sendest.";
+NSCameraUsageDescription = "Zum Aufnehmen von Fotos, die als ASCII- oder Punktbild verschickt werden.";
+NSPhotoLibraryUsageDescription = "Zum Auswählen von Fotos, die als ASCII- oder Punktbild verschickt werden.";
+NSMicrophoneUsageDescription = "Zum Aufnehmen von Sprachnachrichten. OffGrid hört nur zu, während du aufnimmst.";
+NSLocalNetworkUsageDescription = "OffGrid findet andere Handys im selben WLAN oder Hotspot und sendet Nachrichten, Fotos und Sprache direkt dorthin, ohne Internet.";
+NSMotionUsageDescription = "OffGrid nutzt Kompass und Luftdruck, um Verschüttete zu orten, und für deine Höhe bei Notrufen.";
+NSBluetoothAlwaysUsageDescription = "OffGrid sendet Nachrichten ohne Mobilfunk direkt von Handy zu Handy über Bluetooth.";
