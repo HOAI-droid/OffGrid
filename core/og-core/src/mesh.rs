@@ -21,7 +21,7 @@
 //! speichern-und-weiterleiten.
 
 use crate::card::Invite;
-use crate::content::{Content, Position};
+use crate::content::{Content, Live, Position, LIVE_TTL_MS};
 use crate::crypto;
 use crate::identity::{Identity, NodeId, PublicId};
 use crate::store::{Store, Stored};
@@ -1197,6 +1197,17 @@ impl Node {
 
     /// Verschluesselte Nachricht an einen Kontakt. Liefert die Nachrichten-ID.
     pub fn send(&mut self, to: &PublicId, content: &Content, now: u64) -> Result<[u8; 4]> {
+        self.send_as(to, content, None, now)
+    }
+
+    /// Wie [`Self::send`], mit eigenem Vorrang: `Prio::BACKGROUND` nimmt LoRa nicht mit.
+    pub fn send_as(
+        &mut self,
+        to: &PublicId,
+        content: &Content,
+        prio: Option<Prio>,
+        now: u64,
+    ) -> Result<[u8; 4]> {
         let id = self.new_id();
         let mut h = Header::new(Kind::Data, Prio::MESSAGE, id, to.node_id());
         // Notfallbausteine (Status) bleiben auf Nachrichten-Vorrang.
@@ -1209,6 +1220,13 @@ impl Node {
             Content::Image(_) | Content::Voice { .. } | Content::Sketch(_)
         ) {
             h.prio = Prio::BACKGROUND;
+        }
+        if matches!(kind, Content::Live { state: Live::At { .. }, .. }) {
+            h.prio = Prio::STATUS;
+            h.ttl_units = ttl_units(LIVE_TTL_MS);
+        }
+        if let Some(p) = prio {
+            h.prio = p;
         }
         let keys = self.peer_keys(to)?;
         let mut body = crypto::seal(
@@ -1263,17 +1281,22 @@ impl Node {
     /// Fertigen (schon verschluesselten) Rumpf an einen Kanal senden: wie eine
     /// Nachricht an einen unbekannten Knoten – geflutet, unterwegs gespeichert,
     /// gross in Fragmenten –, aber ohne Quittung und ohne Wiederholung (das
-    /// regelt die Gruppenschicht mit ihrem Stand). Liefert die ID des Ganzen.
+    /// regelt die Gruppenschicht mit ihrem Stand). `ttl_ms` kuerzer als ueblich
+    /// (nur ohne Fragmente). Liefert die ID des Ganzen.
     pub fn send_channel(
         &mut self,
         ch: NodeId,
         body: &[u8],
         prio: Prio,
+        ttl_ms: Option<u64>,
         now: u64,
     ) -> Result<[u8; 4]> {
         let id = self.new_id();
         if wire::HEADER_LEN + body.len() <= wire::MAX_FRAME {
-            let h = Header::new(Kind::Data, prio, id, ch);
+            let mut h = Header::new(Kind::Data, prio, id, ch);
+            if let Some(t) = ttl_ms {
+                h.ttl_units = ttl_units(t);
+            }
             let frame = wire::frame(&h, body);
             self.remember(id, None, &h, &[], now);
             self.chan_out.insert(id, (id, now));

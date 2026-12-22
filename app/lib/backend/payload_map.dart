@@ -20,6 +20,7 @@ c.PayloadKind _kind(AttachKind k) => switch (k) {
       AttachKind.seek => c.PayloadKind.seek,
       AttachKind.other => c.PayloadKind.other,
       AttachKind.invite => c.PayloadKind.invite,
+      AttachKind.live => c.PayloadKind.live,
     };
 
 c.Payload toPayload(Attach a, [Extra w = const Extra()]) => _payload(_kind(a.kind), a, w);
@@ -82,6 +83,7 @@ Attach? fromPayload(c.Payload? p) {
     c.PayloadKind.seek => AttachKind.seek,
     c.PayloadKind.other => AttachKind.other,
     c.PayloadKind.invite => AttachKind.invite,
+    c.PayloadKind.live => AttachKind.live,
   };
   if (k == null) return null;
   return Attach(

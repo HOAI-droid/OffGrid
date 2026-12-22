@@ -92,10 +92,14 @@ class FakeBackend extends Backend {
   @override
   Sent sendAttach(int peer, Attach a, {Extra wrap = const Extra()}) {
     wraps.add(wrap);
+    attached.add((peer, '', a));
     final hops = contacts[peer].hops;
     final reply = switch (a.kind) {
       AttachKind.poll => MeshEv(EvKind.message, peer: peer, msgId: ++_rid, hops: hops, attach: Attach.vote(a.num, peer % a.options.length)),
       AttachKind.vote => null,
+      AttachKind.live => a.choice == 0 && a.mode == 0 && knowsLive
+          ? MeshEv(EvKind.message, peer: peer, msgId: ++_rid, hops: hops, attach: Attach(AttachKind.live, num: a.num, choice: 2))
+          : null,
       AttachKind.phrases => MeshEv(EvKind.message, peer: peer, msgId: ++_rid, hops: hops, attach: Attach.phrases(const [(82, null)])),
       _ => MeshEv(EvKind.message, peer: peer, msgId: ++_rid, text: 'ok, verstanden', hops: hops),
     };
@@ -109,6 +113,12 @@ class FakeBackend extends Backend {
     };
     return Sent(msgId: id, textBytes: 0, packedBytes: bytes, wireBytes: 29 + bytes);
   }
+
+  /// Gesendete Inhalte: Kontakt oder Gruppe.
+  final attached = <(int, String, Attach)>[];
+
+  /// false: der andere hat eine Version ohne geteilten Standort.
+  bool knowsLive = true;
 
   /// Zusatz (Antwort, selbst loeschen) der gesendeten Nachrichten.
   final wraps = <Extra>[];
@@ -477,7 +487,11 @@ class FakeBackend extends Backend {
   }
 
   @override
-  Sent groupSendAttach(String group, Attach a, {Extra wrap = const Extra()}) => _gSend(group, 12);
+  Sent groupSendAttach(String group, Attach a, {Extra wrap = const Extra()}) {
+    attached.add((0, group, a));
+    // Zwischenstaende haben keine Nummer
+    return a.kind == AttachKind.live && a.mode > 0 ? const Sent(msgId: 0, textBytes: 0, packedBytes: 18, wireBytes: 162) : _gSend(group, 12);
+  }
 
   @override
   Sent groupSendTimer(String group, int minutes) => _gSend(group, 5);

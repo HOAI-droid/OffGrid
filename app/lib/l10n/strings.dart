@@ -641,6 +641,28 @@ abstract class S {
   /// Autobahn, Haupt-, Land-, Nebenstrasse, Weg, Bahn, Wasser, Wald, Haeuser.
   List<String> get legendLines;
 
+  // standort fuer eine weile teilen
+  /// Standort fuer eine Weile teilen: Kopf der Karte im Chat.
+  String get liveTitle;
+  String get liveOver;
+  String get liveSend;
+  String get liveOnce;
+  String get liveFor;
+  String liveHours(int h);
+  String liveAbout(String who, String t);
+  String liveAboutGroup(String who, String t);
+  String get liveHidden;
+  String get liveShare;
+  String get liveStop;
+  /// `noch 59 min`
+  String liveLeft(String t);
+  String liveUntil(String t);
+  String liveLast(String ago);
+  /// Balken auf der Karte.
+  String liveTo(String who);
+  String liveEnded(String t);
+  String liveSilent(String who);
+
   // karte: suchen
   String get mapSearch;
   /// Grau im Suchfeld der Karte, danach das Beispiel.

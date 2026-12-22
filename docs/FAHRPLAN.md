@@ -39,7 +39,8 @@ Stand: 22. Dezember 2026. Grundlage ist die Gesamtanalyse vom 9. Dezember. Jeder
 | 9b | Chat: auf Nachrichten antworten mit Zitat, Text kopieren, einzelne löschen, in allen Chats suchen, Chat stumm schalten (Notrufe melden sich immer), selbstlöschende Nachrichten (1 Stunde, 1 Tag, 1 Woche) auch in Gruppen. Antworten und Selbstlöschen brauchen auf beiden Seiten diese Version | 723821e |
 | 9c | Sicherung und Umzug: verschlüsselte Datei mit Passwort, einspielen bei der Einrichtung oder unter *einstellungen*. Name, Kontakte, Gruppen, Chats, Einstellungen und der verschickte Link bleiben | 723821e |
 | K | Karte und Menü neu (nach Entwurf): Karte mit Häusern, Straßennamen, Flächen und vielen Stellen, gut lesbar; das eigene Land mit allen Straßen (Deutschland ~245 MB), automatisch angeboten; neues Paketformat; Legende. Einstellungen in einem eigenen Menü, *karte*, *mesh* und *ich* aufgeräumt | d5b251b, 0d9d10d |
-| S | Kartensuche ohne Netz: Orte, Straßen und Stellen in den geladenen Karten, „in der nähe“ mit Entfernung, Treffer an Kontakte schicken, fehlende Umgebungskarte gleich laden. Repo unter GPL-3.0-or-later; das iPhone fragt in allen 6 Sprachen nach Erlaubnissen | (dieser Stand) |
+| S | Kartensuche ohne Netz: Orte, Straßen und Stellen in den geladenen Karten, „in der nähe“ mit Entfernung, Treffer an Kontakte schicken, fehlende Umgebungskarte gleich laden. Repo unter GPL-3.0-or-later; das iPhone fragt in allen 6 Sprachen nach Erlaubnissen | 168a5d7 |
+| T | Standort für eine Weile teilen: 15 min bis 8 h, mit Kontakt oder Gruppe, nur die neueste Position, auch mit dem Handy in der Tasche, über LoRa höchstens alle 5 min | (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -277,6 +278,13 @@ Erledigt: Punkte 11–14 und 14b.
 1. Mit geladener Umgebung *karte → suchen* öffnen: „in der nähe“ steht sofort da und stimmt mit der Wirklichkeit überein.
 2. Mit der Deutschland-Karte suchen: Wie lange steht „karten werden durchgesehen …“ beim ersten Mal da?
 3. Straße im Nachbarort mit Ortsnamen suchen, Treffer an den anderen schicken; dort antippen, die Karte geht auf.
+
+**T (Standort teilen)**, beide Handys mit der neuen Version
+1. Für 15 min teilen und mit dem Handy in der Tasche losgehen: Kommt auf dem anderen Handy jede Minute eine neue Position an?
+   iPhone und Android je einmal; beim iPhone zeigt der Bildschirmrand, dass der Standort benutzt wird.
+2. Wie viel Akku kostet eine Stunde?
+3. „beenden“ und „unsichtbar“ probieren: Die Position verschwindet beim anderen, sobald er wieder erreichbar ist.
+4. Nur mit LoRa dazwischen: höchstens alle 5 min ein neuer Stand.
 
 ## Nächster Schritt
 

@@ -94,4 +94,10 @@ void main() {
     expect(plist, matches(RegExp(r'<key>CFBundleURLSchemes</key>\s*<array>\s*<string>offgrid</string>')));
     expect(plist, matches(RegExp(r'<key>FlutterDeepLinkingEnabled</key>\s*<true/>')));
   });
+
+  test('standort teilen darf mit dem handy in der tasche weiterlaufen', () {
+    expect(File('ios/Runner/Info.plist').readAsStringSync(), matches(RegExp(r'UIBackgroundModes</key>\s*<array>[^/]*(</string>[^/]*)*<string>location</string>')));
+    final m = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(m, contains('android.permission.FOREGROUND_SERVICE_LOCATION'));
+  });
 }

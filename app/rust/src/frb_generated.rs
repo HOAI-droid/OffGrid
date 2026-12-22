@@ -5199,6 +5199,7 @@ impl SseDecode for crate::api::content::PayloadKind {
             14 => crate::api::content::PayloadKind::Invite,
             15 => crate::api::content::PayloadKind::Timer,
             16 => crate::api::content::PayloadKind::Hello,
+            17 => crate::api::content::PayloadKind::Live,
             _ => unreachable!("Invalid variant for PayloadKind: {}", inner),
         };
     }
@@ -5769,6 +5770,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::content::PayloadKind {
             Self::Invite => 14.into_dart(),
             Self::Timer => 15.into_dart(),
             Self::Hello => 16.into_dart(),
+            Self::Live => 17.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -6356,6 +6358,7 @@ impl SseEncode for crate::api::content::PayloadKind {
                 crate::api::content::PayloadKind::Invite => 14,
                 crate::api::content::PayloadKind::Timer => 15,
                 crate::api::content::PayloadKind::Hello => 16,
+                crate::api::content::PayloadKind::Live => 17,
                 _ => {
                     unimplemented!("");
                 }

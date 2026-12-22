@@ -813,7 +813,9 @@ impl Radio {
         if !(area || matches!(h.kind, Kind::Data | Kind::Frag | Kind::Ack)) {
             return;
         }
-        if !self.net.bulk && h.prio == Prio::BACKGROUND {
+        // Standort-Staende haben denselben Vorrang wie Fotos, sind aber winzig
+        let small = h.kind == Kind::Data && frame.len() <= 200;
+        if !self.net.bulk && h.prio == Prio::BACKGROUND && !small {
             return;
         }
         let tags: Vec<String> = if h.dst == NodeId::BROADCAST {
@@ -1232,7 +1234,8 @@ impl Radio {
         let k = peer_key(&to)?;
         let c = ct::to_content(&payload)?;
         let body = c.encode().len();
-        let id = self.node.send(&k, &c, now_ms).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        let prio = ct::live_update(&payload).then(|| ct::live_prio(&payload));
+        let id = self.node.send_as(&k, &c, prio, now_ms).map_err(|e| anyhow::anyhow!("{e:?}"))?;
         self.pump();
         Ok(SendInfo {
             msg_id: u32::from_be_bytes(id),
@@ -1533,6 +1536,21 @@ impl Radio {
     #[frb(sync)]
     pub fn group_send(&mut self, group: String, payload: Payload, now_ms: u64) -> anyhow::Result<SendInfo> {
         let c = ct::to_content(&payload)?;
+        if ct::live_update(&payload) {
+            // Zwischenstand: ohne Nummer, bleibt nicht im Verlauf der Gruppe
+            self.now = now_ms;
+            let data = c.encode();
+            self.groups
+                .send_live(&group_id(&group)?, &data, ct::live_prio(&payload), now_ms)
+                .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+            self.pump();
+            return Ok(SendInfo {
+                msg_id: 0,
+                text_bytes: 0,
+                packed_bytes: data.len() as u32,
+                wire_bytes: (10 + 134 + data.len()) as u32,
+            });
+        }
         self.group_content(&group, c, now_ms)
     }
 
@@ -1676,7 +1694,7 @@ impl Radio {
                 break;
             }
             for o in outs {
-                let _ = self.node.send_channel(o.ch, &o.body, o.prio, self.now);
+                let _ = self.node.send_channel(o.ch, &o.body, o.prio, o.ttl_ms, self.now);
             }
         }
         let mut changed = false;
@@ -2099,6 +2117,58 @@ mod tests {
         let now = air.now;
         assert!(air.r[0].save_state_if_changed(now).is_some());
         assert!(air.r[0].save_state_if_changed(now + 60_000).is_none());
+    }
+
+    #[test]
+    fn a_shared_position_keeps_only_the_newest_state() {
+        let mut air = Air::new(&["anna", "ben"], 180);
+        contacts(&mut air, &[(0, 1)]);
+        air.connect(0, 1);
+        air.run(2_000);
+        let (anna, ben, now) = (air.r[0].key(), air.r[1].key(), air.now);
+        let at = |mode: u8, left: i32| Payload {
+            num: 77,
+            lat: 49.8731,
+            lon: 8.6521,
+            acc_m: 10.0,
+            time_s: 1_796_003_640,
+            nums: vec![left],
+            mode,
+            ..Payload::empty(PayloadKind::Live)
+        };
+        let live = |ev: &[RadioEvent], k: RadioEventKind| {
+            of(ev, k).iter().map(|e| (e.msg_id, e.payload.clone().unwrap())).collect::<Vec<_>>()
+        };
+        // 1:1: Anfang, Antwort "verstanden", Zwischenstand
+        air.r[0].send(ben, at(0, 3_600), now).unwrap();
+        let ev = air.run(2_000);
+        let l = live(&ev[1], RadioEventKind::Message);
+        assert_eq!((l.len(), l[0].1.kind, l[0].1.num, l[0].1.nums[0]), (1, PayloadKind::Live, 77, 3_600));
+        let now = air.now;
+        air.r[1].send(anna.clone(), Payload { num: 77, choice: 2, ..Payload::empty(PayloadKind::Live) }, now).unwrap();
+        let ev = air.run(2_000);
+        assert_eq!(live(&ev[0], RadioEventKind::Message)[0].1.choice, 2);
+        let (ben, now) = (air.r[1].key(), air.now);
+        air.r[0].send(ben, at(1, 3_500), now).unwrap();
+        let ev = air.run(2_000);
+        assert_eq!(live(&ev[1], RadioEventKind::Message)[0].1.nums[0], 3_500);
+        // gruppe: nur Anfang und Ende haben eine Nummer
+        let now = air.now;
+        let g = air.r[0].group_create("tour".into(), now);
+        join_via_invite(&mut air, &g, 0, 1);
+        let mut seqs = vec![];
+        for p in [at(0, 3_400), at(1, 3_300), at(2, 3_200), Payload { num: 77, choice: 1, ..Payload::empty(PayloadKind::Live) }] {
+            let now = air.now;
+            air.r[0].group_send(g.clone(), p, now).unwrap();
+            let ev = air.run(2_000);
+            let l = live(&ev[1], RadioEventKind::GroupMessage);
+            assert_eq!(l.len(), 1);
+            seqs.push(l[0].0);
+        }
+        assert!(seqs[0] > 0 && seqs[1..3] == [0, 0] && seqs[3] == seqs[0] + 1, "{seqs:?}");
+        // und nichts davon wird spaeter nachgereicht
+        let ev = air.run(60_000);
+        assert!(of(&ev[1], RadioEventKind::GroupMessage).is_empty());
     }
 
     #[test]

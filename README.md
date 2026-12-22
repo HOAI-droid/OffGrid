@@ -180,6 +180,8 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
   Geladene Karten gehen per WLAN oder Hotspot an Handys in der Nähe (nicht über Bluetooth: zu groß)
 - ✅ **Kartensuche ohne Netz:** Orte, Straßen und Stellen wie „Apotheke“ in den geladenen Karten, auch „Rheinstraße Mainz“;
   „in der Nähe“ zeigt Krankenhaus, Apotheke, Trinkwasser, Toilette und mehr mit Entfernung. Treffer gehen per Tipp an einen Kontakt
+- ✅ **Standort für eine Weile teilen:** 15 min bis 8 h mit einem Kontakt oder einer Gruppe, auch mit dem Handy in der Tasche.
+  Die anderen sehen nur die neueste Position auf der Karte, nie einen Weg. Endet von selbst oder mit einem Tipp
 - ✅ **WLAN Handy zu Handy:** im selben WLAN oder Hotspot finden sich die Handys von selbst
   (Bonjour), sonst Adresse eingeben. Fotos und Sprache gehen dort in Sekundenbruchteilen;
   Bluetooth und WLAN laufen gleichzeitig

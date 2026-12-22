@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `author`, `bare_content`, `clamp_i16`, `from_content`, `from_safe`, `from_seek`, `from_sos`, `to_8k`, `to_content`, `voice_mode`
+// These functions are ignored because they are not marked as `pub`: `author`, `bare_content`, `clamp_i16`, `from_content`, `from_safe`, `from_seek`, `from_sos`, `live_prio`, `live_update`, `to_8k`, `to_content`, `voice_mode`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `VoiceMode`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `eq`, `fmt`, `fmt`
 
@@ -316,4 +316,10 @@ enum PayloadKind {
   /// Vorstellung ueber einen Kontakt-Link: `text` = Name, `choice` = Logo-Stil,
   /// `num` = Logo-Variante
   hello,
+
+  /// Standort fuer eine Weile: `num` = ID, `choice` 0 Stand, 1 beendet, 2 verstanden;
+  /// beim Stand `lat`, `lon`, `acc_m`, `time_s` = Ende (Unix, volle Minute),
+  /// `nums[0]` = Sekunden zwischen Messung und Ende. Beim Senden sagt `mode`:
+  /// 0 Anfang, 1 Zwischenstand ohne LoRa, 2 Zwischenstand auch ueber LoRa.
+  live,
 }

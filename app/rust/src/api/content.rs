@@ -4,9 +4,9 @@
 //! Nicht jedes Feld ist bei jeder Art gesetzt; welche gelten, steht bei `PayloadKind`.
 
 use flutter_rust_bridge::frb;
-use og_core::content::{Content, Image, Phrase, Position, Ref, Sensor, With, MEET_EPOCH_S};
+use og_core::content::{Content, Image, Live, Phrase, Position, Ref, Sensor, With, MEET_EPOCH_S};
 use og_core::media;
-use og_core::wire::{Safe, Seek, Sos};
+use og_core::wire::{Prio, Safe, Seek, Sos};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PayloadKind {
@@ -48,6 +48,21 @@ pub enum PayloadKind {
     /// Vorstellung ueber einen Kontakt-Link: `text` = Name, `choice` = Logo-Stil,
     /// `num` = Logo-Variante
     Hello,
+    /// Standort fuer eine Weile: `num` = ID, `choice` 0 Stand, 1 beendet, 2 verstanden;
+    /// beim Stand `lat`, `lon`, `acc_m`, `time_s` = Ende (Unix, volle Minute),
+    /// `nums[0]` = Sekunden zwischen Messung und Ende. Beim Senden sagt `mode`:
+    /// 0 Anfang, 1 Zwischenstand ohne LoRa, 2 Zwischenstand auch ueber LoRa.
+    Live,
+}
+
+/// Ein Zwischenstand (nicht der Anfang, nicht das Ende)?
+pub(crate) fn live_update(p: &Payload) -> bool {
+    p.kind == PayloadKind::Live && p.choice == 0 && p.mode > 0
+}
+
+/// LoRa-Module nehmen Hintergrund-Rahmen nicht mit.
+pub(crate) fn live_prio(p: &Payload) -> Prio {
+    if p.mode == 1 { Prio::BACKGROUND } else { Prio::STATUS }
 }
 
 #[derive(Clone, Debug)]
@@ -272,6 +287,23 @@ fn bare_content(p: &Payload) -> anyhow::Result<Content> {
             Content::Voice { mode: p.mode, frames: p.data.clone() }
         }
         PayloadKind::Invite => Content::Invite(p.data.clone()),
+        PayloadKind::Live => Content::Live {
+            id: p.num as u16,
+            state: match p.choice {
+                0 => {
+                    let (lat_e7, lon_e7) = deg(p.lat, p.lon)?;
+                    Live::At {
+                        minute: (p.time_s.saturating_sub(MEET_EPOCH_S) / 60).min(0xff_ffff) as u32,
+                        left_s: p.nums.first().copied().unwrap_or(0).clamp(0, 65535) as u16,
+                        lat_e7,
+                        lon_e7,
+                        acc: Position::acc_code(p.acc_m),
+                    }
+                }
+                1 => Live::End,
+                _ => Live::Seen,
+            },
+        },
         PayloadKind::Sos
         | PayloadKind::Safe
         | PayloadKind::Seek
@@ -300,6 +332,20 @@ pub(crate) fn from_content(c: Content) -> Payload {
             label,
         ),
         Content::Poll { id, question, options } => Payload::poll(id, question, options),
+        Content::Live { id, state } => {
+            let mut p = Payload { num: id as u32, ..Payload::empty(PayloadKind::Live) };
+            match state {
+                Live::At { minute, left_s, lat_e7, lon_e7, acc } => {
+                    let at = Position { lat_e7, lon_e7, acc, age_s: 0 };
+                    (p.lat, p.lon, p.acc_m) = (at.lat(), at.lon(), at.accuracy_m());
+                    p.time_s = MEET_EPOCH_S + minute as u64 * 60;
+                    p.nums = vec![left_s as i32];
+                }
+                Live::End => p.choice = 1,
+                Live::Seen => p.choice = 2,
+            }
+            p
+        }
         Content::Vote { id, choice } => Payload::vote(id, choice),
         Content::Sensor(s) => {
             let has = |b: u8| s.valid & b != 0;
@@ -416,6 +462,7 @@ pub fn payload_summary(p: &Payload) -> String {
         PayloadKind::Invite => format!("[gruppe] {}", p.text),
         PayloadKind::Timer => format!("[loescht sich nach {} min]", p.ttl.unwrap_or(0)),
         PayloadKind::Hello => format!("[kontakt] {}", p.text),
+        PayloadKind::Live => "[standort laeuft]".into(),
     }
 }
 
@@ -563,6 +610,19 @@ mod tests {
     fn all_kinds_roundtrip() {
         assert_eq!(roundtrip(Payload::plain("hallo".into())).text, "hallo");
         assert_eq!(roundtrip(Payload::sticker(7)).num, 7);
+        let l = roundtrip(Payload {
+            num: 7,
+            lat: 49.8731,
+            lon: 8.6521,
+            acc_m: 12.0,
+            time_s: 1_796_000_040,
+            nums: vec![3_590],
+            ..Payload::empty(PayloadKind::Live)
+        });
+        assert_eq!((l.kind, l.num, l.choice, l.time_s, l.nums), (PayloadKind::Live, 7, 0, 1_796_000_040, vec![3_590]));
+        assert!((l.lat - 49.8731).abs() < 1e-6 && (l.lon - 8.6521).abs() < 1e-6);
+        let e = roundtrip(Payload { num: 7, choice: 1, ..Payload::empty(PayloadKind::Live) });
+        assert_eq!((e.num, e.choice, e.lat), (7, 1, 0.0));
         let p = roundtrip(Payload::position(50.1109, 8.6821, 12.0, 30));
         assert!((p.lat - 50.1109).abs() < 1e-6 && (p.lon - 8.6821).abs() < 1e-6);
         assert!((p.acc_m - 12.0).abs() < 1.0);

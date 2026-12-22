@@ -1488,4 +1488,40 @@ class SFr implements S {
   List<String> get findPlaceKinds => const ['Ville', 'Ville', 'Village', 'Quartier', 'Lac'];
   @override
   List<String> get findWords => const ['Clinique,Urgences', 'Train,Métro,RER', 'Gendarmerie,Commissariat', 'Incendie', 'Médicaments', 'Eau,Fontaine', 'Cabane,Refuge', 'Montagne,Sommet', 'Tente', 'Tram', 'Magasin,Épicerie,Courses,Marché', 'WC', 'Essence,Diesel', 'Lycée,Université', 'Docteur,Cabinet', 'Pain', 'Argent,Banque,DAB', 'Bus', 'Électricité'];
+
+  // standort fuer eine weile teilen
+  @override
+  String get liveTitle => 'Position en direct';
+  @override
+  String get liveOver => 'Position terminée';
+  @override
+  String get liveSend => 'Envoyer la position';
+  @override
+  String get liveOnce => 'Une seule fois';
+  @override
+  String get liveFor => 'Ou partager pendant';
+  @override
+  String liveHours(int h) => '$h h';
+  @override
+  String liveAbout(String who, String t) => '$who voit sur la carte où tu es. S’arrête tout seul à $t, ou avant avec « arrêter ». Utilise un peu plus de batterie.';
+  @override
+  String liveAboutGroup(String who, String t) => 'Tous dans $who voient sur la carte où tu es. S’arrête tout seul à $t, ou avant avec « arrêter ». Utilise un peu plus de batterie.';
+  @override
+  String get liveHidden => 'Le partage continu est impossible tant que tu es invisible.';
+  @override
+  String get liveShare => 'Partager';
+  @override
+  String get liveStop => 'arrêter';
+  @override
+  String liveLeft(String t) => 'Encore $t';
+  @override
+  String liveUntil(String t) => 'jusqu’à $t';
+  @override
+  String liveLast(String ago) => 'Dernier envoi : $ago';
+  @override
+  String liveTo(String who) => 'En direct à $who';
+  @override
+  String liveEnded(String t) => 'Terminé à $t';
+  @override
+  String liveSilent(String who) => 'Pas encore de réponse. Si $who a une ancienne version, les nouvelles positions n’arrivent pas.';
 }

@@ -179,6 +179,8 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
   Loaded maps can be passed on to nearby phones over Wi-Fi or hotspot (not over Bluetooth: too big)
 - ✅ **Map search without a network:** places, streets and points such as “pharmacy” in the downloaded maps, also “High Street
   Oxford”; “nearby” lists hospital, pharmacy, drinking water, toilet and more with distance. Send a result to a contact with one tap
+- ✅ **Share your location for a while:** 15 min to 8 h with a contact or a group, even with the phone in your pocket.
+  Others only see your latest position on the map, never a track. Ends by itself or with one tap
 - ✅ **Wi-Fi phone to phone:** on the same Wi-Fi or hotspot the phones find each other automatically
   (Bonjour), otherwise enter the address. Photos and voice take fractions of a second there;
   Bluetooth and Wi-Fi run at the same time

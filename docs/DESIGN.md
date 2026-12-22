@@ -101,6 +101,13 @@ Richtung), sonst je ein Kasten für die gesuchte Art, Orte, Straßen und Stellen
 Fehlt die genaue Umgebungskarte, sagt das ein hellerer Kasten mit Knopf. Der
 Treffer steht grün auf der Karte, unten Name, Entfernung, `[ SENDEN ]` und `X`.
 
+**Standort teilen:** Der Dialog „standort senden“ hat oben `[ nur einmal, jetzt ]`,
+darunter vier Dauern in einer Reihe, einen grauen Satz, was passiert, und
+`[ TEILEN ]`. Im Chat steht eine Karte `[*] STANDORT LÄUFT` (eigene mit rotem
+`[beenden]`). Solange man teilt, liegt über der Karte ein Balken mit grüner Linie:
+`[*] live an ben · 59 min   [beenden]`. Andere stehen als `[b] ben` mit dem
+Alter der Position darunter.
+
 Farben und Zeichen stehen in `lib/map/map_scene.dart` (`MapColors`,
 `poiSigns`); die Seite *symbole & legende* liest Farben und Muster von dort.
 

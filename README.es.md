@@ -181,6 +181,8 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
   Los mapas cargados se pasan a móviles cercanos por wifi o hotspot (no por Bluetooth: demasiado grandes)
 - ✅ **Búsqueda en el mapa sin red:** lugares, calles y sitios como «farmacia» en los mapas descargados; «cerca» muestra hospital,
   farmacia, agua potable, baño y más con su distancia. Un resultado se envía a un contacto con un toque
+- ✅ **Compartir la ubicación un rato:** de 15 min a 8 h con un contacto o un grupo, también con el móvil en el bolsillo.
+  Los demás solo ven la última posición en el mapa, nunca un recorrido. Termina sola o con un toque
 - ✅ **Wifi de móvil a móvil:** en el mismo wifi o hotspot los móviles se encuentran solos (Bonjour);
   si no, se introduce la dirección. Fotos y voz tardan fracciones de segundo; Bluetooth y wifi funcionan a la vez
 - ✅ **Wifi sin red común:** sin router ni hotspot, los móviles se conectan directamente por wifi:

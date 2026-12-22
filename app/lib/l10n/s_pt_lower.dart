@@ -1490,4 +1490,40 @@ class SPtLower implements S {
   List<String> get findPlaceKinds => const ['cidade', 'cidade', 'aldeia', 'bairro', 'lago'];
   @override
   List<String> get findWords => const ['clínica,urgência', 'comboio,trem,metro', 'esquadra,delegacia', 'fogo', 'remédios,medicamentos', 'água,fonte', 'cabana', 'montanha,serra', 'acampar,tenda', 'elétrico,bonde', 'loja,mercado,mercearia,compras', 'wc,banheiro,sanitário', 'gasolina,posto', 'universidade,colégio', 'doutor,consultório', 'pão', 'dinheiro,banco,multibanco', 'autocarro,ônibus', 'eletricidade'];
+
+  // standort fuer eine weile teilen
+  @override
+  String get liveTitle => 'localização ao vivo';
+  @override
+  String get liveOver => 'localização encerrada';
+  @override
+  String get liveSend => 'enviar localização';
+  @override
+  String get liveOnce => 'só uma vez, agora';
+  @override
+  String get liveFor => 'ou compartilhar por';
+  @override
+  String liveHours(int h) => '$h h';
+  @override
+  String liveAbout(String who, String t) => '$who vê no mapa onde você está. termina sozinho às $t, ou antes com «encerrar». gasta um pouco mais de bateria.';
+  @override
+  String liveAboutGroup(String who, String t) => 'todos em $who veem no mapa onde você está. termina sozinho às $t, ou antes com «encerrar». gasta um pouco mais de bateria.';
+  @override
+  String get liveHidden => 'não dá para compartilhar continuamente enquanto você está invisível.';
+  @override
+  String get liveShare => 'compartilhar';
+  @override
+  String get liveStop => 'encerrar';
+  @override
+  String liveLeft(String t) => 'faltam $t';
+  @override
+  String liveUntil(String t) => 'até $t';
+  @override
+  String liveLast(String ago) => 'último envio: $ago';
+  @override
+  String liveTo(String who) => 'ao vivo para $who';
+  @override
+  String liveEnded(String t) => 'encerrado às $t';
+  @override
+  String liveSilent(String who) => 'ainda sem resposta. se $who tem uma versão antiga, novas posições não chegam.';
 }

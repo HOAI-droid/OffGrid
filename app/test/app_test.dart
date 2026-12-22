@@ -335,6 +335,8 @@ void main() {
 
     // Position, Treffpunkt, Sensoren
     await menu('[*] position');
+    await t.tap(findText('[ nur einmal, jetzt ]'));
+    await t.pumpAndSettle(const Duration(milliseconds: 100));
     expect(store.here, isNotNull);
     expect(store.of(2).last.attach!.kind, AttachKind.position);
     await menu('>> treffpunkt');

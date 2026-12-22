@@ -1488,4 +1488,40 @@ class SEn implements S {
   List<String> get findPlaceKinds => const ['City', 'Town', 'Village', 'District', 'Lake'];
   @override
   List<String> get findWords => const ['Clinic,Emergency,ER', 'Train,Railway,Subway,Metro,Tube', 'Cops', 'Fire', 'Chemist,Drugstore,Medicine', 'Water,Fountain', 'Hut', 'Summit,Mountain', 'Camping,Tent', 'Tram,Streetcar', 'Shop,Grocery,Store,Market', 'WC,Restroom,Bathroom,Loo', 'Gas station,Petrol,Gas,Fuel', 'College', 'Physician,GP,Clinic', 'Bread', 'Cash,Money,Bank', 'Bus', 'EV,Electric,Charger'];
+
+  // standort fuer eine weile teilen
+  @override
+  String get liveTitle => 'Live location';
+  @override
+  String get liveOver => 'Live location ended';
+  @override
+  String get liveSend => 'Send location';
+  @override
+  String get liveOnce => 'Just once, now';
+  @override
+  String get liveFor => 'Or keep sharing for';
+  @override
+  String liveHours(int h) => '$h h';
+  @override
+  String liveAbout(String who, String t) => '$who sees on the map where you are. Ends by itself at $t, or any time before with “stop”. Uses a little more battery.';
+  @override
+  String liveAboutGroup(String who, String t) => 'Everyone in $who sees on the map where you are. Ends by itself at $t, or any time before with “stop”. Uses a little more battery.';
+  @override
+  String get liveHidden => 'You can’t keep sharing while you are invisible.';
+  @override
+  String get liveShare => 'Share';
+  @override
+  String get liveStop => 'stop';
+  @override
+  String liveLeft(String t) => '$t left';
+  @override
+  String liveUntil(String t) => 'until $t';
+  @override
+  String liveLast(String ago) => 'Last sent: $ago';
+  @override
+  String liveTo(String who) => 'Live to $who';
+  @override
+  String liveEnded(String t) => 'Ended at $t';
+  @override
+  String liveSilent(String who) => 'No answer yet. If $who has an older version, new positions won’t arrive.';
 }

@@ -175,6 +175,8 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
   Yüklenen haritalar wifi ya da erişim noktasıyla yakındaki telefonlara aktarılır (Bluetooth ile değil: çok büyük)
 - ✅ **Ağsız harita araması:** indirilen haritalarda yerler, sokaklar ve “eczane” gibi noktalar; “yakında” hastane, eczane, içme suyu,
   tuvalet ve daha fazlasını mesafesiyle gösterir. Sonuç tek dokunuşla bir kişiye gönderilir
+- ✅ **Konumu bir süre paylaşma:** bir kişi ya da grupla 15 dk ile 8 sa arası, telefon cepteyken de. Diğerleri haritada
+  yalnızca son konumu görür, asla bir güzergâh değil. Kendiliğinden ya da tek dokunuşla biter
 - ✅ **Telefondan telefona wifi:** aynı wifi ya da erişim noktasında telefonlar birbirini kendiliğinden bulur
   (Bonjour), yoksa adres girilir. Fotoğraf ve ses saniyenin bir kesrinde geçer; Bluetooth ve wifi aynı
   anda çalışır

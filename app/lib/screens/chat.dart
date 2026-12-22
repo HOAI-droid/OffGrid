@@ -94,7 +94,13 @@ class _ChatScreenState extends State<ChatScreen> {
       case AttachAction.phrases:
         x = await composePhrases(context);
       case AttachAction.position:
+        final mins = await askLocation(context, s, widget.peer);
+        if (mins == null) return;
         final f = await _locate();
+        if (f != null && mins > 0) {
+          if (!s.live.start(widget.peer, mins, (lat: f.lat, lon: f.lon, acc: f.accM))) _say(tr.sendFailed);
+          return;
+        }
         if (f != null) x = Attach.position(f.lat, f.lon, f.accM);
       case AttachAction.meet:
         final f = await _locate();

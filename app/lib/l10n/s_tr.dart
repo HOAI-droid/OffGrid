@@ -1490,4 +1490,40 @@ class STr implements S {
   List<String> get findPlaceKinds => const ['Şehir', 'İlçe', 'Köy', 'Mahalle', 'Göl'];
   @override
   List<String> get findWords => const ['Klinik,Acil', 'Tren,Metro,Gar', 'Emniyet,Jandarma', 'Yangın', 'İlaç', 'Su,Çeşme', 'Kulübe,Barınak', 'Dağ,Zirve', 'Çadır', 'Tramvay', 'Bakkal,Dükkân,Alışveriş', 'WC,Lavabo', 'Benzin,Mazot', 'Üniversite', 'Hekim,Klinik', 'Ekmek', 'Para,Banka', 'Otobüs', 'Elektrik'];
+
+  // standort fuer eine weile teilen
+  @override
+  String get liveTitle => 'Canlı konum';
+  @override
+  String get liveOver => 'Canlı konum bitti';
+  @override
+  String get liveSend => 'Konum gönder';
+  @override
+  String get liveOnce => 'Yalnızca bir kez';
+  @override
+  String get liveFor => 'Ya da sürekli paylaş:';
+  @override
+  String liveHours(int h) => '$h sa';
+  @override
+  String liveAbout(String who, String t) => '$who haritada nerede olduğunu görür. Saat $t olunca kendiliğinden biter, istersen önce “bitir” ile. Biraz daha fazla pil harcar.';
+  @override
+  String liveAboutGroup(String who, String t) => '$who içindeki herkes haritada nerede olduğunu görür. Saat $t olunca kendiliğinden biter, istersen önce “bitir” ile. Biraz daha fazla pil harcar.';
+  @override
+  String get liveHidden => 'Görünmezken sürekli paylaşım yapılamaz.';
+  @override
+  String get liveShare => 'Paylaş';
+  @override
+  String get liveStop => 'bitir';
+  @override
+  String liveLeft(String t) => '$t kaldı';
+  @override
+  String liveUntil(String t) => 'bitiş $t';
+  @override
+  String liveLast(String ago) => 'Son gönderim: $ago';
+  @override
+  String liveTo(String who) => 'Canlı: $who';
+  @override
+  String liveEnded(String t) => 'Bitti: $t';
+  @override
+  String liveSilent(String who) => 'Henüz yanıt yok. $who eski sürüm kullanıyorsa yeni konumlar ulaşmaz.';
 }

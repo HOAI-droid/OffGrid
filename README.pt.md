@@ -177,6 +177,8 @@ Telas reais do app (geradas automaticamente pelos testes; o app estava em alemã
   Mapas carregados passam a celulares próximos por wi-fi ou ponto de acesso (não por Bluetooth: grandes demais)
 - ✅ **Busca no mapa sem rede:** lugares, ruas e pontos como «farmácia» nos mapas baixados; «por perto» mostra hospital, farmácia,
   água potável, banheiro e mais com a distância. Um resultado vai para um contato com um toque
+- ✅ **Compartilhar a localização por um tempo:** de 15 min a 8 h com um contato ou grupo, mesmo com o celular no bolso.
+  Os outros só veem a última posição no mapa, nunca um trajeto. Termina sozinho ou com um toque
 - ✅ **Wi-fi de celular para celular:** na mesma rede wi-fi ou ponto de acesso, os celulares se encontram
   sozinhos (Bonjour), senão digita-se o endereço. Fotos e voz passam em uma fração de segundo;
   Bluetooth e wi-fi funcionam ao mesmo tempo

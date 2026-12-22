@@ -3,6 +3,9 @@
     <!-- Position, Treffpunkt, SOS (ersetzt die Begrenzung aus og_ble) -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="replace" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Standort fuer eine Weile teilen, auch mit dem Handy in der Tasche -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <!-- Sprachnachrichten -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- WLAN von Handy zu Handy: TCP im lokalen Netz, Suche per NSD/mDNS -->

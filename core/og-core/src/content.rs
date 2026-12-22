@@ -29,6 +29,8 @@ pub mod ty {
     pub const INVITE: u8 = 0x10;
     /// Huelle um einen anderen Inhalt: Antwort auf, loescht sich nach
     pub const WITH: u8 = 0x11;
+    /// Standort fuer eine Weile teilen ([`super::Live`])
+    pub const LIVE: u8 = 0x12;
 }
 
 /// Position, 11 B: lat/lon in 1e-7 Grad, Genauigkeit (log), Alter in Sekunden.
@@ -76,13 +78,15 @@ impl Position {
         v.extend_from_slice(&self.age_s.to_be_bytes());
     }
     pub fn decode(r: &mut Reader) -> Result<Self> {
-        let p = Self { lat_e7: r.i32()?, lon_e7: r.i32()?, acc: r.u8()?, age_s: r.u16()? };
-        if !(-900_000_000..=900_000_000).contains(&p.lat_e7)
-            || !(-1_800_000_000..=1_800_000_000).contains(&p.lon_e7)
+        Self { lat_e7: r.i32()?, lon_e7: r.i32()?, acc: r.u8()?, age_s: r.u16()? }.checked()
+    }
+    fn checked(self) -> Result<Self> {
+        if !(-900_000_000..=900_000_000).contains(&self.lat_e7)
+            || !(-1_800_000_000..=1_800_000_000).contains(&self.lon_e7)
         {
             return Err(Error::Invalid("koordinate"));
         }
-        Ok(p)
+        Ok(self)
     }
     /// Entfernung in Metern (Haversine).
     pub fn distance_m(&self, o: &Position) -> f64 {
@@ -93,6 +97,31 @@ impl Position {
         2.0 * 6_371_000.0 * a.sqrt().asin()
     }
 }
+
+/// Standort fuer eine Weile teilen (PROTOKOLL.md 5.18). `id` in [`Content::Live`]
+/// haelt Anfang, neue Staende und Ende zusammen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Live {
+    /// Neuester Stand, auch der erste. Er ersetzt alle aelteren.
+    At {
+        /// Ende in Minuten seit [`MEET_EPOCH_S`]
+        minute: u32,
+        /// Zeit der Messung: so viele Sekunden vor dem Ende
+        left_s: u16,
+        lat_e7: i32,
+        lon_e7: i32,
+        /// wie [`Position::acc`]
+        acc: u8,
+    },
+    /// Vorzeitig beendet.
+    End,
+    /// Antwort (nur 1:1): "ich verstehe das". Erst danach schickt der andere neue
+    /// Staende, aeltere Versionen bekaemen sonst jede Minute eine leere Nachricht.
+    Seen,
+}
+
+/// So lange tragen andere einen Stand hoechstens weiter; dann ist er ueberholt.
+pub const LIVE_TTL_MS: u64 = 3_600_000;
 
 /// Sensorwerte, 14 B.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -180,6 +209,8 @@ pub enum Content {
     Invite(Vec<u8>),
     /// Inhalt mit Zusatz (PROTOKOLL.md 5.17)
     With(With),
+    /// Standort fuer eine Weile
+    Live { id: u16, state: Live },
     /// Art, die erst eine neuere Version kennt: kommt an und wird quittiert, die
     /// App sagt, dass sie sie nicht anzeigen kann.
     Unknown(u8),
@@ -238,6 +269,7 @@ impl Content {
             Content::Reaction { .. } => ty::REACTION,
             Content::Invite(_) => ty::INVITE,
             Content::With(_) => ty::WITH,
+            Content::Live { .. } => ty::LIVE,
             Content::Unknown(t) => *t,
         }
     }
@@ -346,6 +378,21 @@ impl Content {
                     v.extend_from_slice(&c.encode());
                 }
             }
+            Content::Live { id, state } => {
+                v.extend_from_slice(&id.to_be_bytes());
+                match state {
+                    Live::At { minute, left_s, lat_e7, lon_e7, acc } => {
+                        v.push(0);
+                        v.extend_from_slice(&minute.to_be_bytes()[1..]);
+                        v.extend_from_slice(&left_s.to_be_bytes());
+                        v.extend_from_slice(&lat_e7.to_be_bytes());
+                        v.extend_from_slice(&lon_e7.to_be_bytes());
+                        v.push(*acc);
+                    }
+                    Live::End => v.push(1),
+                    Live::Seen => v.push(2),
+                }
+            }
             Content::Unknown(_) => {}
         }
         v
@@ -402,6 +449,20 @@ impl Content {
                 let question = get_packed(&mut r)?;
                 let options = (0..n).map(|_| get_packed(&mut r)).collect::<Result<_>>()?;
                 Content::Poll { id, question, options }
+            }
+            ty::LIVE => {
+                let id = r.u16()?;
+                let state = match r.u8()? {
+                    0 => {
+                        let (minute, left_s) = (r.u24()?, r.u16()?);
+                        let p = Position { lat_e7: r.i32()?, lon_e7: r.i32()?, acc: r.u8()?, age_s: 0 }.checked()?;
+                        Live::At { minute, left_s, lat_e7: p.lat_e7, lon_e7: p.lon_e7, acc: p.acc }
+                    }
+                    1 => Live::End,
+                    2 => Live::Seen,
+                    _ => return Err(Error::Invalid("standort")),
+                };
+                Content::Live { id, state }
             }
             ty::VOTE => Content::Vote { id: r.u16()?, choice: r.u8()? },
             ty::SENSOR => Content::Sensor(Sensor {
@@ -526,6 +587,11 @@ mod tests {
         assert_eq!(rt(Content::Vote { id: 7, choice: 2 }), 1 + 3);
         assert_eq!(rt(Content::Reaction { reference: 0xbeef, code: 1 }), 1 + 3);
         assert_eq!(rt(Content::Sensor(Sensor::default())), 1 + 14);
+        let at = Live::At { minute: 1_000_000, left_s: 3_600, lat_e7: 498_731_000, lon_e7: -86_521_000, acc: 40 };
+        assert_eq!(rt(Content::Live { id: 0xbeef, state: at }), 1 + 17);
+        assert_eq!(rt(Content::Live { id: 1, state: Live::End }), 1 + 3);
+        assert_eq!(rt(Content::Live { id: 1, state: Live::Seen }), 1 + 3);
+        assert!(Content::decode(&[ty::LIVE, 0, 1, 9]).is_err());
         let ben = crate::identity::Identity::from_secret([5; 32]).public();
         let n = rt(Content::Contact { key: ben, logo: Logo::new(8, 0xb31).unwrap(), name: "ben".into(), flags: 1 });
         assert_eq!(n, 1 + 32 + 2 + 2 + 1 + 3);

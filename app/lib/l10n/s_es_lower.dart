@@ -1490,4 +1490,40 @@ class SEsLower implements S {
   List<String> get findPlaceKinds => const ['ciudad', 'ciudad', 'pueblo', 'barrio', 'lago'];
   @override
   List<String> get findWords => const ['clínica,urgencias', 'tren,metro', 'comisaría', 'fuego', 'medicinas,medicamentos', 'agua,fuente', 'cabaña', 'montaña,pico', 'acampada', 'tranvía', 'tienda,mercado,compras,comida', 'wc,aseo,servicio,lavabo', 'gasolina,diésel', 'colegio,universidad', 'doctor,consulta', 'pan', 'dinero,efectivo,banco', 'autobús,bus', 'electricidad'];
+
+  // standort fuer eine weile teilen
+  @override
+  String get liveTitle => 'ubicación en vivo';
+  @override
+  String get liveOver => 'ubicación terminada';
+  @override
+  String get liveSend => 'enviar ubicación';
+  @override
+  String get liveOnce => 'solo una vez, ahora';
+  @override
+  String get liveFor => 'o compartir durante';
+  @override
+  String liveHours(int h) => '$h h';
+  @override
+  String liveAbout(String who, String t) => '$who ve en el mapa dónde estás. termina solo a las $t, o antes con «terminar». gasta algo más de batería.';
+  @override
+  String liveAboutGroup(String who, String t) => 'todos en $who ven en el mapa dónde estás. termina solo a las $t, o antes con «terminar». gasta algo más de batería.';
+  @override
+  String get liveHidden => 'no puedes compartir de forma continua mientras eres invisible.';
+  @override
+  String get liveShare => 'compartir';
+  @override
+  String get liveStop => 'terminar';
+  @override
+  String liveLeft(String t) => 'quedan $t';
+  @override
+  String liveUntil(String t) => 'hasta las $t';
+  @override
+  String liveLast(String ago) => 'último envío: $ago';
+  @override
+  String liveTo(String who) => 'en vivo a $who';
+  @override
+  String liveEnded(String t) => 'terminó a las $t';
+  @override
+  String liveSilent(String who) => 'aún sin respuesta. si $who tiene una versión antigua, no llegarán nuevas posiciones.';
 }

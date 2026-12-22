@@ -1488,4 +1488,40 @@ class SDe implements S {
   List<String> get findPlaceKinds => const ['Stadt', 'Stadt', 'Dorf', 'Ortsteil', 'Gewässer'];
   @override
   List<String> get findWords => const ['Klinik,Spital,Notaufnahme,Hospital', 'Zug,Bahn,U-Bahn,S-Bahn', 'Polizeirevier,Wache', 'Brandwache', 'Medikamente,Medizin', 'Wasser,Brunnen', 'Hütte,Unterstand,Biwak', 'Gipfel,Berg', 'Camping,Zeltplatz', 'Tram,Haltestelle', 'Laden,Einkaufen,Lebensmittel,Markt', 'WC,Klo', 'Benzin,Diesel,Tanken', 'Universität,Uni', 'Arzt,Doktor,Praxis', 'Bäcker,Brot', 'Bank,Bankomat,Geld', 'Bus,Haltestelle', 'Strom,Laden Auto,E-Auto'];
+
+  // standort fuer eine weile teilen
+  @override
+  String get liveTitle => 'Standort läuft';
+  @override
+  String get liveOver => 'Standort beendet';
+  @override
+  String get liveSend => 'Standort senden';
+  @override
+  String get liveOnce => 'Nur einmal, jetzt';
+  @override
+  String get liveFor => 'Oder laufend teilen für';
+  @override
+  String liveHours(int h) => '$h Std';
+  @override
+  String liveAbout(String who, String t) => '$who sieht auf der Karte, wo du bist. Endet von selbst um $t, vorher jederzeit mit „beenden“. Braucht etwas mehr Akku.';
+  @override
+  String liveAboutGroup(String who, String t) => 'Alle in $who sehen auf der Karte, wo du bist. Endet von selbst um $t, vorher jederzeit mit „beenden“. Braucht etwas mehr Akku.';
+  @override
+  String get liveHidden => 'Laufend teilen geht nicht, solange du unsichtbar bist.';
+  @override
+  String get liveShare => 'Teilen';
+  @override
+  String get liveStop => 'beenden';
+  @override
+  String liveLeft(String t) => 'Noch $t';
+  @override
+  String liveUntil(String t) => 'bis $t';
+  @override
+  String liveLast(String ago) => 'Zuletzt gesendet: $ago';
+  @override
+  String liveTo(String who) => 'Live an $who';
+  @override
+  String liveEnded(String t) => 'Beendet um $t';
+  @override
+  String liveSilent(String who) => 'Noch keine Antwort. Läuft bei $who eine ältere Version, kommen keine neuen Positionen an.';
 }

@@ -69,6 +69,9 @@ pub mod kind {
     pub const ADMIN: u8 = 4;
     /// Mitglied entfernt, mit neuem Schluessel fuer die anderen.
     pub const REMOVE: u8 = 5;
+    /// Neuer Stand eines geteilten Standorts: ohne Nummer, also weder im Verlauf
+    /// noch nachgereicht. Aeltere Versionen uebergehen ihn.
+    pub const LIVE: u8 = 6;
 }
 
 fn blake(parts: &[&[u8]]) -> [u8; 32] {
@@ -375,11 +378,14 @@ pub struct Outgoing {
     pub ch: NodeId,
     pub body: Vec<u8>,
     pub prio: Prio,
+    /// so lange tragen es andere weiter (None: wie eine Nachricht)
+    pub ttl_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GroupEvent {
     /// Neuer Chat-Eintrag (auch nachgereicht; `time_s` ist die Absendezeit).
+    /// `seq` 0: neuer Stand eines geteilten Standorts.
     Message {
         group: GroupId,
         from: PublicId,
@@ -613,6 +619,11 @@ impl GroupBook {
         self.post(id, kind::CHAT, data, prio, now)
     }
 
+    /// Neuer Stand eines geteilten Standorts ([`kind::LIVE`]).
+    pub fn send_live(&mut self, id: &GroupId, data: &[u8], prio: Prio, now: u64) -> Result<()> {
+        self.post(id, kind::LIVE, data, prio, now).map(|_| ())
+    }
+
     /// Austreten: "ausgetreten" an alle, dann ist die Gruppe hier weg.
     pub fn leave(&mut self, id: &GroupId, now: u64) -> Result<()> {
         if let Some(g) = self.groups.get_mut(id).filter(|g| g.hold.is_some()) {
@@ -745,7 +756,7 @@ impl GroupBook {
         if g.member(&me).is_none() {
             return Err(Error::Invalid("kein mitglied"));
         }
-        let seq = if k == kind::STAND { 0 } else { g.next_seq };
+        let seq = if matches!(k, kind::STAND | kind::LIVE) { 0 } else { g.next_seq };
         if let Some(h) = g.hold.as_mut().filter(|_| seq > 0) {
             h.push(Held {
                 kind: k,
@@ -772,6 +783,7 @@ impl GroupBook {
             ch: channel(id, day_of(now)),
             body: rec,
             prio,
+            ttl_ms: (k == kind::LIVE).then_some(crate::content::LIVE_TTL_MS),
         });
         Ok(seq)
     }
@@ -828,6 +840,7 @@ impl GroupBook {
                         ch,
                         body: h.record.clone(),
                         prio,
+                        ttl_ms: None,
                     });
                 }
             }
@@ -886,6 +899,20 @@ impl GroupBook {
         }
         if rec.kind == kind::STAND {
             self.on_stand(id, &rec, now);
+            return;
+        }
+        if rec.kind == kind::LIVE {
+            // nur von Mitgliedern; die App nimmt nur, was neuer ist als ihr Stand
+            if self.groups[id].member(&rec.sender).is_some() {
+                self.events.push(GroupEvent::Message {
+                    group: *id,
+                    from: rec.sender,
+                    seq: 0,
+                    time_s: rec.time_s,
+                    data: rec.data,
+                    hops,
+                });
+            }
             return;
         }
         if rec.seq == 0 {

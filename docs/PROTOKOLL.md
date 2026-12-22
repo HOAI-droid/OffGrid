@@ -351,7 +351,8 @@ Aufschlag etwa 134 B je Eintrag plus 10 B Kopf. Jeder Eintrag ist signiert: Ein 
 Einträge anderer weitergeben (Nachholen), aber keine fälschen.
 
 **Arten:** 0 Text/Inhalt (wie 5., `daten` = Inhalt), 1 Beitritt (Name, Logo), 2 Austritt,
-3 Stand, 4 Admin (Ziel 32), 5 Entfernen (Ziel 32 | neue Epoche | n | n × (Kennung 4 | versiegelt 48)).
+3 Stand, 4 Admin (Ziel 32), 5 Entfernen (Ziel 32 | neue Epoche | n | n × (Kennung 4 | versiegelt 48)),
+6 neuer Stand eines geteilten Standorts (5.18; Nummer 0, wird weder aufgehoben noch nachgereicht).
 
 **Laufende Nummer.** Jeder Absender zählt seine Einträge 1, 2, 3 … (Stand hat Nummer 0).
 Lücken sind damit sichtbar.
@@ -561,7 +562,8 @@ Erstes Byte: **Inhaltstyp**. Danach folgt das feste Format des Typs. Die Größe
 | 0x0F | REAKTION | 3 | Ref 2 B + Sticker/Status 1 B |
 | 0x10 | EINLADUNG | ~110 + 34/Mitglied | Einladung in eine Gruppe, siehe 4.3 |
 | 0x11 | HÜLLE | 2–43 + Inhalt | Antwort auf eine Nachricht, löscht sich nach, siehe 5.17 |
-| 0x12–0x7F | — | — | reserviert (Standard) |
+| 0x12 | STANDORT LÄUFT | 3–17 | Standort für eine Weile teilen, siehe 5.18 |
+| 0x13–0x7F | — | — | reserviert (Standard) |
 | 0x80–0xFF | — | — | experimentell / Erweiterungen |
 
 ### 5.2 Notfallbausteine (STATUS, umgesetzt)
@@ -692,6 +694,34 @@ rahmen n B   codec2-rahmen hintereinander, 8 kHz mono
 
 **Löschen** einer einzelnen Nachricht wirkt nur auf dem eigenen Handy. Eine eigene, die noch nicht angekommen
 ist, wird nicht weiter gesendet (`Node::cancel`); Kopien bei anderen Handys laufen ab.
+
+### 5.18 Standort für eine Weile teilen (umgesetzt: `Content::Live`, `app/lib/backend/live_share.dart`)
+
+    0x12 | id u16 | 0 | ende u24 | vorher u16 | lat i32 | lon i32 | genauigkeit u8     neuester Stand (18 B)
+    0x12 | id u16 | 1                                                                 beendet
+    0x12 | id u16 | 2                                                                 verstanden (nur 1:1)
+
+`ende` zählt Minuten wie beim Treffpunkt, `vorher` sagt, wie viele Sekunden vor dem Ende gemessen wurde. So kennt
+jeder das Alter der Position, auch wenn sie lange unterwegs war. Dauer: 15 min, 1, 4 oder 8 h.
+
+- **Nur der neueste Stand:** Im Chat steht eine Karte, neue Stände ersetzen den alten, ältere werden verworfen. Nach dem
+  Ende löschen beide Seiten auch die letzte Position. Einen Weg speichert niemand.
+- **Takt:** höchstens ein Stand je Minute und erst ab 20 m Bewegung (bei ungenauem GPS mehr). Wer steht, misst alle
+  10 min neu und sendet das; ohne Empfang geht nichts hinaus, und das Alter steigt sichtbar.
+- **LoRa:** Stände gehen mit Vorrang 3 (Hintergrund) hinaus, die nehmen LoRa-Module nicht mit. Nur einer alle 5 min hat
+  Vorrang 2 und geht auch über LoRa. Das gilt für jedes Modul unterwegs, nicht nur für das eigene.
+- **Kurzlebig:** Andere tragen einen Stand höchstens 1 h weiter; im 1:1-Chat zieht der Absender den vorigen zurück.
+- **Ältere Versionen** zeigen 0x12 als „[inhalt]“. Damit sie nicht jede Minute eine leere Nachricht bekommen, folgt
+  im 1:1-Chat nach dem Anfang erst dann ein weiterer Stand, wenn „verstanden“ kam. Bleibt die Antwort 2 min nach der
+  Quittung aus, sagt die App das. In Gruppen haben nur Anfang und Ende eine Nummer, die Stände
+  dazwischen (Eintrag 6) übergehen ältere Versionen.
+- **Ende:** von selbst zur genannten Zeit (auch wenn die Ende-Nachricht nie ankommt), mit „beenden“, beim Wechsel auf
+  „unsichtbar“, beim Blockieren und beim Löschen von Karte, Chat oder Kontakt. Ein neues Teilen im selben Chat löst das alte ab.
+- **Hintergrund:** iPhone mit Hintergrundart `location` (die Anzeige oben am Bildschirm sagt es), Android mit einem
+  Vordergrunddienst der Art `location`. Wird die App weggewischt, kommen keine neuen Stände; beim nächsten Öffnen geht es
+  weiter, solange die Zeit nicht um ist. Aus einer Sicherung auf einem anderen Handy läuft es nie weiter.
+- **Grenze:** Der erste Stand in einer Gruppe ist ein gewöhnlicher Eintrag und liegt bis zu 7 Tage verschlüsselt bei den
+  Mitgliedern (4.3). Wer den Standort sieht, kann ihn abfotografieren.
 
 ### 5.x Fragmente (umgesetzt in `og-core/src/mesh.rs`)
 

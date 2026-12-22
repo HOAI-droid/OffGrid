@@ -851,7 +851,7 @@ fn channel_reaches_all_listeners_through_strangers() {
     let body = b"verschluesselt, nur fuer die gruppe".to_vec();
     let now = s.now;
     let id = s.nodes[0]
-        .send_channel(ch, &body, Prio::MESSAGE, now)
+        .send_channel(ch, &body, Prio::MESSAGE, None, now)
         .unwrap();
     s.pump(0);
     s.run(20_000);
@@ -885,7 +885,7 @@ fn channel_big_message_is_reassembled_and_carried_later() {
     let body: Vec<u8> = (0..1500u32).map(|i| (i * 7) as u8).collect();
     let now = s.now;
     s.nodes[0]
-        .send_channel(ch, &body, Prio::BACKGROUND, now)
+        .send_channel(ch, &body, Prio::BACKGROUND, None, now)
         .unwrap();
     s.pump(0);
     s.run(5_000);

@@ -9,7 +9,9 @@ import 'phrases.dart';
 
 /// [invite]: Einladung in eine Gruppe (Name in [Attach.text], Mitglieder in
 /// [Attach.num], Gruppen-ID in [Attach.key], Einladung in [Attach.data]).
-enum AttachKind { phrases, position, meet, poll, vote, sensor, image, voice, sos, safe, seek, other, invite }
+/// [live]: Standort fuer eine Weile ([Attach.num] ID, [Attach.choice] 0 laeuft,
+/// 1 beendet, 2 verstanden, [Attach.timeS] Ende, siehe [LiveShares]).
+enum AttachKind { phrases, position, meet, poll, vote, sensor, image, voice, sos, safe, seek, other, invite, live }
 
 class Attach {
   const Attach(
@@ -88,7 +90,13 @@ class Attach {
   factory Attach.vote(int id, int choice) => Attach(AttachKind.vote, num: id, choice: choice);
 
   bool get hasPosition =>
-      kind == AttachKind.position || kind == AttachKind.meet || kind == AttachKind.sos || (kind == AttachKind.safe && accM > 0);
+      kind == AttachKind.position || kind == AttachKind.meet || kind == AttachKind.sos || (kind == AttachKind.live && choice == 0) || (kind == AttachKind.safe && accM > 0);
+
+  /// Geteilter Standort: Zeit der Messung ([nums]: Sekunden vor dem Ende).
+  DateTime get liveAt => DateTime.fromMillisecondsSinceEpoch((timeS - (nums.firstOrNull ?? 0)) * 1000);
+
+  Attach withMode(int m) =>
+      Attach(kind, num: num, choice: choice, lat: lat, lon: lon, accM: accM, timeS: timeS, nums: nums, mode: m);
 
   DateTime get time => DateTime.fromMillisecondsSinceEpoch(timeS * 1000);
 
@@ -117,6 +125,7 @@ class Attach {
         AttachKind.seek => '[${tr.seekTag}] $text',
         AttachKind.other => tr.sumContent,
         AttachKind.invite => '[${tr.groupTag}] $text',
+        AttachKind.live => '[${choice == 0 ? tr.liveTitle : tr.liveOver}]',
       };
 
   Map<String, Object?> toJson() => {

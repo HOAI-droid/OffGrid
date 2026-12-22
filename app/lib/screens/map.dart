@@ -27,10 +27,25 @@ const meetKeep = Duration(hours: 3);
 List<MapMarker> markersOf(ChatStore s) {
   final out = <MapMarker>[];
   final now = s.clock();
+  // geteilte Standorte: die neueste Position mit ihrem Alter
+  final hide = {for (final c in s.backend.contacts) if (c.blocked) c.key};
+  final live = <int>{};
+  for (final (p, m) in s.live.running(mine: false)) {
+    if (hide.contains(m.from)) continue;
+    if (p > 0) live.add(p);
+    final a = m.attach!;
+    out.add(MapMarker(
+        lat: a.lat,
+        lon: a.lon,
+        kind: MarkerKind.contact,
+        label: p > 0 ? s.backend.contacts[p].name : s.memberName(p, m.from),
+        sub: liveAge(a.liveAt, now),
+        id: 'live${a.num}:${p > 0 ? p : m.from}'));
+  }
   for (final c in s.backend.contacts.skip(1)) {
     final msgs = s.of(c.index);
     final pos = msgs.lastWhere((m) => !m.out && m.attach?.kind == AttachKind.position, orElse: () => _none);
-    if (!identical(pos, _none)) {
+    if (!identical(pos, _none) && !live.contains(c.index)) {
       final a = pos.attach!;
       out.add(MapMarker(lat: a.lat, lon: a.lon, kind: MarkerKind.contact, label: '${c.name} ${hhmm(pos.at)}', id: 'c${c.index}'));
     }
@@ -262,7 +277,9 @@ class _MapScreenState extends State<MapScreen> {
     // neuer Ort von aussen, waehrend die Karte schon offen ist
     if (s.mapFocus != null) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focus() : null);
     final markers = markersOf(s);
-    final sel = ctl.selected;
+    // ein geteilter Standort bewegt sich oder endet, waehrend er gewaehlt ist
+    final was = ctl.selected;
+    final sel = was == null || !was.id.startsWith('live') ? was : markers.where((m) => m.id == was.id).firstOrNull;
     final town = _town();
     Widget tap(String t, String sem, VoidCallback on, {double w = 34}) => Semantics(
           button: true,
@@ -291,6 +308,7 @@ class _MapScreenState extends State<MapScreen> {
             ]),
             sub: Text('${ctl.lat.abs().toStringAsFixed(4)} ${ogUpper(ctl.lat >= 0 ? tr.compass[0] : tr.compass[4])}  '
                 '${ctl.lon.abs().toStringAsFixed(4)} ${ogUpper(ctl.lon >= 0 ? tr.compass[2] : tr.compass[6])}')),
+        for (final (p, m) in s.live.running(mine: true)) _LiveBar(who: liveWho(s, p), m: m, store: s),
         Expanded(
           child: Stack(children: [
             Positioned.fill(
@@ -413,6 +431,31 @@ class _MapScreenState extends State<MapScreen> {
   }
 }
 
+/// Balken ueber der Karte, solange ich meinen Standort teile.
+class _LiveBar extends StatelessWidget {
+  const _LiveBar({required this.who, required this.m, required this.store});
+  final String who;
+  final Msg m;
+  final ChatStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    return Container(
+      padding: const EdgeInsets.only(left: 16, right: 16),
+      decoration: BoxDecoration(color: Og.panelActive, border: Border(bottom: BorderSide(color: a, width: 1.2))),
+      child: Row(children: [
+        Expanded(
+          child: Text('[*] ${tr.liveTo(who)} · ${liveSpan(m.attach!.time.difference(store.clock()))}',
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: ogStyle(13, a)),
+        ),
+        const SizedBox(width: 8),
+        IntrinsicWidth(child: LiveStop(color: Og.text, onTap: () => store.live.end(m))),
+      ]),
+    );
+  }
+}
+
 /// Wort in der Kopfzeile: `[suchen]`.
 class _HeadWord extends StatelessWidget {
   const _HeadWord(this.text, this.color, this.onTap);
@@ -509,12 +552,14 @@ class _Info extends StatelessWidget {
     };
     final title = switch (m.kind) {
       MarkerKind.me => tr.you,
-      MarkerKind.contact => m.label,
+      MarkerKind.contact => m.sub.isEmpty ? m.label : '${m.label} · ${m.sub}',
       MarkerKind.meet => '(+) ${m.label} · ${m.sub}',
       MarkerKind.sos => '!! SOS ${m.sub}',
       MarkerKind.point => '${m.symbol} ${m.label}',
     };
     final peer = switch (m.kind) {
+      // `live77:1`, bei Gruppen steht dort der Schluessel
+      MarkerKind.contact when m.id.startsWith('live') => int.tryParse(m.id.split(':').last),
       MarkerKind.contact => int.tryParse(m.id.substring(1)),
       MarkerKind.meet => int.tryParse(m.id.substring(1).split(':').first),
       _ => null,

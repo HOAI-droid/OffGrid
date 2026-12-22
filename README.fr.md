@@ -184,6 +184,8 @@ Vrais écrans de l'app (générés automatiquement par les tests ; l'app était 
   Les cartes chargées passent aux téléphones proches par wifi ou point d'accès (pas par Bluetooth : trop grandes)
 - ✅ **Recherche sur la carte sans réseau :** lieux, rues et points comme « pharmacie » dans les cartes téléchargées ; « à proximité »
   liste hôpital, pharmacie, eau potable, toilettes et plus avec la distance. Un résultat s'envoie à un contact d'un geste
+- ✅ **Partager sa position un moment :** de 15 min à 8 h avec un contact ou un groupe, même téléphone en poche.
+  Les autres ne voient que la dernière position sur la carte, jamais un trajet. S'arrête tout seul ou d'un geste
 - ✅ **Wifi de téléphone à téléphone :** sur le même wifi ou point d'accès, les téléphones se trouvent tout
   seuls (Bonjour), sinon on saisit l'adresse. Photos et voix y passent en une fraction de seconde ;
   Bluetooth et wifi fonctionnent en même temps

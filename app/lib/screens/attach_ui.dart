@@ -236,6 +236,8 @@ class AttachBody extends StatelessWidget {
             (tr.onMap, a),
           ]),
         ));
+      case AttachKind.live:
+        return LiveCard(m: m, store: store, peer: peer);
       case AttachKind.phrases:
         return PhrasesView(x);
       case AttachKind.poll:
@@ -278,6 +280,124 @@ class AttachBody extends StatelessWidget {
         label: tr.onMapSem,
         child: InkWell(onTap: () => store.showOnMap(m.attach!.lat, m.attach!.lon), child: child),
       );
+}
+
+/// `59 min`, `1 h 20 min`.
+String liveSpan(Duration d) {
+  final m = (d.inSeconds / 60).ceil();
+  return m <= 60 ? '$m min' : m % 60 == 0 ? '${m ~/ 60} h' : '${m ~/ 60} h ${m % 60} min';
+}
+
+/// Alter einer geteilten Position: `jetzt`, `vor 3 min`.
+String liveAge(DateTime at, DateTime now) => at.isAfter(now) ? tr.now : inMinutes(at, now);
+
+/// Mit wem in diesem Chat geteilt wird.
+String liveWho(ChatStore s, int peer) => ChatStore.isGroup(peer) ? s.groupName(peer) : s.backend.contacts[peer].name;
+
+/// Standort, der eine Weile geteilt wird: eine Karte, die sich selbst aktuell haelt.
+class LiveCard extends StatelessWidget {
+  const LiveCard({super.key, required this.m, required this.store, required this.peer});
+  final Msg m;
+  final ChatStore store;
+  final int peer;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent, x = m.attach!, now = store.clock();
+    Text line(String t, [Color c = Og.text]) => Text(t, style: ogStyle(13, c, height: 1.27));
+    if (x.choice != 0 || !x.time.isAfter(now)) {
+      return OgCard(mark: '*', title: ogUpper(tr.liveOver), child: line(tr.liveEnded(hhmm(x.time)), Og.mid));
+    }
+    final left = liveSpan(x.time.difference(now)), age = liveAge(x.liveAt, now);
+    if (m.out) {
+      return OgCard(
+        mark: '*',
+        title: ogUpper(tr.liveTitle),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          line('${tr.liveLeft(left)} · ${tr.liveUntil(hhmm(x.time))}'),
+          line(tr.liveLast(age)),
+          if (store.live.unanswered(peer, m)) line(tr.liveSilent(liveWho(store, peer)), Og.amber),
+          LiveStop(color: Og.red, align: Alignment.topLeft, onTap: () => store.live.end(m)),
+        ]),
+      );
+    }
+    final far = distanceFrom(store, x.lat, x.lon);
+    return Semantics(
+      button: true,
+      label: tr.onMapSem,
+      child: InkWell(
+        onTap: () => store.showOnMap(x.lat, x.lon),
+        child: OgCard(
+          mark: '*',
+          title: ogUpper(tr.liveTitle),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            line([if (far.isNotEmpty) far, age].join(' · ')),
+            line(tr.liveLeft(left)),
+            line(tr.onMap, a),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// `[beenden]`
+class LiveStop extends StatelessWidget {
+  const LiveStop({super.key, required this.color, required this.onTap, this.align = Alignment.centerLeft});
+  final Alignment align;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            alignment: align,
+            child: Text('[${tr.liveStop}]', style: ogStyle(13, color)),
+          ),
+        ),
+      );
+}
+
+/// Standort senden: einmal (0) oder laufend fuer so viele Minuten; null: abgebrochen.
+Future<int?> askLocation(BuildContext context, ChatStore s, int peer) {
+  var mins = 60;
+  final who = liveWho(s, peer), hidden = s.protect >= Protect.hidden;
+  return ogDialog<int>(
+    context,
+    tr.liveSend,
+    (context, set) {
+      final end = hhmm(s.clock().add(Duration(minutes: mins)));
+      return SizedBox(
+        width: 326,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          OgButton(tr.liveOnce, upper: false, onTap: () => Navigator.pop(context, 0)),
+          const SizedBox(height: 14),
+          if (hidden)
+            Text(tr.liveHidden, style: ogStyle(13, Og.mid))
+          else ...[
+            Text(tr.liveFor, style: ogStyle(13, Og.text)),
+            const SizedBox(height: 4),
+            Row(children: [
+              for (final (i, m) in liveChoices.indexed) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: OgButton(m < 60 ? '$m min' : tr.liveHours(m ~/ 60), upper: false, selected: mins == m, onTap: () => set(() => mins = m)),
+                ),
+              ],
+            ]),
+            const SizedBox(height: 10),
+            Text(ChatStore.isGroup(peer) ? tr.liveAboutGroup(who, end) : tr.liveAbout(who, end), style: ogStyle(12, Og.mid, height: 1.4)),
+            const SizedBox(height: 14),
+            OgButton(tr.liveShare, filled: true, onTap: () => Navigator.pop(context, mins)),
+          ],
+        ]),
+      );
+    },
+  );
 }
 
 /// Ein geschickter Ort aus der Kartensuche; antippen zeigt ihn auf der Karte.

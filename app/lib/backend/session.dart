@@ -309,6 +309,8 @@ class Session extends ChangeNotifier {
     unawaited(background.clearNotifications());
     _bgText = '#';
     _syncBg();
+    // laufender Standort: auch dessen Benachrichtigung darf nichts verraten
+    _store?.live.listen(again: true);
     notifyListeners();
   }
 
@@ -325,6 +327,7 @@ class Session extends ChangeNotifier {
     await kv.write('calc', '');
     _bgText = '#';
     _syncBg();
+    _store?.live.listen(again: true);
     notifyListeners();
     return true;
   }
@@ -355,6 +358,9 @@ class Session extends ChangeNotifier {
       ..battery = (() async => (await device.sensors()).battery)
       ..onAnimate = ((on) => OgClock.instance.paused = !on)
       ..onNotify = _notify;
+    st.live.track = () => device
+        .track(title: calc ? tr.calcTitle : 'OffGrid', text: calc ? '' : tr.liveTitle)
+        .map((f) => (lat: f.lat, lon: f.lon, acc: f.accM));
     await st.load();
     _store = st;
     unawaited(background.allowNotifications());

@@ -45,6 +45,10 @@ abstract class Device {
   /// Aktuelle Position, `null` ohne Erlaubnis oder ohne Fix.
   Future<Fix?> locate();
 
+  /// Laufende Positionen, auch mit dem Handy in der Tasche (Standort fuer eine
+  /// Weile teilen). [title] und [text]: Benachrichtigung, die Android dafuer verlangt.
+  Stream<Fix> track({required String title, required String text}) => const Stream.empty();
+
   /// Foto aus Kamera oder Galerie, verkleinert auf [size], als RGBA.
   Future<Rgba?> pickPhoto({required bool camera, int size = 640});
 
@@ -125,6 +129,33 @@ class PluginDevice extends Device {
       final last = await Geolocator.getLastKnownPosition();
       return last == null ? null : Fix(last.latitude, last.longitude, last.accuracy);
     }
+  }
+
+  @override
+  Stream<Fix> track({required String title, required String text}) {
+    // ein paar Meter Bewegung, bevor das Handy uns weckt: spart Akku
+    const acc = LocationAccuracy.high, metres = 15;
+    final LocationSettings set;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+      set = AppleSettings(
+          accuracy: acc,
+          distanceFilter: metres,
+          activityType: ActivityType.otherNavigation,
+          // sonst hielte das iPhone nach einer Pause an und finge nicht wieder an
+          pauseLocationUpdatesAutomatically: false,
+          showBackgroundLocationIndicator: true,
+          allowBackgroundLocationUpdates: true);
+    } else if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      set = AndroidSettings(
+          accuracy: acc,
+          distanceFilter: metres,
+          intervalDuration: const Duration(seconds: 30),
+          foregroundNotificationConfig: ForegroundNotificationConfig(
+              notificationTitle: title, notificationText: text, notificationChannelName: 'OffGrid', enableWakeLock: true, setOngoing: true));
+    } else {
+      set = const LocationSettings(accuracy: acc, distanceFilter: metres);
+    }
+    return Geolocator.getPositionStream(locationSettings: set).map((p) => Fix(p.latitude, p.longitude, p.accuracy));
   }
 
   @override
@@ -273,6 +304,16 @@ class FakeDevice extends Device {
 
   @override
   Future<Fix?> locate() async => fix;
+
+  /// Laufende Positionen fuer Tests einspeisen; [tracked]: Text der Benachrichtigung.
+  final fixes = StreamController<Fix>.broadcast();
+  String? tracked;
+
+  @override
+  Stream<Fix> track({required String title, required String text}) {
+    tracked = '$title|$text';
+    return fixes.stream;
+  }
 
   @override
   Future<Rgba?> pickPhoto({required bool camera, int size = 640}) async => photo ?? testPhoto();

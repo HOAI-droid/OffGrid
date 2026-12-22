@@ -14,6 +14,8 @@ export 'attach.dart';
 export 'phrases.dart';
 import '../l10n/strings.dart';
 
+part 'live_share.dart';
+
 /// Ein Kontakt. Index 0 in [Backend.contacts] bin ich selbst.
 class Contact {
   const Contact({
@@ -774,7 +776,9 @@ class Msg {
   int msgId;
   final int hops, bytes;
   final int? sticker;
-  final Attach? attach;
+
+  /// Aendert sich nur beim geteilten Standort ([LiveShares]).
+  Attach? attach;
 
   /// Antwort auf ..., loescht sich nach ...
   Extra wrap;
@@ -883,6 +887,8 @@ class ChatSet {
 
   void bury(Msg m) {
     dead.add('${m.msgId}:${m.from}');
+    // es kommen noch Staende nach
+    if (m.attach case final a? when a.kind == AttachKind.live) dead.add('live${a.num}:${m.from}');
     if (dead.length > deadMax) dead.removeRange(0, dead.length - deadMax);
   }
 
@@ -933,6 +939,9 @@ class ChatStore extends ChangeNotifier {
   final KeyValueStore? store;
   final DateTime Function() clock;
   Timer? _timer, _save;
+
+  /// Standort fuer eine Weile teilen.
+  late final live = LiveShares(this);
   final chats = <int, List<Msg>>{};
   final typing = <int>{};
   int? open;
@@ -1070,6 +1079,7 @@ class ChatStore extends ChangeNotifier {
     }
     if (bad) await putAside(st, 'chats', raw!);
     _purge();
+    await live.load();
     if (_legacy) await flush();
     notifyListeners();
   }
@@ -1215,6 +1225,9 @@ class ChatStore extends ChangeNotifier {
     if (ok) _legacy = false;
   }
 
+  /// Nur die Anzeige: nichts zu senden, nichts zu speichern.
+  void _show() => notifyListeners();
+
   void _changed() {
     notifyListeners();
     // eine Eingabe (senden, Modus ...) soll sofort raus, nicht erst beim naechsten Takt
@@ -1281,7 +1294,7 @@ class ChatStore extends ChangeNotifier {
 
   /// Nicht angekommene Nachricht nochmal senden (neue Nachricht, die alte verschwindet).
   void resend(int peer, Msg m) {
-    if (!m.out || m.receipt != Receipt.failed) return;
+    if (!m.out || m.receipt != Receipt.failed || m.attach?.kind == AttachKind.live) return;
     final l = of(peer);
     final i = l.indexOf(m);
     if (i < 0) return;
@@ -1314,6 +1327,7 @@ class ChatStore extends ChangeNotifier {
   /// Eine Nachricht auf diesem Handy loeschen. Eine eigene, die noch nicht
   /// ankam, wird auch nicht weiter gesendet.
   void deleteMsg(int peer, Msg m) {
+    live.forget([m]);
     if (m.out && !isGroup(peer) && (m.receipt == Receipt.waiting || m.receipt == Receipt.inMesh)) backend.cancel(m.msgId);
     if (!of(peer).remove(m)) return;
     if (!m.out) {
@@ -1388,6 +1402,8 @@ class ChatStore extends ChangeNotifier {
   int? _purgeAt;
 
   void _startClock(Msg m) {
+    // geteilter Standort: erst, wenn er zu Ende ist
+    if (m.attach case final a? when a.kind == AttachKind.live && a.choice == 0) return;
     m.startClock(clock());
     if (m.until > 0 && m.until < (_purgeAt ?? 1 << 52)) _purgeAt = m.until;
   }
@@ -1778,6 +1794,8 @@ class ChatStore extends ChangeNotifier {
   int get protect => backend.protect;
 
   void setProtect(int mode) {
+    // unsichtbar: sofort nichts mehr teilen
+    if (mode >= Protect.hidden) live.endAll();
     backend.setProtect(mode);
     _changed();
   }
@@ -1914,6 +1932,7 @@ class ChatStore extends ChangeNotifier {
 
   /// Verlauf mit einem Kontakt auf diesem Handy loeschen.
   void clearChat(int peer) {
+    live.forget(of(peer));
     chats.remove(peer);
     _changed();
   }
@@ -1924,6 +1943,7 @@ class ChatStore extends ChangeNotifier {
     final c = backend.contacts;
     if (peer <= 0 || peer >= c.length) return;
     final key = c[peer].key;
+    live.forget(of(peer));
     if (_sets.remove(_idOf(peer)) != null) _saveSets();
     backend.removeContact(peer);
     // die folgenden Kontakte sind einen Platz aufgerueckt
@@ -1966,6 +1986,7 @@ class ChatStore extends ChangeNotifier {
 
   /// Blockieren oder wieder zulassen: Kontakt und Verlauf bleiben.
   void setBlocked(int peer, bool on) {
+    if (on) live.forget(of(peer));
     backend.setBlocked(peer, on);
     if (on) typing.remove(peer);
     _changed();
@@ -2126,6 +2147,7 @@ class ChatStore extends ChangeNotifier {
   void leaveGroup(int peer) {
     final id = _group(peer);
     if (id == null) return;
+    live.forget(of(peer));
     try {
       if (groupOf(peer) != null) backend.groupLeave(id);
     } catch (e) {
@@ -2217,6 +2239,11 @@ class ChatStore extends ChangeNotifier {
     if (groupOf(p) == null) _refreshGroups();
     final l = of(p);
     final v = e.attach;
+    if (v?.kind == AttachKind.live) {
+      final m = live.got(p, e);
+      if (m != null && open == p) _readAll(p);
+      return m == null || _blocked().contains(e.from) ? null : m;
+    }
     if (v?.kind == AttachKind.vote) {
       for (final m in l.reversed) {
         if (m.attach?.kind == AttachKind.poll && m.attach!.num == v!.num && v.choice < m.attach!.options.length) {
@@ -2392,6 +2419,7 @@ class ChatStore extends ChangeNotifier {
 
     at(backend.nextDue());
     at(buried?.next);
+    at(live.next);
     if (_purgeAt case final t?) at(DateTime.fromMillisecondsSinceEpoch(t));
     final last = _sosLast;
     if (buried == null && last != null && sosActive) at(last.add(sosRepeat));
@@ -2464,6 +2492,7 @@ class ChatStore extends ChangeNotifier {
   }
 
   void _tick(int ms) {
+    live.tick();
     final b = buried;
     if (b != null && !clock().isBefore(b.next)) _buriedSend();
     final last = _sosLast;
@@ -2486,6 +2515,7 @@ class ChatStore extends ChangeNotifier {
           groupsChanged = true;
         case EvKind.groupRemoved:
           groupsChanged = true;
+          live.forget(of(groupPeer(e.group)));
           removedBy[groupPeer(e.group)] = e.from;
         case EvKind.message when e.attach?.kind == AttachKind.vote:
           typing.remove(e.peer);
@@ -2496,6 +2526,12 @@ class ChatStore extends ChangeNotifier {
               break;
             }
           }
+        case EvKind.message when e.attach?.kind == AttachKind.live:
+          typing.remove(e.peer);
+          final m = live.got(e.peer, e);
+          if (m == null) break;
+          fresh.add((e.peer, m));
+          if (open == e.peer) _readAll(e.peer);
         case EvKind.message when _twice(e.peer, e):
           break;
         case EvKind.sos:
@@ -2568,6 +2604,7 @@ class ChatStore extends ChangeNotifier {
   void dispose() {
     _timer?.cancel();
     _save?.cancel();
+    live.dispose();
     if (backend.onWake == wake) backend.onWake = null;
     super.dispose();
   }
