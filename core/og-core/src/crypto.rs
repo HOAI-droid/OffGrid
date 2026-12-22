@@ -1,7 +1,8 @@
 //! Ende-zu-Ende-Verschluesselung (PROTOKOLL.md, Abschnitt 4).
 //!
 //! * Schluessel pro Kontaktpaar: `X25519(mein_privat, dein_oeffentlich)`
-//! * Tagesschluessel: `BLAKE2s(gemeinsam || "og/1" || tag)` – alte Tage werden vergessen
+//! * Tagesschluessel: `BLAKE2s(gemeinsam || "og/1" || tag)`; keine Vorwaertssicherheit, er laesst
+//!   sich aus den dauerhaften Schluesseln jederzeit neu berechnen
 //! * Nonce: `nachrichten-id (4) || tag (2) || richtung (1) || 0 (5)` – wird **nicht** gesendet
 //! * Verschluesselt: `absender-hinweis (2) || ChaCha20-Poly1305(inhalt) (n + 16)`
 //!
@@ -91,7 +92,8 @@ pub fn seal(
 }
 
 /// Versucht `data` zu entschluesseln. Probiert alle Kontakte, deren Hinweis passt,
-/// fuer heute und gestern (Laufzeit bis 24 h ueber Mitternacht).
+/// fuer heute, gestern (Laufzeit bis 24 h ueber Mitternacht) und morgen (die
+/// Uhr des Absenders geht vor).
 /// Liefert (Index des Kontakts, Klartext).
 pub fn open<'a, I>(
     me: &Identity,
@@ -110,7 +112,7 @@ where
     let (hint, ct) = data.split_at(HINT_LEN);
     let mine = me.public();
     for (i, peer) in contacts.into_iter().enumerate() {
-        for day in [today, today.wrapping_sub(1)] {
+        for day in [today, today.wrapping_sub(1), today.wrapping_add(1)] {
             if sender_hint(peer, day) != hint {
                 continue;
             }
@@ -247,9 +249,12 @@ mod tests {
     }
 
     #[test]
-    fn opens_message_from_yesterday_but_not_older() {
+    fn opens_message_from_yesterday_and_fast_clocks_but_not_older() {
         let (a, b, _) = ids();
         let s = seal(&a, &b.public(), 100, [7; 4], &[], b"x").unwrap();
+        // Uhr des Absenders geht vor: bei ihm ist schon morgen
+        assert!(open(&b, &[a.public()], 99, [7; 4], &[], &s).is_some());
+        assert!(open(&b, &[a.public()], 98, [7; 4], &[], &s).is_none());
         assert!(open(&b, &[a.public()], 101, [7; 4], &[], &s).is_some());
         assert!(open(&b, &[a.public()], 102, [7; 4], &[], &s).is_none());
     }

@@ -694,7 +694,7 @@ class SDe implements S {
   @override
   String get calcBtn => '[ Tarnung: Taschenrechner-Modus ]';
   @override
-  String get calcInfo => 'Die App sieht dann aus wie ein Taschenrechner (er rechnet wirklich) und funkt weiter. Zurück: Code eintippen und = drücken. Auch nach einem Neustart bleibt der Rechner, bis der Code kommt.';
+  String get calcInfo => 'Die App sieht dann aus wie ein Taschenrechner (er rechnet wirklich) und funkt weiter. Zurück: Code eintippen und = drücken. Auch nach einem Neustart bleibt der Rechner, bis der Code kommt. Mitteilungen über neue Nachrichten und Notrufe bleiben dann aus.';
   @override
   String get calcCodeHint => 'Code (4–8 Ziffern)';
   @override
@@ -871,7 +871,7 @@ class SDe implements S {
   @override
   String get netMobileToggle => 'Fotos und Sprache auch über Mobilfunk';
   @override
-  String get netInfo => 'Wenn das Handy Internet hat, gehen Nachrichten zusätzlich über öffentliche Relays – verschlüsselt, auch zu Kontakten weit weg. Das Relay sieht deine IP-Adresse, aber nicht, wer du bist oder was du schreibst. Ohne Internet läuft alles weiter über Funk.';
+  String get netInfo => 'Wenn das Handy Internet hat, gehen Nachrichten zusätzlich über öffentliche Relays – verschlüsselt, auch zu Kontakten weit weg. Was du schreibst, sieht das Relay nicht. Es sieht aber deine IP-Adresse, die ungefähre Gegend und kann erkennen, welche Geräte einander schreiben. Ohne Internet läuft alles weiter über Funk.';
   @override
   String get netProtectOff => 'Im Schutzmodus leise und unsichtbar bleibt das Internet aus.';
   @override

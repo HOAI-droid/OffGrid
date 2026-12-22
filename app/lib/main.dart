@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:og_ble/og_ble.dart';
 
 import 'ascii/theme.dart';
+import 'ascii/widgets.dart' show OgHoldButton;
 import 'backend/background.dart';
 import 'backend/device.dart';
 import 'backend/session.dart';
@@ -21,7 +22,7 @@ import 'screens/setup.dart';
 import 'screens/shell.dart';
 import 'src/rust/frb_generated.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
   // Im Browser: Bluetooth nur ueber die Geraeteauswahl (Web Bluetooth), kein
   // WLAN; Speicher im localStorage
@@ -35,15 +36,11 @@ Future<void> main() async {
       netLinks: _netLinks,
       device: PluginDevice(),
       background: PluginBackground());
-  try {
-    await RustLib.init();
+  // sofort zeichnen, dahinter laden: sonst bleibt der Bildschirm so lange leer
+  runApp(OffGridApp(session: session, load: () async {
+    if (!RustLib.instance.initialized) await RustLib.init();
     await session.init();
-  } catch (e) {
-    // ohne Funk-Kern keine App: lieber ehrlich anhalten als etwas vortaeuschen
-    runApp(StartFailed(error: '$e'));
-    return;
-  }
-  runApp(OffGridApp(session: session, setupDone: await session.setupDone));
+  }));
 }
 
 /// WLAN/Kabel, Mobilfunk oder nichts (fuer "Fotos nur im WLAN").
@@ -62,26 +59,27 @@ Stream<NetLink> _netLinks() async* {
   yield* c.onConnectivityChanged.map(kind);
 }
 
-/// Der Funk-Kern liess sich nicht starten.
+/// Kern oder Daten liessen sich nicht laden: lieber ehrlich anhalten als etwas
+/// vortaeuschen. [onWipe]: von vorn anfangen (wenn der eigene Schluessel fehlt).
 class StartFailed extends StatelessWidget {
-  const StartFailed({super.key, required this.error});
+  const StartFailed({super.key, required this.error, this.onWipe});
   final String error;
+  final VoidCallback? onWipe;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        debugShowCheckedModeBanner: false,
-        home: Scaffold(
-          backgroundColor: Og.bg,
-          body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(tr.startFailed, style: ogStyle(16, Og.red, bold: true, height: 1.4)),
-                const SizedBox(height: 12),
-                Text(error, style: ogStyle(11, Og.dim)),
-              ]),
-            ),
-          ),
+  Widget build(BuildContext context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr.startFailed, style: ogStyle(16, Og.red, bold: true, height: 1.4)),
+            const SizedBox(height: 12),
+            Text(error, style: ogStyle(11, Og.dim)),
+            if (onWipe != null) ...[
+              const SizedBox(height: 24),
+              OgHoldButton(tr.wipeBtn, onHold: onWipe!),
+              Text(tr.wipeInfo, style: ogMeta(Og.mid)),
+            ],
+          ]),
         ),
       );
 }
@@ -89,8 +87,11 @@ class StartFailed extends StatelessWidget {
 enum Stage { boot, setup, app }
 
 class OffGridApp extends StatefulWidget {
-  const OffGridApp({super.key, required this.session, this.stage = Stage.boot, this.settings, this.setupDone = false});
+  const OffGridApp({super.key, required this.session, this.load, this.stage = Stage.boot, this.settings, this.setupDone = false});
   final Session session;
+
+  /// Kern und Daten laden, waehrend schon etwas zu sehen ist (null: ist fertig).
+  final Future<void> Function()? load;
   final Stage stage;
   final OgSettings? settings;
   final bool setupDone;
@@ -102,16 +103,48 @@ class OffGridApp extends StatefulWidget {
 class _OffGridAppState extends State<OffGridApp> {
   late Stage stage = widget.stage;
   late final settings = widget.settings ?? OgSettings();
+  late bool _setupDone = widget.setupDone;
+  late bool _loaded = widget.load == null;
+  bool _loading = false;
+  Object? _error;
+  AppLifecycleListener? _life;
 
   @override
   void initState() {
     super.initState();
     OgClock.instance.start();
     widget.session.addListener(_onSession);
+    if (widget.load != null) {
+      // z. B. iPhone nach dem Einschalten noch nie entsperrt: der Schluessel ist
+      // erst danach lesbar, also beim Oeffnen noch einmal versuchen
+      _life = AppLifecycleListener(onResume: () {
+        if (_error != null) _load();
+      });
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    if (_loading) return;
+    _loading = true;
+    try {
+      // Sprache und Taschenrechner zuerst: davon haengt ab, was man sehen darf
+      if (!widget.session.prepared) await widget.session.prepare();
+      await widget.load!();
+      _setupDone = await widget.session.setupDone;
+      _error = null;
+      _loaded = true;
+    } catch (e, st) {
+      debugPrint('start: $e\n$st');
+      _error = e;
+    }
+    _loading = false;
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _life?.dispose();
     widget.session.removeListener(_onSession);
     super.dispose();
   }
@@ -120,7 +153,11 @@ class _OffGridAppState extends State<OffGridApp> {
   void _onSession() {
     if (!widget.session.wiped) return;
     widget.session.wiped = false;
-    setState(() => stage = Stage.setup);
+    setState(() {
+      _error = null;
+      _loaded = true;
+      stage = Stage.setup;
+    });
   }
 
   @override
@@ -130,8 +167,11 @@ class _OffGridAppState extends State<OffGridApp> {
       settings: settings,
       child: ListenableBuilder(
         listenable: Listenable.merge([settings, s]),
-        builder: (context, _) => MaterialApp(
-          title: s.calc ? tr.calcTitle : 'OffGrid',
+        builder: (context, _) {
+          // noch unbekannt, ob der Taschenrechner alles verdeckt: nichts verraten
+          final blank = !_loaded && _error == null && !s.prepared;
+          return MaterialApp(
+          title: blank ? '' : s.calc ? tr.calcTitle : 'OffGrid',
           debugShowCheckedModeBanner: false,
           // Texte der App: lib/l10n; hier nur fuer Systemtexte (Kopieren, Einfuegen ...)
           locale: Locale(tr.lang.name),
@@ -169,11 +209,17 @@ class _OffGridAppState extends State<OffGridApp> {
                 offstage: s.calc,
                 child: TickerMode(
                   enabled: !s.calc,
-                  child: switch (stage) {
+                  child: blank
+                      ? const SizedBox.expand()
+                      : _error != null && !s.busy
+                          ? StartFailed(error: '$_error', onWipe: _error is IdentityLost ? s.wipe : null)
+                          : switch (stage) {
               Stage.boot => BootScreen(
-                  engine: s.store.backend.engine,
-                  onEnter: () => setState(() => stage = widget.setupDone ? Stage.app : Stage.setup),
+                  engine: _loaded && s.ready ? s.store.backend.engine : null,
+                  onEnter: () => setState(() => stage = _setupDone ? Stage.app : Stage.setup),
                 ),
+              // waehrend des Schnell-Loeschens: nichts mehr zu sehen
+              _ when !s.ready => const SizedBox.expand(),
               Stage.setup => SetupScreen(
                   lang: s.lang,
                   onLang: s.setLanguage,
@@ -197,7 +243,8 @@ class _OffGridAppState extends State<OffGridApp> {
               if (s.calc) CalculatorScreen(onCode: s.tryUnlock),
             ]),
           ),
-        ),
+        );
+        },
       ),
     );
   }

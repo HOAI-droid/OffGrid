@@ -694,7 +694,7 @@ class SFr implements S {
   @override
   String get calcBtn => '[ camouflage : mode calculatrice ]';
   @override
-  String get calcInfo => 'L\'app ressemble alors à une calculatrice (qui calcule vraiment) et continue de relayer. Pour revenir : tape le code puis =. La calculatrice reste même après un redémarrage jusqu\'au code.';
+  String get calcInfo => 'L\'app ressemble alors à une calculatrice (qui calcule vraiment) et continue de relayer. Pour revenir : tape le code puis =. La calculatrice reste même après un redémarrage jusqu\'au code. Pendant ce temps, aucune notification de message ni d\'appel d\'urgence.';
   @override
   String get calcCodeHint => 'Code (4–8 chiffres)';
   @override
@@ -871,7 +871,7 @@ class SFr implements S {
   @override
   String get netMobileToggle => 'Photos et voix aussi via les données mobiles';
   @override
-  String get netInfo => 'Quand le téléphone a internet, les messages passent aussi par des relais publics – chiffrés, même vers des contacts lointains. Le relais voit ton adresse IP, mais pas qui tu es ni ce que tu écris. Sans internet, tout continue par radio.';
+  String get netInfo => 'Quand le téléphone a internet, les messages passent aussi par des relais publics – chiffrés, même vers des contacts lointains. Le relais ne voit pas ce que tu écris. Mais il voit ton adresse IP et la zone approximative, et peut savoir quels appareils s\'écrivent. Sans internet, tout continue par radio.';
   @override
   String get netProtectOff => 'En mode de protection discret et invisible, internet reste coupé.';
   @override

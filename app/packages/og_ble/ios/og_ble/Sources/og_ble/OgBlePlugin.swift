@@ -143,6 +143,20 @@ public class OgBlePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
         identifier: args["id"] as? String ?? UUID().uuidString, content: c, trigger: nil)
       UNUserNotificationCenter.current().add(r, withCompletionHandler: nil)
       result(nil)
+    case "noBackup":
+      // Ordner samt Inhalt nicht in iCloud oder auf dem Computer sichern
+      if let path = args["path"] as? String {
+        var url = URL(fileURLWithPath: path, isDirectory: true)
+        var v = URLResourceValues()
+        v.isExcludedFromBackup = true
+        do {
+          try url.setResourceValues(v)
+        } catch {
+          result(FlutterError(code: "backup", message: error.localizedDescription, details: nil))
+          return
+        }
+      }
+      result(nil)
     case "notifyClear":
       UNUserNotificationCenter.current().removeAllDeliveredNotifications()
       result(nil)

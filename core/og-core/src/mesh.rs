@@ -166,6 +166,10 @@ pub const SOS_HEARD_FWD_MAX: u8 = 20;
 pub const COMING_KEEP_MS: u64 = 24 * 3_600_000;
 /// So oft raeumt [`Node::tick`] abgelaufene Eintraege weg.
 pub const GC_EVERY_MS: u64 = 10_000;
+/// So oft gehen gebremste Rahmen in einem Schub weiter.
+pub const LATE_EVERY_MS: u64 = 1_000;
+/// So weit darf die Uhr eines anderen vorgehen (Lagekarte, Gefunden).
+pub const AHEAD_MAX_MS: u64 = 24 * 3_600_000;
 
 /// Notruf mit allem, was dazu bekannt ist (eigener oder fremder).
 #[derive(Clone, Debug)]
@@ -452,6 +456,10 @@ pub struct Node {
     gc_at: u64,
     /// Sendebremse: Nachbar -> (Vorrat, zuletzt aufgefuellt)
     brake: HashMap<LinkId, (f64, u64)>,
+    /// gebremst, aber gespeichert: geht spaeter im erlaubten Takt weiter
+    late: HashMap<LinkId, BTreeSet<Late>>,
+    /// naechster Schub aus [`Node::late`]
+    late_at: u64,
     /// Notrufe: Absender -> zuletzt weitergeleitet
     sos_last: HashMap<PublicId, u64>,
     /// fremde Notrufe: Absender -> neueste Fassung
@@ -473,9 +481,12 @@ pub struct Node {
     pub extra: Vec<u8>,
     /// Statistik
     pub forwarded: u64,
-    /// von der Sendebremse verworfen
+    /// von der Sendebremse aufgehalten (spaeter gesendet oder verworfen)
     pub braked: u64,
 }
+
+/// Gebremster Rahmen: (Vorrang, neueste zuerst, ID); der Inhalt liegt im Speicher.
+type Late = (Prio, std::cmp::Reverse<u64>, [u8; 4]);
 
 /// Rahmen fuer den Abgleich: (Rang, neueste zuerst, ID, Rahmen).
 type SyncOut = (u8, std::cmp::Reverse<u64>, [u8; 4], Vec<u8>);
@@ -530,6 +541,18 @@ fn sync_rank(frame: &[u8]) -> u8 {
     }
 }
 
+/// Aelter als `keep_ms`? Schuetzt davor, dass jemand eine alte, echt signierte
+/// Meldung wieder abspielt. Ein Notruf mit vorgehender Uhr gilt dagegen immer:
+/// lieber einer zu viel als einer zu wenig.
+fn stale(time_s: u32, keep_ms: u64, now: u64) -> bool {
+    now > time_s as u64 * 1000 + keep_ms
+}
+
+/// Zeit unglaubwuerdig weit in der Zukunft (bliebe sonst ewig stehen)?
+fn ahead(time_s: u32, now: u64) -> bool {
+    time_s as u64 * 1000 > now + AHEAD_MAX_MS
+}
+
 fn ttl_units(remaining_ms: u64) -> u8 {
     remaining_ms
         .div_ceil(wire::TTL_UNIT_MS)
@@ -577,6 +600,8 @@ impl Node {
             lasting: HashMap::new(),
             gc_at: 0,
             brake: HashMap::new(),
+            late: HashMap::new(),
+            late_at: 0,
             sos_last: HashMap::new(),
             soses: HashMap::new(),
             my_sos: None,
@@ -1663,6 +1688,17 @@ impl Node {
                 let sos = Sos::decode(body)?;
                 sos.verify(h.msg_id)?;
                 let sender = sos.sender;
+                // Alter Notruf wieder abgespielt, oder schon in neuerer Fassung da.
+                // Eine Fassung "aus der Zukunft" zaehlt nicht als neuer: sonst
+                // sperrte eine Uhr, die vorging und gestellt wurde, alle folgenden.
+                if stale(sos.time_s, SOS_KEEP_MS, now)
+                    || self.soses.get(&sender).is_some_and(|e| {
+                        let t = e.sos.time_s;
+                        e.msg_id == h.msg_id || (t > sos.time_s && t as u64 * 1000 <= now)
+                    })
+                {
+                    return Ok(());
+                }
                 if sender != self.public {
                     self.learn_sos(&sos, h.msg_id, h.hops + 1, now);
                     if self.cfg.sos_heard {
@@ -1689,6 +1725,9 @@ impl Node {
             Kind::Safe => {
                 let safe = Safe::decode(body)?;
                 safe.verify()?;
+                if stale(safe.time_s, SAFE_KEEP_MS, now) {
+                    return Ok(());
+                }
                 // ein anderer hat schon geantwortet → selbst schweigen
                 let key = (safe.sender, safe.time_s);
                 self.echo_due.remove(&key);
@@ -1735,7 +1774,10 @@ impl Node {
             Kind::Found => {
                 let f = Found::decode(body)?;
                 f.verify()?;
-                if self.founds.contains_key(&f.found) {
+                if stale(f.time_s, FOUND_KEEP_MS, now)
+                    || ahead(f.time_s, now)
+                    || self.founds.contains_key(&f.found)
+                {
                     return Ok(()); // schon bekannt: nicht erneut fluten
                 }
                 self.founds.insert(f.found, f.clone());
@@ -1752,6 +1794,7 @@ impl Node {
                 let id = m.id();
                 if self.marks.contains_key(&id)
                     || m.expires_ms() <= now
+                    || ahead(m.time_s, now)
                     || m.kind >= wire::mark_kind::COUNT
                 {
                     return Ok(());
@@ -1779,6 +1822,9 @@ impl Node {
             }
             Kind::Vote => {
                 let v = Vote::decode(body)?;
+                if ahead(v.time_s, now) {
+                    return Ok(());
+                }
                 if !self.vote_in(v.mark, v.voter, v.yes, v.time_s) {
                     return Ok(());
                 }
@@ -1828,6 +1874,9 @@ impl Node {
                 }
                 SosHelp::Coming(c) => {
                     c.verify()?;
+                    if stale(c.time_s, COMING_KEEP_MS, now) {
+                        return Ok(());
+                    }
                     let k = (c.sos_sender, c.helper);
                     if self.comings.get(&k).is_some_and(|o| o.time_s >= c.time_s) {
                         return Ok(());
@@ -2037,10 +2086,17 @@ impl Node {
         self.trim_store();
     }
 
-    /// Speicher begrenzen: zuerst niedrige Prioritaet, dann aelteste.
+    /// Speicher begrenzen: zuerst Gebremstes, dann niedrige Prioritaet, dann aelteste.
     fn trim_store(&mut self) {
         let mut total: usize = self.store.values().map(|s| s.frame.len()).sum();
         while total > self.cfg.store_bytes {
+            // zuerst weicht, was noch gebremst wartet, und zwar vom Nachbarn mit
+            // den meisten: eine Flut verdraengt so nur sich selbst
+            let flood = self.late.values_mut().max_by_key(|w| w.len());
+            if let Some((_, _, id)) = flood.and_then(BTreeSet::pop_last) {
+                total -= self.store.remove(&id).map_or(0, |s| s.frame.len());
+                continue;
+            }
             let victim = self
                 .store
                 .iter()
@@ -2058,14 +2114,30 @@ impl Node {
         if !self.cfg.relay {
             return;
         }
-        // sendebremse je nachbar (notrufe ausgenommen)
-        if h.prio != Prio::SOS && !self.brake_ok(from, now) {
-            self.braked += 1;
-            return;
-        }
         h.hops = h.hops.saturating_add(1).min(15);
         let expires = now + h.ttl_ms();
         let frame = wire::frame(h, body);
+        // sendebremse je nachbar (notrufe ausgenommen)
+        if h.prio != Prio::SOS && !self.brake_ok(from, now) {
+            self.braked += 1;
+            // Nicht vergessen, nur spaeter weitergeben: beim Treffen kommen leicht
+            // tausend getragene Nachrichten auf einmal, und wir haben sie gerade
+            // als gesehen gemerkt (der Nachbar bietet sie nie wieder an). Dafuer
+            // muss aber nichts anderes aus dem Speicher weichen.
+            let used: usize = self.store.values().map(|s| s.frame.len()).sum();
+            if h.kind.store_and_forward() && used + frame.len() <= self.cfg.store_bytes {
+                self.keep(h.msg_id, &frame, expires, h.prio);
+                if self.late.values().all(BTreeSet::is_empty) {
+                    self.late_at = now + LATE_EVERY_MS;
+                }
+                self.late.entry(from).or_default().insert((
+                    h.prio,
+                    std::cmp::Reverse(expires),
+                    h.msg_id,
+                ));
+            }
+            return;
+        }
         if h.kind.store_and_forward() {
             self.keep(h.msg_id, &frame, expires, h.prio);
         }
@@ -2074,6 +2146,47 @@ impl Node {
             return;
         }
         self.dispatch(h.dst, frame, Some(from), Some(rx), now);
+    }
+
+    /// Gebremste Rahmen im erlaubten Takt weitergeben: das Wichtigste zuerst,
+    /// dann das Neueste.
+    fn release_late(&mut self, now: u64) {
+        if now < self.late_at || self.late.is_empty() {
+            return;
+        }
+        self.late_at = now + LATE_EVERY_MS;
+        for (link, mut wait) in std::mem::take(&mut self.late) {
+            while let Some((_, _, id)) = wait.first().copied() {
+                // inzwischen zugestellt, abgelaufen oder verdraengt?
+                let Some(st) = self.store.get(&id).filter(|s| s.expires > now) else {
+                    wait.pop_first();
+                    continue;
+                };
+                let mut frame = st.frame.clone();
+                frame[9] = ttl_units(st.expires - now);
+                if !self.brake_ok(link, now) {
+                    break;
+                }
+                wait.pop_first();
+                let Ok((h, _)) = Header::decode(&frame) else {
+                    continue;
+                };
+                if self.cfg.relay
+                    && (h.hops < h.max_hops || self.route(h.dst, Some(link), now).is_some())
+                {
+                    // zufaellige Pause wie sonst auch, sonst senden alle zugleich
+                    let rx = RxInfo {
+                        rssi: -80,
+                        snr_q: 0,
+                        transport: 0,
+                    };
+                    self.dispatch(h.dst, frame, Some(link), Some(rx), now);
+                }
+            }
+            if !wait.is_empty() {
+                self.late.insert(link, wait);
+            }
+        }
     }
 
     /// Vorrat des Nachbarn auffuellen und einen Rahmen abbuchen.
@@ -2261,6 +2374,9 @@ impl Node {
         if let Some(&t) = self.echo_due.values().min() {
             due = due.min(t);
         }
+        if !self.late.is_empty() {
+            due = due.min(self.late_at);
+        }
         for (t, l) in self.acks.values() {
             due = due.min(if l.len() >= 20 {
                 now
@@ -2290,6 +2406,7 @@ impl Node {
     }
 
     pub fn tick(&mut self, now: u64) {
+        self.release_late(now);
         // faellige weiterleitungen
         let due: Vec<[u8; 4]> = self
             .pending
@@ -2429,7 +2546,9 @@ impl Node {
         let gap = self.cfg.sos_gap_ms;
         self.sos_last.retain(|_, t| now < *t + gap);
         let links = &self.links;
-        self.brake.retain(|l, _| links.contains(l));
+        let late = &self.late;
+        self.brake
+            .retain(|l, _| links.contains(l) || late.contains_key(l));
         self.outbox.retain(|_, o| now < o.sent_at + 25 * 3_600_000);
         self.groups_out
             .retain(|_, g| now < g.sent_at + 25 * 3_600_000);

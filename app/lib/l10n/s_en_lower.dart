@@ -696,7 +696,7 @@ class SEnLower implements S {
   @override
   String get calcBtn => '[ disguise: calculator mode ]';
   @override
-  String get calcInfo => 'the app then looks like a calculator (it really calculates) and keeps relaying. to return: type the code and press =. the calculator stays even after a restart until the code is entered.';
+  String get calcInfo => 'the app then looks like a calculator (it really calculates) and keeps relaying. to return: type the code and press =. the calculator stays even after a restart until the code is entered. notifications about new messages and emergency calls stay off meanwhile.';
   @override
   String get calcCodeHint => 'code (4–8 digits)';
   @override
@@ -873,7 +873,7 @@ class SEnLower implements S {
   @override
   String get netMobileToggle => 'photos and voice over mobile data too';
   @override
-  String get netInfo => 'when the phone has internet, messages also travel via public relays – encrypted, even to contacts far away. the relay sees your ip address, but not who you are or what you write. without internet everything keeps working over radio.';
+  String get netInfo => 'when the phone has internet, messages also travel via public relays – encrypted, even to contacts far away. the relay cannot see what you write. but it does see your ip address and the rough area, and can tell which devices write to each other. without internet everything keeps working over radio.';
   @override
   String get netProtectOff => 'in quiet and hidden protection mode the internet stays off.';
   @override

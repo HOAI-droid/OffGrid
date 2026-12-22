@@ -694,7 +694,7 @@ class SPt implements S {
   @override
   String get calcBtn => '[ disfarce: modo calculadora ]';
   @override
-  String get calcInfo => 'O app passa a parecer uma calculadora (que calcula de verdade) e continua transmitindo. Para voltar: digite o código e aperte =. A calculadora continua mesmo após reiniciar, até o código.';
+  String get calcInfo => 'O app passa a parecer uma calculadora (que calcula de verdade) e continua transmitindo. Para voltar: digite o código e aperte =. A calculadora continua mesmo após reiniciar, até o código. Enquanto isso, não há avisos de novas mensagens nem de chamados de emergência.';
   @override
   String get calcCodeHint => 'Código (4–8 dígitos)';
   @override
@@ -871,7 +871,7 @@ class SPt implements S {
   @override
   String get netMobileToggle => 'Fotos e voz também pelos dados móveis';
   @override
-  String get netInfo => 'Quando o celular tem internet, as mensagens também passam por relés públicos – criptografadas, até para contatos distantes. O relé vê seu endereço IP, mas não quem você é nem o que escreve. Sem internet tudo continua pelo rádio.';
+  String get netInfo => 'Quando o celular tem internet, as mensagens também passam por relés públicos – criptografadas, até para contatos distantes. O relé não vê o que você escreve. Mas vê seu endereço IP e a região aproximada, e consegue saber quais aparelhos conversam entre si. Sem internet tudo continua pelo rádio.';
   @override
   String get netProtectOff => 'No modo de proteção discreto e invisível a internet fica desligada.';
   @override

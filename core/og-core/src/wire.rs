@@ -110,6 +110,16 @@ impl Prio {
     pub const MESSAGE: Prio = Prio(1);
     pub const STATUS: Prio = Prio(2);
     pub const BACKGROUND: Prio = Prio(3);
+
+    /// Den Vorrang im Kopf setzt der Absender, also darf ihm niemand blind
+    /// glauben: "SOS" (umgeht Sendebremse und Sendezeit-Reserve) gilt nur fuer
+    /// echte Notrufe, alles andere bekommt hoechstens Nachrichten-Vorrang.
+    pub fn allowed(self, kind: Kind) -> Prio {
+        match kind {
+            Kind::Sos => Prio::SOS,
+            _ => self.max(Prio::MESSAGE),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -153,9 +163,10 @@ impl Header {
         if buf[0] >> 4 != VERSION {
             return Err(Error::Unknown(buf[0]));
         }
+        let kind = Kind::from_u8(buf[0] & 0x0f)?;
         let h = Header {
-            kind: Kind::from_u8(buf[0] & 0x0f)?,
-            prio: Prio(buf[1] >> 6),
+            kind,
+            prio: Prio(buf[1] >> 6).allowed(kind),
             hops: (buf[1] >> 2) & 15,
             max_hops: REACH[(buf[1] & 3) as usize],
             msg_id: [buf[2], buf[3], buf[4], buf[5]],

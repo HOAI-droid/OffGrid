@@ -122,8 +122,13 @@ Quittungen und Antworten laufen über den **Rückweg**: Jeder Knoten merkt sich 
    Nach dem ersten Kontakt erreichen Folgenachrichten so auch Ziele hinter 15 Sprüngen.
 5. **Vorrang beim Senden.** Was auf dieselbe Verbindung wartet, geht nach `prio` hinaus: Notruf vor
    Nachricht vor Quittung/Status vor Hintergrund. Ein laufender Funkspruch wird nicht unterbrochen.
+   `prio` setzt der Absender, deshalb gilt beim Lesen des Kopfs: Vorrang 0 nur für die Art `SOS` (dort
+   immer), alles andere höchstens 1 (Handy und LoRa-Firmware).
 6. **Sendebremse je Nachbar.** Fremde Rahmen eines Nachbarn leitet ein Handy mit höchstens 20 je Sekunde
-   weiter (Vorrat 200 für Spitzen); Notrufe sind ausgenommen. Notrufe desselben Absenders werden höchstens
+   weiter (Vorrat 200 für Spitzen); Notrufe sind ausgenommen. Gebremstes geht nicht verloren: Was
+   speicherbar ist und in den freien Speicher passt, wird aufgehoben und jede Sekunde im erlaubten Takt
+   weitergegeben (Wichtigstes zuerst, dann Neuestes). Für Gebremstes muss
+   nichts anderes weichen; wird der Speicher voll, weicht es als Erstes. Notrufe desselben Absenders werden höchstens
    alle 20 s weitergeleitet (angezeigt werden alle). Ein Handy, das das Netz flutet, bremst so nur sich selbst.
 7. **Transportwahl pro Hop:** schnellster verfügbarer Weg (WLAN > BLE > LoRa-schnell > LoRa-weit > Funk). Bei großen Inhalten gilt: Fotos und Sprache warten lieber auf BLE oder WLAN, wenn der Empfänger in den nächsten Minuten erreichbar ist.
 
@@ -218,9 +223,15 @@ weiterleiten, quittieren, auf Suchen antworten, Lesebestätigungen.
   gewöhnlichen, funktionierenden Rechner und funkt darunter weiter; die eigentliche App bleibt unsichtbar im
   Hintergrund und ist nach dem Code genau wie vorher. Zurück nur mit Code + `=`. Der Modus bleibt auch nach
   einem Neustart. Die Hintergrund-Benachrichtigung heißt dann nur „Rechner“ (den App-Namen zeigt Android
-  trotzdem im Kopf der Benachrichtigung und in den Einstellungen).
+  trotzdem im Kopf der Benachrichtigung und in den Einstellungen). Mitteilungen über neue Nachrichten und
+  Notrufe zeigt die App in diesem Modus nicht.
 - **Schnell-Löschen:** langer Druck auf den Knopf (oder, wenn eingeschaltet, 5× kräftig schütteln in 3 s)
   löscht Schlüssel, Kontakte, Chats und Einstellungen. Danach startet die App wie neu installiert.
+  Reihenfolge: zuerst Schlüssel und Daten, dann Funk, WLAN und Karten (jeder Schritt höchstens 3 s, ein
+  hängender Funk hält nichts auf). Wird die App dabei beendet, macht der nächste Start weiter.
+- **Keine Sicherung:** Kontakte, Chats und Schlüssel sind von iCloud-, Google- und Umzugs-Sicherungen
+  ausgenommen. Auf dem iPhone ist der Schlüssel ab dem ersten Entsperren nach dem Einschalten lesbar (sonst
+  könnte iOS die App nicht im Hintergrund starten) und verlässt das Gerät nicht.
 
 ---
 
@@ -241,7 +252,12 @@ tag_key    = BLAKE2s(gemeinsam || "og/1" || epoche_tag)          // wechselt tä
 nonce      = nachrichten-id (4 B) || epoche_tag (2 B) || richtung (1 B) || 0-padding
 ```
 
-Der Tagesschlüssel bringt **begrenzte Vorwärtssicherheit**: Alte Tagesschlüssel werden gelöscht.
+Der Empfänger probiert heute, gestern (Laufzeit bis 24 h) und morgen (die Uhr des Absenders geht vor).
+
+**Keine Vorwärtssicherheit:** Der Tagesschlüssel wird aus den dauerhaften Schlüsseln berechnet. Wer den geheimen
+Schlüssel eines der beiden Geräte bekommt (Handy entsperrt in fremder Hand), kann damit auch früher
+aufgezeichnete Nachrichten dieses Paars entschlüsseln. Der tägliche Wechsel sorgt nur dafür, dass Nonces sich
+nicht wiederholen und nicht alles mit einem einzigen Schlüssel verschlüsselt wird.
 
 Ein voller Double Ratchet wie bei Signal ist über LoRa schwierig, weil Nachrichten verloren gehen und in falscher Reihenfolge ankommen können. Als optionale Stufe 2 bleibt er auf der Liste für BLE/WLAN-Verbindungen.
 
@@ -397,6 +413,13 @@ Wer ein SOS sendet, erfährt, ob es ankam und wer kommt; wer es empfängt, kann 
 **SOS mit Akku.** Das SOS (Art 6) trägt hinter der Zeit optional 1 B Akku in %, mitsigniert.
 Länge 112 B ohne, 113 B mit Akku; ältere Geräte lesen beides.
 
+**Alte Meldungen gelten nicht.** Signierte Meldungen tragen ihre Zeit. Damit niemand eine aufgezeichnete
+alte Meldung wieder abspielt, verwirft ein Handy sie (kein Alarm, nicht speichern, nicht weitergeben), wenn
+sie älter ist als: SOS 72 h, SAFE 7 Tage, FOUND 3 Tage, „ich komme“ 24 h. Von einem Absender zählt nur das
+neueste SOS. MARK, VOTE und FOUND gelten auch nicht, wenn ihre Zeit mehr als 24 h in der Zukunft liegt. SOS,
+SAFE und „ich komme“ mit vorgehender Uhr gelten dagegen immer: lieber ein Alarm zu viel. LoRa-Module haben
+keine Uhr und leiten weiter wie bisher.
+
 **Laufendes SOS.** Die App wiederholt ein aktives SOS alle 5 min mit neuer Position und Akku (neue ID,
 gleicher Absender). Empfänger zeigen eine Kachel je Absender: „3× gerufen“, letzte Position, Akku.
 
@@ -406,7 +429,7 @@ gleicher Absender). Empfänger zeigen eine Kachel je Absender: „3× gerufen“
   schickt das einmal je SOS. Ziel ist der Rückweg (`dst` 000000, max. 15 Sprünge): jeder Knoten gibt es an
   den Nachbarn weiter, von dem er das SOS bekam, je SOS höchstens 20 Stück. Der Absender zählt verschiedene
   Knoten-IDs: „von 3 geräten angezeigt“. Abschaltbar (`Config::sos_heard`).
-- **1 „ich komme“** (an alle, signiert, Priorität SOS):
+- **1 „ich komme“** (an alle, signiert, Priorität Nachricht):
   `[1][sos-absender 32 B][helfer 32 B][eta 1 B][flags 1 B][position 11 B, wenn flags&1][zeit 4 B][name ≤ 24 B][signatur 64 B]`,
   Signatur über `og/1/coming` + alles davor. `eta` in Minuten, 0 = ohne Angabe. Alle sehen es, auch andere
   Helfer („1 unterwegs · cara · ca. 10 min“). Die neueste Meldung je Helfer gilt; sie wird wie Lagekarte und
@@ -852,12 +875,17 @@ Kein eigener Server: Treffpunkt sind öffentliche Nostr-Relays (NIP-01), mehrere
   - Antwort an eine Gegenstelle im Internet: deren Antwort-Marke.
 - **Ereignis:** Art 7368, Tags `["x", ziel]`, `["r", eigene Marke]`, `["expiration", jetzt+24 h]` (NIP-40),
   `["nonce", n, "8"]` (NIP-13, 8 Bit). Für jedes Ereignis ein neuer Wegwerf-Schlüssel (Schnorr, secp256k1):
-  das Relay kann Ereignisse nicht einer Person zuordnen. Inhalt: base64 von längenpräfixierten Rahmen,
+  der Schlüssel des Ereignisses verrät also nichts, die Marken schon (siehe unten). Inhalt: base64 von längenpräfixierten Rahmen,
   höchstens 12 KiB je Ereignis. Die Rahmen sind die gleichen verschlüsselten wie über Funk.
 - **Abo:** eigene Marke, die der direkten Funk-Nachbarn (Brücke) und die 3×3 Gebietszellen um die eigene
   Position, je für heute und gestern; ab dem letzten Empfang (höchstens 24 h zurück).
 - **Schutzmodus** leise/unsichtbar: alle Relays getrennt.
-- **Sichtbar fürs Relay:** IP-Adresse, Zeitpunkt, Größe, zufällige Marken. Nicht: Name, Schlüssel, Inhalt.
+- **Sichtbar fürs Relay:** IP-Adresse, Zeitpunkt, Größe und die Marken. Nicht: Name, Schlüssel, Inhalt.
+  Die Marken sind **nicht anonym**: Sie werden aus der Knoten-ID (nur 3 B) und dem Tag berechnet und lassen
+  sich durch Ausprobieren zurückrechnen. Ein Relay kann also erkennen, welche Gerätenummern wann und wie viel
+  miteinander schreiben (auch über mehrere Tage), wer gerade in Funknähe ist (Brücken-Abos) und in welcher
+  Gegend (~20 km) jemand ist. Bei Notrufen und Sicherheitsmeldungen ist auch der Inhalt offen (gewollt).
+  Wer das nicht will, schaltet das Internet unter *mesh* aus. Bessere Marken sind offen (Abschnitt 10).
 
 ---
 
@@ -1090,12 +1118,15 @@ Zum Vergleich: Bei 1 % Duty-Cycle stehen in EU868 **36 s Sendezeit pro Stunde** 
 
 ## 10. Offene Fragen
 
-1. **Vorwärtssicherheit:** reicht der Tagesschlüssel, oder braucht es einen Ratchet über BLE/WLAN?
+1. **Vorwärtssicherheit:** gibt es bisher nicht (Abschnitt 4.1). Ein Ratchet über BLE/WLAN oder wechselnde
+   Schlüssel je Woche würden sie bringen.
 2. **Sync-Wort und Kanäle:** messen, ob OGL und Meshtastic sich gegenseitig wirklich nicht dekodieren.
 3. **og-pack:** Wörterbuch- und Modellgröße gegen gemessene Kompression abwägen.
 4. **Kartengrößen:** an echten OSM-Extrakten verifizieren.
 5. **Funk- und Rechtsfragen je Land:** Leistung, Duty-Cycle, Amateurfunk, PMR.
 6. **Metadaten-Schutz:** Auffüllen auf feste Größenklassen kostet Bytes. Vermutlich nur als Option.
+   Internet: Marken aus dem gemeinsamen Geheimnis zweier Kontakte statt aus der Knoten-ID, damit ein Relay
+   nicht sieht, wer mit wem schreibt.
 7. **Last und Reichweite** (`core/og-core/examples/load.rs`, 100 Handys im 10×10-Gitter über Bluetooth):
    100–3000 Nachrichten pro Minute kosten je Handy ~30–500 B/s. Das tragen Bluetooth und WLAN
    leicht; LoRa (~2 B/s im Mittel je Gerät) ist der Engpass.

@@ -694,7 +694,7 @@ class SEs implements S {
   @override
   String get calcBtn => '[ camuflaje: modo calculadora ]';
   @override
-  String get calcInfo => 'La app parece entonces una calculadora (calcula de verdad) y sigue transmitiendo. Para volver: teclea el código y pulsa =. La calculadora sigue tras reiniciar hasta que llegue el código.';
+  String get calcInfo => 'La app parece entonces una calculadora (calcula de verdad) y sigue transmitiendo. Para volver: teclea el código y pulsa =. La calculadora sigue tras reiniciar hasta que llegue el código. Mientras tanto no hay avisos de mensajes nuevos ni de llamadas de emergencia.';
   @override
   String get calcCodeHint => 'Código (4–8 cifras)';
   @override
@@ -871,7 +871,7 @@ class SEs implements S {
   @override
   String get netMobileToggle => 'Fotos y voz también por datos móviles';
   @override
-  String get netInfo => 'Si el móvil tiene internet, los mensajes viajan además por relés públicos – cifrados, incluso a contactos lejanos. El relé ve tu dirección IP, pero no quién eres ni qué escribes. Sin internet todo sigue por radio.';
+  String get netInfo => 'Si el móvil tiene internet, los mensajes viajan además por relés públicos – cifrados, incluso a contactos lejanos. El relé no ve lo que escribes. Pero sí ve tu dirección IP y la zona aproximada, y puede saber qué dispositivos se escriben. Sin internet todo sigue por radio.';
   @override
   String get netProtectOff => 'En el modo de protección silencioso e invisible, internet queda apagado.';
   @override

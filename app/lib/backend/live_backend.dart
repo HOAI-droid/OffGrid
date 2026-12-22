@@ -104,19 +104,27 @@ class LiveBackend extends Backend with RustMedia {
     RelayConnect? relayConnect,
     List<String> relayUrls = defaultRelays,
     Stream<NetLink>? netLinks,
+    bool fresh = false,
   }) async {
-    var s = await secret.read();
+    // [fresh]: nach dem Schnell-Loeschen auf jeden Fall eine neue Identitaet
+    var s = fresh ? null : await secret.read();
     if (s == null) {
+      if (!fresh) {
+        for (final k in const ['contacts', 'profile']) {
+          final v = await kv.read(k);
+          if (v != null && v.isNotEmpty && v != '[]') throw const IdentityLost();
+        }
+      }
       s = rs.newSecret();
       await secret.write(s);
     }
-    final p = jsonDecode(await kv.read('profile') ?? '{}') as Map<String, dynamic>;
-    final name = p['name'] as String? ?? defaultName;
+    final p = await readJson(kv, 'profile', <String, dynamic>{});
+    final name = p['name'] is String ? p['name'] as String : defaultName;
     var r = rs.Radio(secret: s, name: name, logoStyle: 0, logoVariant: 0);
     // ohne gespeichertes Profil: Logo aus dem eigenen Schluessel ableiten
     final k = r.key();
-    final ls = p['ls'] as int? ?? int.parse(k.substring(0, 2), radix: 16) % 12;
-    final lv = p['lv'] as int? ?? int.parse(k.substring(2, 5), radix: 16);
+    final ls = _int(p['ls']) ?? int.parse(k.substring(0, 2), radix: 16) % 12;
+    final lv = _int(p['lv']) ?? int.parse(k.substring(2, 5), radix: 16);
     r = rs.Radio(secret: s, name: name, logoStyle: ls, logoVariant: lv);
     final me = Contact(
       index: 0,
@@ -140,15 +148,24 @@ class LiveBackend extends Backend with RustMedia {
     // vorlaeufige Kontakte aus Notrufen gelten, solange der Notruf bekannt ist
     final nowMs = BigInt.from((clock ?? DateTime.now)().millisecondsSinceEpoch);
     final sosKeys = {for (final i in r.sosList(nowMs: nowMs)) i.key};
-    final saved = jsonDecode(await kv.read('contacts') ?? '[]') as List<dynamic>;
+    final rawContacts = await kv.read('contacts');
+    final saved = await readJson<List<dynamic>?>(kv, 'contacts', null);
+    var lost = rawContacts != null && rawContacts.isNotEmpty && saved == null;
     final contacts = [me];
-    for (final j in saved) {
-      final c = Contact.fromJson(contacts.length, j as Map<String, dynamic>);
-      if (c.fromSos && !sosKeys.contains(c.sosKey)) continue;
+    for (final j in saved ?? const <dynamic>[]) {
       try {
+        final c = Contact.fromJson(contacts.length, j as Map<String, dynamic>);
+        if (c.fromSos && !sosKeys.contains(c.sosKey)) continue;
         r.addContact(key: c.key);
         contacts.add(c);
-      } catch (_) {}
+      } catch (_) {
+        lost = true;
+      }
+    }
+    if (lost) {
+      // Chats werden nur zu bekannten Kontakten gespeichert: beides aufheben
+      await putAside(kv, 'contacts', rawContacts!);
+      if (await kv.read('chats') case final c?) await putAside(kv, 'chats', c);
     }
     final t = wlan == null && mt == null ? ble : MultiTransport(ble, wlan, mt: mt);
     final pool = relayConnect == null ? null : RelayPool(relayUrls, connect: relayConnect);
@@ -183,6 +200,8 @@ class LiveBackend extends Backend with RustMedia {
     if (restored) b._say('state: ${r.stored()} stored');
     return b;
   }
+
+  static int? _int(Object? v) => v is int ? v : null;
 
   BigInt get _now => BigInt.from(_clock().millisecondsSinceEpoch);
 

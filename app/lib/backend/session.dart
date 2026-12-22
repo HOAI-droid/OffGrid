@@ -86,6 +86,9 @@ class Session extends ChangeNotifier {
 
   ChatStore get store => _store!;
 
+  /// Kern und Daten sind geladen (vorher und waehrend des Schnell-Loeschens nicht).
+  bool get ready => _store != null;
+
   /// "App weitergeben": Webserver fuer andere Handys (laeuft, bis er gestoppt wird).
   ShareServer? share;
 
@@ -180,18 +183,42 @@ class Session extends ChangeNotifier {
 
   Future<bool> get setupDone async => await kv.read('setup') != null;
 
-  Future<void> init() async {
+  /// Was die Oberflaeche sofort braucht (Sprache, Schrift, Taschenrechner):
+  /// nur ein paar kleine Dateien, ohne Funk-Kern. Danach ist [prepared] wahr.
+  Future<void> prepare() async {
+    // beim Schnell-Loeschen beendet worden: jetzt zu Ende bringen
+    if (await kv.read('wiping') == '1') {
+      _fresh = true;
+      await _quiet('schluessel', secret.clear);
+      await _quiet('daten', kv.clear);
+    }
     lang = Lang.byCode(await kv.read('lang'));
     setLang(lang ?? deviceLang());
     await loadLook();
-    // aeltere Versionen kannten einen Demo-Modus; die Einstellung ist bedeutungslos
-    if (await kv.read('mode') != null) await kv.write('mode', '');
-    await _open();
-    await maps.init(links: netLinks?.call());
-    if (await kv.read('shakeWipe') == '1') await setShakeWipe(true);
     bgFunk = await kv.read('bg') != '0';
     calcCode = await kv.read('calcCode');
     calc = calcCode != null && await kv.read('calc') == '1';
+    prepared = true;
+    notifyListeners();
+  }
+
+  bool prepared = false;
+
+  /// Beim naechsten Oeffnen eine neue Identitaet anlegen (Schnell-Loeschen).
+  bool _fresh = false;
+
+  /// Schreibzugriff des laufenden Zustands (siehe [GatedStore]).
+  GatedStore? _gate;
+
+  Future<void> init() async {
+    if (!prepared) await prepare();
+    // aeltere Versionen kannten einen Demo-Modus; die Einstellung ist bedeutungslos
+    if (await kv.read('mode') != null) await kv.write('mode', '');
+    final cleanMaps = _fresh;
+    await _open();
+    await maps.init(links: netLinks?.call());
+    if (cleanMaps) await _quiet('karten', maps.wipe);
+    if (await kv.read('shakeWipe') == '1') await setShakeWipe(true);
     _watch();
     _life ??= AppLifecycleListener(onStateChange: onLifecycle);
   }
@@ -251,6 +278,7 @@ class Session extends ChangeNotifier {
     calc = true;
     await kv.write('calcCode', code);
     await kv.write('calc', '1');
+    unawaited(background.clearNotifications());
     _bgText = '#';
     _syncBg();
     notifyListeners();
@@ -271,17 +299,20 @@ class Session extends ChangeNotifier {
   /// Berechtigung), laeuft der Kern trotzdem: Nachrichten warten, bis eine
   /// Verbindung da ist, und [Backend.radioIssue] sagt, was fehlt.
   Future<void> _open() async {
+    final gate = _gate = GatedStore(kv);
     final b = await LiveBackend.open(
         ble: ble ?? NoRadio(),
         wlan: wlan,
         mt: mt,
-        kv: kv,
+        kv: gate,
         secret: secret,
+        fresh: _fresh,
         relayConnect: relayConnect,
         netLinks: netLinks?.call(),
         // Browser: localStorage fasst nur wenige MB
         storeLimit: kIsWeb ? webStoreLimit : null);
-    _store = ChatStore(b, store: kv)
+    _fresh = false;
+    final st = ChatStore(b, store: gate)
       // laufender Notruf: alle 5 min frische Position und Akku
       ..locate = () async {
         final f = await device.locate();
@@ -289,34 +320,69 @@ class Session extends ChangeNotifier {
       }
       ..battery = (() async => (await device.sensors()).battery)
       ..onAnimate = ((on) => OgClock.instance.paused = !on)
-      ..onNotify = background.notify;
-    await _store!.load();
+      ..onNotify = _notify;
+    await st.load();
+    _store = st;
     unawaited(background.allowNotifications());
+  }
+
+  /// Als Taschenrechner getarnt: keine Mitteilungen, sie wuerden alles verraten.
+  Future<void> _notify(String thread, String title, String text) async {
+    if (!calc) await background.notify(thread, title, text);
   }
 
   /// Nach [wipe] gesetzt: die App beginnt wieder mit der Einrichtung.
   bool wiped = false;
 
+  /// So lange wartet das Schnell-Loeschen hoechstens auf einen einzelnen Schritt.
+  @visibleForTesting
+  static Duration wipeStep = const Duration(seconds: 3);
+
+  /// Schritt beim Loeschen: haengt oder scheitert er, geht es trotzdem weiter.
+  static Future<void> _quiet(String what, Future<void> Function() f) async {
+    try {
+      await f().timeout(wipeStep);
+    } catch (e) {
+      debugPrint('loeschen, $what: ${e.runtimeType}');
+    }
+  }
+
+  Future<void>? _wiping;
+
   /// Schnell-Loeschen: Schluessel, Kontakte, Chats, Einstellungen sofort weg;
   /// danach eine neue Identitaet, als waere die App frisch installiert.
-  Future<void> wipe() async {
+  Future<void> wipe() => _wiping ??= _wipe().whenComplete(() => _wiping = null);
+
+  Future<void> _wipe() async {
     busy = true;
-    await stopShare();
+    // Zuerst das Wichtige: Schluessel und Daten. Funk, WLAN und Karten koennen
+    // haengen und duerfen das Loeschen nicht aufhalten.
+    _gate?.closed = true;
+    _fresh = true;
+    _shakeSub?.cancel();
+    _shakeSub = null;
+    // wird die App mittendrin beendet, macht der naechste Start weiter
+    await _quiet('merker', () => kv.write('wiping', '1'));
+    await _quiet('schluessel', secret.clear);
+    await _quiet('daten', kv.clear);
     final old = _store;
     old?.openChat(null);
     _watched?.removeListener(_syncBg);
     _watched = null;
-    await old?.backend.dispose();
-    old?.dispose();
     _store = null;
-    await maps.wipe();
-    await kv.clear();
-    await secret.clear();
+    // sofort nichts mehr zeigen
+    notifyListeners();
+    await _quiet('mitteilungen', background.clearNotifications);
+    await _quiet('weitergeben', stopShare);
+    if (old != null) await _quiet('funk', old.backend.dispose);
+    old?.dispose();
+    await _quiet('karten', maps.wipe);
+    // Nachzuegler (Einstellungen, Karten), die eben noch geschrieben wurden
+    await _quiet('schluessel', secret.clear);
+    await _quiet('daten', kv.clear);
     lang = null;
     setLang(deviceLang());
     shakeWipe = false;
-    _shakeSub?.cancel();
-    _shakeSub = null;
     bgFunk = true;
     calc = false;
     calcCode = null;
@@ -398,7 +464,7 @@ class Session extends ChangeNotifier {
     if (n.isEmpty) return;
     final me = store.backend.contacts.first;
     store.backend.setProfile(n, me.logoStyle, me.logoVariant);
-    final p = jsonDecode(await kv.read('profile') ?? '{}') as Map<String, dynamic>;
+    final p = await readJson(kv, 'profile', <String, dynamic>{});
     p['name'] = n;
     p['ls'] ??= me.logoStyle;
     p['lv'] ??= me.logoVariant;

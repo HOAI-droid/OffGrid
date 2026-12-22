@@ -14,7 +14,9 @@ const _logo = r'''
 /// Startbildschirm: Logo, Boot-Protokoll, Eingang.
 class BootScreen extends StatefulWidget {
   const BootScreen({super.key, required this.engine, required this.onEnter});
-  final String engine;
+
+  /// null: Kern und Daten laden noch; die Zeilen laufen erst danach.
+  final String? engine;
   final VoidCallback onEnter;
 
   @override
@@ -23,12 +25,19 @@ class BootScreen extends StatefulWidget {
 
 class _BootScreenState extends State<BootScreen> {
   late final int _start = OgClock.instance.frame.value;
+  late int _ready = _start;
+
+  @override
+  void didUpdateWidget(BootScreen old) {
+    super.didUpdateWidget(old);
+    if (old.engine == null && widget.engine != null) _ready = OgClock.instance.frame.value;
+  }
 
   /// "label ........ wert", rechtsbuendig auf 37 Zeichen.
   static String _row(String label, String value) => '$label ${'.' * (35 - label.length - value.length).clamp(3, 40)} $value';
 
   List<String> get lines => [
-        _row(widget.engine, tr.ok),
+        _row(widget.engine ?? '', tr.ok),
         _row(tr.bootKeys, tr.ok),
         _row(tr.bootPack, tr.ok),
         _row('mesh: ble · wlan · lora', tr.bootReady),
@@ -41,8 +50,8 @@ class _BootScreenState extends State<BootScreen> {
     final a = OgScope.of(context).accent;
     final anim = OgScope.of(context).animate;
     return Frames(builder: (context, f) {
-      final k = anim ? f - _start : 999;
-      final shown = (k / 6).floor().clamp(0, lines.length);
+      final k = anim ? f - _ready : 999;
+      final shown = widget.engine == null ? 0 : (k / 6).floor().clamp(0, lines.length);
       return SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(20),

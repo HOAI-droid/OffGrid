@@ -1,6 +1,6 @@
 # Fahrplan
 
-Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder Punkt wird
+Stand: 22. Dezember 2026. Grundlage ist die Gesamtanalyse vom 9. Dezember. Jeder Punkt wird
 **vor dem Umsetzen einzeln besprochen**; erst nach dem OK wird gebaut.
 
 ## Arbeitsweise
@@ -31,6 +31,7 @@ Stand: 9. Dezember 2026. Grundlage ist die Gesamtanalyse vom selben Tag. Jeder P
 | 14b | Internet als zusätzlicher Weg über 5 öffentliche Nostr-Relays (kein eigener Server), standardmäßig an, in „leise“/„unsichtbar“ immer aus: (1) eigene Chats übers Internet, Relay hält sie bis 24 h; (2) Brücke: ein Handy mit Internet trägt Post für seine Funk-Nachbarn hinaus und holt ihre Antworten; (3) Notruf, „in Sicherheit“, Suche gehen auch an alle in der Gegend (Gebietsmarke ~20 km). Fotos/Sprache auch über Mobilfunk, abschaltbar („nur im WLAN“). Anzeige „internet: 3 von 5 relays verbunden“, Schalter unter ich, Hilfe-Eintrag. Bluetooth-Warnleiste verschwindet, solange Internet trägt | 443d911 |
 | 10 | Gruppen bis 16 Leute mit gemeinsamem Schlüssel (ohne Server): gründen unter *chats* („+gruppe“), einladen per Nachricht im 1:1-Chat mit „beitreten“ oder direkt nebeneinander (Code vergleichen, dann einladen). Jedes Mitglied darf einladen, der Gründer und Admins dürfen entfernen und Admins ernennen, jeder darf austreten; beim Entfernen bekommen alle anderen einen neuen Schlüssel. Jede Nachricht ist signiert und trägt eine laufende Nummer je Absender; fehlt etwas, holt das Handy es bis 7 Tage zurück von jedem Mitglied (Funk oder Internet). Fremde Handys und alte LoRa-Module tragen Gruppen-Nachrichten mit, ohne sie lesen zu können. Zustellstand „angekommen bei 3 von 5 · gelesen von 2 von 5“, Antippen zeigt, wer. Namen über den Blasen, Hilfe-Eintrag „Gruppe“ | 257caa8 |
 | 8 | iPhone: iOS-Build in der CI (macOS, ohne Signatur, IPA als Artefakt), Installation über eigenen Mac mit Xcode (kostenloses Apple-Konto, 7 Tage). Bluetooth-Wiederherstellung (Restore-IDs), Verbinden auch mit Funden ohne Namen, doppelte Verbindungen werden aufgelöst. Mitteilung bei neuer Nachricht im Hintergrund (iPhone und Android, nicht in „unsichtbar“). Hinweis „App offen lassen“ unter *mesh* auf dem iPhone. Mindestens iOS 15 | (dieser Stand) |
+| P1 | Fehler aus der Gesamtprüfung im Dezember, Paket 1: Beim Treffen gehen getragene Nachrichten nicht mehr in der Sendebremse verloren; Vorrang „SOS“ gilt nur für echte Notrufe (Handy und LoRa-Modul); alte, wieder abgespielte Notrufe und Meldungen werden verworfen; Nachrichten von Handys mit vorgehender Uhr lassen sich lesen; keine Sicherung in iCloud/Google; keine Mitteilungen im Taschenrechner-Modus; Schnell-Löschen entfernt zuerst Schlüssel und Daten; iPhone-Schlüssel auch bei gesperrtem Bildschirm lesbar; sofort sichtbarer Start statt weißem Bild; unlesbare Dateien verhindern den Start nicht mehr | (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -68,7 +69,9 @@ Erledigt: Punkte 11–14 und 14b.
 ### Stufe 4 – mehr Menschen erreichen
 
 **14b – Grenzen, später angehen**
-- Das Relay sieht die IP-Adresse (nicht Name, nicht Inhalt). Später wählbar: Tor/eigenes Relay.
+- Das Relay sieht die IP-Adresse, die ungefähre Gegend und kann erkennen, welche Geräte einander schreiben
+  (nicht Name, nicht Inhalt; PROTOKOLL.md, 6.5). Später: Marken aus dem gemeinsamen Geheimnis zweier
+  Kontakte; wählbar Tor/eigenes Relay.
 - Brücke trägt nur für direkte Funk-Nachbarn; weiter entfernte Knoten erreichen das Internet nur über
   gelernte Wege.
 - Ohne Vordergrund-Dienst hält das Betriebssystem die Websockets im Hintergrund nicht offen.
@@ -199,6 +202,14 @@ Erledigt: Punkte 11–14 und 14b.
    oder Bluetooth; Text geht sofort.
 6. Brücke: A (kein Internet) – Bluetooth – B (Internet) … C weit weg (Internet): A schreibt C, C antwortet.
 7. Notruf mit Position: ein Handy mit Internet im Umkreis ~20 km ohne Funkkontakt sieht ihn.
+
+**P1 (Fehler aus der Gesamtprüfung)**
+1. iPhone: App über die vorhandene Version spielen. Name, Kontakte und Chats sind noch da. Beim Start ist
+   sofort der dunkle Startbildschirm zu sehen, kein weißes Bild.
+2. iPhone neu starten, einmal entsperren, wieder sperren, vom Android schreiben: Kommt die Nachricht an?
+3. Taschenrechner-Modus an, App in den Hintergrund, vom anderen Handy schreiben: keine Mitteilung. Nach dem
+   Code ist die Nachricht im Chat.
+4. Schnell-Löschen bei laufender Verbindung: sofort nichts mehr zu sehen, dann die Einrichtung.
 
 ## Nächster Schritt
 

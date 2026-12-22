@@ -698,7 +698,7 @@ class STrLower implements S {
   @override
   String get calcBtn => '[ kılık: hesap makinesi ]';
   @override
-  String get calcInfo => 'uygulama o zaman hesap makinesi gibi görünür (gerçekten hesaplar) ve iletmeye devam eder. geri dönmek için: kodu yaz ve = bas. yeniden başlatınca da kod girilene kadar hesap makinesi kalır.';
+  String get calcInfo => 'uygulama o zaman hesap makinesi gibi görünür (gerçekten hesaplar) ve iletmeye devam eder. geri dönmek için: kodu yaz ve = bas. yeniden başlatınca da kod girilene kadar hesap makinesi kalır. bu sırada yeni mesaj ve acil çağrı bildirimleri gelmez.';
   @override
   String get calcCodeHint => 'kod (4–8 rakam)';
   @override
@@ -875,7 +875,7 @@ class STrLower implements S {
   @override
   String get netMobileToggle => 'fotoğraf ve ses mobil veriyle de';
   @override
-  String get netInfo => 'telefonda internet varsa mesajlar ayrıca herkese açık aktarıcılar üzerinden gider – şifreli, uzaktaki kişilere bile. aktarıcı ip adresini görür, ama kim olduğunu ya da ne yazdığını görmez. internet yoksa her şey telsizle devam eder.';
+  String get netInfo => 'telefonda internet varsa mesajlar ayrıca herkese açık aktarıcılar üzerinden gider – şifreli, uzaktaki kişilere bile. aktarıcı ne yazdığını görmez. ama ip adresini ve yaklaşık bölgeyi görür, hangi cihazların yazıştığını anlayabilir. internet yoksa her şey telsizle devam eder.';
   @override
   String get netProtectOff => 'sessiz ve görünmez koruma modunda internet kapalı kalır.';
   @override

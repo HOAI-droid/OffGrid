@@ -11,6 +11,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// UUIDs des OffGrid-Dienstes ("4F47" = "OG").
@@ -166,6 +167,21 @@ class OgBackground {
       _m.invokeMethod('background', {'on': on, 'title': title, 'text': text});
 }
 
+
+/// Dateien der App.
+class OgStorage {
+  static const _m = MethodChannel('offgrid/ble');
+
+  /// iPhone: Ordner (samt Inhalt) von iCloud- und Computer-Sicherung ausnehmen.
+  static Future<void> noBackup(String path) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    try {
+      await _m.invokeMethod('noBackup', {'path': path});
+    } catch (e) {
+      debugPrint('sicherung: $e');
+    }
+  }
+}
 
 /// Mitteilungen bei neuer Nachricht (iOS: nur, wenn die App nicht vorne ist).
 class OgNotify {

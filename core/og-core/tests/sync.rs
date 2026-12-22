@@ -259,3 +259,76 @@ fn broken_sync_messages_are_harmless() {
         .is_err());
     assert!(n.on_frame(5, &wire::frame(&h, &[2]), rx(), now).is_err());
 }
+
+/// Mit den echten Standardwerten der Sendebremse: beim Treffen darf nichts
+/// verloren gehen, und es muss auch bei den schon verbundenen Nachbarn ankommen.
+#[test]
+fn brake_delays_carried_messages_but_loses_none() {
+    let mut s = Sim::new(4, 7);
+    s.all_contacts();
+    s.connect(1, 2, ble());
+    for k in 0..1000 {
+        s.send(0, 3, &text(format!("getragen {k}")));
+    }
+    s.run(100);
+    s.connect(0, 1, ble());
+    s.run(5_000);
+    assert_eq!(s.nodes[1].stored(), 1000, "gleich alles gespeichert");
+    assert!(s.nodes[2].stored() < 1000, "weitergegeben wird gebremst");
+    s.disconnect(0, 1);
+    s.run(60_000);
+    assert_eq!(s.nodes[2].stored(), 1000, "und kommt trotzdem an");
+    // der Empfaenger taucht erst beim letzten auf
+    s.connect(2, 3, ble());
+    s.run(5_000);
+    assert_eq!(s.messages(3).len(), 1000);
+}
+
+#[test]
+fn braked_frames_never_push_out_others() {
+    let cfg = Config {
+        store_bytes: 60_000,
+        ..Config::default()
+    };
+    let mut s = Sim::with_config(3, 7, cfg);
+    s.all_contacts();
+    for k in 0..50 {
+        s.send(0, 2, &text(format!("eigene {k}")));
+    }
+    let now = s.now;
+    let mine = s.nodes[0].known_ids(now);
+    s.nodes[0].link_up(77, now);
+    // ein Nachbar schuettet 5000 fremde Nachrichten aus
+    for i in 0..5000u32 {
+        let h = Header::new(
+            Kind::Data,
+            Prio::MESSAGE,
+            (i + 1).to_be_bytes(),
+            NodeId([1, 2, 3]),
+        );
+        let _ = s.nodes[0].on_frame(77, &wire::frame(&h, &[7; 150]), rx(), now);
+    }
+    // der Speicher ist voll, dann kommen noch eigene dazu: es weicht die Flut
+    for k in 50..80 {
+        s.send(0, 2, &text(format!("eigene {k}")));
+    }
+    let mine: Vec<_> = {
+        let all = s.nodes[0].known_ids(now);
+        let own = |id: &u32| mine.contains(id) || *id > 5000;
+        all.into_iter().filter(own).collect()
+    };
+    assert_eq!(mine.len(), 80);
+    // alle eigenen Nachrichten sind noch da: sie gehen an einen neuen Nachbarn
+    s.nodes[0].take_actions();
+    s.nodes[0].link_up(78, now);
+    s.nodes[0].take_actions();
+    let want = SyncMsg {
+        lo: 0,
+        open: None,
+        parts: vec![SyncPart::Want { ids: mine.clone() }],
+    };
+    s.nodes[0]
+        .on_frame(78, &sync_frame(&want), rx(), now)
+        .unwrap();
+    assert_eq!(sent(s.nodes[0].take_actions()).len(), mine.len());
+}

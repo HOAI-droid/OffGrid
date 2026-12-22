@@ -70,7 +70,14 @@ inline bool validFrame(const uint8_t *f, size_t n) {
   return n >= HEADER_LEN && n <= MAX_FRAME && (f[0] >> 4) == WIRE_VERSION && (f[0] & 0x0f) <= K_LAST;
 }
 inline uint8_t frameKind(const uint8_t *f) { return f[0] & 0x0f; }
-inline uint8_t framePrio(const uint8_t *f) { return f[1] >> 6; }
+/// Vorrang 0..3. Den Kopf setzt der Absender, deshalb gilt "SOS" (0, darf die
+/// ganze Sendezeit nehmen) nur fuer die Art SOS, sonst hoechstens 1
+/// (wie og-core Prio::allowed).
+inline uint8_t framePrio(const uint8_t *f) {
+  uint8_t p = f[1] >> 6;
+  if (frameKind(f) == K_SOS) return 0;
+  return p == 0 ? 1 : p;
+}
 inline uint8_t frameHops(const uint8_t *f) { return (f[1] >> 2) & 0x0f; }
 inline uint8_t frameReach(const uint8_t *f) { return f[1] & 0x03; }
 

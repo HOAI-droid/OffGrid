@@ -794,20 +794,40 @@ class ChatStore extends ChangeNotifier {
     }
     final raw = await store?.read('chats');
     if (raw == null) return;
-    final j = jsonDecode(raw) as Map<String, dynamic>;
+    final j = await readJson(store!, 'chats', <String, dynamic>{});
+    // eine unlesbare Nachricht kostet nur sich selbst, nicht den ganzen Verlauf
+    var bad = false;
+    List<Msg> msgs(Object? l) {
+      final out = <Msg>[];
+      if (l is! List<dynamic>) {
+        bad = true;
+        return out;
+      }
+      for (final m in l) {
+        try {
+          out.add(Msg.fromJson(m as Map<String, dynamic>));
+        } catch (_) {
+          bad = true;
+        }
+      }
+      return out;
+    }
+
     for (final c in backend.contacts.skip(1)) {
-      final l = j[c.key] as List<dynamic>?;
-      if (l != null) chats[c.index] = [for (final m in l) Msg.fromJson(m as Map<String, dynamic>)];
+      if (j[c.key] case final l?) chats[c.index] = msgs(l);
     }
     // Gruppen-Chats (auch solche, aus denen ich entfernt wurde: der Verlauf bleibt)
     _refreshGroups();
-    for (final e in ((j['gnames'] as Map<String, dynamic>?) ?? const {}).entries) {
-      _groupNames.putIfAbsent(e.key, () => e.value as String);
+    if (j['gnames'] case final Map<String, dynamic> names) {
+      for (final e in names.entries) {
+        if (e.value case final String n) _groupNames.putIfAbsent(e.key, () => n);
+      }
     }
     for (final e in j.entries) {
       if (!e.key.startsWith('g:')) continue;
-      chats[groupPeer(e.key.substring(2))] = [for (final m in e.value as List<dynamic>) Msg.fromJson(m as Map<String, dynamic>)];
+      chats[groupPeer(e.key.substring(2))] = msgs(e.value);
     }
+    if (bad) await putAside(store!, 'chats', raw);
     notifyListeners();
   }
 

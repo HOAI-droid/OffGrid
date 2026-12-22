@@ -4,7 +4,9 @@
 //! werden in Nostr-Ereignisse verpackt. Jedes Ereignis traegt einen
 //! Wegwerf-Schluessel, eine Empfaenger-Marke `x` (taeglich wechselnd, aus der
 //! Knoten-ID oder dem Gebiet) und die Marke `r` des Absenders fuer Antworten.
-//! Der Relay sieht weder Inhalt noch Namen.
+//! Das Relay sieht weder Inhalt noch Namen. Die Marken sind aber nicht anonym:
+//! Die Knoten-ID hat nur 3 Byte, wer ausprobiert, rechnet sie zurueck und sieht,
+//! welche Geraete einander schreiben (PROTOKOLL.md, Abschnitt 6.5).
 
 use k256::schnorr::SigningKey;
 use rand_core::{OsRng, RngCore};

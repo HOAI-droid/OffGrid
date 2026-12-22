@@ -111,6 +111,16 @@ static void relay() {
   CHECK(r.stats.quiet == 1 && r.queued() == 0);
 }
 
+// Vorrang "SOS" im Kopf gilt nur fuer echte Notrufe.
+void prio() {
+  auto fake = frame(K_DATA, 0, 0, 2, 0x0101);
+  auto real = frame(K_SOS, 3, 0, 2, 0x0102);
+  auto ack = frame(K_ACK, 2, 0, 2, 0x0103);
+  CHECK(framePrio(fake.data()) == 1);
+  CHECK(framePrio(real.data()) == 0);
+  CHECK(framePrio(ack.data()) == 2);
+}
+
 static void duty() {
   // 1 % von 3600 s = 36 s Sendezeit
   Relay r(0.01f);
@@ -483,6 +493,7 @@ static void airtime() {
 }
 
 int main() {
+  prio();
   codec();
   hello();
   relay();

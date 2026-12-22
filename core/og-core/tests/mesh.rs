@@ -907,3 +907,103 @@ fn extra_state_survives_restart() {
     s.restart(0);
     assert_eq!(s.nodes[0].extra, vec![1, 2, 3, 4]);
 }
+
+// ---------------------------------------------------------------- vorrang und alte meldungen
+
+fn near() -> og_core::mesh::RxInfo {
+    og_core::mesh::RxInfo {
+        rssi: -60,
+        snr_q: 20,
+        transport: 0,
+    }
+}
+
+#[test]
+fn sos_priority_is_only_for_real_sos() {
+    use og_core::identity::NodeId;
+    use og_core::wire::{self, Header, Kind, Prio};
+    let mut s = Sim::new(1, 7);
+    let now = s.now;
+    s.nodes[0].link_up(77, now);
+    for i in 0..5000u32 {
+        let h = Header::new(
+            Kind::Data,
+            Prio::SOS,
+            (i + 1).to_be_bytes(),
+            NodeId([1, 2, 3]),
+        );
+        let f = wire::frame(&h, &[7u8; 150]);
+        assert_eq!(Header::decode(&f).unwrap().0.prio, Prio::MESSAGE);
+        s.nodes[0].on_frame(77, &f, near(), now).unwrap();
+    }
+    assert!(s.nodes[0].braked >= 4_800, "{}", s.nodes[0].braked);
+    // ein echter Notruf behaelt ihn, egal was im Kopf steht
+    let h = Header::new(Kind::Sos, Prio::BACKGROUND, [1; 4], NodeId::BROADCAST);
+    assert_eq!(
+        Header::decode(&wire::frame(&h, &[])).unwrap().0.prio,
+        Prio::SOS
+    );
+}
+
+/// Ersten Rundspruch eines Knotens mitschneiden.
+fn record(s: &mut Sim) -> Vec<u8> {
+    s.nodes[0]
+        .take_actions()
+        .into_iter()
+        .find_map(|a| match a {
+            og_core::mesh::Action::Broadcast { frame, .. } => Some(frame),
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn replayed_old_reports_are_ignored() {
+    const DAY: u64 = 86_400_000;
+    let mut s = Sim::new(2, 9);
+    let now = s.now;
+    let (me, pos) = (
+        s.nodes[1].public(),
+        Position::from_degrees(50.0, 8.0, 10.0, 0),
+    );
+    let mut got = vec![];
+    s.nodes[0].send_sos(pos, 1, None, now);
+    got.push((record(&mut s), 2 * DAY, 4 * DAY));
+    s.nodes[0].send_safe(0, 1, None, "anna", now);
+    got.push((record(&mut s), 6 * DAY, 8 * DAY));
+    s.nodes[0].send_found(me, now);
+    got.push((record(&mut s), 2 * DAY, 4 * DAY));
+    s.nodes[0].send_coming(me, 10, None, "anna", now);
+    got.push((record(&mut s), DAY / 2, 2 * DAY));
+    for (i, (f, ok, old)) in got.into_iter().enumerate() {
+        s.nodes[1].take_events();
+        s.nodes[1].on_frame(5, &f, near(), now + old).unwrap();
+        assert!(s.nodes[1].take_events().is_empty(), "alt, meldung {i}");
+        // dieselbe Meldung rechtzeitig bei einem anderen Handy: gilt
+        let mut other = s.nodes[1].fresh(Box::new(og_core::util::TestRng(1)));
+        other.on_frame(5, &f, near(), now + ok).unwrap();
+        assert_eq!(other.take_events().len(), 1, "gueltig, meldung {i}");
+        // innerhalb der Frist noch einmal abgespielt: kein zweiter Alarm
+        if i == 0 {
+            other.tick(now + ok + 25 * 3_600_000 - DAY / 2);
+            other.on_frame(5, &f, near(), now + ok + DAY / 2).unwrap();
+            assert!(other.take_events().is_empty(), "wiederholter notruf");
+        }
+    }
+}
+
+#[test]
+fn sos_from_a_fast_clock_still_counts() {
+    let mut s = Sim::new(2, 9);
+    let now = s.now;
+    let pos = Position::from_degrees(50.0, 8.0, 10.0, 0);
+    s.nodes[0].send_sos(pos, 1, None, now + 400 * 86_400_000);
+    let f = record(&mut s);
+    s.nodes[1].on_frame(5, &f, near(), now).unwrap();
+    assert_eq!(s.nodes[1].take_events().len(), 1);
+    // Uhr gestellt: die naechste Wiederholung (scheinbar aelter) kommt auch an
+    s.nodes[0].send_sos(pos, 1, None, now + 300_000);
+    let f = record(&mut s);
+    s.nodes[1].on_frame(5, &f, near(), now + 300_000).unwrap();
+    assert_eq!(s.nodes[1].take_events().len(), 1);
+}

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:og_ble/og_ble.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'maps.dart';
@@ -18,6 +19,7 @@ class FilePackStore implements PackStore {
     final base = await getApplicationSupportDirectory();
     final d = Directory('${base.path}/offgrid-maps');
     await d.create(recursive: true);
+    await OgStorage.noBackup(d.path);
     return _dir = d;
   }
 

@@ -696,7 +696,7 @@ class SDeLower implements S {
   @override
   String get calcBtn => '[ tarnung: taschenrechner-modus ]';
   @override
-  String get calcInfo => 'die app sieht dann aus wie ein taschenrechner (er rechnet wirklich) und funkt weiter. zurück: code eintippen und = drücken. auch nach einem neustart bleibt der rechner, bis der code kommt.';
+  String get calcInfo => 'die app sieht dann aus wie ein taschenrechner (er rechnet wirklich) und funkt weiter. zurück: code eintippen und = drücken. auch nach einem neustart bleibt der rechner, bis der code kommt. mitteilungen über neue nachrichten und notrufe bleiben dann aus.';
   @override
   String get calcCodeHint => 'code (4–8 ziffern)';
   @override
@@ -873,7 +873,7 @@ class SDeLower implements S {
   @override
   String get netMobileToggle => 'fotos und sprache auch über mobilfunk';
   @override
-  String get netInfo => 'wenn das handy internet hat, gehen nachrichten zusätzlich über öffentliche relays – verschlüsselt, auch zu kontakten weit weg. das relay sieht deine ip-adresse, aber nicht, wer du bist oder was du schreibst. ohne internet läuft alles weiter über funk.';
+  String get netInfo => 'wenn das handy internet hat, gehen nachrichten zusätzlich über öffentliche relays – verschlüsselt, auch zu kontakten weit weg. was du schreibst, sieht das relay nicht. es sieht aber deine ip-adresse, die ungefähre gegend und kann erkennen, welche geräte einander schreiben. ohne internet läuft alles weiter über funk.';
   @override
   String get netProtectOff => 'im schutzmodus leise und unsichtbar bleibt das internet aus.';
   @override
