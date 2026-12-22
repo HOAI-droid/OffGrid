@@ -1,0 +1,7 @@
+# Eine Rust-Version fuer alle: Rechner, GitHub und Xcode/Gradle (cargokit liest
+# diese Datei ebenfalls). rustup laedt sie beim ersten Bauen von selbst.
+# Anheben: nur die Zahl hier aendern. Flutter steht in .github/actions/setup/action.yml.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

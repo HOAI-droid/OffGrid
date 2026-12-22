@@ -144,6 +144,7 @@ Quittungen und Antworten laufen über den **Rückweg**: Jeder Knoten merkt sich 
 
 - Jeder Knoten mit Speicher (Handy, Relais) hält nicht zugestellte Nachrichten bis zum Ablauf der Restlaufzeit, **maximal 24 h**.
 - **Speicherkontingent:** 2 MB pro Handy, 256 kB pro ESP32-Relais. Wird es voll, fallen zuerst große, alte Inhalte niedriger Priorität heraus.
+- **Obergrenzen gegen Fluten:** 500 Stimmen je Punkt (Kontakte und eigene zählen immer), 4000 Punkte, je 2000 „ich komme“ und Gefunden-Meldungen, 10 000 langlebige Inhalte, 100 000 gemerkte IDs. Darüber fällt zuerst das Älteste weg, Eigenes zuletzt. „Ich komme“ verfällt nach 24 h.
 - Treffen sich zwei Knoten, gleichen sie per `SYNC-REQ` ab, was jeder kennt, und schicken sich nur das Fehlende (3.4.2).
 
 #### 3.4.1 Über einen Neustart hinweg (umgesetzt: `Node::save_state` / `load_state`)

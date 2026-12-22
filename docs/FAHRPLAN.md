@@ -33,7 +33,8 @@ Stand: 22. Dezember 2026. Grundlage ist die Gesamtanalyse vom 9. Dezember. Jeder
 | 8 | iPhone: iOS-Build in der CI (macOS, ohne Signatur, IPA als Artefakt), Installation über eigenen Mac mit Xcode (kostenloses Apple-Konto, 7 Tage). Bluetooth-Wiederherstellung (Restore-IDs), Verbinden auch mit Funden ohne Namen, doppelte Verbindungen werden aufgelöst. Mitteilung bei neuer Nachricht im Hintergrund (iPhone und Android, nicht in „unsichtbar“). Hinweis „App offen lassen“ unter *mesh* auf dem iPhone. Mindestens iOS 15 | (dieser Stand) |
 | P1 | Fehler aus der Gesamtprüfung im Dezember, Paket 1: Beim Treffen gehen getragene Nachrichten nicht mehr in der Sendebremse verloren; Vorrang „SOS“ gilt nur für echte Notrufe (Handy und LoRa-Modul); alte, wieder abgespielte Notrufe und Meldungen werden verworfen; Nachrichten von Handys mit vorgehender Uhr lassen sich lesen; keine Sicherung in iCloud/Google; keine Mitteilungen im Taschenrechner-Modus; Schnell-Löschen entfernt zuerst Schlüssel und Daten; iPhone-Schlüssel auch bei gesperrtem Bildschirm lesbar; sofort sichtbarer Start statt weißem Bild; unlesbare Dateien verhindern den Start nicht mehr | 025538d |
 | P2 | Paket 2: Sparsamer speichern (eine Datei je Chat, nur Geändertes; Funkzustand höchstens einmal je Minute und nur nach einer echten Änderung, Eigenes sofort); Chats, Kontakte und Profil verschlüsselt, Taschenrechner-Code im Schlüsselbund, alte Daten stellen sich beim ersten Start um; Kontakte löschen und blockieren (Notrufe kommen immer an, der andere merkt nichts) | 314b5e1 |
-| P3 | Paket 3, neues Funkformat: Häkchen nur noch mit Nachweis des echten Empfängers, Handys und LoRa-Module prüfen ihn, bevor sie löschen (+6 B je Nachricht); Bluetooth-Name wechselt stündlich (fest nur „verschüttet“), Handys weisen sich beim Verbinden aus, Fremde können Name und Logo eines Kontakts nicht mehr ändern; Internet mit täglicher Marke je Kontaktpaar; Stimmen auf der Lagekarte unterschrieben, „Von 7 bestätigt · 2 Kontakte“. Notrufe und „in Sicherheit“ gehen weiter zwischen alt und neu, normale Nachrichten nur zwischen neuen Versionen („Ältere Version, bitte aktualisieren“). LoRa-Module brauchen die neue Firmware | (dieser Stand) |
+| P3 | Paket 3, neues Funkformat: Häkchen nur noch mit Nachweis des echten Empfängers, Handys und LoRa-Module prüfen ihn, bevor sie löschen (+6 B je Nachricht); Bluetooth-Name wechselt stündlich (fest nur „verschüttet“), Handys weisen sich beim Verbinden aus, Fremde können Name und Logo eines Kontakts nicht mehr ändern; Internet mit täglicher Marke je Kontaktpaar; Stimmen auf der Lagekarte unterschrieben, „Von 7 bestätigt · 2 Kontakte“. Notrufe und „in Sicherheit“ gehen weiter zwischen alt und neu, normale Nachrichten nur zwischen neuen Versionen („Ältere Version, bitte aktualisieren“). LoRa-Module brauchen die neue Firmware | 9a6ac2c, 6ff0230 |
+| P4 | Paket 4, Bauen und Aufräumen: Android mit festem Schlüssel (`tools/android_key.sh`), dadurch Updates ohne Datenverlust; ein Release *android* statt eines neuen je Push; Rust und Flutter in festen Versionen, auch aus Xcode; iPhone-App startet in der CI im Simulator, Texte für alle Erlaubnis-Fragen werden geprüft; LoRa-Abbilder nur bei Änderungen neu; wöchentliche Prüfung fremder Bausteine auf bekannte Lücken; Nachrichtenspeicher zählt mit statt jedes Mal alles zu summieren (rund 30-mal schneller bei 12 000 Nachrichten), Obergrenzen für Stimmen, Meldungen und gesehene Nachrichten; unbenutzte Texte und Symbolschriften entfernt | (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -232,6 +233,12 @@ Erledigt: Punkte 11–14 und 14b.
 5. Internet: A und B nur über Internet, dann ein Handy ohne Internet neben einem mit Internet: Nachricht und Antwort.
 6. Lagekarte: Punkt setzen, ein Kontakt bestätigt: „Von 2 bestätigt · 1 Kontakt“.
 7. Meshtastic (falls vorhanden): kurze Nachricht und SOS zwischen zwei neuen Versionen.
+
+**P4 (Android-Updates)**
+1. Schlüssel anlegen und bei GitHub hinterlegen (`bash tools/android_key.sh`), danach den Lauf *android* einmal
+   starten. Im Release steht „Fester Schluessel“.
+2. Alte App ein letztes Mal löschen, neue installieren, Kontakt und Nachricht anlegen.
+3. Nächsten Bau darüber installieren: Name, Kontakte und Chats sind noch da.
 
 ## Nächster Schritt
 

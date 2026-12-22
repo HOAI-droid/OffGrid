@@ -267,7 +267,7 @@ cargo test
 cargo run --release --example demo
 ```
 
-Compilar o app (Flutter ≥ 3.50, Rust estável; para iOS um Mac com Xcode). A biblioteca Rust é
+Compilar o app (Flutter ≥ 3.50, Rust com rustup; para iOS um Mac com Xcode). A biblioteca Rust é
 compilada automaticamente.
 
 ```bash
@@ -325,6 +325,9 @@ encontrarem, *wi-fi* mostra o seu endereço; digite-o no outro celular e toque e
 
 - *Versão para navegador:* gerada a cada push em `main` e publicada no GitHub Pages.
   Uma única vez: *Settings → Pages → Source: GitHub Actions*.
-- *APK Android:* gerado a cada push em `main` e anexado como release.
-  Assinado opcionalmente com chave própria (secrets `ANDROID_KEYSTORE_BASE64`,
-  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`), senão com a chave de depuração.
+- *APK Android:* gerado a cada push em `main`, substitui a única release *android*.
+  Para atualizar sem desinstalar é preciso uma chave fixa: executa uma vez `bash tools/android_key.sh`
+  (guia-te pelos três secrets do GitHub) e guarda bem essa pasta.
+- *iPhone:* gerado a cada push em `main` e iniciado no simulador.
+- *Versões:* o Rust está fixo em `rust-toolchain.toml` (o rustup descarrega-o sozinho, também a partir do Xcode), o Flutter em
+  `.github/actions/setup/action.yml`. `tools/check_vulns.py` procura todas as semanas falhas conhecidas nos pacotes externos.

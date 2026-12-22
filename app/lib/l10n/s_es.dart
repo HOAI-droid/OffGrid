@@ -241,8 +241,6 @@ class SEs implements S {
   @override
   String get sosTitle => '!! Emergencia';
   @override
-  String get sosInfo => 'Llega a todos en la malla, con posición e infalsificable. Máxima prioridad, máximo alcance.';
-  @override
   String get sosSendSem => 'Enviar emergencia, mantener pulsado';
   @override
   String get sosIdle => 'S O S';
@@ -303,8 +301,6 @@ class SEs implements S {
   @override
   String get logTitle => 'Registro';
   @override
-  String nearbyTitle(int n) => 'Cerca ($n)';
-  @override
   String get searching => 'Buscando';
   @override
   String get nearbyHint => 'Otros móviles con OffGrid\naparecen aquí (Bluetooth activo o en la misma\nWiFi / punto de acceso, app abierta).';
@@ -329,8 +325,6 @@ class SEs implements S {
   String get wifi => 'WiFi';
   @override
   String lastRate(String r) => 'Último $r';
-  @override
-  String get enduranceTitle => 'Batería';
   @override
   String get enduranceToggle => 'Modo resistencia';
   @override
@@ -409,8 +403,6 @@ class SEs implements S {
   // ------------------------------------------------------------ einrichtung
   @override
   String get setupTitle => '> Configuración';
-  @override
-  String get setupInfo => '¿Cómo deben verte los demás? El mapa base (países, costas, regiones) ya está incluido.';
   @override
   String get yourName => 'Tu nombre';
   @override
@@ -566,15 +558,9 @@ class SEs implements S {
   @override
   String get guestSosArmed => 'Toca otra vez:\nSOS a todos';
   @override
-  String get shareTitle => 'Compartir la app';
-  @override
   String get shareInfo => 'Sin internet: otros teléfonos cargan la app desde este. Android recibe la app completa, iPhone y los demás una página de emergencia ligera en el navegador.';
   @override
   String get shareHotspot => '[ Crear WiFi propio ]';
-  @override
-  String shareJoin(String a, String b) => '1. Conéctate a este WiFi: cámara al código, o a mano: $a · Contraseña $b';
-  @override
-  String get shareOpen => '2. Abre esta dirección en el navegador (cámara al código):';
   @override
   String get shareNoNet => 'Sin WiFi. Crea un WiFi propio o activa el punto de acceso en ajustes.';
   @override
@@ -591,10 +577,6 @@ class SEs implements S {
   String get buriedTitle => 'ATRAPADO';
   @override
   String get buriedBeacon => 'Envía señales de vida por BLE durante días';
-  @override
-  String buriedSent(int n, String at) => 'SOS enviado: $n× · Último $at';
-  @override
-  String buriedNext(String at) => 'Próximo: $at';
   @override
   String buriedBattery(int pct, String left) => 'Batería: $pct% · Dura ~$left';
   @override
@@ -619,8 +601,6 @@ class SEs implements S {
   String get searchTitle => 'Modo de búsqueda';
   @override
   String get searchInfo => 'Muestra móviles atrapados cerca. Camina despacio, sostén el móvil quieto: cuanto más fuerte la señal, más cerca. Bluetooth busca rápido y gasta más batería.';
-  @override
-  String searchCount(int n) => 'Atrapados cerca: $n';
   @override
   String get searchSoundOn => '[ Sonido: sí ]';
   @override
@@ -648,11 +628,7 @@ class SEs implements S {
   @override
   List<String> get protectModes => const ['Normal', 'Discreto', 'Invisible'];
   @override
-  List<String> get protectInfo => const ['Como siempre: otros te ven cerca, reenvías y confirmas.', 'No se anuncia por Bluetooth, sin confirmaciones de lectura, no responde a búsquedas. Sigue reenviando para otros.', 'Solo recibir: no se anuncia, no reenvía, no confirma, tu nombre queda oculto.'];
-  @override
   String get protectWarn => 'Con honestidad: toda radio se puede localizar. Incluso "Invisible" emite en cuanto escribes o te conectas.';
-  @override
-  String get wipeShake => 'Agitar fuerte 5× borra todo';
   @override
   String get wipeBtn => '[ borrar todo: mantener (3s) ]';
   @override
@@ -676,10 +652,6 @@ class SEs implements S {
   @override
   String get markNo => '[ Ya no ]';
   @override
-  String get bgTitle => 'Segundo plano';
-  @override
-  String get bgToggle => 'Seguir transmitiendo en segundo plano';
-  @override
   String get bgInfo => 'Si no, Android cierra la app en segundo plano al cabo de un rato. Así OffGrid muestra una notificación fija y sigue reenviando mensajes, aunque la app esté cerrada. Gasta algo de batería.';
   @override
   String bgText(int n) => 'Transmitiendo en segundo plano · $n cerca';
@@ -687,8 +659,6 @@ class SEs implements S {
   String get bgBuried => 'Modo atrapado: enviando señales de vida';
   @override
   String get protectBlink => 'Visible un momento cada 60 s';
-  @override
-  String get protectBlinkInfo => 'Para que dos móviles discretos se encuentren: se anuncia 3 s cada 60 s con un nombre aleatorio.';
   @override
   String get calcTitle => 'Calculadora';
   @override
@@ -701,9 +671,6 @@ class SEs implements S {
   String get calcStart => '[ Iniciar ]';
   @override
   String get calcBadCode => 'El código necesita 4–8 cifras';
-
-  @override
-  String get statusTitle => 'Estado';
 
   @override
   List<String> get radioIssues => const ['El Bluetooth está apagado – no se pueden enviar mensajes', 'OffGrid no puede usar Bluetooth – no se pueden enviar mensajes', 'Este dispositivo no tiene Bluetooth – los mensajes solo van por WiFi', 'Este navegador no tiene Bluetooth – USA Chrome o edge, o el WiFi de un móvil OffGrid', 'Conecta el navegador por Bluetooth a un móvil OffGrid o un módulo LoRa cercano'];
@@ -947,8 +914,6 @@ class SEs implements S {
   @override
   String get mapsBtn => '[ Mapas ]';
   @override
-  String get mapsTitle => 'Mapas';
-  @override
   String get mapsInfo => 'Calles, caminos y lugares para cuando no hay red. Datos del mapa © colaboradores de OpenStreetMap, cargados vía OpenFreeMap.';
   @override
   String get mapsNoWeb => 'Cargar mapas solo funciona en la app, no en el navegador.';
@@ -977,15 +942,9 @@ class SEs implements S {
   @override
   String get mapsPrivacy => 'Al cargar, OpenFreeMap ve qué zona cargas, como con cualquier mapa en línea. Nada más sale del móvil.';
   @override
-  String get mapsLoadingHead => 'Cargando';
-  @override
-  String get mapsLoadedHead => 'En el móvil';
-  @override
   String get mapsNone => 'Aún no hay ningún mapa cargado. El mapa base (países, costas, regiones) siempre está incluido.';
   @override
   String get mapsNewHead => 'Cargar mapa';
-  @override
-  String get mapsMobileToggle => 'Cargar mapas también con datos móviles';
   @override
   Map<String, String> get jobStates => const {'running': 'cargando', 'waitwifi': 'esperando wifi', 'waitnet': 'esperando internet', 'paused': 'en pausa', 'failed': 'error al cargar: inténtalo más tarde'};
   @override
@@ -1002,8 +961,6 @@ class SEs implements S {
   String get mapsRefresh => '[ Actualizar ]';
   @override
   String get mapsDelete => '[ Borrar ]';
-  @override
-  String get mapsNearbyHead => 'De móviles cercanos';
   @override
   String get mapsNearbyInfo => 'Un móvil cercano toca “Pasar” en un mapa. Tenéis que estar en el mismo wifi o en su punto de acceso (yo > compartir app).';
   @override
@@ -1022,12 +979,6 @@ class SEs implements S {
   String get mapsSendInfo => 'El mapa ya está compartido. El otro móvil tiene que estar en el mismo wifi o en tu punto de acceso (yo > compartir app). Allí: Mapa > Mapas > De móviles cercanos > Buscar.';
   @override
   String get mapsStop => '[ Listo ]';
-  @override
-  String get setupMapTitle => '> Mapa de tu zona';
-  @override
-  String get setupMapInfo => 'Para cuando no hay red. Puedes hacerlo más tarde en cualquier momento en Mapa > Mapas.';
-  @override
-  String get mapsSkip => 'Omitir';
   @override
   String statusPeers(int n) => '$n Peer${n == 1 ? '' : 's'}';
   @override
@@ -1150,8 +1101,6 @@ class SEs implements S {
   String get installed => 'Instalado [ok]';
   @override
   String get ready => 'Listo';
-  @override
-  String get downloadStart => '[ iniciar descarga ]';
   @override
   String get mapTransfer => 'Transferencia de mapas (mesh)';
   @override

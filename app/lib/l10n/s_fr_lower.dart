@@ -243,8 +243,6 @@ class SFrLower implements S {
   @override
   String get sosTitle => '!! urgence';
   @override
-  String get sosInfo => 'va à tout le maillage, avec position, infalsifiable. priorité maximale, portée maximale.';
-  @override
   String get sosSendSem => 'envoyer l\'urgence, appui long';
   @override
   String get sosIdle => 'S O S';
@@ -305,8 +303,6 @@ class SFrLower implements S {
   @override
   String get logTitle => 'journal';
   @override
-  String nearbyTitle(int n) => 'à proximité ($n)';
-  @override
   String get searching => 'recherche';
   @override
   String get nearbyHint => 'les autres téléphones avec offgrid\napparaissent ici (bluetooth actif ou même\nwifi / partage de connexion, app ouverte).';
@@ -331,8 +327,6 @@ class SFrLower implements S {
   String get wifi => 'wifi';
   @override
   String lastRate(String r) => 'dernier $r';
-  @override
-  String get enduranceTitle => 'batterie';
   @override
   String get enduranceToggle => 'mode endurance';
   @override
@@ -411,8 +405,6 @@ class SFrLower implements S {
   // ------------------------------------------------------------ einrichtung
   @override
   String get setupTitle => '> configuration';
-  @override
-  String get setupInfo => 'comment les autres doivent-ils te voir ? la carte de base (pays, côtes, régions) est déjà incluse.';
   @override
   String get yourName => 'ton nom';
   @override
@@ -568,15 +560,9 @@ class SFrLower implements S {
   @override
   String get guestSosArmed => 'touche encore :\nsos à tous';
   @override
-  String get shareTitle => 'partager l\'appli';
-  @override
   String get shareInfo => 'sans internet : d\'autres téléphones chargent l\'appli depuis celui-ci. android reçoit l\'appli complète, iphone et les autres une page d\'urgence légère dans le navigateur.';
   @override
   String get shareHotspot => '[ lancer son propre wifi ]';
-  @override
-  String shareJoin(String a, String b) => '1. rejoindre ce wifi : caméra sur le code, ou à la main : $a · mot de passe $b';
-  @override
-  String get shareOpen => '2. ouvrir cette adresse dans le navigateur (caméra sur le code) :';
   @override
   String get shareNoNet => 'pas de wifi. lance ton propre wifi ou active le point d\'accès dans les réglages.';
   @override
@@ -593,10 +579,6 @@ class SFrLower implements S {
   String get buriedTitle => 'COINCÉ';
   @override
   String get buriedBeacon => 'envoie des signes de vie par BLE pendant des jours';
-  @override
-  String buriedSent(int n, String at) => 'sos envoyé : $n× · dernier $at';
-  @override
-  String buriedNext(String at) => 'prochain : $at';
   @override
   String buriedBattery(int pct, String left) => 'batterie : $pct% · tient ~$left';
   @override
@@ -621,8 +603,6 @@ class SFrLower implements S {
   String get searchTitle => 'mode recherche';
   @override
   String get searchInfo => 'montre les téléphones coincés à proximité. marche lentement, tiens le téléphone immobile : plus le signal est fort, plus c\'est proche. le bluetooth cherche vite et use plus de batterie.';
-  @override
-  String searchCount(int n) => 'personnes coincées à proximité : $n';
   @override
   String get searchSoundOn => '[ son : oui ]';
   @override
@@ -650,11 +630,7 @@ class SFrLower implements S {
   @override
   List<String> get protectModes => const ['normal', 'discret', 'invisible'];
   @override
-  List<String> get protectInfo => const ['comme d\'habitude : les autres te voient à proximité, tu relaies et confirmes.', 'pas d\'annonce bluetooth, pas d\'accusés de lecture, pas de réponse aux recherches. relaie toujours pour les autres.', 'réception seule : pas d\'annonce, pas de relais, pas de confirmations, ton nom reste caché.'];
-  @override
   String get protectWarn => 'honnêtement : toute émission radio est localisable. même "invisible" émet dès que tu écris ou te connectes.';
-  @override
-  String get wipeShake => 'secouer fort 5× efface tout';
   @override
   String get wipeBtn => '[ tout effacer : appui long (3s) ]';
   @override
@@ -678,10 +654,6 @@ class SFrLower implements S {
   @override
   String get markNo => '[ plus vrai ]';
   @override
-  String get bgTitle => 'arrière-plan';
-  @override
-  String get bgToggle => 'continuer à relayer en arrière-plan';
-  @override
   String get bgInfo => 'sinon android arrête l\'app en arrière-plan au bout d\'un moment. ainsi offgrid affiche une notification permanente et continue de relayer les messages, même app fermée. use un peu de batterie.';
   @override
   String bgText(int n) => 'relais en arrière-plan · $n à proximité';
@@ -689,8 +661,6 @@ class SFrLower implements S {
   String get bgBuried => 'mode coincé : signes de vie en cours';
   @override
   String get protectBlink => 'visible brièvement toutes les 60 s';
-  @override
-  String get protectBlinkInfo => 'pour que deux téléphones discrets se trouvent : s\'annonce 3 s toutes les 60 s sous un nom aléatoire.';
   @override
   String get calcTitle => 'calculatrice';
   @override
@@ -703,9 +673,6 @@ class SFrLower implements S {
   String get calcStart => '[ démarrer ]';
   @override
   String get calcBadCode => 'le code doit avoir 4–8 chiffres';
-
-  @override
-  String get statusTitle => 'état';
 
   @override
   List<String> get radioIssues => const ["le bluetooth est désactivé – impossible d'envoyer des messages", "offgrid n'a pas accès au bluetooth – impossible d'envoyer des messages", "cet appareil n'a pas de bluetooth – les messages passent seulement par le wifi", "ce navigateur n'a pas de bluetooth – utilisez chrome ou edge, ou le wifi d'un téléphone offgrid", 'connectez le navigateur en bluetooth à un téléphone offgrid ou un module lora à proximité'];
@@ -949,8 +916,6 @@ class SFrLower implements S {
   @override
   String get mapsBtn => '[ cartes ]';
   @override
-  String get mapsTitle => 'cartes';
-  @override
   String get mapsInfo => 'rues, chemins et lieux pour quand il n\'y a pas de réseau. données © contributeurs OpenStreetMap, chargées via OpenFreeMap.';
   @override
   String get mapsNoWeb => 'le chargement des cartes ne fonctionne que dans l\'appli, pas dans le navigateur.';
@@ -979,15 +944,9 @@ class SFrLower implements S {
   @override
   String get mapsPrivacy => 'pendant le chargement, OpenFreeMap voit quelle zone tu charges, comme pour toute carte en ligne. rien d\'autre ne sort du téléphone.';
   @override
-  String get mapsLoadingHead => 'chargement';
-  @override
-  String get mapsLoadedHead => 'sur le téléphone';
-  @override
   String get mapsNone => 'aucune carte chargée. la carte de base (pays, côtes, régions) est toujours incluse.';
   @override
   String get mapsNewHead => 'charger une carte';
-  @override
-  String get mapsMobileToggle => 'charger les cartes aussi en données mobiles';
   @override
   Map<String, String> get jobStates => const {'running': 'chargement', 'waitwifi': 'attend le wifi', 'waitnet': 'attend internet', 'paused': 'en pause', 'failed': 'erreur de chargement – réessaie plus tard'};
   @override
@@ -1004,8 +963,6 @@ class SFrLower implements S {
   String get mapsRefresh => '[ mettre à jour ]';
   @override
   String get mapsDelete => '[ supprimer ]';
-  @override
-  String get mapsNearbyHead => 'depuis des téléphones proches';
   @override
   String get mapsNearbyInfo => 'un téléphone proche touche “ transmettre ” sur une carte. vous devez être sur le même wifi ou dans son point d\'accès (moi > partager l\'appli).';
   @override
@@ -1024,12 +981,6 @@ class SFrLower implements S {
   String get mapsSendInfo => 'la carte est maintenant partagée. l\'autre téléphone doit être sur le même wifi ou dans ton point d\'accès (moi > partager l\'appli). là-bas : carte > cartes > depuis des téléphones proches > chercher.';
   @override
   String get mapsStop => '[ terminé ]';
-  @override
-  String get setupMapTitle => '> carte de ta région';
-  @override
-  String get setupMapInfo => 'pour quand il n\'y a pas de réseau. tu peux le faire plus tard à tout moment dans carte > cartes.';
-  @override
-  String get mapsSkip => 'passer';
   @override
   String statusPeers(int n) => '$n pair${n == 1 ? '' : 's'}';
   @override
@@ -1152,8 +1103,6 @@ class SFrLower implements S {
   String get installed => 'installé [ok]';
   @override
   String get ready => 'prêt';
-  @override
-  String get downloadStart => '[ télécharger ]';
   @override
   String get mapTransfer => 'transfert de cartes (mesh)';
   @override

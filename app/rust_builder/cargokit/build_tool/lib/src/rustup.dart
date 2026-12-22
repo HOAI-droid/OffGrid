@@ -18,6 +18,20 @@ class _Toolchain {
   final List<String> targets;
 }
 
+/// OffGrid: Version aus der naechsten rust-toolchain.toml oberhalb von [dir].
+String? pinnedToolchain(String dir) {
+  for (var d = Directory(Directory(dir).resolveSymbolicLinksSync());;) {
+    final f = File(path.join(d.path, 'rust-toolchain.toml'));
+    if (f.existsSync()) {
+      return RegExp(r'^channel\s*=\s*"([^"]+)"', multiLine: true)
+          .firstMatch(f.readAsStringSync())
+          ?.group(1);
+    }
+    if (d.parent.path == d.path) return null;
+    d = d.parent;
+  }
+}
+
 class Rustup {
   List<String>? installedTargets(String toolchain) {
     final targets = _installedTargets(toolchain);
@@ -101,7 +115,8 @@ class Rustup {
 
     // To list all non-custom toolchains, we need to filter out lines that
     // don't start with "stable", "beta", or "nightly".
-    final nonCustom = RegExp(r'^(stable|beta|nightly)');
+    // OffGrid: dazu feste Versionen wie 1.100.1
+    final nonCustom = RegExp(r'^(stable|beta|nightly|\d+\.\d+)');
     final lines = res.stdout
         .toString()
         .split('\n')

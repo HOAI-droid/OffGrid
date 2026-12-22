@@ -1,9 +1,13 @@
 name: app
 on:
   push:
-    paths: ["app/**", "core/**", ".github/workflows/app.yml"]
+    paths: ["app/**", "core/**", "rust-toolchain.toml", ".github/actions/**", ".github/workflows/app.yml"]
   pull_request:
-    paths: ["app/**", "core/**"]
+    paths: ["app/**", "core/**", "rust-toolchain.toml", ".github/actions/**"]
+# Ein neuer Push macht den alten Lauf ueberfluessig.
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -12,20 +16,17 @@ jobs:
         working-directory: app
     steps:
       # Das Repo nutzt SHA-256-Commit-IDs; actions/checkout kann die nicht holen.
+      # Genau der Commit des Laufs, damit auch eine Wiederholung denselben Stand baut.
       - name: checkout
         working-directory: ${{ github.workspace }}
         env:
           TOKEN: ${{ github.token }}
         run: |
-          git clone --depth 1 --branch "$GITHUB_REF_NAME" \
-            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git init -q --object-format=sha256 .
+          git fetch -q --depth 1 "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
           git log -1 --format='%H %s'
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
+      - uses: ./.github/actions/setup
       - run: cargo test
         working-directory: app/rust
       - run: cargo clippy -- -D warnings

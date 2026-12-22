@@ -6,6 +6,10 @@ on:
     paths: ["firmware/**", ".github/workflows/firmware.yml"]
   pull_request:
     paths: ["firmware/**"]
+# Ein neuer Push macht den alten Lauf ueberfluessig.
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -14,18 +18,20 @@ jobs:
         working-directory: firmware
     steps:
       # Das Repo nutzt SHA-256-Commit-IDs; actions/checkout kann die nicht holen.
+      # Genau der Commit des Laufs, damit auch eine Wiederholung denselben Stand baut.
       - name: checkout
         working-directory: ${{ github.workspace }}
         env:
           TOKEN: ${{ github.token }}
         run: |
-          git clone --depth 1 --branch "$GITHUB_REF_NAME" \
-            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git init -q --object-format=sha256 .
+          git fetch -q --depth 1 "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
           git log -1 --format='%H %s'
       - run: g++ -std=c++17 -Wall -Wextra -Werror -I src test/host_test.cpp -o host_test && ./host_test
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: ~/.platformio
           key: pio-${{ hashFiles('firmware/platformio.ini') }}
-      - run: pip install platformio
+      - run: pip install platformio==6.2.0
       - run: OG_REGION=EU868 pio run -e heltec_v3 -e xiao_s3_wio

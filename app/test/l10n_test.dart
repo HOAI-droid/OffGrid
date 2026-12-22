@@ -34,7 +34,6 @@ void main() {
       expect(x.attachMenu.length, 7, reason: why);
       expect(x.notfallTabs.length, 4, reason: why);
       expect(x.protectModes.length, 3, reason: why);
-      expect(x.protectInfo.length, 3, reason: why);
       expect(x.markKinds.length, MarkKinds.count, reason: why);
       expect(x.safeStatus.length, 5, reason: 'status 0..4 wie im protokoll ($why)');
       expect(x.phraseCats.length, PhraseCat.values.length, reason: why);
@@ -119,7 +118,6 @@ void main() {
         x.peilNoCompass,
         x.peilPick,
         x.peilSem,
-        x.nearbyTitle(2),
         x.nearbyHint,
         x.contactHint,
         x.addTitle('ben#b31c'),
@@ -129,7 +127,6 @@ void main() {
         x.sosQueued(null),
         x.sosQueued('8 m'),
         x.sosWaiting,
-        x.statusTitle,
         x.startFailed,
         ...x.radioIssues,
         ...x.radioFixes.where((f) => f.isNotEmpty),
@@ -151,7 +148,6 @@ void main() {
 
         ...x.notfallTabs,
         ...x.protectModes,
-        ...x.protectInfo,
         ...x.markKinds,
         x.searchTitle,
         x.searchInfo,
@@ -235,7 +231,6 @@ void main() {
         x.groupInfoSem,
         x.iosHint,
         x.mapsBtn,
-        x.mapsTitle,
         x.mapsInfo,
         x.mapsNoWeb,
         x.mapsSize(68, 9),
@@ -250,11 +245,8 @@ void main() {
         x.mapsLoadBtn(77),
         x.mapsWaitWifi,
         x.mapsPrivacy,
-        x.mapsLoadingHead,
-        x.mapsLoadedHead,
         x.mapsNone,
         x.mapsNewHead,
-        x.mapsMobileToggle,
         ...x.jobStates.values,
         x.mapsPause,
         x.mapsResume,
@@ -263,7 +255,6 @@ void main() {
         x.mapsSend,
         x.mapsRefresh,
         x.mapsDelete,
-        x.mapsNearbyHead,
         x.mapsNearbyInfo,
         x.mapsSearch,
         x.mapsSearching,
@@ -273,9 +264,6 @@ void main() {
         x.mapsSendTitle,
         x.mapsSendInfo,
         x.mapsStop,
-        x.setupMapTitle,
-        x.setupMapInfo,
-        x.mapsSkip,
         x.statusPeers(3),
         x.statusBattery(82),
         x.notfallTitle,

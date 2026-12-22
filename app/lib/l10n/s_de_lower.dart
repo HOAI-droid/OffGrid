@@ -243,8 +243,6 @@ class SDeLower implements S {
   @override
   String get sosTitle => '!! notruf';
   @override
-  String get sosInfo => 'geht an alle im mesh, mit position, fälschungssicher. höchste priorität, größte reichweite.';
-  @override
   String get sosSendSem => 'notruf senden, lange drücken';
   @override
   String get sosIdle => 'S O S';
@@ -305,8 +303,6 @@ class SDeLower implements S {
   @override
   String get logTitle => 'protokoll';
   @override
-  String nearbyTitle(int n) => 'in der nähe ($n)';
-  @override
   String get searching => 'suche';
   @override
   String get nearbyHint => 'andere handys mit offgrid\nerscheinen hier (bluetooth an oder im selben\nwlan / hotspot, app offen).';
@@ -331,8 +327,6 @@ class SDeLower implements S {
   String get wifi => 'wlan';
   @override
   String lastRate(String r) => 'zuletzt $r';
-  @override
-  String get enduranceTitle => 'akku';
   @override
   String get enduranceToggle => 'durchhalte-modus';
   @override
@@ -411,8 +405,6 @@ class SDeLower implements S {
   // ------------------------------------------------------------ einrichtung
   @override
   String get setupTitle => '> einrichtung';
-  @override
-  String get setupInfo => 'wie sollen dich andere sehen? die grundkarte (länder, küsten, regionen) ist schon dabei.';
   @override
   String get yourName => 'dein name';
   @override
@@ -568,15 +560,9 @@ class SDeLower implements S {
   @override
   String get guestSosArmed => 'nochmal tippen:\nnotruf an alle';
   @override
-  String get shareTitle => 'app weitergeben';
-  @override
   String get shareInfo => 'ohne internet: andere handys laden die app von diesem handy. android bekommt die ganze app, iphones und alle anderen eine schlanke notfall-seite im browser.';
   @override
   String get shareHotspot => '[ eigenes wlan starten ]';
-  @override
-  String shareJoin(String a, String b) => '1. mit diesem wlan verbinden: kamera auf den code, oder von hand: $a · passwort $b';
-  @override
-  String get shareOpen => '2. diese adresse im browser öffnen (kamera auf den code):';
   @override
   String get shareNoNet => 'kein wlan. eigenes wlan starten oder den hotspot in den einstellungen einschalten.';
   @override
@@ -593,10 +579,6 @@ class SDeLower implements S {
   String get buriedTitle => 'VERSCHÜTTET';
   @override
   String get buriedBeacon => 'sendet tagelang lebenszeichen über BLE';
-  @override
-  String buriedSent(int n, String at) => 'notruf gesendet: $n× · zuletzt $at';
-  @override
-  String buriedNext(String at) => 'nächster: $at';
   @override
   String buriedBattery(int pct, String left) => 'akku: $pct% · reicht ca. $left';
   @override
@@ -621,8 +603,6 @@ class SDeLower implements S {
   String get searchTitle => 'retter-suchmodus';
   @override
   String get searchInfo => 'zeigt verschüttete handys in der nähe. langsam gehen, handy ruhig halten: je stärker das signal, desto näher. bluetooth sucht jetzt schnell und braucht mehr akku.';
-  @override
-  String searchCount(int n) => 'verschüttete in der nähe: $n';
   @override
   String get searchSoundOn => '[ ton: an ]';
   @override
@@ -650,11 +630,7 @@ class SDeLower implements S {
   @override
   List<String> get protectModes => const ['normal', 'leise', 'unsichtbar'];
   @override
-  List<String> get protectInfo => const ['wie gewohnt: andere sehen dich in der nähe, du leitest weiter und bestätigst.', 'wirbt nicht über bluetooth, keine lesebestätigungen, antwortet nicht auf suchen. leitet für andere weiter.', 'nur empfangen: wirbt nicht, leitet nichts weiter, bestätigt nichts, dein name bleibt verborgen.'];
-  @override
   String get protectWarn => 'ehrlich: jeder funk ist ortbar. auch "unsichtbar" sendet, sobald du schreibst oder dich verbindest.';
-  @override
-  String get wipeShake => '5× kräftig schütteln löscht alles';
   @override
   String get wipeBtn => '[ alles löschen: lange drücken (3s) ]';
   @override
@@ -678,10 +654,6 @@ class SDeLower implements S {
   @override
   String get markNo => '[ stimmt nicht mehr ]';
   @override
-  String get bgTitle => 'hintergrund';
-  @override
-  String get bgToggle => 'im hintergrund weiterfunken';
-  @override
   String get bgInfo => 'sonst beendet android die app im hintergrund nach einiger zeit. so zeigt offgrid eine dauerhafte benachrichtigung und leitet weiter nachrichten weiter, auch wenn die app zu ist. kostet etwas akku.';
   @override
   String bgText(int n) => 'funkt im hintergrund · $n in der nähe';
@@ -689,8 +661,6 @@ class SDeLower implements S {
   String get bgBuried => 'verschüttet-modus: lebenszeichen läuft';
   @override
   String get protectBlink => 'alle 60 s kurz sichtbar';
-  @override
-  String get protectBlinkInfo => 'damit sich zwei leise handys finden: wirbt alle 60 s für 3 s unter einem zufälligen namen.';
   @override
   String get calcTitle => 'rechner';
   @override
@@ -703,9 +673,6 @@ class SDeLower implements S {
   String get calcStart => '[ starten ]';
   @override
   String get calcBadCode => 'der code braucht 4–8 ziffern';
-
-  @override
-  String get statusTitle => 'zustand';
 
   @override
   List<String> get radioIssues => const ['bluetooth ist aus – nachrichten können nicht gesendet werden', 'offgrid darf bluetooth nicht nutzen – nachrichten können nicht gesendet werden', 'dieses gerät hat kein bluetooth – nachrichten gehen nur über wlan', 'dieser browser kann kein bluetooth – nutze chrome oder edge, oder das wlan eines offgrid-handys', 'verbinde den browser per bluetooth mit einem offgrid-handy oder lora-modul in der nähe'];
@@ -949,8 +916,6 @@ class SDeLower implements S {
   @override
   String get mapsBtn => '[ karten ]';
   @override
-  String get mapsTitle => 'karten';
-  @override
   String get mapsInfo => 'straßen, wege und orte für unterwegs ohne netz. kartendaten © OpenStreetMap-mitwirkende, geladen über OpenFreeMap.';
   @override
   String get mapsNoWeb => 'karten laden geht nur in der app, nicht im browser.';
@@ -979,15 +944,9 @@ class SDeLower implements S {
   @override
   String get mapsPrivacy => 'beim laden sieht OpenFreeMap, welche gegend du lädst – wie bei jeder online-karte. sonst geht nichts raus.';
   @override
-  String get mapsLoadingHead => 'wird geladen';
-  @override
-  String get mapsLoadedHead => 'auf dem handy';
-  @override
   String get mapsNone => 'noch keine karte geladen. die grundkarte (länder, küsten, regionen) ist immer dabei.';
   @override
   String get mapsNewHead => 'karte laden';
-  @override
-  String get mapsMobileToggle => 'karten auch über mobilfunk laden';
   @override
   Map<String, String> get jobStates => const {'running': 'lädt', 'waitwifi': 'wartet auf wlan', 'waitnet': 'wartet auf internet', 'paused': 'angehalten', 'failed': 'fehler beim laden – später nochmal'};
   @override
@@ -1004,8 +963,6 @@ class SDeLower implements S {
   String get mapsRefresh => '[ aktualisieren ]';
   @override
   String get mapsDelete => '[ löschen ]';
-  @override
-  String get mapsNearbyHead => 'von handys in der nähe';
   @override
   String get mapsNearbyInfo => 'ein handy in der nähe tippt bei einer karte „weitergeben“. ihr müsst im selben wlan sein oder in seinem hotspot (ich > app weitergeben).';
   @override
@@ -1024,12 +981,6 @@ class SDeLower implements S {
   String get mapsSendInfo => 'die karte ist jetzt freigegeben. das andere handy muss im selben wlan sein oder in deinem hotspot (ich > app weitergeben). dort: karte > karten > von handys in der nähe > suchen.';
   @override
   String get mapsStop => '[ fertig ]';
-  @override
-  String get setupMapTitle => '> karte für deine gegend';
-  @override
-  String get setupMapInfo => 'für unterwegs ohne netz. du kannst das jederzeit später unter karte > karten machen.';
-  @override
-  String get mapsSkip => 'überspringen';
   @override
   String statusPeers(int n) => '$n peer${n == 1 ? '' : 's'}';
   @override
@@ -1152,8 +1103,6 @@ class SDeLower implements S {
   String get installed => 'installiert [ok]';
   @override
   String get ready => 'bereit';
-  @override
-  String get downloadStart => '[ download starten ]';
   @override
   String get mapTransfer => 'wlan karten-transfer (mesh)';
   @override

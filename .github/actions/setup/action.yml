@@ -1,0 +1,53 @@
+# Gleiche Werkzeuge fuer alle Ablaeufe, mit festen Versionen: Ein neues Rust oder
+# Flutter soll nie von selbst einen Bau kaputt machen. Rust steht in
+# rust-toolchain.toml, Flutter hier.
+name: werkzeuge
+description: Rust und Flutter in festen Versionen
+inputs:
+  targets:
+    description: Zusaetzliche Rust-Ziele, durch Leerzeichen getrennt
+    default: ""
+  flutter:
+    description: Auch Flutter einrichten
+    default: "true"
+  wasm-bindgen:
+    description: Auch wasm-bindgen einrichten (Version passend zu core/og-web/Cargo.toml und app/rust/Cargo.lock)
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Rust
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        TARGETS: ${{ inputs.targets }}
+      run: |
+        v=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+        for i in 1 2 3; do
+          rustup toolchain install "$v" --profile minimal --component clippy --component rustfmt --no-self-update && break
+          [ $i = 3 ] && exit 1; sleep 10
+        done
+        for t in $TARGETS; do rustup target add --toolchain "$v" "$t"; done
+        rustc -V
+    - uses: actions/cache@v5
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/registry/index
+        key: cargo-${{ runner.os }}-${{ hashFiles('core/Cargo.lock', 'app/rust/Cargo.lock') }}
+        restore-keys: cargo-${{ runner.os }}-
+    - if: inputs.wasm-bindgen == 'true'
+      uses: actions/cache@v5
+      with:
+        path: ~/.cargo/bin/wasm-bindgen
+        key: wasm-bindgen-0.2.92-${{ runner.os }}
+    - if: inputs.wasm-bindgen == 'true'
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      run: command -v wasm-bindgen || cargo install wasm-bindgen-cli --version 0.2.92 --locked
+    - if: inputs.flutter == 'true'
+      uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        flutter-version: 3.50.4
+        cache: true

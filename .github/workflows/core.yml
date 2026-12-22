@@ -1,9 +1,13 @@
 name: core
 on:
   push:
-    paths: ["core/**", ".github/workflows/core.yml"]
+    paths: ["core/**", "rust-toolchain.toml", ".github/actions/**", ".github/workflows/core.yml"]
   pull_request:
-    paths: ["core/**"]
+    paths: ["core/**", "rust-toolchain.toml", ".github/actions/**"]
+# Ein neuer Push macht den alten Lauf ueberfluessig.
+concurrency:
+  group: core-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -12,16 +16,18 @@ jobs:
         working-directory: core
     steps:
       # Das Repo nutzt SHA-256-Commit-IDs; actions/checkout kann die nicht holen.
+      # Genau der Commit des Laufs, damit auch eine Wiederholung denselben Stand baut.
       - name: checkout
         working-directory: ${{ github.workspace }}
         env:
           TOKEN: ${{ github.token }}
         run: |
-          git clone --depth 1 --branch "$GITHUB_REF_NAME" \
-            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git init -q --object-format=sha256 .
+          git fetch -q --depth 1 "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
           git log -1 --format='%H %s'
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/setup
         with:
-          components: clippy
+          flutter: "false"
       - run: cargo test --all-targets
       - run: cargo clippy --all-targets -- -D warnings

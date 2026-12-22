@@ -210,7 +210,6 @@ abstract class S {
 
   // ------------------------------------------------------------ sos
   String get sosTitle;
-  String get sosInfo;
   String get sosSendSem;
   String get sosIdle;
 
@@ -222,9 +221,6 @@ abstract class S {
 
   /// Hinweis unter dem SOS-Knopf, solange niemand in Reichweite ist ([acc] = Genauigkeit).
   String sosQueued(String? acc);
-
-  /// Titel des Funk-Zustands auf der Mesh-Seite.
-  String get statusTitle;
 
   /// Was dem Funk fehlt, je [RadioIssue] (off, unauthorized, unsupported, browser, pick).
   List<String> get radioIssues;
@@ -259,7 +255,6 @@ abstract class S {
   String get radioTitle;
   String radioStats(int frames, String sent, String stored);
   String get logTitle;
-  String nearbyTitle(int n);
   String get searching;
   String get nearbyHint;
   String get contactHint;
@@ -272,7 +267,6 @@ abstract class S {
 
   /// Zuletzt gemessene Empfangsrate einer Verbindung, z. B. "zuletzt 42 kB/s".
   String lastRate(String r);
-  String get enduranceTitle;
   String get enduranceToggle;
   String get enduranceInfo;
   String get enduranceOn;
@@ -317,7 +311,6 @@ abstract class S {
 
   // ------------------------------------------------------------ einrichtung
   String get setupTitle;
-  String get setupInfo;
   String get yourName;
   String get nameHint;
   String get done;
@@ -381,11 +374,8 @@ abstract class S {
   String get guestNoGps;
   String get guestSosIdle;
   String get guestSosArmed;
-  String get shareTitle;
   String get shareInfo;
   String get shareHotspot;
-  String shareJoin(String a, String b);
-  String get shareOpen;
   String get shareNoNet;
   String shareStats(int a, int b, int c);
   String shareHotspotFailed(String a);
@@ -394,8 +384,6 @@ abstract class S {
   String get buriedHint;
   String get buriedTitle;
   String get buriedBeacon;
-  String buriedSent(int n, String at);
-  String buriedNext(String at);
   String buriedBattery(int pct, String left);
   String get buriedNoBattery;
   String duration(int d, int h);
@@ -408,7 +396,6 @@ abstract class S {
   String logBuriedSeen(String n, int rssi);
   String get searchTitle;
   String get searchInfo;
-  String searchCount(int n);
   String get searchSoundOn;
   String get searchSoundOff;
   String get searchNone;
@@ -422,9 +409,7 @@ abstract class S {
   String logFound(String a, String b);
   String get protectTitle;
   List<String> get protectModes;
-  List<String> get protectInfo;
   String get protectWarn;
-  String get wipeShake;
   String get wipeBtn;
   String get wipeInfo;
   String logProtect(String m);
@@ -436,13 +421,10 @@ abstract class S {
   String markLeft(String d);
   String get markYes;
   String get markNo;
-  String get bgTitle;
-  String get bgToggle;
   String get bgInfo;
   String bgText(int n);
   String get bgBuried;
   String get protectBlink;
-  String get protectBlinkInfo;
   String get calcTitle;
   String get calcBtn;
   String get calcInfo;
@@ -585,7 +567,6 @@ abstract class S {
   String get iosHint;
   // Offline-Karten
   String get mapsBtn;
-  String get mapsTitle;
   String get mapsInfo;
   String get mapsNoWeb;
   String mapsSize(int dl, int kept);
@@ -601,11 +582,8 @@ abstract class S {
   String mapsLoadBtn(int mb);
   String get mapsWaitWifi;
   String get mapsPrivacy;
-  String get mapsLoadingHead;
-  String get mapsLoadedHead;
   String get mapsNone;
   String get mapsNewHead;
-  String get mapsMobileToggle;
   /// Schluessel: JobState-Name klein geschrieben.
   Map<String, String> get jobStates;
   String get mapsPause;
@@ -615,7 +593,6 @@ abstract class S {
   String get mapsSend;
   String get mapsRefresh;
   String get mapsDelete;
-  String get mapsNearbyHead;
   String get mapsNearbyInfo;
   String get mapsSearch;
   String get mapsSearching;
@@ -625,9 +602,6 @@ abstract class S {
   String get mapsSendTitle;
   String get mapsSendInfo;
   String get mapsStop;
-  String get setupMapTitle;
-  String get setupMapInfo;
-  String get mapsSkip;
   // Statuszeile oben
   String statusPeers(int n);
   String statusBattery(int p);
@@ -691,7 +665,6 @@ abstract class S {
   String get sizeLabel;
   String get installed;
   String get ready;
-  String get downloadStart;
   String get mapTransfer;
   String get wifiOnly;
   String get shareLead;

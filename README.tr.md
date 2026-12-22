@@ -264,7 +264,7 @@ cargo test
 cargo run --release --example demo
 ```
 
-Uygulamayı derlemek (Flutter ≥ 3.50, kararlı Rust; iOS için Xcode'lu bir Mac). Rust kütüphanesi otomatik
+Uygulamayı derlemek (Flutter ≥ 3.50, rustup ile Rust; iOS için Xcode'lu bir Mac). Rust kütüphanesi otomatik
 derlenir.
 
 ```bash
@@ -322,6 +322,9 @@ adresini gösterir; onu diğer telefona gir ve *bağlan*'a dokun.
 
 - *Tarayıcı sürümü:* `main`'e her push'ta derlenir ve GitHub Pages'ta yayınlanır.
   Bir kez: *Settings → Pages → Source: GitHub Actions*.
-- *Android APK:* `main`'e her push'ta derlenir ve sürüm olarak eklenir.
-  İsteğe bağlı kendi anahtarınla imzalanır (secrets `ANDROID_KEYSTORE_BASE64`,
-  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`), yoksa hata ayıklama anahtarıyla.
+- *Android APK:* `main`'e her push'ta derlenir ve tek *android* sürümünün yerine geçer.
+  Kaldırmadan güncellemek için sabit bir anahtar gerekir: `bash tools/android_key.sh` komutunu bir kez çalıştır
+  (GitHub'daki üç secret için yol gösterir), sonra o klasörü güvenle sakla.
+- *iPhone:* `main`'e her push'ta derlenir ve simülatörde başlatılır.
+- *Sürümler:* Rust `rust-toolchain.toml` içinde sabittir (rustup kendisi indirir, Xcode'dan da), Flutter ise
+  `.github/actions/setup/action.yml` içinde. `tools/check_vulns.py` dış paketleri her hafta bilinen açıklara karşı denetler.

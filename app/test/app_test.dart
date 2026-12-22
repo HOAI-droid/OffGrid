@@ -853,7 +853,7 @@ void main() {
     await t.tap(findText('[3:ağ]'));
     await frames(t, 10);
     expect(findText('[3:mesh]'), findsOneWidget);
-    expect(findTextContaining(tr.statusTitle), findsWidgets);
+    expect(findTextContaining(tr.peersTitle), findsWidgets);
     done();
   });
 

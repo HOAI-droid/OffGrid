@@ -270,7 +270,7 @@ cargo test
 cargo run --release --example demo
 ```
 
-App bauen (Flutter ≥ 3.50, Rust stable; für iOS ein Mac mit Xcode). Die
+App bauen (Flutter ≥ 3.50, Rust über rustup; für iOS ein Mac mit Xcode). Die
 Rust-Bibliothek wird beim Bauen automatisch mitkompiliert.
 
 ```bash
@@ -330,6 +330,9 @@ die auf dem anderen Handy eintragen und *verbinden* drücken.
 
 - *Browser-Version:* bei jedem Push auf `main` gebaut und auf GitHub Pages veröffentlicht.
   Einmalig nötig: *Settings → Pages → Source: GitHub Actions*.
-- *Android-APK:* bei jedem Push auf `main` gebaut und als Release angehängt.
-  Optional mit eigenem Schlüssel signieren (Secrets `ANDROID_KEYSTORE_BASE64`,
-  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`), sonst mit dem Debug-Schlüssel.
+- *Android-APK:* bei jedem Push auf `main` gebaut; das eine Release *android* wird dabei ersetzt.
+  Updates ohne Deinstallieren brauchen einen festen Schlüssel: einmal `bash tools/android_key.sh` ausführen
+  (führt durch die drei Secrets bei GitHub), den Ordner danach sicher aufbewahren.
+- *iPhone:* bei jedem Push auf `main` gebaut und im Simulator gestartet.
+- *Versionen:* Rust steht fest in `rust-toolchain.toml` (rustup lädt sie von selbst, auch aus Xcode), Flutter in
+  `.github/actions/setup/action.yml`. Bekannte Lücken in fremden Bausteinen prüft `tools/check_vulns.py` jede Woche.

@@ -4,7 +4,7 @@ name: web
 on:
   push:
     branches: [main]
-    paths: ["app/**", "core/**", "firmware/**", ".github/workflows/web.yml"]
+    paths: ["app/**", "core/**", "firmware/**", "rust-toolchain.toml", ".github/actions/**", ".github/workflows/web.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,41 +14,52 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
-  # LoRa-Begleiter: Notfall-Seite (Kern als WebAssembly + Texte aller Sprachen) einmal bauen ...
+  # LoRa-Begleiter: Die 14 Abbilder werden nur neu gebaut, wenn sich etwas geaendert
+  # hat, das in ihnen steckt. Sonst kommen sie aus dem Zwischenspeicher.
+  # Hier die Notfall-Seite (Kern als WebAssembly + Texte aller Sprachen) einmal bauen ...
   fw-data:
     runs-on: ubuntu-latest
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      hit: ${{ steps.flash.outputs.cache-hit }}
     steps:
       # Das Repo nutzt SHA-256-Commit-IDs; actions/checkout kann die nicht holen.
+      # Genau der Commit des Laufs, damit auch eine Wiederholung denselben Stand baut.
       - name: checkout
         working-directory: ${{ github.workspace }}
         env:
           TOKEN: ${{ github.token }}
         run: |
-          git clone --depth 1 --branch "$GITHUB_REF_NAME" \
-            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git init -q --object-format=sha256 .
+          git fetch -q --depth 1 "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
           git log -1 --format='%H %s'
-      - uses: dtolnay/rust-toolchain@stable
+      - id: key
+        run: echo "key=flash-${{ hashFiles('firmware/**', 'core/**/*.rs', 'core/**/Cargo.*', '!core/**/tests/**', '!core/**/examples/**', 'app/lib/l10n/**', 'app/test/guest_strings_test.dart', 'app/assets/guest/index.html', 'tools/build_guest.sh', 'rust-toolchain.toml') }}" >> "$GITHUB_OUTPUT"
+      - id: flash
+        uses: actions/cache/restore@v5
+        with:
+          path: flash
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - if: steps.flash.outputs.cache-hit != 'true'
+        uses: ./.github/actions/setup
         with:
           targets: wasm32-unknown-unknown
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/bin/wasm-bindgen
-          key: fw-data-${{ hashFiles('core/Cargo.lock') }}
-      - run: command -v wasm-bindgen || cargo install wasm-bindgen-cli --version 0.2.92 --locked
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-      - run: cd app && flutter pub get
-      - run: firmware/tools/prepare_data.sh
-      - uses: actions/upload-artifact@v4
+          wasm-bindgen: "true"
+      - if: steps.flash.outputs.cache-hit != 'true'
+        run: cd app && flutter pub get
+      - if: steps.flash.outputs.cache-hit != 'true'
+        run: firmware/tools/prepare_data.sh
+      - if: steps.flash.outputs.cache-hit != 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: fw-data
           path: firmware/data
   # ... dann je Platine und Funkregion ein Abbild fuer die Flash-Seite (/flash/)
   firmware:
     needs: fw-data
+    if: needs.fw-data.outputs.hit != 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -56,78 +67,99 @@ jobs:
         region: [EU868, US915, AU915, AS923, KR920, IN865, RU864]
     steps:
       # Das Repo nutzt SHA-256-Commit-IDs; actions/checkout kann die nicht holen.
+      # Genau der Commit des Laufs, damit auch eine Wiederholung denselben Stand baut.
       - name: checkout
         working-directory: ${{ github.workspace }}
         env:
           TOKEN: ${{ github.token }}
         run: |
-          git clone --depth 1 --branch "$GITHUB_REF_NAME" \
-            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git init -q --object-format=sha256 .
+          git fetch -q --depth 1 "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
           git log -1 --format='%H %s'
       - uses: actions/download-artifact@v4
         with:
           name: fw-data
           path: firmware/data
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: ~/.platformio
           key: pio-${{ hashFiles('firmware/platformio.ini') }}
-      - run: pip install platformio
+      - run: pip install platformio==6.2.0
       - run: firmware/tools/package.sh ${{ matrix.env }} ${{ matrix.region }} flash
       - uses: actions/upload-artifact@v4
         with:
           name: fw-${{ matrix.env }}-${{ matrix.region }}
           path: flash
   build:
-    needs: firmware
+    needs: [fw-data, firmware]
+    # auch wenn "firmware" uebersprungen wurde
+    if: ${{ !cancelled() && needs.fw-data.result == 'success' && (needs.firmware.result == 'success' || needs.firmware.result == 'skipped') }}
     runs-on: ubuntu-latest
+    env:
+      # WebAssembly mit Threads geht nur mit "nightly"; auch hier ein fester Stand
+      NIGHTLY: nightly-2026-12-07
     defaults:
       run:
         working-directory: app
     steps:
       # Das Repo nutzt SHA-256-Commit-IDs; actions/checkout kann die nicht holen.
+      # Genau der Commit des Laufs, damit auch eine Wiederholung denselben Stand baut.
       - name: checkout
         working-directory: ${{ github.workspace }}
         env:
           TOKEN: ${{ github.token }}
         run: |
-          git clone --depth 1 --branch "$GITHUB_REF_NAME" \
-            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git init -q --object-format=sha256 .
+          git fetch -q --depth 1 "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
           git log -1 --format='%H %s'
-      - uses: dtolnay/rust-toolchain@nightly
+      - uses: ./.github/actions/setup
         with:
-          components: rust-src
           targets: wasm32-unknown-unknown
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/cache@v4
+          wasm-bindgen: "true"
+      - run: rustup toolchain install "$NIGHTLY" --profile minimal --component rust-src --target wasm32-unknown-unknown --no-self-update
+      - uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/bin/wasm-pack
-            ~/.cargo/bin/wasm-bindgen
-            ~/.cargo/registry
             app/rust/target
-          key: web-${{ hashFiles('app/rust/Cargo.lock') }}
-      # Version muss zu wasm-bindgen in app/rust/Cargo.lock passen
-      - run: |
-          command -v wasm-pack || cargo install wasm-pack --locked
-          command -v wasm-bindgen || cargo install wasm-bindgen-cli --version 0.2.92 --locked
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
+          key: web-${{ env.NIGHTLY }}-${{ hashFiles('app/rust/Cargo.lock') }}
+      - run: command -v wasm-pack || cargo install wasm-pack --locked
       - run: flutter pub get
-      - run: dart run flutter_rust_bridge build-web --dart-root . --rust-root rust --output "$PWD/web" --release
+      - run: dart run flutter_rust_bridge build-web --dart-root . --rust-root rust --output "$PWD/web" --release --wasm-pack-rustup-toolchain "$NIGHTLY"
       - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/" --pwa-strategy=none
-      - uses: actions/download-artifact@v4
+      # Abbilder: gespeicherte nehmen oder die eben gebauten einsammeln und speichern
+      - if: needs.fw-data.outputs.hit == 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: flash
+          key: ${{ needs.fw-data.outputs.key }}
+          fail-on-cache-miss: true
+      - if: needs.fw-data.outputs.hit != 'true'
+        uses: actions/download-artifact@v4
         with:
           pattern: fw-*-*
-          path: app/build/web/flash
+          path: flash
           merge-multiple: true
-      - run: cp ../firmware/flash/index.html build/web/flash/ && ls build/web/flash
+      - name: Flash-Seite
+        run: |
+          n=$(ls ../flash/offgrid-lora-*.bin | wc -l)
+          [ "$n" = 14 ] || { echo "::error::$n statt 14 Abbilder"; exit 1; }
+          mkdir -p build/web/flash
+          cp ../flash/* ../firmware/flash/index.html build/web/flash/
+          ls build/web/flash
+      - if: needs.fw-data.outputs.hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: flash
+          key: ${{ needs.fw-data.outputs.key }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: app/build/web
   deploy:
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages

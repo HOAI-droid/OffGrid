@@ -23,6 +23,7 @@
 use crate::content::{Content, Position};
 use crate::crypto;
 use crate::identity::{Identity, NodeId, PublicId};
+use crate::store::{Store, Stored};
 use crate::wire::{
     self, Ack, AckState, Bloom, Coming, Found, FragHead, Header, Kind, Mark, Prio, Reassembly,
     Safe, Seek, Sos, SosHelp, SyncMsg, SyncPart, Trace, TraceHop, Vote,
@@ -155,6 +156,16 @@ pub enum Event {
 pub const FOUND_KEEP_MS: u64 = 3 * 24 * 3_600_000;
 /// Hoechstens so viele Punkte auf der Lagekarte.
 pub const MARK_MAX: usize = 4000;
+/// Hoechstens so viele Stimmen je Punkt. Die meiner Kontakte zaehlen immer: nur
+/// deren Zahl ist verlaesslich, fremde Schluessel kann sich jeder beliebig
+/// viele anlegen.
+pub const VOTERS_MAX: usize = 500;
+/// Hoechstens so viele langlebige Inhalte (Punkte, Stimmen, Gefunden, "ich komme").
+pub const LASTING_MAX: usize = 10_000;
+/// Hoechstens so viele "ich komme" bzw. Gefunden-Meldungen.
+pub const HELP_MAX: usize = 2000;
+/// Hoechstens so viele gesehene Nachrichten merken.
+pub const SEEN_MAX: usize = 100_000;
 /// Notrufe bleiben so lange nach dem letzten Lebenszeichen (bzw. der Entwarnung)
 /// sichtbar; so lange nimmt mein Notruf auch Antworten von Unbekannten an.
 pub const SOS_KEEP_MS: u64 = 72 * 3_600_000;
@@ -380,12 +391,6 @@ struct Origin {
     read: [u8; 8],
 }
 
-struct Stored {
-    frame: Vec<u8>,
-    expires: u64,
-    prio: Prio,
-}
-
 struct Pending {
     due: u64,
     frame: Vec<u8>,
@@ -469,7 +474,7 @@ pub struct Node {
     /// (Notrufe, Sicherheitsmeldungen, Suche, Punkte der Lagekarte)
     old_links: BTreeSet<LinkId>,
     seen: HashMap<[u8; 4], Meta>,
-    store: BTreeMap<[u8; 4], Stored>,
+    store: Store,
     routes: HashMap<NodeId, (LinkId, u64)>,
     outbox: HashMap<[u8; 4], Outgoing>,
     delivered: BTreeSet<[u8; 4]>,
@@ -649,7 +654,7 @@ impl Node {
             links: BTreeSet::new(),
             old_links: BTreeSet::new(),
             seen: HashMap::new(),
-            store: BTreeMap::new(),
+            store: Store::default(),
             routes: HashMap::new(),
             outbox: HashMap::new(),
             delivered: BTreeSet::new(),
@@ -1679,6 +1684,12 @@ impl Node {
         let m = self.votes.entry(mark).or_default();
         match m.get(&voter) {
             Some(&(_, t)) if t >= time_s => false,
+            None if m.len() >= VOTERS_MAX
+                && voter != self.public
+                && !self.contacts.contains(&voter) =>
+            {
+                false
+            }
             _ => {
                 m.insert(voter, (yes, time_s));
                 true
@@ -2153,9 +2164,9 @@ impl Node {
                 let bloom = Bloom(body.try_into().map_err(|_| Error::Truncated)?);
                 let missing: Vec<[u8; 4]> = self
                     .store
-                    .keys()
-                    .filter(|id| !bloom.contains(**id))
-                    .copied()
+                    .iter()
+                    .map(|(id, _)| *id)
+                    .filter(|id| !bloom.contains(*id))
                     .collect();
                 self.sync_give(link, missing, now);
                 // ... und unseren Filter, damit er uns auch schickt, was fehlt
@@ -2335,23 +2346,14 @@ impl Node {
 
     /// Speicher begrenzen: zuerst Gebremstes, dann niedrige Prioritaet, dann aelteste.
     fn trim_store(&mut self) {
-        let mut total: usize = self.store.values().map(|s| s.frame.len()).sum();
-        while total > self.cfg.store_bytes {
+        while self.store.bytes() > self.cfg.store_bytes {
             // zuerst weicht, was noch gebremst wartet, und zwar vom Nachbarn mit
             // den meisten: eine Flut verdraengt so nur sich selbst
             let flood = self.late.values_mut().max_by_key(|w| w.len());
             if let Some((_, _, id)) = flood.and_then(BTreeSet::pop_last) {
-                total -= self.store.remove(&id).map_or(0, |s| s.frame.len());
-                continue;
-            }
-            let victim = self
-                .store
-                .iter()
-                .max_by_key(|(_, s)| (s.prio, std::cmp::Reverse(s.expires)))
-                .map(|(k, _)| *k);
-            match victim {
-                Some(k) => total -= self.store.remove(&k).map(|s| s.frame.len()).unwrap_or(0),
-                None => break,
+                self.store.remove(&id);
+            } else if !self.store.drop_least() {
+                break;
             }
         }
     }
@@ -2371,8 +2373,8 @@ impl Node {
             // tausend getragene Nachrichten auf einmal, und wir haben sie gerade
             // als gesehen gemerkt (der Nachbar bietet sie nie wieder an). Dafuer
             // muss aber nichts anderes aus dem Speicher weichen.
-            let used: usize = self.store.values().map(|s| s.frame.len()).sum();
-            if h.kind.store_and_forward() && used + frame.len() <= self.cfg.store_bytes {
+            let room = self.store.bytes() + frame.len() <= self.cfg.store_bytes;
+            if h.kind.store_and_forward() && room {
                 self.keep(h.msg_id, &frame, expires, h.prio);
                 if self.late.values().all(BTreeSet::is_empty) {
                     self.late_at = now + LATE_EVERY_MS;
@@ -2759,6 +2761,9 @@ impl Node {
         });
         self.founds
             .retain(|_, f| now < f.time_s as u64 * 1000 + FOUND_KEEP_MS);
+        self.comings
+            .retain(|_, c| now < c.time_s as u64 * 1000 + COMING_KEEP_MS);
+        self.limit();
         self.marks.retain(|_, m| m.expires_ms() > now);
         let marks = &self.marks;
         self.my_marks.retain(|id| marks.contains_key(id));
@@ -2770,7 +2775,7 @@ impl Node {
                     .values()
                     .any(|(_, t)| *t as u64 * 1000 + 72 * 3_600_000 > now)
         });
-        self.store.retain(|_, s| s.expires > now);
+        self.store.expire(now);
         self.safes.retain(|_, (_, t)| now < *t + SAFE_KEEP_MS);
         self.echoed.retain(|_, t| now < *t + ECHO_PAUSE_MS);
         self.seen.retain(|_, m| m.expires > now);
@@ -2796,7 +2801,71 @@ impl Node {
         self.read_in.retain(|id| seen.contains_key(id));
         self.acked.retain(|id, _| seen.contains_key(id));
         self.group_last.retain(|id, _| seen.contains_key(id));
+        // was nicht mehr im Speicher liegt, kann auch nicht doppelt hinausgehen
+        let store = &self.store;
+        self.sync_sent
+            .values_mut()
+            .for_each(|ids| ids.retain(|id| store.contains(id)));
     }
+
+    /// Obergrenzen einhalten, falls jemand das Netz mit Meldungen flutet. Eigenes
+    /// weicht dabei zuletzt.
+    fn limit(&mut self) {
+        let me = self.public;
+        let help = |by: &PublicId, time_s: u32| (*by == me, time_s);
+        let it = self.comings.iter().map(|(k, c)| (help(&k.1, c.time_s), *k));
+        for k in surplus(HELP_MAX, self.comings.len(), it) {
+            self.comings.remove(&k);
+        }
+        let it = self
+            .founds
+            .iter()
+            .map(|(k, f)| (help(&f.finder, f.time_s), *k));
+        for k in surplus(HELP_MAX, self.founds.len(), it) {
+            self.founds.remove(&k);
+        }
+        // Stimmen zuerst, dann Punkte, dann Hilfe
+        let rank = |l: &Lasting| {
+            let mine = match l.kind {
+                Kind::Mark => Mark::decode(&l.body).is_ok_and(|m| self.my_marks.contains(&m.id())),
+                _ => l.body.windows(32).any(|w| w == me.0),
+            };
+            let kind = match l.kind {
+                Kind::Vote => 0,
+                Kind::Mark => 1,
+                _ => 2,
+            };
+            (mine, kind, l.until)
+        };
+        let it = self.lasting.iter().map(|(k, l)| (rank(l), k.clone()));
+        for k in surplus(LASTING_MAX, self.lasting.len(), it) {
+            self.lasting.remove(&k);
+        }
+        // eigene, noch nicht zugestellte und getragene Nachrichten muessen bekannt
+        // bleiben, sonst gingen sie beim naechsten Empfang noch einmal hinaus
+        let it = self.seen.iter().map(|(id, m)| {
+            let needed = self.outbox.contains_key(id)
+                || self.groups_out.contains_key(id)
+                || self.store.contains(id);
+            ((needed, m.expires), *id)
+        });
+        for id in surplus(SEEN_MAX, self.seen.len(), it) {
+            self.seen.remove(&id);
+        }
+    }
+}
+
+/// Welche Eintraege weg muessen, damit hoechstens `max` bleiben: die mit dem
+/// kleinsten Rang. Nimmt gleich ein Zehntel mehr, damit eine Flut nicht bei
+/// jedem Aufraeumen alles neu sortiert.
+fn surplus<K, R: Ord>(max: usize, len: usize, all: impl Iterator<Item = (R, K)>) -> Vec<K> {
+    if len <= max {
+        return vec![];
+    }
+    let mut v: Vec<(R, K)> = all.collect();
+    v.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    v.truncate((len - max + max / 10).min(len));
+    v.into_iter().map(|(_, k)| k).collect()
 }
 
 // ------------------------------------------------------------ abbild

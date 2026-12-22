@@ -147,7 +147,11 @@ class RustBuilder {
   CargoBuildOptions? get _buildOptions =>
       environment.crateOptions.cargo[environment.configuration];
 
-  String get _toolchain => _buildOptions?.toolchain.name ?? 'stable';
+  // OffGrid: feste Version aus rust-toolchain.toml statt irgendeinem "stable"
+  String get _toolchain =>
+      _buildOptions?.toolchain.name ??
+      pinnedToolchain(environment.manifestDir) ??
+      'stable';
   String get _effectiveToolchain => _resolvedToolchain ?? _toolchain;
 
   /// Returns the path of directory containing build artifacts.

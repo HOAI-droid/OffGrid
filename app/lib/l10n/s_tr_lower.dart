@@ -245,8 +245,6 @@ class STrLower implements S {
   @override
   String get sosTitle => '!! acil durum';
   @override
-  String get sosInfo => 'ağdaki herkese gider, konumlu ve sahtesi yapılamaz. en yüksek öncelik, en uzak menzil.';
-  @override
   String get sosSendSem => 'acil çağrı gönder, uzun bas';
   @override
   String get sosIdle => 'S O S';
@@ -307,8 +305,6 @@ class STrLower implements S {
   @override
   String get logTitle => 'kayıt';
   @override
-  String nearbyTitle(int n) => 'yakında ($n)';
-  @override
   String get searching => 'aranıyor';
   @override
   String get nearbyHint => 'offgrid açık olan telefonlar\nburada görünür (bluetooth açık ya da aynı\nwifi / hotspot, uygulama açık).';
@@ -333,8 +329,6 @@ class STrLower implements S {
   String get wifi => 'wifi';
   @override
   String lastRate(String r) => 'son $r';
-  @override
-  String get enduranceTitle => 'pil';
   @override
   String get enduranceToggle => 'dayanıklılık modu';
   @override
@@ -413,8 +407,6 @@ class STrLower implements S {
   // ------------------------------------------------------------ einrichtung
   @override
   String get setupTitle => '> kurulum';
-  @override
-  String get setupInfo => 'başkaları seni nasıl görsün? temel harita (ülkeler, kıyılar, bölgeler) zaten dahil.';
   @override
   String get yourName => 'ismin';
   @override
@@ -570,15 +562,9 @@ class STrLower implements S {
   @override
   String get guestSosArmed => 'tekrar dokun:\nherkese sos';
   @override
-  String get shareTitle => 'uygulamayı paylaş';
-  @override
   String get shareInfo => 'internetsiz: diğer telefonlar uygulamayı bu telefondan yükler. android tam uygulamayı, iphone ve diğerleri tarayıcıda hafif bir acil durum sayfasını alır.';
   @override
   String get shareHotspot => '[ kendi wifi\'ını başlat ]';
-  @override
-  String shareJoin(String a, String b) => '1. bu wifi\'a bağlan: kamerayı koda tut, ya da elle: $a · şifre $b';
-  @override
-  String get shareOpen => '2. bu adresi tarayıcıda aç (kamerayı koda tut):';
   @override
   String get shareNoNet => 'wifi yok. kendi wifi\'ını başlat veya ayarlardan hotspot\'u aç.';
   @override
@@ -595,10 +581,6 @@ class STrLower implements S {
   String get buriedTitle => 'ENKAZ ALTINDA';
   @override
   String get buriedBeacon => 'günlerce BLE ile yaşam işareti gönderir';
-  @override
-  String buriedSent(int n, String at) => 'sos gönderildi: $n× · son $at';
-  @override
-  String buriedNext(String at) => 'sonraki: $at';
   @override
   String buriedBattery(int pct, String left) => 'pil: %$pct · yaklaşık $left';
   @override
@@ -623,8 +605,6 @@ class STrLower implements S {
   String get searchTitle => 'kurtarma arama modu';
   @override
   String get searchInfo => 'yakındaki enkaz altındaki telefonları gösterir. yavaş yürü, telefonu sabit tut: sinyal ne kadar güçlüyse o kadar yakın. bluetooth şimdi hızlı arar ve daha çok pil harcar.';
-  @override
-  String searchCount(int n) => 'yakında enkaz altında: $n';
   @override
   String get searchSoundOn => '[ ses: açık ]';
   @override
@@ -652,11 +632,7 @@ class STrLower implements S {
   @override
   List<String> get protectModes => const ['normal', 'sessiz', 'görünmez'];
   @override
-  List<String> get protectInfo => const ['her zamanki gibi: başkaları seni yakında görür, iletir ve onaylarsın.', 'bluetooth ile duyuru yapmaz, okundu bilgisi yok, aramalara cevap vermez. başkaları için iletmeye devam eder.', 'sadece al: duyuru yok, iletme yok, onay yok, adın gizli kalır.'];
-  @override
   String get protectWarn => 'dürüst olalım: her telsiz yayını bulunabilir. "görünmez" de sen yazınca ya da bağlanınca yayın yapar.';
-  @override
-  String get wipeShake => '5× sert sallamak her şeyi siler';
   @override
   String get wipeBtn => '[ hepsini sil: basılı tut (3s) ]';
   @override
@@ -680,10 +656,6 @@ class STrLower implements S {
   @override
   String get markNo => '[ artık değil ]';
   @override
-  String get bgTitle => 'arka plan';
-  @override
-  String get bgToggle => 'arka planda iletmeye devam et';
-  @override
   String get bgInfo => 'aksi halde android uygulamayı arka planda bir süre sonra kapatır. böylece offgrid kalıcı bir bildirim gösterir ve uygulama kapalıyken de mesajları iletmeye devam eder. biraz pil harcar.';
   @override
   String bgText(int n) => 'arka planda iletiyor · yakında $n';
@@ -691,8 +663,6 @@ class STrLower implements S {
   String get bgBuried => 'enkaz modu: yaşam sinyali gönderiliyor';
   @override
   String get protectBlink => 'her 60 sn kısa süre görünür';
-  @override
-  String get protectBlinkInfo => 'iki sessiz telefon birbirini bulsun diye: her 60 sn de 3 sn rastgele bir adla yayın yapar.';
   @override
   String get calcTitle => 'hesap makinesi';
   @override
@@ -705,9 +675,6 @@ class STrLower implements S {
   String get calcStart => '[ başlat ]';
   @override
   String get calcBadCode => 'kod 4–8 rakam olmalı';
-
-  @override
-  String get statusTitle => 'durum';
 
   @override
   List<String> get radioIssues => const ['bluetooth kapalı – mesaj gönderilemiyor', 'offgrid bluetooth kullanamıyor – mesaj gönderilemiyor', 'bu cihazda bluetooth yok – mesajlar yalnızca wifi üzerinden gider', 'bu tarayıcıda bluetooth yok – chrome ya da edge kullan, ya da bir offgrid telefonunun wifi ağını', 'tarayıcıyı bluetooth ile yakındaki bir offgrid telefonuna ya da lora modülüne bağla'];
@@ -951,8 +918,6 @@ class STrLower implements S {
   @override
   String get mapsBtn => '[ haritalar ]';
   @override
-  String get mapsTitle => 'haritalar';
-  @override
   String get mapsInfo => 'şebeke yokken yollar, patikalar ve yerler. harita verileri © OpenStreetMap katkıda bulunanları, OpenFreeMap üzerinden yüklenir.';
   @override
   String get mapsNoWeb => 'harita yükleme sadece uygulamada çalışır, tarayıcıda çalışmaz.';
@@ -981,15 +946,9 @@ class STrLower implements S {
   @override
   String get mapsPrivacy => 'yükleme sırasında OpenFreeMap hangi bölgeyi yüklediğini görür, her çevrimiçi haritada olduğu gibi. başka hiçbir şey telefondan çıkmaz.';
   @override
-  String get mapsLoadingHead => 'yükleniyor';
-  @override
-  String get mapsLoadedHead => 'telefonda';
-  @override
   String get mapsNone => 'henüz harita yüklenmedi. temel harita (ülkeler, kıyılar, bölgeler) her zaman var.';
   @override
   String get mapsNewHead => 'harita yükle';
-  @override
-  String get mapsMobileToggle => 'haritaları mobil veriyle de yükle';
   @override
   Map<String, String> get jobStates => const {'running': 'yükleniyor', 'waitwifi': 'wi-fi bekleniyor', 'waitnet': 'internet bekleniyor', 'paused': 'durduruldu', 'failed': 'yükleme hatası – sonra tekrar dene'};
   @override
@@ -1006,8 +965,6 @@ class STrLower implements S {
   String get mapsRefresh => '[ güncelle ]';
   @override
   String get mapsDelete => '[ sil ]';
-  @override
-  String get mapsNearbyHead => 'yakındaki telefonlardan';
   @override
   String get mapsNearbyInfo => 'yakındaki bir telefon bir haritada „aktar“a dokunur. aynı wi-fi\'de ya da onun hotspot\'unda olmalısınız (ben > uygulamayı paylaş).';
   @override
@@ -1026,12 +983,6 @@ class STrLower implements S {
   String get mapsSendInfo => 'harita artık paylaşılıyor. diğer telefon aynı wi-fi\'de ya da senin hotspot\'unda olmalı (ben > uygulamayı paylaş). orada: harita > haritalar > yakındaki telefonlardan > ara.';
   @override
   String get mapsStop => '[ tamam ]';
-  @override
-  String get setupMapTitle => '> bölgen için harita';
-  @override
-  String get setupMapInfo => 'şebeke yokken kullanmak için. bunu daha sonra istediğin zaman harita > haritalar altında yapabilirsin.';
-  @override
-  String get mapsSkip => 'atla';
   @override
   String statusPeers(int n) => '$n peer';
   @override
@@ -1154,8 +1105,6 @@ class STrLower implements S {
   String get installed => 'yüklü [ok]';
   @override
   String get ready => 'hazır';
-  @override
-  String get downloadStart => '[ indirmeyi başlat ]';
   @override
   String get mapTransfer => 'harita aktarımı (mesh)';
   @override

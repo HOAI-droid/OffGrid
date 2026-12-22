@@ -241,8 +241,6 @@ class SPt implements S {
   @override
   String get sosTitle => '!! Emergência';
   @override
-  String get sosInfo => 'Vai para todos na malha, com posição, à prova de falsificação. Prioridade máxima, alcance máximo.';
-  @override
   String get sosSendSem => 'Enviar emergência, toque longo';
   @override
   String get sosIdle => 'S O S';
@@ -303,8 +301,6 @@ class SPt implements S {
   @override
   String get logTitle => 'Registro';
   @override
-  String nearbyTitle(int n) => 'Por perto ($n)';
-  @override
   String get searching => 'Procurando';
   @override
   String get nearbyHint => 'Outros celulares com OffGrid\naparecem aqui (Bluetooth ligado ou no mesmo\nWi-Fi / hotspot, app aberto).';
@@ -329,8 +325,6 @@ class SPt implements S {
   String get wifi => 'Wi-Fi';
   @override
   String lastRate(String r) => 'Último $r';
-  @override
-  String get enduranceTitle => 'Bateria';
   @override
   String get enduranceToggle => 'Modo resistência';
   @override
@@ -409,8 +403,6 @@ class SPt implements S {
   // ------------------------------------------------------------ einrichtung
   @override
   String get setupTitle => '> Configuração';
-  @override
-  String get setupInfo => 'Como os outros devem te ver? O mapa base (países, costas, regiões) já está incluído.';
   @override
   String get yourName => 'Seu nome';
   @override
@@ -566,15 +558,9 @@ class SPt implements S {
   @override
   String get guestSosArmed => 'Toca outra vez:\nSOS para todos';
   @override
-  String get shareTitle => 'Partilhar a app';
-  @override
   String get shareInfo => 'Sem internet: outros telemóveis carregam a app a partir deste. Android recebe a app completa, iPhone e os outros uma página de emergência leve no navegador.';
   @override
   String get shareHotspot => '[ Criar WiFi próprio ]';
-  @override
-  String shareJoin(String a, String b) => '1. Liga-te a este WiFi: câmara no código, ou à mão: $a · Palavra-passe $b';
-  @override
-  String get shareOpen => '2. Abre este endereço no navegador (câmara no código):';
   @override
   String get shareNoNet => 'Sem WiFi. Cria um WiFi próprio ou liga o hotspot nas definições.';
   @override
@@ -591,10 +577,6 @@ class SPt implements S {
   String get buriedTitle => 'SOTERRADO';
   @override
   String get buriedBeacon => 'Envia sinais de vida por BLE durante dias';
-  @override
-  String buriedSent(int n, String at) => 'SOS enviado: $n× · Último $at';
-  @override
-  String buriedNext(String at) => 'Próximo: $at';
   @override
   String buriedBattery(int pct, String left) => 'Bateria: $pct% · Dura ~$left';
   @override
@@ -619,8 +601,6 @@ class SPt implements S {
   String get searchTitle => 'Modo de busca';
   @override
   String get searchInfo => 'Mostra celulares soterrados por perto. Ande devagar, segure o celular parado: quanto mais forte o sinal, mais perto. O Bluetooth busca rápido e gasta mais bateria.';
-  @override
-  String searchCount(int n) => 'Soterrados por perto: $n';
   @override
   String get searchSoundOn => '[ Som: sim ]';
   @override
@@ -648,11 +628,7 @@ class SPt implements S {
   @override
   List<String> get protectModes => const ['Normal', 'Discreto', 'Invisível'];
   @override
-  List<String> get protectInfo => const ['Como sempre: outros te veem por perto, você repassa e confirma.', 'Não se anuncia por Bluetooth, sem confirmação de leitura, não responde a buscas. Continua repassando para outros.', 'Só receber: não se anuncia, não repassa, não confirma, seu nome fica oculto.'];
-  @override
   String get protectWarn => 'Com honestidade: todo rádio pode ser localizado. Até "Invisível" transmite assim que você escreve ou se conecta.';
-  @override
-  String get wipeShake => 'Sacudir forte 5× apaga tudo';
   @override
   String get wipeBtn => '[ apagar tudo: segurar (3s) ]';
   @override
@@ -676,10 +652,6 @@ class SPt implements S {
   @override
   String get markNo => '[ Não vale mais ]';
   @override
-  String get bgTitle => 'Segundo plano';
-  @override
-  String get bgToggle => 'Continuar transmitindo em segundo plano';
-  @override
   String get bgInfo => 'Senão o Android encerra o app em segundo plano depois de um tempo. Assim o OffGrid mostra uma notificação fixa e continua repassando mensagens, mesmo com o app fechado. Gasta um pouco de bateria.';
   @override
   String bgText(int n) => 'Transmitindo em segundo plano · $n por perto';
@@ -687,8 +659,6 @@ class SPt implements S {
   String get bgBuried => 'Modo soterrado: enviando sinais de vida';
   @override
   String get protectBlink => 'Visível por um instante a cada 60 s';
-  @override
-  String get protectBlinkInfo => 'Para dois celulares discretos se acharem: se anuncia por 3 s a cada 60 s com um nome aleatório.';
   @override
   String get calcTitle => 'Calculadora';
   @override
@@ -701,9 +671,6 @@ class SPt implements S {
   String get calcStart => '[ Iniciar ]';
   @override
   String get calcBadCode => 'O código precisa de 4–8 dígitos';
-
-  @override
-  String get statusTitle => 'Estado';
 
   @override
   List<String> get radioIssues => const ['O Bluetooth está desligado – não é possível enviar mensagens', 'O OffGrid não pode usar o Bluetooth – não é possível enviar mensagens', 'Este aparelho não tem Bluetooth – as mensagens só vão por Wi-Fi', 'Este navegador não tem Bluetooth – use Chrome ou edge, ou o Wi-Fi de um celular com OffGrid', 'Conecte o navegador por Bluetooth a um celular com OffGrid ou um módulo LoRa por perto'];
@@ -947,8 +914,6 @@ class SPt implements S {
   @override
   String get mapsBtn => '[ Mapas ]';
   @override
-  String get mapsTitle => 'Mapas';
-  @override
   String get mapsInfo => 'Ruas, caminhos e lugares para quando não há rede. Dados do mapa © colaboradores do OpenStreetMap, carregados via OpenFreeMap.';
   @override
   String get mapsNoWeb => 'Carregar mapas só funciona no app, não no navegador.';
@@ -977,15 +942,9 @@ class SPt implements S {
   @override
   String get mapsPrivacy => 'Ao carregar, o OpenFreeMap vê qual região você carrega, como em qualquer mapa online. Nada mais sai do celular.';
   @override
-  String get mapsLoadingHead => 'Carregando';
-  @override
-  String get mapsLoadedHead => 'No celular';
-  @override
   String get mapsNone => 'Nenhum mapa carregado ainda. O mapa base (países, costas, regiões) está sempre incluído.';
   @override
   String get mapsNewHead => 'Carregar mapa';
-  @override
-  String get mapsMobileToggle => 'Carregar mapas também por dados móveis';
   @override
   Map<String, String> get jobStates => const {'running': 'carregando', 'waitwifi': 'esperando wi-fi', 'waitnet': 'esperando internet', 'paused': 'pausado', 'failed': 'erro ao carregar – tente mais tarde'};
   @override
@@ -1002,8 +961,6 @@ class SPt implements S {
   String get mapsRefresh => '[ Atualizar ]';
   @override
   String get mapsDelete => '[ Apagar ]';
-  @override
-  String get mapsNearbyHead => 'De celulares próximos';
   @override
   String get mapsNearbyInfo => 'Um celular próximo toca em “Passar” num mapa. Vocês precisam estar no mesmo wi-fi ou no hotspot dele (eu > compartilhar app).';
   @override
@@ -1022,12 +979,6 @@ class SPt implements S {
   String get mapsSendInfo => 'O mapa agora está compartilhado. O outro celular precisa estar no mesmo wi-fi ou no seu hotspot (eu > compartilhar app). Lá: Mapa > Mapas > De celulares próximos > Procurar.';
   @override
   String get mapsStop => '[ Pronto ]';
-  @override
-  String get setupMapTitle => '> Mapa da sua região';
-  @override
-  String get setupMapInfo => 'Para quando não há rede. Você pode fazer isso depois a qualquer momento em Mapa > Mapas.';
-  @override
-  String get mapsSkip => 'Pular';
   @override
   String statusPeers(int n) => '$n peer${n == 1 ? '' : 's'}';
   @override
@@ -1150,8 +1101,6 @@ class SPt implements S {
   String get installed => 'Instalado [ok]';
   @override
   String get ready => 'Pronto';
-  @override
-  String get downloadStart => '[ iniciar download ]';
   @override
   String get mapTransfer => 'Transferência de mapas (mesh)';
   @override

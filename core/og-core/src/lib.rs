@@ -24,6 +24,7 @@ pub mod media;
 pub mod mesh;
 pub mod pack;
 pub mod sim;
+pub(crate) mod store;
 pub mod util;
 pub mod wire;
 

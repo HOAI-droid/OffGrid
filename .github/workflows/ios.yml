@@ -1,66 +1,93 @@
-# iPhone: App bauen (ohne Signatur), damit jede Version auch fuer iOS kompiliert.
+# iPhone: App bauen (ohne Signatur) und im Simulator starten, damit jede Version
+# auch fuer iOS kompiliert und nicht schon beim Oeffnen abstuerzt.
+# Nur auf main: Mac-Rechner sind bei GitHub knapp. Fuer andere Zweige von Hand
+# starten (Actions -> ios -> Run workflow).
 # Installieren: auf einem Mac mit Xcode selbst signieren (kostenloses Apple-Konto),
 # siehe README ("iPhone"). TestFlight kommt spaeter (braucht ein Entwicklerkonto).
 name: ios
 on:
   push:
-    branches: [main, "claude/**"]
-    paths: ["app/**", "core/**", ".github/workflows/ios.yml"]
+    branches: [main]
+    paths: ["app/**", "core/**", "rust-toolchain.toml", ".github/actions/**", ".github/workflows/ios.yml", "tools/ios_start_check.sh"]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
     runs-on: macos-latest
+    timeout-minutes: 75
+    # Ein neuer Push macht den alten Bau ueberfluessig.
+    concurrency:
+      group: ios-build-${{ github.ref }}
+      cancel-in-progress: true
     defaults:
       run:
         working-directory: app
     steps:
       # Das Repo nutzt SHA-256-Commit-IDs; actions/checkout kann die nicht holen.
+      # Genau der Commit des Laufs, damit auch eine Wiederholung denselben Stand baut.
       - name: checkout
         working-directory: ${{ github.workspace }}
         env:
           TOKEN: ${{ github.token }}
         run: |
-          git clone --depth 1 --branch "$GITHUB_REF_NAME" \
-            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git init -q --object-format=sha256 .
+          git fetch -q --depth 1 "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
           git log -1 --format='%H %s'
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/setup
         with:
-          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
+          targets: aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
       - run: flutter pub get
-      # Rust-Kern fuer das iPhone vorab pruefen (schnellere Fehlermeldung als im Xcode-Lauf)
-      - run: cargo build --release --target aarch64-apple-ios
-        working-directory: app/rust
       - run: flutter build ios --release --no-codesign
-      # Simulator-Build: zeigt Swift-Fehler auch fuer die zweite Architektur
-      - run: flutter build ios --debug --simulator
       - name: App als Artefakt (unsigniert)
         run: |
           cd build/ios/iphoneos
           mkdir -p Payload && cp -R Runner.app Payload/
-          zip -qr ../OffGrid-unsigned.ipa Payload
+          zip -qr ../OffGrid-iOS.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: OffGrid-ios-unsigned
-          path: app/build/ios/OffGrid-unsigned.ipa
+          path: app/build/ios/OffGrid-iOS.ipa
           retention-days: 14
-      # Auf main: feste Download-Adresse .../releases/download/ios/OffGrid-iOS.ipa
-      # (eigenes Release "ios", nicht "latest", damit der Android-Link stimmt)
+      - run: flutter build ios --debug --simulator
+      # Bluetooth gibt es im Simulator nicht; die Texte fuer die Erlaubnis-Fragen
+      # prueft app/test/permissions_test.dart.
+      - name: Im Simulator starten
+        run: ../tools/ios_start_check.sh build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/start"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OffGrid-ios-start
+          path: ${{ runner.temp }}/start
+          if-no-files-found: ignore
+          retention-days: 14
+  # Feste Adresse: .../releases/download/ios/OffGrid-iOS.ipa
+  # (eigenes Release "ios", nicht "latest", damit der Android-Link stimmt)
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Nie mitten im Austauschen der Datei abbrechen.
+    concurrency:
+      group: ios-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: OffGrid-ios-unsigned
       - name: Release ios
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/ios/OffGrid-unsigned.ipa build/ios/OffGrid-iOS.ipa
+          notes="Unsigniert, gebaut aus $GITHUB_SHA (Lauf ${{ github.run_number }}). Installieren: mit Sideloadly oder AltStore und kostenloser Apple-ID signieren (siehe README). Gilt 7 Tage."
           if gh release view ios >/dev/null 2>&1; then
-            gh release upload ios build/ios/OffGrid-iOS.ipa --clobber
-            gh release edit ios --notes "Unsigniert, gebaut aus ${{ github.sha }} (Lauf ${{ github.run_number }}). Installieren: mit Sideloadly oder AltStore und kostenloser Apple-ID signieren (siehe README). Gilt 7 Tage."
+            gh release upload ios OffGrid-iOS.ipa --clobber
+            gh release edit ios --notes "$notes"
           else
-            gh release create ios build/ios/OffGrid-iOS.ipa --target "$GITHUB_REF_NAME" --latest=false \
-              --title "OffGrid iPhone (unsigniert, Testversion)" \
-              --notes "Unsigniert, gebaut aus ${{ github.sha }} (Lauf ${{ github.run_number }}). Installieren: mit Sideloadly oder AltStore und kostenloser Apple-ID signieren (siehe README). Gilt 7 Tage."
+            gh release create ios OffGrid-iOS.ipa --target "$GITHUB_SHA" --latest=false \
+              --title "OffGrid iPhone (unsigniert, Testversion)" --notes "$notes"
           fi

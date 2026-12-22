@@ -1,0 +1,32 @@
+# Fremde Bausteine jede Woche und bei jeder Aenderung auf bekannte Luecken
+# pruefen. Rot heisst: Baustein aktualisieren oder in tools/check_vulns.py
+# begruenden, warum die Luecke OffGrid nicht betrifft.
+name: security
+on:
+  push:
+    paths: ["core/Cargo.lock", "app/rust/Cargo.lock", "app/pubspec.lock", "tools/check_vulns.py", ".github/workflows/security.yml"]
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+# Ein neuer Push macht den alten Lauf ueberfluessig.
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      # Das Repo nutzt SHA-256-Commit-IDs; actions/checkout kann die nicht holen.
+      # Genau der Commit des Laufs, damit auch eine Wiederholung denselben Stand baut.
+      - name: checkout
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git fetch -q --depth 1 "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='%H %s'
+      - run: python3 tools/check_vulns.py
