@@ -96,7 +96,7 @@ class MapShot {
     _img = null;
   }
 
-  void draw(Canvas canvas, Size view, {required double cx, required double cy, required double zoom, required bool moving, required double dpr, required int key, required void Function(Canvas canvas, Size size) scene}) {
+  void draw(Canvas canvas, Size view, {required double cx, required double cy, required double zoom, required bool moving, required double dpr, required int key, required void Function(Canvas canvas, Size size, double dpr) scene}) {
     if (view.isEmpty) return;
     var at = _place(view, cx, cy, zoom);
     final covers = at.left <= .5 && at.top <= .5 && at.right >= view.width - .5 && at.bottom >= view.height - .5;
@@ -106,7 +106,7 @@ class MapShot {
       final s = math.min(dpr, 4096 / size.longestSide);
       final rec = ui.PictureRecorder();
       final c = Canvas(rec)..scale(s);
-      scene(c, size);
+      scene(c, size, s);
       final pic = rec.endRecording();
       clear();
       _img = pic.toImageSync((size.width * s).ceil(), (size.height * s).ceil());
@@ -220,7 +220,8 @@ class MapPainter extends CustomPainter {
       moving: moving,
       dpr: dpr,
       key: Object.hash(identityHashCode(base), identityHashCode(regions), Object.hashAll(packs.map(identityHashCode)), Object.hashAll([for (final m in markers) Object.hash(m.x, m.y, m.label, m.sub)])),
-      scene: (c, s) => MapScene(
+      scene: (c, s, px) => MapScene(
+        dpr: px,
         base: base,
         regions: regions,
         packs: packs,

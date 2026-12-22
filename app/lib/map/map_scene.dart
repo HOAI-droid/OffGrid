@@ -1,6 +1,7 @@
 // Zeichnet die Karte: Meer und Laender (Grundkarte), darueber die geladenen
 // Pakete mit Flaechen, Strassen, Haeusern, Namen und wichtigen Stellen.
-// Farben ruhig und dunkel; nur Strassen, Namen und Symbole treten hervor.
+// Flaechen sind Punktraster und ASCII-Zeichen, Strassen, Namen und Symbole
+// liegen scharf darueber.
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -9,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../ascii/theme.dart';
 import 'basemap.dart';
 import 'pack.dart';
+import 'raster.dart';
 import 'regions.dart';
 
 /// Abstand der Welt in Pixeln bei Zoom 0 ist 256 * [dotPitch].
@@ -16,8 +18,9 @@ const dotPitch = 3.0;
 
 /// Farben der Karte.
 abstract final class MapColors {
-  static const water = Color(0xFF122C3C), shore = Color(0xFF5A96B4), wood = Color(0xFF0D2215), field = Color(0xFF0A150F);
-  static const built = Color(0xFF111917), house = Color(0xFF1B2320), houseEdge = Color(0xFF323E39);
+  static const water = Color(0xFF3E7FA3), waterSign = Color(0xFF8CCBEA), seaSign = Color(0xFF6FB2D6), shore = Color(0xFF5A96B4);
+  static const wood = Color(0xFF2E6B42), woodSign = Color(0xFF4F9A66), field = Color(0xFF2A5238);
+  static const built = Color(0xFF3A4641), house = Color(0xFF56645D);
   static const motorway = Color(0xFFD6B260), primary = Color(0xFFE2E8E4), secondary = Color(0xFFBAC4BE), tertiary = Color(0xFF9EA8A2);
   static const minor = Color(0xFF4E5A54), service = Color(0xFF38423D), path = Color(0xFF5C7864), rail = Color(0xFF786E8C);
   static const border = Color(0xFF8C9691), state = Color(0xFF4A544F);
@@ -64,13 +67,16 @@ final _signOf = {for (final (i, s) in poiSigns.indexed) s.kind: (i, s)};
 
 /// Ein Ausschnitt der Karte bei festem Zoom.
 class MapScene {
-  MapScene({required this.base, required this.regions, required this.packs, required this.cx, required this.cy, required this.zoom, required this.size, this.keepFree = const []});
+  MapScene({required this.base, required this.regions, required this.packs, required this.cx, required this.cy, required this.zoom, required this.size, this.keepFree = const [], this.dpr = 3});
 
   final BaseMap? base;
   final Regions? regions;
   final List<MapPack> packs;
   final double cx, cy, zoom;
   final Size size;
+
+  /// Bildpunkte je Einheit: danach richtet sich das Raster.
+  final double dpr;
 
   /// Hier stehen Marker: keine Namen darunter.
   final List<Rect> keepFree;
@@ -143,45 +149,54 @@ class MapScene {
 
   static final _landPaths = Expando<Path>();
 
+  void _raster(Canvas canvas, MapPattern p, Color color, void Function(Canvas c) shape) => MapRaster.fill(canvas, view, p, color, shape, origin: Offset(ox, oy), dpr: dpr);
+
   void _land(Canvas canvas) {
+    canvas.drawRect(view, Paint()..color = Og.bg);
     // nah dran ist die Grundkarte zu ungenau fuer eine Meeresflaeche
     final sea = 1 - ((zoom - 8.5) / 1).clamp(0.0, 1.0);
-    final r = regions;
-    canvas.drawRect(view, Paint()..color = r == null || sea == 0 ? Og.bg : Color.lerp(Og.bg, MapColors.water, sea)!);
-    if (r != null && sea > 0) {
-      canvas
-        ..save()
-        ..translate(ox, oy)
-        ..scale(w);
-      for (final c in r.countries) {
-        final (s, west, n, e) = c.box;
-        if (mercX(e) < x0 || mercX(west) > x1 || mercY(s) < y0 || mercY(n) > y1) continue;
-        final path = _landPaths[c] ??= () {
-          final p = Path()..fillType = PathFillType.evenOdd;
-          for (final ring in c.rings) {
-            for (var i = 0; i + 1 < ring.length; i += 2) {
-              final x = mercX(ring[i + 1]), y = mercY(ring[i]);
-              i == 0 ? p.moveTo(x, y) : p.lineTo(x, y);
-            }
-            p.close();
-          }
-          return p;
-        }();
-        canvas
-          ..drawPath(path, Paint()..color = Og.bg)
-          // Fugen zwischen Nachbarlaendern schliessen
-          ..drawPath(
-              path,
-              Paint()
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = 1 / w
-                ..color = Og.bg);
-      }
-      canvas.restore();
+    if (regions != null && sea > 0) {
+      _raster(canvas, MapPattern.sea, MapColors.water.o(sea), _sea);
+      _raster(canvas, MapPattern.seaSigns, MapColors.seaSign.o(sea), _sea);
     }
-    _baseLines(canvas, LayerKind.lake, 3, MapColors.shore.o(.7), 1, fill: MapColors.water);
+    _baseLines(canvas, LayerKind.lake, 3, MapColors.shore.o(.7), 1);
     _baseLines(canvas, LayerKind.river, 3.5, MapColors.shore.o(.6), 1);
-    _baseLines(canvas, LayerKind.coast, 0, MapColors.shore, 1);
+    _baseLines(canvas, LayerKind.coast, 0, MapColors.shore, 1.2);
+  }
+
+  /// Alles, was kein Land ist, und die grossen Seen.
+  void _sea(Canvas c) {
+    c
+      ..drawRect(view.inflate(60), Paint())
+      ..save()
+      ..translate(ox, oy)
+      ..scale(w);
+    for (final r in regions!.countries) {
+      final (s, west, n, e) = r.box;
+      if (mercX(e) < x0 || mercX(west) > x1 || mercY(s) < y0 || mercY(n) > y1) continue;
+      final path = _landPaths[r] ??= () {
+        final p = Path()..fillType = PathFillType.evenOdd;
+        for (final ring in r.rings) {
+          for (var i = 0; i + 1 < ring.length; i += 2) {
+            final x = mercX(ring[i + 1]), y = mercY(ring[i]);
+            i == 0 ? p.moveTo(x, y) : p.lineTo(x, y);
+          }
+          p.close();
+        }
+        return p;
+      }();
+      c
+        ..drawPath(path, Paint()..blendMode = BlendMode.clear)
+        // Fugen zwischen Nachbarlaendern schliessen
+        ..drawPath(
+            path,
+            Paint()
+              ..blendMode = BlendMode.clear
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 7 / w);
+    }
+    c.restore();
+    if (zoom >= 3) c.drawPath(_basePath(LayerKind.lake, 0, whole: true), Paint());
   }
 
   void _borders(Canvas canvas) {
@@ -192,26 +207,28 @@ class MapScene {
     }
   }
 
-  void _baseLines(Canvas canvas, LayerKind kind, double from, Color color, double width, {Color? fill, double dash = 0}) {
-    final b = base;
-    if (b == null || zoom < from) return;
-    final path = Path();
-    for (final layer in b.layers) {
-      if (layer.kind != kind) continue;
-      final bx = layer.boxes;
-      for (var i = 0; i < layer.lines.length; i++) {
-        if (bx[i * 4 + 2] < x0 || bx[i * 4] > x1 || bx[i * 4 + 3] < y0 || bx[i * 4 + 1] > y1) continue;
-        _stroke(path, layer.lines[i], w, ox, oy, view.inflate(20), dash, dash, whole: fill != null);
-      }
-    }
-    if (fill != null) canvas.drawPath(path, Paint()..color = fill);
+  void _baseLines(Canvas canvas, LayerKind kind, double from, Color color, double width, {double dash = 0}) {
+    if (zoom < from) return;
     canvas.drawPath(
-        path,
+        _basePath(kind, dash),
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = width
           ..strokeJoin = StrokeJoin.round
           ..color = color);
+  }
+
+  Path _basePath(LayerKind kind, double dash, {bool whole = false}) {
+    final path = Path();
+    for (final layer in base?.layers ?? const <MapLayer>[]) {
+      if (layer.kind != kind) continue;
+      final bx = layer.boxes;
+      for (var i = 0; i < layer.lines.length; i++) {
+        if (bx[i * 4 + 2] < x0 || bx[i * 4] > x1 || bx[i * 4 + 3] < y0 || bx[i * 4 + 1] > y1) continue;
+        _stroke(path, layer.lines[i], w, ox, oy, view.inflate(20), dash, dash, whole: whole);
+      }
+    }
+    return path;
   }
 
   // ----------------------------------------------------------------- pakete
@@ -244,12 +261,32 @@ class MapScene {
       }
     }
 
-    void fill(int kind, double from, Color c) {
-      if (zoom < from) return;
-      final p = Paint()..color = c;
-      each((_, m) {
-        if (m[kind] case final path?) canvas.drawPath(path, p);
-      });
+    // Flaeche einer Art, ohne die Arten in [but], die darueber liegen
+    void area(int kind, List<(MapPattern, Color)> looks, {double from = 0, List<int> but = const [], double grow = 0}) {
+      if (zoom < from || !l.tiles.any((t) => _pathsOf(t).containsKey(kind))) return;
+      for (final (p, color) in looks) {
+        _raster(canvas, p, color, (c) {
+          for (final (k, mode) in [(kind, BlendMode.srcOver), for (final k in but) (k, BlendMode.clear)]) {
+            for (final t in l.tiles) {
+              final path = _pathsOf(t)[k];
+              if (path == null) continue;
+              c
+                ..save()
+                ..translate(t.x * px + ox, t.y * px + oy)
+                ..scale(s)
+                ..drawPath(path, Paint()..blendMode = mode);
+              if (grow > 0 && k == kind) {
+                c.drawPath(
+                    path,
+                    Paint()
+                      ..style = PaintingStyle.stroke
+                      ..strokeWidth = grow / s);
+              }
+              c.restore();
+            }
+          }
+        });
+      }
     }
 
     void line(int kind, double width, Color c, {double from = 0}) {
@@ -287,16 +324,13 @@ class MapScene {
       canvas.drawRect(Rect.fromLTWH(t.x * px + ox, t.y * px + oy, px, px).inflate(.6), ground);
     }
     final houses = l.zoom >= 14 && zoom >= 12.6;
-    fill(PK.field, 11, MapColors.field);
-    if (!houses) fill(PK.built, 8, MapColors.built);
-    fill(PK.wood, 4, MapColors.wood);
-    fill(PK.waterArea, 0, MapColors.water);
+    area(PK.field, const [(MapPattern.fieldSigns, MapColors.field)], from: 11, but: [PK.wood, PK.waterArea, if (houses) PK.building]);
+    if (!houses) area(PK.built, const [(MapPattern.built, MapColors.built)], from: 8, but: const [PK.wood, PK.waterArea]);
+    area(PK.wood, const [(MapPattern.wood, MapColors.wood), (MapPattern.woodSigns, MapColors.woodSign)], from: 4, but: [PK.waterArea, if (houses) PK.building]);
+    // von weitem wie das Meer der Grundkarte, sonst saehe man den Rand des Pakets
+    area(PK.waterArea, zoom < 9.5 ? const [(MapPattern.sea, MapColors.water), (MapPattern.seaSigns, MapColors.seaSign)] : const [(MapPattern.water, MapColors.water), (MapPattern.waterSigns, MapColors.waterSign)]);
     line(PK.water, 1, MapColors.shore.o(zoom < 11 ? .6 : 1));
-    if (houses) {
-      // erst alle Raender, dann alle Flaechen: so stoeren keine Schnittkanten
-      if (zoom >= 13.4) line(PK.building, 2, MapColors.houseEdge);
-      fill(PK.building, 0, MapColors.house);
-    }
+    if (houses) area(PK.building, const [(MapPattern.house, MapColors.house)], grow: 1.5);
     line(PK.stream, .9, MapColors.shore.o(.55), from: 11.5);
     line(PK.river, zoom < 9 ? 1 : 1.5, MapColors.shore.o(.8), from: 4.5);
     dashed(PK.path, 1, MapColors.path, 3, 3, from: 12.4);
@@ -315,6 +349,12 @@ class MapScene {
     for (final k in _roads) {
       final core = widths[k]! - 2.2;
       if (core > 1) line(k, core, _coreColor(k), from: _roadFrom[k]!);
+    }
+    // Punktreihe in der Mitte der grossen Strassen
+    if (zoom >= 13.4) {
+      for (final k in const [PK.secondary, PK.primary, PK.motorway]) {
+        dashed(k, 1.8, _roadColor(k).o(.8), 1.8, 6);
+      }
     }
     dashed(PK.stateBorder, 1, MapColors.state, 5, 4, from: 7);
     line(PK.border, 1.3, MapColors.border);

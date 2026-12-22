@@ -82,13 +82,21 @@ und führt immer auf die Seite, von der man kam (ich > einstellungen > karten).
   sicherheit, verbindung, karten, mehr), je Zeile `> name` und rechts grau, was
   gerade gilt.
 
-**Karte:** dunkler Grund, Häuser etwas heller mit feiner Kante, Straßen als
-durchgehende Linien (je wichtiger, desto heller und breiter, Autobahn amber),
-Wege gestrichelt grün, Bahn violett, Wasser blau, Wald dunkelgrün. Straßennamen
-liegen entlang der Straße, Stadtteile in Großbuchstaben, Stellen als Zeichen im
-kleinen Kasten (H Krankenhaus, + Apotheke, P Polizei, $ Laden …). Farben und
-Zeichen stehen in `lib/map/map_scene.dart` (`MapColors`, `poiSigns`); die Seite
-*symbole & legende* liest sie von dort.
+**Karte:** Flächen sind Punktraster und ASCII, alles zum Lesen ist scharf.
+
+- **Flächen** (`lib/map/raster.dart`, `MapPattern`): Häuser als Schachbrett aus
+  Punkten, Wald `*` und `^` auf grünen Punkten, Wiese `.` und `"`, Wasser und
+  Meer `~` auf blauen Punkten. Ein Punkt oder Zeichen ist immer ganz oder gar
+  nicht da, nie angeschnitten, und liegt auf ganzen Bildpunkten.
+- **Straßen** sind durchgehende Linien, nie aus Rasterpunkten (unlesbar): je
+  wichtiger, desto heller und breiter, Autobahn amber, nah dran mit Punktreihe
+  in der Mitte. Wege gestrichelt grün, Bahn violett.
+- **Namen und Stellen** liegen mit dunklem Saum darüber: Straßennamen entlang
+  der Straße, Stadtteile in Großbuchstaben, Stellen als Zeichen im kleinen
+  Kasten (H Krankenhaus, + Apotheke, P Polizei, $ Laden …).
+
+Farben und Zeichen stehen in `lib/map/map_scene.dart` (`MapColors`,
+`poiSigns`); die Seite *symbole & legende* liest Farben und Muster von dort.
 
 ## 5. Bausteine
 

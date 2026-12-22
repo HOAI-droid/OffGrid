@@ -269,7 +269,7 @@ Erledigt: Punkte 11–14 und 14b.
 1. Unter *einstellungen → offline-karten* alte Karten einmal aktualisieren: Danach stehen Straßennamen und Häuser da.
 2. *karte* öffnen: Hinweis „genaue karte fehlt: deutschland“, laden im WLAN (~245 MB), App zwischendurch schließen: Es
    geht weiter. Danach ist überall im Land jede Straße zu sehen, auch im Flugmodus.
-3. Verschieben und Zoomen mit zwei Fingern läuft flüssig, auf dem ältesten Handy zuerst.
+3. Verschieben und Zoomen mit zwei Fingern läuft flüssig (auch mit Punktraster), auf dem ältesten Handy zuerst.
 4. In einem anderen Land bietet die Karte dessen genaue Karte an; „x“ blendet das für dieses Land aus.
 
 ## Nächster Schritt

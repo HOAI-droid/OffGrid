@@ -7,6 +7,7 @@ import '../backend/backend.dart';
 import '../backend/session.dart';
 import '../l10n/strings.dart';
 import '../map/map_scene.dart';
+import '../map/raster.dart';
 import 'map.dart' show markSymbol, pointColor;
 import 'me.dart' show CalcStart;
 import 'mesh.dart' show TechPanels, WlanPanel;
@@ -297,14 +298,8 @@ class LegendPage extends StatelessWidget {
       child: Text(s.sign, style: ogStyle(13, s.color, bold: true, height: 1.2)),
     );
     Widget bar(Color c, double h) => Container(width: 32, height: h, color: c);
-    Widget area(Color c, [Color? edge]) => Container(
-      width: 32,
-      height: 16,
-      decoration: BoxDecoration(
-        color: c,
-        border: Border.all(color: edge ?? c),
-      ),
-    );
+    Widget area(List<(MapPattern, Color)> looks, [Color? edge]) =>
+        CustomPaint(size: const Size(40, 24), painter: _AreaSwatch(looks, edge, MediaQuery.devicePixelRatioOf(context)));
     Widget dashes(Color c, double w, double gap) => SizedBox(
       width: 32,
       child: Row(
@@ -320,9 +315,9 @@ class LegendPage extends StatelessWidget {
       bar(MapColors.minor, 3),
       dashes(MapColors.path, 3, 2.8),
       dashes(MapColors.rail, 6, 2.6),
-      area(MapColors.water, MapColors.shore),
-      area(MapColors.wood),
-      area(MapColors.house, MapColors.houseEdge),
+      area(const [(MapPattern.water, MapColors.water), (MapPattern.waterSigns, MapColors.waterSign)], MapColors.shore),
+      area(const [(MapPattern.wood, MapColors.wood), (MapPattern.woodSigns, MapColors.woodSign)]),
+      area(const [(MapPattern.house, MapColors.house)]),
     ];
     return SubScreen(
       title: tr.pageLegend,
@@ -355,4 +350,31 @@ class LegendPage extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Muster einer Flaeche, genau wie auf der Karte.
+class _AreaSwatch extends CustomPainter {
+  const _AreaSwatch(this.looks, this.edge, this.dpr);
+  final List<(MapPattern, Color)> looks;
+  final Color? edge;
+  final double dpr;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Offset.zero & size;
+    for (final (p, c) in looks) {
+      MapRaster.fill(canvas, r, p, c, (x) => x.drawRect(r, Paint()), dpr: dpr);
+    }
+    if (edge case final e?) {
+      canvas.drawRect(
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..color = e,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_AreaSwatch old) => old.dpr != dpr;
 }
