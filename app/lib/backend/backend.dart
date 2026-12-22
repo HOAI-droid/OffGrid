@@ -796,7 +796,10 @@ class Msg {
   final votes = <int, int>{};
 
   /// Text fuer Chatliste.
-  String get summary => timer != null ? tr.timerSet(timer!) : attach?.summary ?? (sticker != null ? '[sticker]' : text);
+  String get summary => timer != null ? tr.timerSet(timer!) : attach?.summary ?? (sticker != null ? '[sticker]' : place?.name ?? text);
+
+  /// Ein geschickter Ort (siehe [PlaceNote]).
+  PlaceNote? get place => attach == null && sticker == null ? PlaceNote.of(text) : null;
   Receipt receipt = Receipt.waiting;
   bool readByMe = false;
 
@@ -896,6 +899,21 @@ const ttlChoices = [0, 60, 24 * 60, 7 * 24 * 60];
 
 const _stickerRe = r'^\[sticker:(\d+)\]$';
 
+/// Ein Ort aus der Kartensuche.
+class FoundPlace {
+  const FoundPlace({required this.lat, required this.lon, required this.name, required this.kind, required this.sign, this.wide = false});
+  final double lat, lon;
+
+  /// `engel-apotheke` und `apotheke` bzw. `straße · mainz`.
+  final String name, kind;
+
+  /// Zeichen auf der Karte.
+  final String sign;
+
+  /// Ein ganzer Ort: weiter weg ansehen.
+  final bool wide;
+}
+
 /// Haelt Chats und laesst den Kern im Takt laufen.
 /// Mit [store] werden Chats gespeichert (Schluessel = oeffentlicher Schluessel des Kontakts).
 class ChatStore extends ChangeNotifier {
@@ -966,6 +984,16 @@ class ChatStore extends ChangeNotifier {
 
   /// Gewuenschter Kartenausschnitt (z. B. aus einer Chat-Blase); die Karte holt ihn ab.
   ({double lat, double lon})? mapFocus;
+
+  /// Treffer der Kartensuche: bleibt auf der Karte, bis man ihn schliesst.
+  FoundPlace? found;
+  String mapQuery = '';
+
+  /// Kartenausschnitt vor der Suche; nach dem Zurueck wieder da.
+  ({double lat, double lon, double zoom})? mapCam;
+
+  /// Hierfuer die genaue Umgebungskarte laden (aus der Suche).
+  ({double lat, double lon})? mapLoadAt;
 
   /// Ort auf der Karte zeigen: schliesst den Chat, die Shell wechselt zur Karte.
   void showOnMap(double lat, double lon) {

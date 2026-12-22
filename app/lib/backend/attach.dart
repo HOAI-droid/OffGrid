@@ -184,6 +184,30 @@ double? _dbl(Object? v) => (v as num?)?.toDouble();
 // Sprache des Empfaengers (tr.sosCodes): hilfe, verletzt, medizinisch,
 // verirrt, feuer, wasser/essen.
 
+/// Ort als gewoehnliche Nachricht (Treffer der Kartensuche): Name, darunter
+/// `geo:49.87310,8.65210`. Aeltere Versionen zeigen den Text, wie er ist.
+class PlaceNote {
+  const PlaceNote(this.name, this.lat, this.lon);
+
+  /// `engel-apotheke · apotheke`: Name und Art.
+  final String name;
+  final double lat, lon;
+
+  String get title => name.split(' · ').first;
+  String get kind => name.split(' · ').skip(1).join(' · ');
+
+  static final _geo = RegExp(r'^([^\n]{1,120})\ngeo:(-?\d{1,2}\.\d{1,7}),(-?\d{1,3}\.\d{1,7})$');
+
+  String get text => '$name\ngeo:${lat.toStringAsFixed(5)},${lon.toStringAsFixed(5)}';
+
+  static PlaceNote? of(String text) {
+    final m = text.contains('geo:') ? _geo.firstMatch(text) : null;
+    if (m == null) return null;
+    final lat = double.parse(m[2]!), lon = double.parse(m[3]!);
+    return lat.abs() > 90 || lon.abs() > 180 ? null : PlaceNote(m[1]!, lat, lon);
+  }
+}
+
 /// Entfernung in Metern (Haversine).
 double distanceM(double lat1, double lon1, double lat2, double lon2) {
   const r = 6371000.0;

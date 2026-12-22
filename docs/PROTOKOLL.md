@@ -1164,6 +1164,23 @@ selbst baut. Ein Paket von einem anderen Handy wird nur auf gültiges Format gep
 3. **Später:** *ich → einstellungen → offline-karten*: laufende Downloads (anhalten, weiter, abbrechen), Karten auf dem Handy
    (weitergeben, aktualisieren, löschen), neue Karte laden, Karten von Handys in der Nähe, Mobilfunk-Schalter.
 
+### 8.3 Suche in den Karten (umgesetzt in `app/lib/map/find.dart`)
+
+Alles auf dem Handy, ohne Netz; gesucht wird in der Grundkarte und in den geladenen Paketen.
+
+- **Verzeichnis:** Beim ersten Öffnen der Suche liest die App je Paket nur Namen und Punkte aus den genauesten
+  Kacheln (`scanChunk`, Linien werden übersprungen), bei Dateien neben der Oberfläche. Es bleibt bis zum Beenden im
+  Speicher. Straßen kommen nur aus der Umgebungskarte ganz ins Verzeichnis. Bei Region und Land wären es
+  Hunderttausende, dort sucht die App Straßen 12 km um den Standort oder um den dazugeschriebenen Ort.
+- **Vergleich:** klein, ohne Umlaute und Akzente, `ß` = `ss`, `Str.` = `Straße`; `ae`, `oe`, `ue` gelten auch als Umlaut.
+  Reihenfolge: genau gleich, fängt so an, Wörter fangen so an, kommt vor; dann Größe des Orts, dann Entfernung.
+- **Ort dazu:** „rheinstraße mainz“ und „apotheke mainz“ suchen rund um Mainz. Hausnummern stehen nicht in der Karte
+  und werden weggelassen.
+- **Arten:** „apo“, „klo“, „klinik“ finden die Art in der Sprache der App (`legendPoi`, `findWords`).
+- **Entfernung** ist Luftlinie vom eigenen Standort, ohne GPS ab der Kartenmitte.
+- **Schicken:** ein Treffer geht als gewöhnliche Textnachricht, `name · art`, neue Zeile, `geo:49.87310,8.65210`. Neue
+  Versionen zeigen daraus eine Karte zum Antippen, ältere den Text.
+
 #### 6.2.1 Erste Stufe: TCP im selben Netz (umgesetzt in `app/lib/net/wlan.dart`)
 
 Funktioniert heute auf allen Paaren, auch iOS ↔ Android, sobald beide Handys im

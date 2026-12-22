@@ -173,6 +173,8 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
   (Almanya telefonda ~97 MB, indirme ~245 MB), diğer ülkeler kaba ya da ayrıntılı. Açıklama sayfasıyla.
   Kaynak OpenFreeMap üzerinden OpenStreetMap, sadece wifi'de (mobil veri bir anahtarla), kaldığı yerden devam eder.
   Yüklenen haritalar wifi ya da erişim noktasıyla yakındaki telefonlara aktarılır (Bluetooth ile değil: çok büyük)
+- ✅ **Ağsız harita araması:** indirilen haritalarda yerler, sokaklar ve “eczane” gibi noktalar; “yakında” hastane, eczane, içme suyu,
+  tuvalet ve daha fazlasını mesafesiyle gösterir. Sonuç tek dokunuşla bir kişiye gönderilir
 - ✅ **Telefondan telefona wifi:** aynı wifi ya da erişim noktasında telefonlar birbirini kendiliğinden bulur
   (Bonjour), yoksa adres girilir. Fotoğraf ve ses saniyenin bir kesrinde geçer; Bluetooth ve wifi aynı
   anda çalışır
@@ -260,7 +262,7 @@ Bir mesaj havada içeriğe ek olarak **34 bayt yönetim** tutar. Tipik bir cüml
 Yerleşik temel harita [Natural Earth](https://www.naturalearthdata.com) kaynaklıdır (kamu malı);
 `tools/build_basemap.py` ile yeniden oluşturulur.
 Harita paketleri: veriler © [OpenStreetMap](https://www.openstreetmap.org/copyright) katkıda bulunanları (ODbL), karolar [OpenFreeMap](https://openfreemap.org) kaynaklı.
-Sesli mesajlar Rust kütüphanesi [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1) kullanır; kodun geri kalanı MIT ya da Apache-2.0'dır.
+Sesli mesajlar Rust kütüphanesi [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1) kullanır.
 
 Çekirdeği test etmek:
 
@@ -334,3 +336,11 @@ kendi adresini gösterir; onu diğer telefona gir ve *bağlan*'a dokun.
 - *iPhone:* `main`'e her push'ta derlenir ve simülatörde başlatılır.
 - *Sürümler:* Rust `rust-toolchain.toml` içinde sabittir (rustup kendisi indirir, Xcode'dan da), Flutter ise
   `.github/actions/setup/action.yml` içinde. `tools/check_vulns.py` dış paketleri her hafta bilinen açıklara karşı denetler.
+
+## Lisans
+
+OffGrid, **GNU Genel Kamu Lisansı, sürüm 3 veya sonrası** ([LICENSE](LICENSE)) altında özgür yazılımdır: herkes kullanabilir,
+inceleyebilir, değiştirebilir ve paylaşabilir. Değiştirilmiş bir sürümü dağıtan, onun kaynak kodunu da aynı lisansla
+yayımlamak zorundadır. Hiçbir garanti verilmez.
+
+JetBrains Mono yazı tipinin (SIL Open Font License), harita verilerinin (yukarıya bak) ve kullanılan kütüphanelerin kendi lisansları vardır.

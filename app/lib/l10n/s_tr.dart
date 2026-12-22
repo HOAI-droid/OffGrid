@@ -1444,4 +1444,50 @@ class STr implements S {
   List<String> get legendPoi => const ['Hastane', 'İstasyon', 'Polis', 'İtfaiye', 'Eczane', 'İçme suyu', 'Barınak', 'Dağ zirvesi', 'Kamp alanı', 'Tramvay', 'Market, dükkân', 'Tuvalet', 'Benzin istasyonu', 'Okul, üniversite', 'Doktor', 'Fırın', 'Bankamatik, banka', 'Otobüs durağı', 'Şarj istasyonu'];
   @override
   List<String> get legendLines => const ['Otoyol', 'Ana yol', 'İl yolu', 'Sokak', 'Patika', 'Demiryolu', 'Su', 'Orman', 'Binalar'];
+
+  // karte: suchen
+  @override
+  String get mapSearch => 'Ara';
+  @override
+  String get mapSearchLabel => 'Ara:';
+  @override
+  String get mapSearchHint => 'Yer, sokak, eczane …';
+  @override
+  String get findNear => 'Yakında';
+  @override
+  String get findPlaces => 'Yerleşimler';
+  @override
+  String get findStreets => 'Sokaklar';
+  @override
+  String get findSpots => 'Noktalar';
+  @override
+  String get findStreet => 'Sokak';
+  @override
+  String get findNote => 'Mesafe kuş uçuşudur. Kaynak: indirdiğin harita.';
+  @override
+  String get findFromCenter => 'Konumun bilinmiyor: mesafe harita ortasından.';
+  @override
+  String get findWorking => 'Haritalar okunuyor …';
+  @override
+  String get findNothing => 'Hiçbir şey bulunamadı. Uzaktaki sokaklar için yeri de yaz, örn. “Atatürk Caddesi İzmir”.';
+  @override
+  String findExactHave(String c) => 'Eczane, tuvalet, dükkân ve ara sokaklar yalnızca ayrıntılı çevre haritasında var. Sende olan: $c.';
+  @override
+  String get findExactNone => 'Eczane, tuvalet, dükkân ve ara sokaklar yalnızca ayrıntılı çevre haritasında var. Burası için henüz yok.';
+  @override
+  String get findLoadHere => '[ Çevre haritasını indir ]';
+  @override
+  String findLoadAt(String c) => '[ $c çevresini indir ]';
+  @override
+  String get findLoadOther => '[ Başka bir çevre indir ]';
+  @override
+  String get findLoadAsk => 'Yeri ara ve dokun, sonra çevresini indirebilirsin.';
+  @override
+  String get beeline => 'kuş uçuşu';
+  @override
+  String findSent(String n) => '$n kişisine gönderildi';
+  @override
+  List<String> get findPlaceKinds => const ['Şehir', 'İlçe', 'Köy', 'Mahalle', 'Göl'];
+  @override
+  List<String> get findWords => const ['Klinik,Acil', 'Tren,Metro,Gar', 'Emniyet,Jandarma', 'Yangın', 'İlaç', 'Su,Çeşme', 'Kulübe,Barınak', 'Dağ,Zirve', 'Çadır', 'Tramvay', 'Bakkal,Dükkân,Alışveriş', 'WC,Lavabo', 'Benzin,Mazot', 'Üniversite', 'Hekim,Klinik', 'Ekmek', 'Para,Banka', 'Otobüs', 'Elektrik'];
 }

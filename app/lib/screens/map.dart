@@ -64,6 +64,9 @@ List<MapMarker> markersOf(ChatStore s) {
       areaM: MarkKinds.area(p.kind),
     ));
   }
+  if (s.found case final f?) {
+    out.add(MapMarker(lat: f.lat, lon: f.lon, kind: MarkerKind.point, label: ogUpper(f.name), id: 'found', sym: '[${f.sign}]'));
+  }
   final h = s.here;
   if (h != null) out.add(MapMarker(lat: h.lat, lon: h.lon, kind: MarkerKind.me, label: ogUpper(tr.youHere), id: 'me'));
   return out;
@@ -214,7 +217,15 @@ class _MapScreenState extends State<MapScreen> {
     final f = s.mapFocus;
     if (f == null) return false;
     s.mapFocus = null;
-    ctl.moveTo(f.lat, f.lon, zoom: 13);
+    final p = s.found, h = s.here;
+    if (p == null || p.lat != f.lat || p.lon != f.lon) {
+      ctl.moveTo(f.lat, f.lon, zoom: 13);
+    } else if (h != null && !p.wide && distanceM(h.lat, h.lon, p.lat, p.lon) < 5000) {
+      // nah: Treffer und mich zusammen zeigen
+      ctl.fit([(h.lat, h.lon), (p.lat, p.lon)], _mapSize, maxZ: 15);
+    } else {
+      ctl.moveTo(p.lat, p.lon, zoom: p.wide ? 12 : 14.5);
+    }
     ctl.select(markersOf(s).where((m) => (m.lat - f.lat).abs() < 1e-6 && (m.lon - f.lon).abs() < 1e-6).firstOrNull);
     return true;
   }
@@ -222,7 +233,10 @@ class _MapScreenState extends State<MapScreen> {
   void _start() {
     if (_focus()) return;
     final mk = markersOf(s);
-    if (mk.isNotEmpty) {
+    if (s.mapCam case final c?) {
+      s.mapCam = null;
+      ctl.moveTo(c.lat, c.lon, zoom: c.zoom);
+    } else if (mk.isNotEmpty) {
       ctl.fit([for (final m in mk) (m.lat, m.lon)], _mapSize);
     }
     if (s.here == null) _locate(center: mk.isEmpty);
@@ -260,11 +274,18 @@ class _MapScreenState extends State<MapScreen> {
         );
     final hintH = MediaQuery.textScalerOf(context).scale(OgType.body) * 1.27 * 2 + 18;
     final plain = hint && pick == null && sel == null;
+    final findWord = '[${tr.mapSearch}]';
+    final findW = (TextPainter(text: TextSpan(text: findWord, style: ogStyle(13, a)), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))..layout()).width;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         OgHeader(town == null ? tr.mapTitle.replaceFirst('> ', '') : '${tr.mapTitle.replaceFirst('> ', '')}: $town',
+            actionWidth: 84 + findW,
             action: Row(mainAxisSize: MainAxisSize.min, children: [
+              _HeadWord(findWord, a, () {
+                s.mapCam = (lat: ctl.lat, lon: ctl.lon, zoom: ctl.zoom);
+                Shell.open(context, SubPage.mapFind);
+              }),
               tap('[-]', tr.zoomOut, () => ctl.zoomBy(-1)),
               tap('[+]', tr.zoomIn, () => ctl.zoomBy(1)),
             ]),
@@ -347,9 +368,26 @@ class _MapScreenState extends State<MapScreen> {
             onClose: () => setState(() => pick = null),
           )
         else if (sel != null)
-          _Info(m: sel, store: s, onClose: () => ctl.select(null)),
+          sel.id == 'found' && s.found != null
+              ? _FoundInfo(
+                  p: s.found!,
+                  store: s,
+                  onSend: _sendFound,
+                  onClose: () {
+                    s.found = null;
+                    ctl.select(null);
+                  })
+              : _Info(m: sel, store: s, onClose: () => ctl.select(null)),
       ],
     );
+  }
+
+  /// Treffer an einen Kontakt oder eine Gruppe schicken.
+  Future<void> _sendFound() async {
+    final p = s.found, to = await pickChat(context, s);
+    if (p == null || to == null || !mounted) return;
+    s.send(to.$1, PlaceNote([p.name, if (p.kind.isNotEmpty) p.kind].join(' · '), p.lat, p.lon).text);
+    setState(() => note = tr.findSent(to.$2));
   }
 
   /// Naechster groesserer Ort zur Kartenmitte (erst ab Stadt-Massstab); aus den
@@ -372,6 +410,60 @@ class _MapScreenState extends State<MapScreen> {
     }
     // weiter weg als etwa ein halber Bildschirm bei Zoom 9: lieber kein Name
     return best < .0012 * .0012 ? name : null;
+  }
+}
+
+/// Wort in der Kopfzeile: `[suchen]`.
+class _HeadWord extends StatelessWidget {
+  const _HeadWord(this.text, this.color, this.onTap);
+  final String text;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+            alignment: Alignment.center,
+            child: Text(text, style: ogStyle(13, color)),
+          ),
+        ),
+      );
+}
+
+/// Treffer der Suche: Name, Entfernung, `[ senden ]`.
+class _FoundInfo extends StatelessWidget {
+  const _FoundInfo({required this.p, required this.store, required this.onSend, required this.onClose});
+  final FoundPlace p;
+  final ChatStore store;
+  final VoidCallback onSend, onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    final d = distanceFrom(store, p.lat, p.lon);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: a, width: 1.2))),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${p.sign} ${p.name}', style: ogTitle(a)),
+            Text(d.isEmpty ? coordText(p.lat, p.lon) : d, style: ogStyle(13, Og.text)),
+            Text([if (p.kind.isNotEmpty) p.kind, if (d.isNotEmpty) tr.beeline].join(' · '), style: ogMeta(Og.mid)),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        OgButton(tr.send, onTap: onSend),
+        const SizedBox(width: 6),
+        OgButton('x', onTap: onClose, semantic: tr.close),
+      ]),
+    );
   }
 }
 

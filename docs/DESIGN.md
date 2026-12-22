@@ -72,7 +72,7 @@ und führt immer auf die Seite, von der man kam (ich > einstellungen > karten).
 
 **Die Reiter bleiben frei**, alles zum Einstellen steht in *einstellungen*:
 
-- *karte*: nur Karte, Maßstab, `[*]` und `[-] [+]`. Der Hinweis „lange drücken“
+- *karte*: nur Karte, Maßstab, `[*]`, `[suchen]` und `[-] [+]`. Der Hinweis „lange drücken“
   verschwindet nach dem ersten Mal.
 - *mesh*: wer in der Nähe ist und ob weitergeleitet wird, dazu „verbindungen
   einstellen“.
@@ -94,6 +94,12 @@ und führt immer auf die Seite, von der man kam (ich > einstellungen > karten).
 - **Namen und Stellen** liegen mit dunklem Saum darüber: Straßennamen entlang
   der Straße, Stadtteile in Großbuchstaben, Stellen als Zeichen im kleinen
   Kasten (H Krankenhaus, + Apotheke, P Polizei, $ Laden …).
+
+**Kartensuche** (`lib/screens/find.dart`): Suchfeld, darunter ohne Eingabe der
+Kasten „in der nähe“ (Zeichen im Kästchen, Art, rechts grau Entfernung und
+Richtung), sonst je ein Kasten für die gesuchte Art, Orte, Straßen und Stellen.
+Fehlt die genaue Umgebungskarte, sagt das ein hellerer Kasten mit Knopf. Der
+Treffer steht grün auf der Karte, unten Name, Entfernung, `[ SENDEN ]` und `X`.
 
 Farben und Zeichen stehen in `lib/map/map_scene.dart` (`MapColors`,
 `poiSigns`); die Seite *symbole & legende* liest Farben und Muster von dort.

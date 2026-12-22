@@ -280,6 +280,38 @@ class AttachBody extends StatelessWidget {
       );
 }
 
+/// Ein geschickter Ort aus der Kartensuche; antippen zeigt ihn auf der Karte.
+class PlaceCard extends StatelessWidget {
+  const PlaceCard(this.place, {super.key, required this.store});
+  final PlaceNote place;
+  final ChatStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final far = distanceFrom(store, place.lat, place.lon);
+    return Semantics(
+      button: true,
+      label: tr.onMapSem,
+      child: InkWell(
+        onTap: () {
+          store.found = FoundPlace(lat: place.lat, lon: place.lon, name: place.title, kind: place.kind, sign: '>');
+          store.showOnMap(place.lat, place.lon);
+        },
+        child: OgCard(
+          mark: '>',
+          title: ogUpper(place.title),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (place.kind.isNotEmpty) Text(place.kind, style: ogStyle(13, Og.text, height: 1.27)),
+            Text(coordText(place.lat, place.lon), style: ogStyle(13, Og.text, height: 1.27)),
+            if (far.isNotEmpty) Text(far, style: ogStyle(13, Og.text, height: 1.27)),
+            Text(tr.onMap, style: ogStyle(13, OgScope.of(context).accent, height: 1.27)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 /// "[punkte] ascii": Ansicht eines Fotos waehlen.
 class ViewSwitch extends StatelessWidget {
   const ViewSwitch({super.key, required this.dots, required this.onChange});

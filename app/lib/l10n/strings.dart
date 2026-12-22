@@ -640,6 +640,34 @@ abstract class S {
   List<String> get legendPoi;
   /// Autobahn, Haupt-, Land-, Nebenstrasse, Weg, Bahn, Wasser, Wald, Haeuser.
   List<String> get legendLines;
+
+  // karte: suchen
+  String get mapSearch;
+  /// Grau im Suchfeld der Karte, danach das Beispiel.
+  String get mapSearchLabel;
+  String get mapSearchHint;
+  String get findNear;
+  String get findPlaces;
+  String get findStreets;
+  String get findSpots;
+  String get findStreet;
+  String get findNote;
+  String get findFromCenter;
+  String get findWorking;
+  String get findNothing;
+  /// Kasten unter den Treffern: wofuer die genaue Karte da ist.
+  String findExactHave(String c);
+  String get findExactNone;
+  String get findLoadHere;
+  String findLoadAt(String c);
+  String get findLoadOther;
+  String get findLoadAsk;
+  String get beeline;
+  String findSent(String n);
+  /// Stadt, Kleinstadt, Dorf, Ortsteil, Gewaesser.
+  List<String> get findPlaceKinds;
+  /// Andere Woerter fuer [legendPoi], gleiche Reihenfolge, mit Komma getrennt.
+  List<String> get findWords;
   // Statuszeile oben
   String statusPeers(int n);
   String statusBattery(int p);

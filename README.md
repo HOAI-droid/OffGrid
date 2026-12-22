@@ -178,6 +178,8 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
   das eigene Land mit allen Straßen (Deutschland ~97 MB auf dem Handy, ~245 MB laden), andere Länder grob oder genau.
   Mit Legende. Quelle OpenStreetMap über OpenFreeMap, nur im WLAN (Mobilfunk per Schalter), fortsetzbar.
   Geladene Karten gehen per WLAN oder Hotspot an Handys in der Nähe (nicht über Bluetooth: zu groß)
+- ✅ **Kartensuche ohne Netz:** Orte, Straßen und Stellen wie „Apotheke“ in den geladenen Karten, auch „Rheinstraße Mainz“;
+  „in der Nähe“ zeigt Krankenhaus, Apotheke, Trinkwasser, Toilette und mehr mit Entfernung. Treffer gehen per Tipp an einen Kontakt
 - ✅ **WLAN Handy zu Handy:** im selben WLAN oder Hotspot finden sich die Handys von selbst
   (Bonjour), sonst Adresse eingeben. Fotos und Sprache gehen dort in Sekundenbruchteilen;
   Bluetooth und WLAN laufen gleichzeitig
@@ -266,7 +268,7 @@ Satz ist nach dem Packen 15–40 Byte groß. Details stehen in [`docs/PROTOKOLL.
 Die eingebaute Grundkarte stammt aus [Natural Earth](https://www.naturalearthdata.com) (gemeinfrei),
 neu bauen mit `tools/build_basemap.py` (Gebiete: `tools/build_regions.py`).
 Kartenpakete: Daten © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende (ODbL), Kacheln von [OpenFreeMap](https://openfreemap.org).
-Sprachnachrichten nutzen die Rust-Bibliothek [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1); der übrige Code steht unter MIT oder Apache-2.0.
+Sprachnachrichten nutzen die Rust-Bibliothek [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1).
 
 Kern testen:
 
@@ -342,3 +344,12 @@ die auf dem anderen Handy eintragen und *verbinden* drücken.
 - *iPhone:* bei jedem Push auf `main` gebaut und im Simulator gestartet.
 - *Versionen:* Rust steht fest in `rust-toolchain.toml` (rustup lädt sie von selbst, auch aus Xcode), Flutter in
   `.github/actions/setup/action.yml`. Bekannte Lücken in fremden Bausteinen prüft `tools/check_vulns.py` jede Woche.
+
+## Lizenz
+
+OffGrid ist freie Software unter der **GNU General Public License, Version 3 oder neuer** ([LICENSE](LICENSE)): Jeder darf
+sie nutzen, ansehen, ändern und weitergeben. Wer eine veränderte Fassung weitergibt, muss auch deren Quelltext
+unter derselben Lizenz offenlegen. Es gibt keine Garantie.
+
+Eigene Lizenzen haben die Schrift JetBrains Mono (SIL Open Font License), die Kartendaten (siehe oben) und die
+eingebundenen Bibliotheken.

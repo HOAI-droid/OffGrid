@@ -38,7 +38,8 @@ Stand: 22. Dezember 2026. Grundlage ist die Gesamtanalyse vom 9. Dezember. Jeder
 | 9 | Kontakt per Link oder QR-Code, ohne sich zu treffen: Link teilen (WhatsApp, Mail, ausgedruckt), öffnen, einfügen, scannen oder aus einem Bild lesen; eigene Seite `/k/`, die ihn an App oder Browser-Version weitergibt; „neuen link machen“ macht alte ungültig; wer ihn benutzt, steht als „nicht geprüft“ da und lässt sich behalten oder blockieren | 723821e |
 | 9b | Chat: auf Nachrichten antworten mit Zitat, Text kopieren, einzelne löschen, in allen Chats suchen, Chat stumm schalten (Notrufe melden sich immer), selbstlöschende Nachrichten (1 Stunde, 1 Tag, 1 Woche) auch in Gruppen. Antworten und Selbstlöschen brauchen auf beiden Seiten diese Version | 723821e |
 | 9c | Sicherung und Umzug: verschlüsselte Datei mit Passwort, einspielen bei der Einrichtung oder unter *einstellungen*. Name, Kontakte, Gruppen, Chats, Einstellungen und der verschickte Link bleiben | 723821e |
-| K | Karte und Menü neu (nach Entwurf): Karte mit Häusern, Straßennamen, Flächen und vielen Stellen, gut lesbar; das eigene Land mit allen Straßen (Deutschland ~245 MB), automatisch angeboten; neues Paketformat; Legende. Einstellungen in einem eigenen Menü, *karte*, *mesh* und *ich* aufgeräumt | (dieser Stand) |
+| K | Karte und Menü neu (nach Entwurf): Karte mit Häusern, Straßennamen, Flächen und vielen Stellen, gut lesbar; das eigene Land mit allen Straßen (Deutschland ~245 MB), automatisch angeboten; neues Paketformat; Legende. Einstellungen in einem eigenen Menü, *karte*, *mesh* und *ich* aufgeräumt | d5b251b, 0d9d10d |
+| S | Kartensuche ohne Netz: Orte, Straßen und Stellen in den geladenen Karten, „in der nähe“ mit Entfernung, Treffer an Kontakte schicken, fehlende Umgebungskarte gleich laden. Repo unter GPL-3.0-or-later; das iPhone fragt in allen 6 Sprachen nach Erlaubnissen | (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
@@ -271,6 +272,11 @@ Erledigt: Punkte 11–14 und 14b.
    geht weiter. Danach ist überall im Land jede Straße zu sehen, auch im Flugmodus.
 3. Verschieben und Zoomen mit zwei Fingern läuft flüssig (auch mit Punktraster), auf dem ältesten Handy zuerst.
 4. In einem anderen Land bietet die Karte dessen genaue Karte an; „x“ blendet das für dieses Land aus.
+
+**S (Kartensuche)**
+1. Mit geladener Umgebung *karte → suchen* öffnen: „in der nähe“ steht sofort da und stimmt mit der Wirklichkeit überein.
+2. Mit der Deutschland-Karte suchen: Wie lange steht „karten werden durchgesehen …“ beim ersten Mal da?
+3. Straße im Nachbarort mit Ortsnamen suchen, Treffer an den anderen schicken; dort antippen, die Karte geht auf.
 
 ## Nächster Schritt
 

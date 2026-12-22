@@ -175,6 +175,8 @@ Telas reais do app (geradas automaticamente pelos testes; o app estava em alemã
   todas as ruas (Alemanha ~97 MB no celular, ~245 MB para baixar), outros países aproximados ou em detalhe. Com
   legenda. Fonte OpenStreetMap via OpenFreeMap, só no wi-fi (dados móveis com um botão), retomável.
   Mapas carregados passam a celulares próximos por wi-fi ou ponto de acesso (não por Bluetooth: grandes demais)
+- ✅ **Busca no mapa sem rede:** lugares, ruas e pontos como «farmácia» nos mapas baixados; «por perto» mostra hospital, farmácia,
+  água potável, banheiro e mais com a distância. Um resultado vai para um contato com um toque
 - ✅ **Wi-fi de celular para celular:** na mesma rede wi-fi ou ponto de acesso, os celulares se encontram
   sozinhos (Bonjour), senão digita-se o endereço. Fotos e voz passam em uma fração de segundo;
   Bluetooth e wi-fi funcionam ao mesmo tempo
@@ -262,7 +264,7 @@ depois de compactada. Os detalhes estão em [`docs/PROTOKOLL.md`](docs/PROTOKOLL
 O mapa base embutido vem do [Natural Earth](https://www.naturalearthdata.com) (domínio público);
 é reconstruído com `tools/build_basemap.py`.
 Pacotes de mapas: dados © colaboradores do [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL), blocos do [OpenFreeMap](https://openfreemap.org).
-As mensagens de voz usam a biblioteca Rust [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1); o resto do código é MIT ou Apache-2.0.
+As mensagens de voz usam a biblioteca Rust [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1).
 
 Testar o núcleo:
 
@@ -336,3 +338,11 @@ encontrarem, *configurações → wi-fi* mostra o seu endereço; digite-o no out
 - *iPhone:* gerado a cada push em `main` e iniciado no simulador.
 - *Versões:* o Rust está fixo em `rust-toolchain.toml` (o rustup descarrega-o sozinho, também a partir do Xcode), o Flutter em
   `.github/actions/setup/action.yml`. `tools/check_vulns.py` procura todas as semanas falhas conhecidas nos pacotes externos.
+
+## Licença
+
+O OffGrid é software livre sob a **GNU General Public License, versão 3 ou posterior** ([LICENSE](LICENSE)): qualquer pessoa pode
+usar, estudar, modificar e compartilhar. Quem distribuir uma versão modificada também precisa publicar o código-fonte dela
+sob a mesma licença. Não há garantia.
+
+A fonte JetBrains Mono (SIL Open Font License), os dados dos mapas (ver acima) e as bibliotecas incluídas têm suas próprias licenças.

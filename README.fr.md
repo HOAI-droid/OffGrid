@@ -182,6 +182,8 @@ Vrais écrans de l'app (générés automatiquement par les tests ; l'app était 
   ou en détail. Avec légende. Source OpenStreetMap via OpenFreeMap, seulement en wifi (données mobiles par un
   interrupteur), reprise possible.
   Les cartes chargées passent aux téléphones proches par wifi ou point d'accès (pas par Bluetooth : trop grandes)
+- ✅ **Recherche sur la carte sans réseau :** lieux, rues et points comme « pharmacie » dans les cartes téléchargées ; « à proximité »
+  liste hôpital, pharmacie, eau potable, toilettes et plus avec la distance. Un résultat s'envoie à un contact d'un geste
 - ✅ **Wifi de téléphone à téléphone :** sur le même wifi ou point d'accès, les téléphones se trouvent tout
   seuls (Bonjour), sinon on saisit l'adresse. Photos et voix y passent en une fraction de seconde ;
   Bluetooth et wifi fonctionnent en même temps
@@ -270,7 +272,7 @@ une fois compactée. Les détails sont dans [`docs/PROTOKOLL.md`](docs/PROTOKOLL
 La carte de base intégrée provient de [Natural Earth](https://www.naturalearthdata.com) (domaine public) ;
 on la reconstruit avec `tools/build_basemap.py`.
 Paquets de cartes : données © contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL), tuiles d’[OpenFreeMap](https://openfreemap.org).
-Les messages vocaux utilisent la bibliothèque Rust [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1) ; le reste du code est sous MIT ou Apache-2.0.
+Les messages vocaux utilisent la bibliothèque Rust [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1).
 
 Tester le cœur :
 
@@ -345,3 +347,11 @@ trouvent pas, *réglages → wifi* affiche ta propre adresse ; saisis-la sur l'a
 - *iPhone :* construit à chaque push sur `main` et démarré dans le simulateur.
 - *Versions :* Rust est fixé dans `rust-toolchain.toml` (rustup la télécharge tout seul, aussi depuis Xcode), Flutter dans
   `.github/actions/setup/action.yml`. `tools/check_vulns.py` cherche chaque semaine les failles connues des paquets externes.
+
+## Licence
+
+OffGrid est un logiciel libre sous **GNU General Public License, version 3 ou ultérieure** ([LICENSE](LICENSE)) : chacun peut
+l'utiliser, l'étudier, le modifier et le partager. Qui diffuse une version modifiée doit aussi publier son code source
+sous la même licence. Il n'y a aucune garantie.
+
+La police JetBrains Mono (SIL Open Font License), les données cartographiques (voir plus haut) et les bibliothèques incluses ont leurs propres licences.

@@ -20,7 +20,10 @@ int _mb(int bytes) => (bytes / (1 << 20)).ceil().clamp(1, 1 << 20);
 
 /// Auswahl der Stufen am eigenen Ort; startet die Downloads.
 class MapChooser extends StatefulWidget {
-  const MapChooser({super.key, required this.maps, required this.device, this.embedded = false, this.at});
+  const MapChooser({super.key, required this.maps, required this.device, this.embedded = false, this.at, this.areaOnly = false});
+
+  /// Nur die Umgebung vorschlagen, nicht gleich das ganze Land (aus der Suche).
+  final bool areaOnly;
   final MapsService maps;
   final Device device;
 
@@ -97,7 +100,7 @@ class MapChooserState extends State<MapChooser> {
       final near = widget.maps.packs.any((m) =>
           m.stage == PackStage.area && !m.old && lat > m.box.$1 && lat < m.box.$3 && lon > m.box.$2 && lon < m.box.$4);
       if (!near) picked.add('area');
-      if (p.country case final c? when widget.maps.countryState(c) != CountryMap.ok) picked.add('country');
+      if (p.country case final c? when !widget.areaOnly && widget.maps.countryState(c) != CountryMap.ok) picked.add('country');
     });
   }
 
@@ -245,7 +248,8 @@ String jobLabel(MapJob j) {
 
 /// Seite "Karten": laufende Downloads, geladene Pakete, neue laden.
 class MapsScreen extends StatelessWidget {
-  const MapsScreen({super.key, required this.maps, required this.device, this.onSend, this.hosts, this.at});
+  const MapsScreen({super.key, required this.maps, required this.device, this.onSend, this.hosts, this.at, this.areaOnly = false});
+  final bool areaOnly;
   final MapsService maps;
   final Device device;
   final ({double lat, double lon})? at;
@@ -271,7 +275,7 @@ class MapsScreen extends StatelessWidget {
               title: tr.mapsNewHead,
               upper: false,
               padding: const EdgeInsets.fromLTRB(14, 5, 14, 9),
-              child: MapChooser(maps: maps, device: device, at: at),
+              child: MapChooser(maps: maps, device: device, at: at, areaOnly: areaOnly),
             ),
             if (maps.available)
               HatchPanel(

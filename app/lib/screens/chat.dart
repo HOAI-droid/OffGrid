@@ -695,12 +695,15 @@ class _Bubble extends StatelessWidget {
             _ => Og.dim,
           };
     final hint = m.out ? _hint(m) : null;
+    final place = m.place;
     final Widget body = m.attach != null
         ? AttachBody(m: m, store: store, peer: peer, device: device)
         : m.sticker != null
         ? _StickerView(stickers[m.sticker! % stickers.length], color: m.out ? a : Og.text)
+        : place != null
+        ? PlaceCard(place, store: store)
         : Text(m.text, style: ogStyle(13, Og.text, height: 1.27));
-    final card = hasCard(m.attach);
+    final card = hasCard(m.attach) || place != null;
     Widget? quote;
     if (m.wrap.reply != null) {
       final q = store.quoted(peer, m);

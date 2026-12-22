@@ -1442,4 +1442,50 @@ class SEs implements S {
   List<String> get legendPoi => const ['Hospital', 'Estación', 'Policía', 'Bomberos', 'Farmacia', 'Agua potable', 'Refugio', 'Cima', 'Camping', 'Tranvía', 'Supermercado, tienda', 'Aseo', 'Gasolinera', 'Escuela, universidad', 'Médico', 'Panadería', 'Cajero, banco', 'Parada de autobús', 'Punto de recarga'];
   @override
   List<String> get legendLines => const ['Autopista, autovía', 'Carretera principal', 'Carretera secundaria', 'Calle', 'Camino, sendero', 'Vía férrea', 'Agua', 'Bosque', 'Edificios'];
+
+  // karte: suchen
+  @override
+  String get mapSearch => 'Buscar';
+  @override
+  String get mapSearchLabel => 'Buscar:';
+  @override
+  String get mapSearchHint => 'Lugar, calle, farmacia …';
+  @override
+  String get findNear => 'Cerca';
+  @override
+  String get findPlaces => 'Lugares';
+  @override
+  String get findStreets => 'Calles';
+  @override
+  String get findSpots => 'Sitios';
+  @override
+  String get findStreet => 'Calle';
+  @override
+  String get findNote => 'Distancia en línea recta. Fuente: tu mapa descargado.';
+  @override
+  String get findFromCenter => 'Tu ubicación no se conoce: distancia desde el centro del mapa.';
+  @override
+  String get findWorking => 'Leyendo tus mapas …';
+  @override
+  String get findNothing => 'Nada encontrado. Para calles más lejos añade el lugar, p. ej. «Calle Mayor Madrid».';
+  @override
+  String findExactHave(String c) => 'Farmacias, baños, tiendas y calles pequeñas solo están en el mapa detallado de la zona. Lo tienes para: $c.';
+  @override
+  String get findExactNone => 'Farmacias, baños, tiendas y calles pequeñas solo están en el mapa detallado de la zona. Aquí todavía falta.';
+  @override
+  String get findLoadHere => '[ Descargar mapa de la zona ]';
+  @override
+  String findLoadAt(String c) => '[ Descargar zona de $c ]';
+  @override
+  String get findLoadOther => '[ Descargar otra zona ]';
+  @override
+  String get findLoadAsk => 'Busca el lugar y tócalo; luego puedes descargar su zona.';
+  @override
+  String get beeline => 'en línea recta';
+  @override
+  String findSent(String n) => 'Enviado a $n';
+  @override
+  List<String> get findPlaceKinds => const ['Ciudad', 'Ciudad', 'Pueblo', 'Barrio', 'Lago'];
+  @override
+  List<String> get findWords => const ['Clínica,Urgencias', 'Tren,Metro', 'Comisaría', 'Fuego', 'Medicinas,Medicamentos', 'Agua,Fuente', 'Cabaña', 'Montaña,Pico', 'Acampada', 'Tranvía', 'Tienda,Mercado,Compras,Comida', 'WC,Aseo,Servicio,Lavabo', 'Gasolina,Diésel', 'Colegio,Universidad', 'Doctor,Consulta', 'Pan', 'Dinero,Efectivo,Banco', 'Autobús,Bus', 'Electricidad'];
 }

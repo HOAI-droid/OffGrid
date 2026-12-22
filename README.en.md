@@ -177,6 +177,8 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
   every road (Germany ~97 MB on the phone, ~245 MB to load), other countries coarse or in detail. With a legend.
   Source OpenStreetMap via OpenFreeMap, Wi-Fi only (mobile data via a switch), resumable.
   Loaded maps can be passed on to nearby phones over Wi-Fi or hotspot (not over Bluetooth: too big)
+- ✅ **Map search without a network:** places, streets and points such as “pharmacy” in the downloaded maps, also “High Street
+  Oxford”; “nearby” lists hospital, pharmacy, drinking water, toilet and more with distance. Send a result to a contact with one tap
 - ✅ **Wi-Fi phone to phone:** on the same Wi-Fi or hotspot the phones find each other automatically
   (Bonjour), otherwise enter the address. Photos and voice take fractions of a second there;
   Bluetooth and Wi-Fi run at the same time
@@ -264,7 +266,7 @@ after packing. Details are in [`docs/PROTOKOLL.md`](docs/PROTOKOLL.md) (German).
 The built-in base map comes from [Natural Earth](https://www.naturalearthdata.com) (public domain),
 rebuild it with `tools/build_basemap.py`.
 Map packages: data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL), tiles from [OpenFreeMap](https://openfreemap.org).
-Voice messages use the Rust library [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1); the rest of the code is MIT or Apache-2.0.
+Voice messages use the Rust library [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1).
 
 Test the core:
 
@@ -338,3 +340,11 @@ your own address; enter it on the other phone and press *connect*.
 - *iPhone:* built on every push to `main` and started in the simulator.
 - *Versions:* Rust is pinned in `rust-toolchain.toml` (rustup fetches it by itself, from Xcode too), Flutter in
   `.github/actions/setup/action.yml`. `tools/check_vulns.py` checks third-party packages for known vulnerabilities every week.
+
+## Licence
+
+OffGrid is free software under the **GNU General Public License, version 3 or later** ([LICENSE](LICENSE)): anyone may use,
+study, change and share it. Whoever passes on a modified version must publish its source code under the same
+licence. There is no warranty.
+
+The JetBrains Mono font (SIL Open Font License), the map data (see above) and the bundled libraries have their own licences.

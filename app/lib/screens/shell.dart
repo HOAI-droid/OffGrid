@@ -12,6 +12,7 @@ import 'attach_ui.dart' show inMinutes;
 import 'buried.dart';
 import 'chat.dart';
 import 'chats.dart';
+import 'find.dart';
 import 'map.dart';
 import 'me.dart';
 import 'maps.dart';
@@ -29,6 +30,7 @@ enum SubPage {
   share,
   contact,
   maps,
+  mapFind,
   link,
   backup,
   find,
@@ -88,6 +90,7 @@ class _ShellState extends State<Shell> {
     // nochmal auf [!sos]: zurueck auf die Hauptseite des Notfall-Bereichs
     if (t == 4 && tab == 4) s.notfallPage = 0;
     setState(() {
+      s.mapLoadAt = null;
       tab = t;
       subs.clear();
     });
@@ -95,6 +98,7 @@ class _ShellState extends State<Shell> {
   }
 
   void openSub(SubPage? p) => setState(() {
+    if (p == null && sub == SubPage.maps) widget.session.store.mapLoadAt = null;
     if (p != null) {
       if (sub != p) subs.add((p, _opened++));
     } else if (subs.isNotEmpty) {
@@ -103,6 +107,7 @@ class _ShellState extends State<Shell> {
   });
 
   void _jump(int t) {
+    widget.session.store.mapLoadAt = null;
     tab = t;
     subs.clear();
   }
@@ -189,7 +194,21 @@ class _ShellState extends State<Shell> {
             device: ses.device,
             onSend: (ctx, p) => sendMapDialog(ctx, ses, p),
             hosts: ses.mapHosts,
-            at: tab == 1 && s.here != null ? (lat: s.here!.lat, lon: s.here!.lon) : null,
+            at: s.mapLoadAt ?? (tab == 1 && s.here != null ? (lat: s.here!.lat, lon: s.here!.lon) : null),
+            areaOnly: s.mapLoadAt != null,
+          ),
+          SubPage.mapFind => MapFindPage(
+            store: s,
+            maps: ses.maps,
+            onPick: (p) {
+              s.found = p;
+              openSub(null);
+              s.showOnMap(p.lat, p.lon);
+            },
+            onLoad: (at) {
+              s.mapLoadAt = at ?? (s.here == null ? null : (lat: s.here!.lat, lon: s.here!.lon));
+              openSub(SubPage.maps);
+            },
           ),
           SubPage.contact when s.open != null && !ChatStore.isGroup(s.open!) => ContactPage(session: ses, peer: s.open!),
           _ => switch (tab) {
@@ -454,6 +473,7 @@ class OgHeader extends StatelessWidget {
     this.sub,
     this.right,
     this.action,
+    this.actionWidth = 84,
     this.onBack,
     this.color,
     this.upper = true,
@@ -467,8 +487,9 @@ class OgHeader extends StatelessWidget {
   /// Kurzer Text auf der Titellinie (`── z12 ──`).
   final String? right;
 
-  /// Antippbares rechts in der Unterzeile.
+  /// Antippbares rechts in der Unterzeile und wie viel Platz es braucht.
   final Widget? action;
+  final double actionWidth;
 
   /// Zeigt `<` vor dem Titel.
   final VoidCallback? onBack;
@@ -546,7 +567,7 @@ class OgHeader extends StatelessWidget {
                   ),
                   if (!low)
                     Padding(
-                      padding: EdgeInsets.fromLTRB(12, 0, action == null ? 2 : 84, 0),
+                      padding: EdgeInsets.fromLTRB(12, 0, action == null ? 2 : actionWidth, 0),
                       child: DefaultTextStyle(
                         style: ogMeta(Og.mid),
                         maxLines: 1,

@@ -1442,4 +1442,50 @@ class SDe implements S {
   List<String> get legendPoi => const ['Krankenhaus', 'Bahnhof', 'Polizei', 'Feuerwehr', 'Apotheke', 'Trinkwasser', 'Schutzhütte', 'Berggipfel', 'Campingplatz', 'Straßenbahn', 'Supermarkt, Laden', 'Toilette', 'Tankstelle', 'Schule, Hochschule', 'Arztpraxis', 'Bäckerei', 'Geldautomat, Bank', 'Bushaltestelle', 'Ladesäule'];
   @override
   List<String> get legendLines => const ['Autobahn, Schnellstraße', 'Hauptstraße', 'Land- und Kreisstraße', 'Nebenstraße', 'Weg, Pfad', 'Bahngleis', 'Wasser', 'Wald', 'Häuser'];
+
+  // karte: suchen
+  @override
+  String get mapSearch => 'Suchen';
+  @override
+  String get mapSearchLabel => 'Suche:';
+  @override
+  String get mapSearchHint => 'Ort, Straße, Apotheke …';
+  @override
+  String get findNear => 'In der Nähe';
+  @override
+  String get findPlaces => 'Orte';
+  @override
+  String get findStreets => 'Straßen';
+  @override
+  String get findSpots => 'Stellen';
+  @override
+  String get findStreet => 'Straße';
+  @override
+  String get findNote => 'Entfernung ist Luftlinie. Quelle: deine geladene Karte.';
+  @override
+  String get findFromCenter => 'Dein Standort ist nicht bekannt: Entfernung ab der Kartenmitte.';
+  @override
+  String get findWorking => 'Karten werden durchgesehen …';
+  @override
+  String get findNothing => 'Nichts gefunden. Bei Straßen weiter weg den Ort dazuschreiben, z. B. „Rheinstraße Mainz“.';
+  @override
+  String findExactHave(String c) => 'Apotheken, Toiletten, Läden und Nebenstraßen stehen nur in der genauen Umgebungskarte. Du hast sie für: $c.';
+  @override
+  String get findExactNone => 'Apotheken, Toiletten, Läden und Nebenstraßen stehen nur in der genauen Umgebungskarte. Hier fehlt sie noch.';
+  @override
+  String get findLoadHere => '[ Genaue Umgebung laden ]';
+  @override
+  String findLoadAt(String c) => '[ Umgebung $c laden ]';
+  @override
+  String get findLoadOther => '[ Andere Umgebung laden ]';
+  @override
+  String get findLoadAsk => 'Such den Ort und tippe ihn an, dann kannst du seine Umgebung laden.';
+  @override
+  String get beeline => 'Luftlinie';
+  @override
+  String findSent(String n) => 'Gesendet an $n';
+  @override
+  List<String> get findPlaceKinds => const ['Stadt', 'Stadt', 'Dorf', 'Ortsteil', 'Gewässer'];
+  @override
+  List<String> get findWords => const ['Klinik,Spital,Notaufnahme,Hospital', 'Zug,Bahn,U-Bahn,S-Bahn', 'Polizeirevier,Wache', 'Brandwache', 'Medikamente,Medizin', 'Wasser,Brunnen', 'Hütte,Unterstand,Biwak', 'Gipfel,Berg', 'Camping,Zeltplatz', 'Tram,Haltestelle', 'Laden,Einkaufen,Lebensmittel,Markt', 'WC,Klo', 'Benzin,Diesel,Tanken', 'Universität,Uni', 'Arzt,Doktor,Praxis', 'Bäcker,Brot', 'Bank,Bankomat,Geld', 'Bus,Haltestelle', 'Strom,Laden Auto,E-Auto'];
 }

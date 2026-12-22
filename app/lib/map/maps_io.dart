@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:og_ble/og_ble.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'find.dart';
 import 'maps.dart';
 import 'pack.dart';
 
@@ -46,7 +47,7 @@ class FilePackStore implements PackStore {
   @override
   Future<PackReader?> open(String id) async => _reader(await _f('$id.ogk'));
 
-  Future<PackReader?> _reader(File f) async => await f.exists() ? FileReader(await f.open()) : null;
+  Future<PackReader?> _reader(File f) async => await f.exists() ? FileReader(await f.open(), f.path) : null;
 
   @override
   Future<void> write(String id, Stream<List<int>> bytes) async {
@@ -99,8 +100,10 @@ class FilePackStore implements PackStore {
 
 /// Liest einzelne Stuecke aus der Datei; das Paket bleibt auf dem Speicher.
 class FileReader implements PackReader {
-  FileReader(this._f) : length = _f.lengthSync();
+  FileReader(this._f, this.path) : length = _f.lengthSync();
   final RandomAccessFile _f;
+  @override
+  final String path;
   bool _closed = false;
   @override
   final int length;
@@ -122,6 +125,17 @@ class FileReader implements PackReader {
 
 /// Umwandeln neben der Oberflaeche: sonst ruckelt die App beim Laden.
 Future<Uint8List> convertAside(Uint8List raw, int zoom) => Isolate.run(() => convertTile(raw, zoom));
+
+/// Ein ganzes Paket nach Orten durchsehen, neben der Oberflaeche und mit
+/// eigenem Zugriff auf die Datei.
+Future<List<Spot>> indexAside(String path, bool streets) => Isolate.run(() {
+      final r = FileReader(File(path).openSync(), path);
+      try {
+        return indexPack(MapPack.open(r), streets: streets);
+      } finally {
+        r.close();
+      }
+    });
 
 /// https://openfreemap.org – frei, ohne Konto. Kartenstand aus der TileJSON.
 class OpenFreeMap implements TileSource {

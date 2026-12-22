@@ -179,6 +179,8 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
   país con todas las calles (Alemania ~97 MB en el móvil, ~245 MB de descarga), otros países aproximados o en detalle.
   Con leyenda. Fuente OpenStreetMap vía OpenFreeMap, solo con wifi (datos móviles con un interruptor), reanudable.
   Los mapas cargados se pasan a móviles cercanos por wifi o hotspot (no por Bluetooth: demasiado grandes)
+- ✅ **Búsqueda en el mapa sin red:** lugares, calles y sitios como «farmacia» en los mapas descargados; «cerca» muestra hospital,
+  farmacia, agua potable, baño y más con su distancia. Un resultado se envía a un contacto con un toque
 - ✅ **Wifi de móvil a móvil:** en el mismo wifi o hotspot los móviles se encuentran solos (Bonjour);
   si no, se introduce la dirección. Fotos y voz tardan fracciones de segundo; Bluetooth y wifi funcionan a la vez
 - ✅ **Wifi sin red común:** sin router ni hotspot, los móviles se conectan directamente por wifi:
@@ -265,7 +267,7 @@ una vez empaquetada. Los detalles están en [`docs/PROTOKOLL.md`](docs/PROTOKOLL
 El mapa base integrado viene de [Natural Earth](https://www.naturalearthdata.com) (dominio público);
 se regenera con `tools/build_basemap.py`.
 Paquetes de mapas: datos © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL), teselas de [OpenFreeMap](https://openfreemap.org).
-Los mensajes de voz usan la biblioteca Rust [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1); el resto del código es MIT o Apache-2.0.
+Los mensajes de voz usan la biblioteca Rust [`codec2`](https://crates.io/crates/codec2) (LGPL-2.1).
 
 Probar el núcleo:
 
@@ -339,3 +341,11 @@ aparece tu dirección; introdúcela en el otro móvil y pulsa *conectar*.
 - *iPhone:* se compila en cada push a `main` y se inicia en el simulador.
 - *Versiones:* Rust está fijado en `rust-toolchain.toml` (rustup la descarga solo, también desde Xcode), Flutter en
   `.github/actions/setup/action.yml`. `tools/check_vulns.py` busca cada semana vulnerabilidades conocidas en los paquetes externos.
+
+## Licencia
+
+OffGrid es software libre bajo la **GNU General Public License, versión 3 o posterior** ([LICENSE](LICENSE)): cualquiera puede
+usarlo, estudiarlo, modificarlo y compartirlo. Quien distribuya una versión modificada debe publicar también su código
+fuente con la misma licencia. No hay garantía.
+
+La fuente JetBrains Mono (SIL Open Font License), los datos de mapas (ver arriba) y las bibliotecas incluidas tienen sus propias licencias.

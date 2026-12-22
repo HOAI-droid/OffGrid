@@ -103,6 +103,9 @@ class PackTile {
 /// Bytes eines Pakets, stueckweise lesbar (grosse Pakete bleiben in der Datei).
 abstract class PackReader {
   int get length;
+
+  /// Datei auf dem Speicher (fuer die Suche neben der Oberflaeche), sonst null.
+  String? get path => null;
   Uint8List range(int off, int len);
   void close();
 }
@@ -110,6 +113,8 @@ abstract class PackReader {
 class BytesReader implements PackReader {
   BytesReader(this.bytes);
   final Uint8List bytes;
+  @override
+  String? get path => null;
   @override
   int get length => bytes.length;
   @override
@@ -197,6 +202,18 @@ class MapPack {
     } catch (_) {
       // beschaedigtes Stueck (Paket kam vielleicht von einem fremden Handy): leer statt Absturz
       return _cache[i] = PackTile(z, x, y, const [], const [], const []);
+    }
+  }
+
+  String? get path => _in.path;
+
+  /// Kachel [i] nur nach Namen durchsehen, siehe [scanChunk].
+  void scan(int i, {ScanPoint? onPoint, ScanStreet? onStreet}) {
+    final (z, x, y) = tileAt(i);
+    try {
+      scanChunk(_in.range(_data + _dir[i * 4 + 2], _dir[i * 4 + 3]), z, x, y, onPoint: onPoint, onStreet: onStreet);
+    } catch (_) {
+      // beschaedigtes Stueck: wie beim Zeichnen auslassen
     }
   }
 
@@ -745,4 +762,75 @@ PackTile decodeChunk(Uint8List b, int zoom, int tx, int ty) {
     }
   }
   return tile;
+}
+
+typedef ScanPoint = void Function(int kind, double x, double y, String name);
+typedef ScanStreet = void Function(int cls, double x, double y, String name);
+
+/// Eine Paket-Kachel nur nach Namen durchsehen: Linien werden uebersprungen,
+/// Strassennamen kommen mit der Mitte ihrer Linie. Deutlich schneller als [decodeChunk].
+void scanChunk(Uint8List b, int zoom, int tx, int ty, {ScanPoint? onPoint, ScanStreet? onStreet}) {
+  if (b.isEmpty) return;
+  var p = 0;
+  int varint() {
+    var v = 0, s = 1;
+    while (true) {
+      final x = b[p++];
+      v += (x & 0x7f) * s;
+      if (x < 0x80) return v;
+      s *= 128;
+    }
+  }
+
+  void skip(int n) {
+    while (n > 0) {
+      if (b[p++] < 0x80) n--;
+    }
+  }
+
+  int zz(int v) => v.isOdd ? -((v + 1) ~/ 2) : v ~/ 2;
+  String text(int len) {
+    final s = utf8.decode(Uint8List.sublistView(b, p, p + len), allowMalformed: true);
+    p += len;
+    return s;
+  }
+
+  final n = 1 << zoom;
+  final k = 1 / (n * 4096);
+  final ox = tx / n, oy = ty / n;
+  for (var left = varint(); left > 0; left--) {
+    final kind = b[p++];
+    if (kind == PK.name) {
+      final m = varint();
+      var x = 0, y = 0;
+      if (onStreet == null) {
+        skip(m * 2);
+      } else {
+        for (var j = 0; j <= m ~/ 2 && j < m; j++) {
+          x += zz(varint());
+          y += zz(varint());
+        }
+        skip(math.max(0, m - m ~/ 2 - 1) * 2);
+      }
+      final cls = b[p++];
+      final len = b[p++];
+      // Nummern (A5) und Fluesse sind keine Strassen
+      if (onStreet == null || cls & 0x40 != 0 || cls == PK.river || cls == PK.stream) {
+        p += len;
+      } else {
+        onStreet(cls, ox + x * k, oy + y * k, text(len));
+      }
+    } else if (PK.isLine(kind)) {
+      skip(varint() * 2);
+    } else {
+      final x = zz(varint()), y = zz(varint());
+      p++;
+      final len = b[p++];
+      if (onPoint == null) {
+        p += len;
+      } else {
+        onPoint(kind, ox + x * k, oy + y * k, text(len));
+      }
+    }
+  }
 }

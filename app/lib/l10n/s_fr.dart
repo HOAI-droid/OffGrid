@@ -1442,4 +1442,50 @@ class SFr implements S {
   List<String> get legendPoi => const ['Hôpital', 'Gare', 'Police', 'Pompiers', 'Pharmacie', 'Eau potable', 'Abri', 'Sommet', 'Camping', 'Tramway', 'Supermarché, magasin', 'Toilettes', 'Station-service', 'École, université', 'Médecin', 'Boulangerie', 'Distributeur, banque', 'Arrêt de bus', 'Borne de recharge'];
   @override
   List<String> get legendLines => const ['Autoroute, voie rapide', 'Route principale', 'Route secondaire', 'Rue', 'Chemin, sentier', 'Voie ferrée', 'Eau', 'Forêt', 'Bâtiments'];
+
+  // karte: suchen
+  @override
+  String get mapSearch => 'Chercher';
+  @override
+  String get mapSearchLabel => 'Chercher:';
+  @override
+  String get mapSearchHint => 'Lieu, rue, pharmacie …';
+  @override
+  String get findNear => 'À proximité';
+  @override
+  String get findPlaces => 'Lieux';
+  @override
+  String get findStreets => 'Rues';
+  @override
+  String get findSpots => 'Points';
+  @override
+  String get findStreet => 'Rue';
+  @override
+  String get findNote => 'Distance à vol d’oiseau. Source : ta carte téléchargée.';
+  @override
+  String get findFromCenter => 'Ta position est inconnue : distance depuis le centre de la carte.';
+  @override
+  String get findWorking => 'Lecture de tes cartes …';
+  @override
+  String get findNothing => 'Rien trouvé. Pour une rue plus loin, ajoute la ville, p. ex. « rue Nationale Lille ».';
+  @override
+  String findExactHave(String c) => 'Pharmacies, toilettes, magasins et petites rues ne sont que dans la carte détaillée des environs. Tu l’as pour : $c.';
+  @override
+  String get findExactNone => 'Pharmacies, toilettes, magasins et petites rues ne sont que dans la carte détaillée des environs. Ici, elle manque encore.';
+  @override
+  String get findLoadHere => '[ Charger la carte détaillée ]';
+  @override
+  String findLoadAt(String c) => '[ Charger autour de $c ]';
+  @override
+  String get findLoadOther => '[ Charger une autre zone ]';
+  @override
+  String get findLoadAsk => 'Cherche le lieu et touche-le, tu pourras alors charger ses environs.';
+  @override
+  String get beeline => 'à vol d’oiseau';
+  @override
+  String findSent(String n) => 'Envoyé à $n';
+  @override
+  List<String> get findPlaceKinds => const ['Ville', 'Ville', 'Village', 'Quartier', 'Lac'];
+  @override
+  List<String> get findWords => const ['Clinique,Urgences', 'Train,Métro,RER', 'Gendarmerie,Commissariat', 'Incendie', 'Médicaments', 'Eau,Fontaine', 'Cabane,Refuge', 'Montagne,Sommet', 'Tente', 'Tram', 'Magasin,Épicerie,Courses,Marché', 'WC', 'Essence,Diesel', 'Lycée,Université', 'Docteur,Cabinet', 'Pain', 'Argent,Banque,DAB', 'Bus', 'Électricité'];
 }

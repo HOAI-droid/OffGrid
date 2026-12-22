@@ -1444,4 +1444,50 @@ class SEnLower implements S {
   List<String> get legendPoi => const ['hospital', 'station', 'police', 'fire station', 'pharmacy', 'drinking water', 'shelter', 'mountain peak', 'campsite', 'tram stop', 'supermarket, shop', 'toilet', 'petrol station', 'school, university', 'doctor', 'bakery', 'atm, bank', 'bus stop', 'charging station'];
   @override
   List<String> get legendLines => const ['motorway', 'main road', 'secondary road', 'side street', 'path, track', 'railway', 'water', 'forest', 'buildings'];
+
+  // karte: suchen
+  @override
+  String get mapSearch => 'search';
+  @override
+  String get mapSearchLabel => 'search:';
+  @override
+  String get mapSearchHint => 'place, street, pharmacy …';
+  @override
+  String get findNear => 'nearby';
+  @override
+  String get findPlaces => 'places';
+  @override
+  String get findStreets => 'streets';
+  @override
+  String get findSpots => 'points';
+  @override
+  String get findStreet => 'street';
+  @override
+  String get findNote => 'distances are as the crow flies. source: your downloaded map.';
+  @override
+  String get findFromCenter => 'your position is unknown: distances from the centre of the map.';
+  @override
+  String get findWorking => 'reading your maps …';
+  @override
+  String get findNothing => 'nothing found. for streets further away add the town, e.g. “high street oxford”.';
+  @override
+  String findExactHave(String c) => 'pharmacies, toilets, shops and side streets are only in the detailed local map. you have it for: $c.';
+  @override
+  String get findExactNone => 'pharmacies, toilets, shops and side streets are only in the detailed local map. it is still missing here.';
+  @override
+  String get findLoadHere => '[ get detailed local map ]';
+  @override
+  String findLoadAt(String c) => '[ get map around $c ]';
+  @override
+  String get findLoadOther => '[ get another area ]';
+  @override
+  String get findLoadAsk => 'search for the place and tap it, then you can get the map around it.';
+  @override
+  String get beeline => 'as the crow flies';
+  @override
+  String findSent(String n) => 'sent to $n';
+  @override
+  List<String> get findPlaceKinds => const ['city', 'town', 'village', 'district', 'lake'];
+  @override
+  List<String> get findWords => const ['clinic,emergency,er', 'train,railway,subway,metro,tube', 'cops', 'fire', 'chemist,drugstore,medicine', 'water,fountain', 'hut', 'summit,mountain', 'camping,tent', 'tram,streetcar', 'shop,grocery,store,market', 'wc,restroom,bathroom,loo', 'gas station,petrol,gas,fuel', 'college', 'physician,gp,clinic', 'bread', 'cash,money,bank', 'bus', 'ev,electric,charger'];
 }
