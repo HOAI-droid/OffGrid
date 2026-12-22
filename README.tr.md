@@ -198,6 +198,11 @@ Uygulamanın gerçek ekranları (testlerden otomatik üretildi; uygulama Almanca
   izin yok, tarayıcı), her sayfanın üstündeki kırmızı şerit nedenini söyler ve çözüm için bir düğme sunar.
   Bağlantı yokken bir SOS "bağlantı bekleniyor" der ve menzilde biri olur olmaz gider
 - ✅ Anahtarlar anahtar zincirinde (Keychain/Keystore), kişiler ve sohbetler şifreli kaydedilir; kişiler silinebilir ve engellenebilir
+- ✅ **Bağlantı veya QR koduyla kişi ekleme:** buluşmanız gerekmez. Bağlantını başka bir uygulamayla gönder ya da kodu okut,
+  sonra yazışın. Yeni bağlantı eskileri geçersiz kılar
+- ✅ **Sohbette:** alıntıyla yanıtlama, kopyalama, silme, tüm sohbetlerde arama, sessize alma,
+  kendini silen mesajlar (1 saat, 1 gün, 1 hafta)
+- ✅ **Yeni telefona taşınma:** parolalı şifreli yedek dosyası (ad, kişiler, gruplar, sohbetler)
 
 ## Yol haritası
 

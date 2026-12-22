@@ -16,6 +16,7 @@ import 'attach_ui.dart' show ViewSwitch;
 import 'search.dart' show beepWav;
 import 'setup.dart' show LangPicker;
 import 'shell.dart';
+import 'transfer.dart' show ChatSettings;
 
 /// Unterseite: Kopf, Inhalt zum Rollen, am Ende `[ zurueck ]`.
 class SubScreen extends StatelessWidget {
@@ -697,6 +698,12 @@ class _ContactPageState extends State<ContactPage> {
               Text(tr.cryptoInfo, style: ogStyle(13, Og.text)),
             ],
           ),
+        ),
+        HatchPanel(
+          title: tr.chatBox,
+          upper: false,
+          padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+          child: ChatSettings(store: s, peer: p.index, canWrite: !p.blocked, onChanged: () => setState(() {})),
         ),
         const SizedBox(height: 20),
         OgHoldButton(

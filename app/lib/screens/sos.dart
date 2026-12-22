@@ -294,7 +294,11 @@ const quickPhrases = [2, 20, 23, 12, 63, 62];
 
 /// Empfaenger waehlen: Kontakt oder Gruppe; (Nummer, Name).
 Future<(int, String)?> pickChat(BuildContext context, ChatStore s) => ogDialog<(int, String)>(context, tr.quickTo, (context, set) {
-  final all = [for (final c in s.backend.contacts.skip(1)) if (!c.blocked) (c.index, c.handle), for (final g in s.groups) (s.groupPeer(g.id), g.name)];
+  final all = [
+    for (final c in s.backend.contacts.skip(1))
+      if (!c.blocked) (c.index, c.handle),
+    for (final g in s.groups) (s.groupPeer(g.id), g.name),
+  ];
   return Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,

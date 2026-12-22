@@ -82,14 +82,16 @@ class FakeBackend extends Backend {
   }
 
   @override
-  Sent sendText(int peer, String text) {
+  Sent sendText(int peer, String text, {Extra wrap = const Extra()}) {
+    wraps.add(wrap);
     final id = _queue(peer, MeshEv(EvKind.message, peer: peer, msgId: ++_rid, text: 'ok, verstanden', hops: contacts[peer].hops));
     final p = packedSize(text);
     return Sent(msgId: id, textBytes: text.length, packedBytes: p, wireBytes: 28 + 2 + p);
   }
 
   @override
-  Sent sendAttach(int peer, Attach a) {
+  Sent sendAttach(int peer, Attach a, {Extra wrap = const Extra()}) {
+    wraps.add(wrap);
     final hops = contacts[peer].hops;
     final reply = switch (a.kind) {
       AttachKind.poll => MeshEv(EvKind.message, peer: peer, msgId: ++_rid, hops: hops, attach: Attach.vote(a.num, peer % a.options.length)),
@@ -107,6 +109,57 @@ class FakeBackend extends Backend {
     };
     return Sent(msgId: id, textBytes: 0, packedBytes: bytes, wireBytes: 29 + bytes);
   }
+
+  /// Zusatz (Antwort, selbst loeschen) der gesendeten Nachrichten.
+  final wraps = <Extra>[];
+
+  @override
+  Sent sendTimer(int peer, int minutes) => Sent(msgId: _queue(peer, null), textBytes: 0, packedBytes: 5, wireBytes: 33);
+
+  /// Abgebrochene Nachrichten.
+  final cancelled = <int>[];
+
+  @override
+  void cancel(int msgId) => cancelled.add(msgId);
+
+  // Kontakt-Link: Karten im Klartext `name-schluessel`
+  int _invite = 1;
+
+  @override
+  String myCard({bool renew = false}) {
+    if (renew) _invite++;
+    return 'AVohd8AZ3gSyb3hKq0c1QmZ0ZXN0ZXN0ZXN0ZXN0ZXN0ZXN0ZXN0ZXN0ZXN0ZXN0ZXN0ZXN0ICAgICAgaWNo$_invite';
+  }
+
+  @override
+  LinkCard? readCard(String text) {
+    final m = RegExp(r'#([a-z]+)-([0-9a-f]{4})').firstMatch(text);
+    if (m == null) return null;
+    final (n, k) = (m[1]!, m[2]!);
+    return LinkCard(key: k, name: n, handle: '$n#$k', fingerprint: '$k 41d0 8e55 c0a7', logoStyle: 3, logoVariant: 0x3a7, code: '$n-$k');
+  }
+
+  @override
+  int linkContact(LinkCard c) {
+    final i = contacts.length;
+    contacts.add(
+      Contact(
+        index: i,
+        key: c.key,
+        name: c.name,
+        handle: c.handle,
+        fingerprint: c.fingerprint,
+        logoStyle: c.logoStyle,
+        logoVariant: c.logoVariant,
+        hops: 1,
+      ),
+    );
+    linkWaiting.add(c.key);
+    return i;
+  }
+
+  @override
+  final linkWaiting = <String>{};
 
   @override
   int sendSos(double lat, double lon, double accM, int code, {int? battery}) {
@@ -418,10 +471,16 @@ class FakeBackend extends Backend {
   }
 
   @override
-  Sent groupSendText(String group, String text) => _gSend(group, packedSize(text) + 1);
+  Sent groupSendText(String group, String text, {Extra wrap = const Extra()}) {
+    wraps.add(wrap);
+    return _gSend(group, packedSize(text) + 1);
+  }
 
   @override
-  Sent groupSendAttach(String group, Attach a) => _gSend(group, 12);
+  Sent groupSendAttach(String group, Attach a, {Extra wrap = const Extra()}) => _gSend(group, 12);
+
+  @override
+  Sent groupSendTimer(String group, int minutes) => _gSend(group, 5);
 
   @override
   void groupLeave(String group) => _groups.removeWhere((g) => g.id == group);

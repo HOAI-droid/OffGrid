@@ -204,6 +204,11 @@ Echte Bildschirme der App (automatisch aus den Tests erzeugt):
   keine Berechtigung, Browser), sagt ein roter Balken oben auf jeder Seite warum, mit Knopf zur Abhilfe.
   Ein Notruf ohne Verbindung heißt „wartet auf Verbindung“ und geht raus, sobald jemand in Reichweite ist
 - ✅ Schlüssel im Schlüsselbund (Keychain/Keystore), Kontakte und Chats verschlüsselt gespeichert; Kontakte lassen sich löschen und blockieren
+- ✅ **Kontakt per Link oder QR-Code:** ihr müsst euch nicht treffen. Link über eine andere App schicken oder Code scannen,
+  dann schreiben. Ein neuer Link macht die alten ungültig
+- ✅ **Im Chat:** antworten mit Zitat, kopieren, löschen, in allen Chats suchen, stumm schalten,
+  selbstlöschende Nachrichten (1 Stunde, 1 Tag, 1 Woche)
+- ✅ **Umzug auf ein neues Handy:** verschlüsselte Sicherungsdatei mit Passwort (Name, Kontakte, Gruppen, Chats)
 
 ## Fahrplan
 

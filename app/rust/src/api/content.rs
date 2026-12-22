@@ -4,7 +4,7 @@
 //! Nicht jedes Feld ist bei jeder Art gesetzt; welche gelten, steht bei `PayloadKind`.
 
 use flutter_rust_bridge::frb;
-use og_core::content::{Content, Image, Phrase, Position, Sensor, MEET_EPOCH_S};
+use og_core::content::{Content, Image, Phrase, Position, Ref, Sensor, With, MEET_EPOCH_S};
 use og_core::media;
 use og_core::wire::{Safe, Seek, Sos};
 
@@ -43,6 +43,11 @@ pub enum PayloadKind {
     /// Einladung in eine Gruppe: `text` = Gruppenname, `num` = Mitglieder,
     /// `key` = Gruppen-ID (Hex), `data` = Einladung (fuer [crate::api::radio::Radio::group_join])
     Invite,
+    /// Selbstloeschen fuer den ganzen Chat umgestellt: `ttl` = Minuten, 0 = aus
+    Timer,
+    /// Vorstellung ueber einen Kontakt-Link: `text` = Name, `choice` = Logo-Stil,
+    /// `num` = Logo-Variante
+    Hello,
 }
 
 #[derive(Clone, Debug)]
@@ -71,6 +76,12 @@ pub struct Payload {
     pub data: Vec<u8>,
     pub nums: Vec<i32>,
     pub key: String,
+    /// Antwort auf: 1:1 die Nachrichten-ID, in der Gruppe die laufende Nummer
+    pub reply: Option<u32>,
+    /// Gruppe: Verfasser der beantworteten Nachricht (8 Hex-Zeichen), sonst leer
+    pub reply_key: String,
+    /// loescht sich nach so vielen Minuten (None: bleibt)
+    pub ttl: Option<u32>,
 }
 
 impl Payload {
@@ -101,6 +112,9 @@ impl Payload {
             data: vec![],
             nums: vec![],
             key: String::new(),
+            reply: None,
+            reply_key: String::new(),
+            ttl: None,
         }
     }
 
@@ -162,8 +176,29 @@ fn clamp_i16(v: i32) -> i16 {
     v.clamp(i16::MIN as i32, i16::MAX as i32) as i16
 }
 
-/// Payload → Inhalt fuer das Mesh.
+fn author(key: &str) -> Option<[u8; 4]> {
+    let v = u32::from_str_radix(key.get(..8)?, 16).ok()?;
+    Some(v.to_be_bytes())
+}
+
+/// Payload → Inhalt fuer das Mesh, mit Huelle, wenn es eine Antwort ist oder
+/// sich selbst loescht.
 pub(crate) fn to_content(p: &Payload) -> anyhow::Result<Content> {
+    if p.kind == PayloadKind::Timer {
+        return Ok(Content::With(With { reply: None, ttl_min: Some(p.ttl.unwrap_or(0)), inner: None }));
+    }
+    let c = bare_content(p)?;
+    if p.reply.is_none() && p.ttl.is_none() {
+        return Ok(c);
+    }
+    Ok(Content::With(With {
+        reply: p.reply.map(|id| Ref { id, author: author(&p.reply_key) }),
+        ttl_min: p.ttl,
+        inner: Some(Box::new(c)),
+    }))
+}
+
+fn bare_content(p: &Payload) -> anyhow::Result<Content> {
     let deg = |lat: f64, lon: f64| -> anyhow::Result<(i32, i32)> {
         anyhow::ensure!((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon), "koordinate ungueltig");
         Ok(((lat * 1e7).round() as i32, (lon * 1e7).round() as i32))
@@ -237,7 +272,12 @@ pub(crate) fn to_content(p: &Payload) -> anyhow::Result<Content> {
             Content::Voice { mode: p.mode, frames: p.data.clone() }
         }
         PayloadKind::Invite => Content::Invite(p.data.clone()),
-        PayloadKind::Sos | PayloadKind::Safe | PayloadKind::Seek | PayloadKind::Other => {
+        PayloadKind::Sos
+        | PayloadKind::Safe
+        | PayloadKind::Seek
+        | PayloadKind::Other
+        | PayloadKind::Timer
+        | PayloadKind::Hello => {
             anyhow::bail!("kann so nicht gesendet werden")
         }
     })
@@ -304,6 +344,21 @@ pub(crate) fn from_content(c: Content) -> Payload {
             },
             Err(_) => Payload { num: og_core::content::ty::INVITE as u32, ..Payload::empty(PayloadKind::Other) },
         },
+        Content::With(With { reply: None, ttl_min, inner: None }) => {
+            Payload { ttl: Some(ttl_min.unwrap_or(0)), ..Payload::empty(PayloadKind::Timer) }
+        }
+        Content::With(With { reply, ttl_min, inner: Some(c) }) => Payload {
+            reply: reply.map(|r| r.id),
+            reply_key: reply.and_then(|r| r.author).map_or(String::new(), |a| format!("{:08x}", u32::from_be_bytes(a))),
+            ttl: ttl_min.filter(|&t| t > 0),
+            ..from_content(*c)
+        },
+        Content::Contact { logo, name, .. } => Payload {
+            text: name,
+            choice: logo.style,
+            num: logo.variant as u32,
+            ..Payload::empty(PayloadKind::Hello)
+        },
         other => Payload { num: other.type_byte() as u32, ..Payload::empty(PayloadKind::Other) },
     }
 }
@@ -359,6 +414,8 @@ pub fn payload_summary(p: &Payload) -> String {
         PayloadKind::Seek => format!("[suche] {}", p.text),
         PayloadKind::Other => format!("[inhalt 0x{:02x}]", p.num),
         PayloadKind::Invite => format!("[gruppe] {}", p.text),
+        PayloadKind::Timer => format!("[loescht sich nach {} min]", p.ttl.unwrap_or(0)),
+        PayloadKind::Hello => format!("[kontakt] {}", p.text),
     }
 }
 
@@ -549,6 +606,27 @@ mod tests {
         let back = roundtrip(d.clone());
         assert_eq!((back.mode, back.levels, back.shades.len()), (1, 4, 96 * 36));
         assert_eq!(back.shades, d.shades);
+    }
+
+    #[test]
+    fn reply_and_timer_around_any_content() {
+        let p = Payload {
+            reply: Some(0xfeed_0001),
+            reply_key: "0a0b0c0d".into(),
+            ttl: Some(60),
+            ..Payload::plain("ja genau".into())
+        };
+        let b = roundtrip(p.clone());
+        assert_eq!((b.kind, b.text.as_str()), (PayloadKind::Text, "ja genau"));
+        assert_eq!((b.reply, b.reply_key, b.ttl), (p.reply, p.reply_key, p.ttl));
+        let s = roundtrip(Payload { reply: Some(5), ..Payload::sticker(3) });
+        assert_eq!((s.kind, s.num, s.reply, s.reply_key.as_str(), s.ttl), (PayloadKind::Sticker, 3, Some(5), "", None));
+        // ohne Zusatz bleibt alles wie bisher
+        assert!(!matches!(to_content(&Payload::plain("x".into())).unwrap(), Content::With(_)));
+        for ttl in [None, Some(0), Some(1440)] {
+            let t = roundtrip(Payload { ttl, ..Payload::empty(PayloadKind::Timer) });
+            assert_eq!((t.kind, t.ttl), (PayloadKind::Timer, Some(ttl.unwrap_or(0))));
+        }
     }
 
     #[test]

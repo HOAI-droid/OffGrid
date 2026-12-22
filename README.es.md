@@ -203,6 +203,11 @@ Pantallas reales de la app (generadas automáticamente por los tests; la app est
   sin permiso, navegador), una barra roja arriba en cada página dice por qué, con un botón para arreglarlo.
   Un SOS sin conexión dice "esperando conexión" y sale en cuanto haya alguien al alcance
 - ✅ Claves en el llavero (Keychain/Keystore), contactos y chats guardados cifrados; los contactos se pueden eliminar y bloquear
+- ✅ **Contacto por enlace o código QR:** no hace falta verse. Envía tu enlace por otra app o deja que escaneen el código
+  y escribid. Un enlace nuevo anula los anteriores
+- ✅ **En el chat:** responder con cita, copiar, borrar, buscar en todos los chats, silenciar,
+  mensajes que se borran solos (1 hora, 1 día, 1 semana)
+- ✅ **Cambio de teléfono:** archivo de copia cifrado con contraseña (nombre, contactos, grupos, chats)
 
 ## Hoja de ruta
 

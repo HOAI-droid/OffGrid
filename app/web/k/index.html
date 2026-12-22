@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<!-- Kontakt-Link: die Karte steht hinter dem # und bleibt im Browser. Diese Seite
+     schickt nichts weg, sie reicht den Link nur an die App weiter. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta property="og:title" content="OffGrid">
+<meta property="og:description" content="Kontakt-Link · Contact link">
+<title>OffGrid</title>
+<link rel="icon" href="../favicon.png">
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #070C0A; color: #F0F4F2; font: 16px/1.5 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace }
+  main { max-width: 440px; margin: 0 auto; padding: 28px 16px 40px }
+  h1 { font-size: 18px; color: #52EE86; margin: 0 0 26px; border: solid #52EE86; border-width: 1px 1px 0; height: 14px; padding: 0 16px }
+  h1 span { background: #070C0A; padding: 0 9px; position: relative; top: -14px }
+  p { margin: 0 0 16px } .mid { color: #A3ABA7 } .amber { color: #FFB02E }
+  a.b, button.b { display: block; width: 100%; min-height: 48px; padding: 11px; margin: 0 0 12px; border: 1px solid #5F6B66; background: none; color: #F0F4F2; font: inherit; text-align: center; text-decoration: none; cursor: pointer }
+  a.main { border-color: #52EE86; color: #52EE86; background: rgba(82,238,134,.1) }
+  .b:focus-visible { outline: 2px solid #52EE86; outline-offset: 2px }
+  h2 { font-size: 16px; margin: 34px 0 12px }
+  [hidden] { display: none !important }
+</style>
+</head>
+<body>
+<main>
+  <h1><span id="t">&gt; kontakt-link</span></h1>
+  <p id="bad" class="amber" role="alert" hidden></p>
+  <div id="ok">
+    <p id="lead"></p>
+    <a class="b main" id="open" href="#"></a>
+    <button class="b" id="copy" type="button"></button>
+    <p id="hint" class="mid"></p>
+  </div>
+  <h2 id="get"></h2>
+  <a class="b" id="apk" href="https://github.com/HOAI-droid/OffGrid/releases/latest/download/OffGrid.apk"></a>
+  <a class="b" id="web" href="../"></a>
+  <p id="priv" class="mid"></p>
+</main>
+<script>
+  const T = {
+    de: ['> kontakt-link', 'Jemand möchte mit dir über OffGrid schreiben.', '[ IN OFFGRID ÖFFNEN ]', '[ LINK KOPIEREN ]', 'Passiert nichts? Kopiere den Link und füge ihn in OffGrid ein: ich > kontakt-link.', 'Noch kein OffGrid?', '[ APP FÜR ANDROID LADEN ]', '[ IM BROWSER BENUTZEN ]', 'Name und Schlüssel stehen nur im Link. Diese Seite schickt sie nirgendwohin.', 'Der Link ist nicht vollständig. Lass ihn dir noch einmal schicken.', 'KOPIERT'],
+    en: ['> contact link', 'Someone wants to message you on OffGrid.', '[ OPEN IN OFFGRID ]', '[ COPY LINK ]', 'Nothing happens? Copy the link and paste it in OffGrid: me > contact link.', 'No OffGrid yet?', '[ GET THE ANDROID APP ]', '[ USE IT IN THE BROWSER ]', 'Name and key are only in the link. This page does not send them anywhere.', 'The link is not complete. Ask for it again.', 'COPIED'],
+    es: ['> enlace de contacto', 'Alguien quiere escribirte por OffGrid.', '[ ABRIR EN OFFGRID ]', '[ COPIAR ENLACE ]', '¿No pasa nada? Copia el enlace y pégalo en OffGrid: yo > enlace de contacto.', '¿Aún no tienes OffGrid?', '[ DESCARGAR PARA ANDROID ]', '[ USAR EN EL NAVEGADOR ]', 'El nombre y la clave solo están en el enlace. Esta página no los envía a ningún sitio.', 'El enlace no está completo. Pide que te lo envíen otra vez.', 'COPIADO'],
+    fr: ['> lien de contact', "Quelqu'un veut t'écrire sur OffGrid.", '[ OUVRIR DANS OFFGRID ]', '[ COPIER LE LIEN ]', "Rien ne se passe ? Copie le lien et colle-le dans OffGrid : moi > lien de contact.", 'Pas encore OffGrid ?', "[ TÉLÉCHARGER POUR ANDROID ]", '[ UTILISER DANS LE NAVIGATEUR ]', "Le nom et la clé sont seulement dans le lien. Cette page ne les envoie nulle part.", "Le lien n'est pas complet. Demande qu'on te le renvoie.", 'COPIÉ'],
+    pt: ['> link de contato', 'Alguém quer escrever para você no OffGrid.', '[ ABRIR NO OFFGRID ]', '[ COPIAR LINK ]', 'Nada acontece? Copie o link e cole no OffGrid: eu > link de contato.', 'Ainda sem OffGrid?', '[ BAIXAR PARA ANDROID ]', '[ USAR NO NAVEGADOR ]', 'O nome e a chave estão só no link. Esta página não os envia a lugar nenhum.', 'O link não está completo. Peça para enviarem de novo.', 'COPIADO'],
+    tr: ['> kişi bağlantısı', "Biri sana OffGrid'den yazmak istiyor.", "[ OFFGRID'DE AÇ ]", '[ BAĞLANTIYI KOPYALA ]', "Bir şey olmuyor mu? Bağlantıyı kopyala ve OffGrid'e yapıştır: ben > kişi bağlantısı.", 'OffGrid yok mu?', '[ ANDROID İÇİN İNDİR ]', '[ TARAYICIDA KULLAN ]', 'Ad ve anahtar yalnızca bağlantıda. Bu sayfa onları hiçbir yere göndermez.', 'Bağlantı tam değil. Yeniden göndermelerini iste.', 'KOPYALANDI'],
+  };
+  const lang = (navigator.languages || [navigator.language]).map(l => l.slice(0, 2)).find(l => T[l]) || 'en', x = T[lang];
+  document.documentElement.lang = lang;
+  const $ = id => document.getElementById(id);
+  ['t', 'lead', 'open', 'copy', 'hint', 'get', 'apk', 'web', 'priv', 'bad'].forEach((id, i) => $(id).textContent = x[i]);
+  function show() {
+    const card = location.hash.slice(1);
+    // nur die Zeichen einer Karte, sonst kaeme fremder Text in die Adresse
+    const ok = /^[A-Za-z0-9_-]{60,300}$/.test(card);
+    $('ok').hidden = !ok; $('bad').hidden = ok;
+    $('open').href = ok ? 'offgrid://k/' + card : '#';
+    $('web').href = '../' + (ok ? '#k=' + card : '');
+  }
+  $('copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(location.href); $('copy').textContent = '[ ' + x[10] + ' ]' } catch (e) { prompt('', location.href) }
+  };
+  addEventListener('hashchange', show);
+  show();
+</script>
+</body>
+</html>

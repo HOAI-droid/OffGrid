@@ -26,6 +26,7 @@ class Contact {
     required this.hops,
     this.key = '',
     this.sosKey = '',
+    this.viaLink = false,
     this.blocked = false,
   });
   final int index;
@@ -41,11 +42,14 @@ class Contact {
   final String sosKey;
   bool get fromSos => sosKey.isNotEmpty;
 
+  /// Hat meinen Kontakt-Link benutzt, und ich habe es noch nicht bestaetigt.
+  final bool viaLink;
+
   /// Blockiert: private Nachrichten kommen nicht an, seine Nachrichten in
   /// Gruppen sind ausgeblendet. Notrufe kommen immer an.
   final bool blocked;
 
-  Contact copyWith({int? index, String? name, String? handle, int? logoStyle, int? logoVariant, int? hops, String? sosKey, bool? blocked}) =>
+  Contact copyWith({int? index, String? name, String? handle, int? logoStyle, int? logoVariant, int? hops, String? sosKey, bool? viaLink, bool? blocked}) =>
       Contact(
         index: index ?? this.index,
         name: name ?? this.name,
@@ -56,12 +60,14 @@ class Contact {
         hops: hops ?? this.hops,
         key: key,
         sosKey: sosKey ?? this.sosKey,
+        viaLink: viaLink ?? this.viaLink,
         blocked: blocked ?? this.blocked,
       );
 
   Map<String, Object> toJson() => {
         'key': key,
         if (sosKey.isNotEmpty) 'sos': sosKey,
+        if (viaLink) 'ln': true,
         if (blocked) 'bl': true,
         'name': name,
         'handle': handle,
@@ -81,6 +87,7 @@ class Contact {
         logoVariant: j['lv'] as int,
         hops: j['hops'] as int? ?? 1,
         sosKey: j['sos'] as String? ?? '',
+        viaLink: j['ln'] == true,
         blocked: j['bl'] == true,
       );
 }
@@ -209,7 +216,44 @@ class Nearby {
 /// [EvKind.sosHelp]: "gehoert" oder "ich komme" zu einem Notruf ([Backend.sosList] neu lesen).
 /// [EvKind.group]: eine Gruppe hat sich geaendert (Mitglieder, Admins, Zustellstand).
 /// [EvKind.groupRemoved]: ich wurde aus [MeshEv.group] entfernt ([MeshEv.from] = von wem).
-enum EvKind { message, delivered, read, typing, changed, sos, safe, seek, found, map, sosHelp, handed, group, groupRemoved }
+/// [EvKind.linked]: [MeshEv.peer] hat meinen Kontakt-Link benutzt.
+/// [EvKind.renumbered]: nach einem Umzug hat meine Nachricht [MeshEv.msgId] in [MeshEv.group] die Nummer [MeshEv.hops].
+enum EvKind {
+  message, delivered, read, typing, changed, sos, safe, seek, found, map, sosHelp, handed, group, groupRemoved, linked, renumbered //
+}
+
+/// Zusatz einer Nachricht: worauf sie antwortet und wann sie sich loescht.
+class Extra {
+  const Extra({this.reply, this.replyKey = '', this.ttl});
+
+  /// Nummer der Nachricht, auf die geantwortet wird; in Gruppen dazu die ersten
+  /// 8 Zeichen vom Schluessel ihres Absenders ([replyKey]). Der Text selbst
+  /// wird nicht mitgeschickt: jeder zeigt, was er selbst hat.
+  final int? reply;
+  final String replyKey;
+
+  /// Loescht sich nach so vielen Minuten (null: bleibt).
+  final int? ttl;
+
+  bool get isEmpty => reply == null && ttl == null;
+}
+
+/// Kontakt aus einem Kontakt-Link.
+class LinkCard {
+  const LinkCard(
+      {required this.key,
+      required this.name,
+      required this.handle,
+      required this.fingerprint,
+      required this.logoStyle,
+      required this.logoVariant,
+      required this.code});
+  final String key, name, handle, fingerprint;
+  final int logoStyle, logoVariant;
+
+  /// Der Teil des Links hinter dem `#`.
+  final String code;
+}
 
 /// Mitglied einer Gruppe.
 class GroupMember {
@@ -385,8 +429,16 @@ class MeshEv {
       this.module = false,
       this.group = '',
       this.from = '',
-      this.timeS = 0});
+      this.timeS = 0,
+      this.wrap = const Extra(),
+      this.timer});
   final EvKind kind;
+
+  /// Antwort auf ..., loescht sich nach ...
+  final Extra wrap;
+
+  /// Der Chat loescht Nachrichten ab jetzt nach so vielen Minuten (0: nicht mehr).
+  final int? timer;
 
   /// Gruppen-Nachricht: Gruppe (ID) und Absender (Schluessel); [msgId] ist
   /// seine laufende Nummer. Leer bei 1:1-Nachrichten.
@@ -403,7 +455,7 @@ class MeshEv {
   final Attach? attach;
 
   MeshEv withPeer(int p) => MeshEv(kind,
-      peer: p, msgId: msgId, text: text, hops: hops, sticker: sticker, attach: attach, module: module, group: group, from: from, timeS: timeS);
+      peer: p, msgId: msgId, text: text, hops: hops, sticker: sticker, attach: attach, module: module, group: group, from: from, timeS: timeS, wrap: wrap, timer: timer);
 }
 
 class Sent {
@@ -426,12 +478,42 @@ enum RadioIssue { off, unauthorized, unsupported, browser, pick }
 abstract class Backend {
   /// Index 0 = ich.
   List<Contact> get contacts;
-  Sent sendText(int peer, String text);
-  Sent sendSticker(int peer, int sticker) => sendText(peer, '[sticker:$sticker]');
+  Sent sendText(int peer, String text, {Extra wrap = const Extra()});
+  Sent sendSticker(int peer, int sticker, {Extra wrap = const Extra()}) => sendText(peer, '[sticker:$sticker]', wrap: wrap);
   void markRead(int msgId);
 
+  /// Der Chat loescht Nachrichten kuenftig nach [minutes] (0: nicht mehr).
+  Sent sendTimer(int peer, int minutes) => throw UnsupportedError('timer');
+
+  /// Eine noch nicht zugestellte Nachricht nicht mehr weiter senden.
+  void cancel(int msgId) {}
+
+  // ------------------------------------------------------- kontakt-link
+
+  /// Meine Kontakt-Karte (Teil des Links hinter dem `#`). [renew]: eine neue;
+  /// der alte Link geht dann nicht mehr.
+  String myCard({bool renew = false}) => throw UnsupportedError('link');
+
+  /// Kontakt-Karte in einem Link oder Text finden; null: keine (oder verstuemmelt).
+  LinkCard? readCard(String text) => null;
+
+  /// Text eines QR-Codes auf einem Foto (RGBA); null: keiner zu erkennen.
+  Future<String?> readQr(Uint8List rgba, int width, int height) async => null;
+
+  /// Kontakt aus einer Karte aufnehmen und mich bei ihm vorstellen. Liefert den
+  /// Kontakt-Index (-1: der eigene Link).
+  int linkContact(LinkCard card) => -1;
+
+  /// Schluessel, bei denen meine Vorstellung noch nicht angekommen ist.
+  Set<String> get linkWaiting => const {};
+
+  // --------------------------------------------------------- sicherung
+
+  /// Zustand des Funk-Kerns fuer eine Sicherung (ohne fremde Nachrichten).
+  Uint8List backupState() => Uint8List(0);
+
   /// Position, Treffpunkt, Umfrage, Stimme, Sensoren, Foto, Sprache.
-  Sent sendAttach(int peer, Attach a);
+  Sent sendAttach(int peer, Attach a, {Extra wrap = const Extra()});
 
   /// Signierter Notruf an alle; liefert die Nachrichten-ID. Ein weiterer
   /// Notruf vor der Entwarnung gehoert zur selben Reihe (neue Position, Akku).
@@ -447,7 +529,7 @@ abstract class Backend {
   /// vorlaeufiger Kontakt. Liefert den Kontakt-Index (-1, wenn es nicht geht).
   int sosContact(String sosKey) => -1;
 
-  /// Vorlaeufigen Kontakt aus einem Notruf dauerhaft behalten.
+  /// Vorlaeufigen Kontakt (aus einem Notruf, ueber meinen Link) dauerhaft behalten.
   void keepContact(int peer) {}
 
   /// "Ich bin in Sicherheit" offen an alle. [status] 0..4 ([Strings.safeStatus]),
@@ -614,9 +696,11 @@ abstract class Backend {
   String groupJoin(Attach invite) => throw UnsupportedError('gruppen');
 
   /// An die Gruppe senden; [Sent.msgId] ist meine laufende Nummer.
-  Sent groupSendText(String group, String text) => throw UnsupportedError('gruppen');
-  Sent groupSendSticker(String group, int sticker) => groupSendText(group, '[sticker:$sticker]');
-  Sent groupSendAttach(String group, Attach a) => throw UnsupportedError('gruppen');
+  Sent groupSendText(String group, String text, {Extra wrap = const Extra()}) => throw UnsupportedError('gruppen');
+  Sent groupSendSticker(String group, int sticker, {Extra wrap = const Extra()}) =>
+      groupSendText(group, '[sticker:$sticker]', wrap: wrap);
+  Sent groupSendAttach(String group, Attach a, {Extra wrap = const Extra()}) => throw UnsupportedError('gruppen');
+  Sent groupSendTimer(String group, int minutes) => throw UnsupportedError('gruppen');
 
   void groupLeave(String group) {}
   void groupRemove(String group, String member) {}
@@ -667,22 +751,52 @@ const msgLongWay = Duration(hours: 1);
 
 /// Eine Chat-Nachricht in der Ansicht.
 class Msg {
-  Msg({required this.out, required this.text, required this.at, this.msgId = 0, this.hops = 0, this.bytes = 0, this.sticker, this.attach, this.from = ''});
+  Msg(
+      {required this.out,
+      required this.text,
+      required this.at,
+      this.msgId = 0,
+      this.hops = 0,
+      this.bytes = 0,
+      this.sticker,
+      this.attach,
+      this.from = '',
+      this.wrap = const Extra(),
+      this.timer});
   final bool out;
 
   /// Gruppen-Chat: Absender (Schluessel) einer fremden Nachricht; [msgId] ist seine laufende Nummer.
   final String from;
   final String text;
   final DateTime at;
-  final int msgId, hops, bytes;
+
+  /// Nur nach einem Umzug aendert sie sich ([EvKind.renumbered]).
+  int msgId;
+  final int hops, bytes;
   final int? sticker;
   final Attach? attach;
+
+  /// Antwort auf ..., loescht sich nach ...
+  Extra wrap;
+
+  /// Keine Nachricht, sondern: der Chat loescht ab jetzt nach so vielen Minuten (0: nicht mehr).
+  final int? timer;
+
+  /// Ab dann wird geloescht (ms seit 1970); 0: die Zeit laeuft noch nicht.
+  int until = 0;
+
+  /// Die Zeit bis zum Loeschen beginnt: beim Absender mit dem Senden, beim
+  /// Empfaenger mit dem Lesen.
+  void startClock(DateTime now) {
+    final t = wrap.ttl;
+    if (t != null && until == 0) until = now.millisecondsSinceEpoch + t * 60000;
+  }
 
   /// Bei Umfragen: Kontakt-Index (0 = ich) → gewaehlte Antwort.
   final votes = <int, int>{};
 
   /// Text fuer Chatliste.
-  String get summary => attach?.summary ?? (sticker != null ? '[sticker]' : text);
+  String get summary => timer != null ? tr.timerSet(timer!) : attach?.summary ?? (sticker != null ? '[sticker]' : text);
   Receipt receipt = Receipt.waiting;
   bool readByMe = false;
 
@@ -723,6 +837,11 @@ class Msg {
         'r': receipt.index,
         'rm': readByMe,
         if (from.isNotEmpty) 'f': from,
+        'q': ?wrap.reply,
+        if (wrap.replyKey.isNotEmpty) 'qk': wrap.replyKey,
+        'tl': ?wrap.ttl,
+        if (until > 0) 'un': until,
+        'tm': ?timer,
         if (times.isNotEmpty) 'ts': {for (final e in times.entries) '${e.key}': e.value},
       };
 
@@ -736,12 +855,44 @@ class Msg {
         sticker: j['s'] as int?,
         attach: j['x'] == null ? null : Attach.fromJson(j['x'] as Map<String, dynamic>),
         from: j['f'] as String? ?? '',
+        wrap: Extra(reply: j['q'] as int?, replyKey: j['qk'] as String? ?? '', ttl: j['tl'] as int?),
+        timer: j['tm'] as int?,
       )
+        ..until = j['un'] as int? ?? 0
         ..votes.addAll({for (final e in ((j['v'] as Map<String, dynamic>?) ?? const {}).entries) int.parse(e.key): e.value as int})
         ..receipt = Receipt.values[j['r'] as int]
         ..readByMe = j['rm'] as bool
         ..times.addAll({for (final e in ((j['ts'] as Map<String, dynamic>?) ?? const {}).entries) int.parse(e.key): e.value as int});
 }
+
+/// Einstellungen eines Chats; bleiben auf diesem Handy.
+class ChatSet {
+  /// Keine Mitteilungen.
+  bool mute = false;
+
+  /// Nachrichten loeschen sich nach so vielen Minuten; 0: nein, null: nie eingestellt.
+  int? ttl;
+
+  /// Hier geloeschte fremde Nachrichten (`nummer:absender`): bietet ein Nachbar
+  /// sie nach einem Absturz noch einmal an, kommen sie nicht wieder.
+  final dead = <String>[];
+  static const deadMax = 200;
+
+  void bury(Msg m) {
+    dead.add('${m.msgId}:${m.from}');
+    if (dead.length > deadMax) dead.removeRange(0, dead.length - deadMax);
+  }
+
+  Map<String, Object> toJson() => {if (mute) 'm': true, 't': ?ttl, if (dead.isNotEmpty) 'd': dead};
+
+  static ChatSet fromJson(Map<String, dynamic> j) => ChatSet()
+    ..mute = j['m'] == true
+    ..ttl = j['t'] as int?
+    ..dead.addAll((j['d'] as List<dynamic>? ?? const []).cast<String>());
+}
+
+/// Wie lange Nachrichten bleiben koennen (Minuten; 0: fuer immer).
+const ttlChoices = [0, 60, 24 * 60, 7 * 24 * 60];
 
 const _stickerRe = r'^\[sticker:(\d+)\]$';
 
@@ -860,6 +1011,13 @@ class ChatStore extends ChangeNotifier {
     }
     final st = store;
     if (st == null) return;
+    for (final e in (await readJson(st, 'chatset', <String, dynamic>{})).entries) {
+      try {
+        _sets[e.key] = ChatSet.fromJson(e.value as Map<String, dynamic>);
+      } catch (_) {
+        // unlesbar: Vorgaben
+      }
+    }
     // Gruppen-Chats (auch solche, aus denen ich entfernt wurde: der Verlauf bleibt)
     _refreshGroups();
     final list = await readJson(st, 'chatlist', <String, dynamic>{});
@@ -883,6 +1041,7 @@ class ChatStore extends ChangeNotifier {
       chats[_peerOf(id)!] = msgs;
     }
     if (bad) await putAside(st, 'chats', raw!);
+    _purge();
     if (_legacy) await flush();
     notifyListeners();
   }
@@ -945,6 +1104,7 @@ class ChatStore extends ChangeNotifier {
     if (p == null) return true;
     _written[id] = _stamp(msgs);
     of(p).insertAll(0, msgs);
+    if (msgs.any((m) => m.until > 0)) _purgeAt = 0;
     return true;
   }
 
@@ -952,11 +1112,20 @@ class ChatStore extends ChangeNotifier {
   static int _stamp(List<Msg> l) {
     var h = l.length;
     for (final m in l) {
-      h = Object.hash(h, m.msgId, m.at.millisecondsSinceEpoch, m.receipt.index, m.readByMe, m.times.length,
+      h = Object.hash(h, m.msgId, m.at.millisecondsSinceEpoch, m.receipt.index, m.readByMe, m.times.length, m.until,
           m.votes.isEmpty ? 0 : Object.hashAllUnordered([for (final v in m.votes.entries) Object.hash(v.key, v.value)]));
     }
     return h;
   }
+
+  /// Alles, was in eine Sicherung gehoert: Datei → Inhalt. Nachrichten, die sich
+  /// selbst loeschen, bleiben draussen: sie kaemen sonst mit der Sicherung wieder.
+  Map<String, String> backupFiles() => {
+        for (final id in _chatIds())
+          if (_peerOf(id) case final p?)
+            if ([for (final m in chats[p] ?? const <Msg>[]) if (m.wrap.ttl == null) m] case final l when l.isNotEmpty)
+              _file(id): jsonEncode([for (final m in l.length > keepMsgs ? l.sublist(l.length - keepMsgs) : l) m.toJson()]),
+      };
 
   /// Geaenderte Chats jetzt sichern (App geht in den Hintergrund, Loeschen).
   Future<void> flush() {
@@ -1025,42 +1194,61 @@ class ChatStore extends ChangeNotifier {
     if (store != null) _save ??= Timer(const Duration(milliseconds: 500), () => unawaited(flush()));
   }
 
-  void send(int peer, String text, {int? sticker}) {
-    final Sent s;
-    try {
-      final g = _group(peer);
-      s = g != null
-          ? (sticker != null ? backend.groupSendSticker(g, sticker) : backend.groupSendText(g, text))
-          : sticker != null
-              ? backend.sendSticker(peer, sticker)
-              : backend.sendText(peer, text);
-    } catch (e) {
-      debugPrint('senden fehlgeschlagen: $e');
-      return;
-    }
-    final m = Msg(out: true, text: text, at: clock(), msgId: s.msgId, bytes: s.wireBytes, sticker: sticker)
-      ..times[Receipt.waiting.index] = clock().millisecondsSinceEpoch;
-    of(peer).add(m);
-    _sentToGroup(peer, m);
-    _changed();
-  }
-
-  /// Position, Treffpunkt, Umfrage, Foto, Sprache ... senden.
-  Msg? sendAttach(int peer, Attach a) {
-    final Sent s;
-    try {
-      final g = _group(peer);
-      s = g != null ? backend.groupSendAttach(g, a) : backend.sendAttach(peer, a);
-    } catch (e) {
-      debugPrint('senden fehlgeschlagen: $e');
-      return null;
-    }
-    final m = Msg(out: true, text: '', at: clock(), msgId: s.msgId, bytes: s.wireBytes, attach: a)
-      ..times[Receipt.waiting.index] = clock().millisecondsSinceEpoch;
+  /// Eigene Nachricht eintragen; meine Zeit bis zum Loeschen beginnt.
+  Msg _mine(int peer, Sent s, {String text = '', int? sticker, Attach? attach, Extra wrap = const Extra(), int? timer}) {
+    final now = clock();
+    final m = Msg(
+        out: true, text: text, at: now, msgId: s.msgId, bytes: s.wireBytes, sticker: sticker, attach: attach, wrap: wrap, timer: timer)
+      ..times[Receipt.waiting.index] = now.millisecondsSinceEpoch;
+    _startClock(m);
     of(peer).add(m);
     _sentToGroup(peer, m);
     _changed();
     return m;
+  }
+
+  /// Zusatz fuer eine neue Nachricht in diesem Chat: [reply] ist die Nachricht,
+  /// auf die sie antwortet.
+  Extra _wrap(int peer, Msg? reply) {
+    final t = ttlOf(peer);
+    return Extra(
+      reply: reply?.msgId,
+      replyKey: reply == null || !isGroup(peer) ? '' : _short(_author(reply)),
+      ttl: t == 0 ? null : t,
+    );
+  }
+
+  bool send(int peer, String text, {int? sticker, Msg? reply}) => _send(peer, text, sticker, _wrap(peer, reply)) != null;
+
+  Msg? _send(int peer, String text, int? sticker, Extra w) {
+    final Sent s;
+    try {
+      final g = _group(peer);
+      s = g != null
+          ? (sticker != null ? backend.groupSendSticker(g, sticker, wrap: w) : backend.groupSendText(g, text, wrap: w))
+          : sticker != null
+              ? backend.sendSticker(peer, sticker, wrap: w)
+              : backend.sendText(peer, text, wrap: w);
+    } catch (e) {
+      debugPrint('senden fehlgeschlagen: $e');
+      return null;
+    }
+    return _mine(peer, s, text: text, sticker: sticker, wrap: w);
+  }
+
+  /// Position, Treffpunkt, Umfrage, Foto, Sprache ... senden.
+  Msg? sendAttach(int peer, Attach a, {Msg? reply}) => _sendAttach(peer, a, _wrap(peer, reply));
+
+  Msg? _sendAttach(int peer, Attach a, Extra w) {
+    final Sent s;
+    try {
+      final g = _group(peer);
+      s = g != null ? backend.groupSendAttach(g, a, wrap: w) : backend.sendAttach(peer, a, wrap: w);
+    } catch (e) {
+      debugPrint('senden fehlgeschlagen: $e');
+      return null;
+    }
+    return _mine(peer, s, attach: a, wrap: w);
   }
 
   /// Nicht angekommene Nachricht nochmal senden (neue Nachricht, die alte verschwindet).
@@ -1070,14 +1258,184 @@ class ChatStore extends ChangeNotifier {
     final i = l.indexOf(m);
     if (i < 0) return;
     l.removeAt(i);
-    if (m.attach != null) {
-      if (sendAttach(peer, m.attach!) == null) l.insert(i, m);
-    } else {
-      final n = l.length;
-      send(peer, m.text, sticker: m.sticker);
-      if (l.length == n) l.insert(i, m);
+    final t = ttlOf(peer);
+    final w = Extra(reply: m.wrap.reply, replyKey: m.wrap.replyKey, ttl: t == 0 ? null : t);
+    final n = m.timer != null
+        ? _sendTimer(peer, m.timer!)
+        : m.attach != null
+            ? _sendAttach(peer, m.attach!, w)
+            : _send(peer, m.text, m.sticker, w);
+    if (n == null) l.insert(i, m);
+    _changed();
+  }
+
+  // ------------------------------------------------- antworten, loeschen
+
+  /// Schluessel des Absenders einer Gruppen-Nachricht.
+  String _author(Msg m) => m.out ? backend.contacts.first.key : m.from;
+  static String _short(String key) => key.length > 8 ? key.substring(0, 8) : key;
+
+  /// Die Nachricht, auf die [m] antwortet; null, wenn sie hier nicht (mehr) ist.
+  Msg? quoted(int peer, Msg m) {
+    final id = m.wrap.reply;
+    if (id == null) return null;
+    final g = isGroup(peer);
+    return shown(peer).reversed.where((x) => x.msgId == id && x.timer == null && (!g || _short(_author(x)) == m.wrap.replyKey)).firstOrNull;
+  }
+
+  /// Eine Nachricht auf diesem Handy loeschen. Eine eigene, die noch nicht
+  /// ankam, wird auch nicht weiter gesendet.
+  void deleteMsg(int peer, Msg m) {
+    if (m.out && !isGroup(peer) && (m.receipt == Receipt.waiting || m.receipt == Receipt.inMesh)) backend.cancel(m.msgId);
+    if (!of(peer).remove(m)) return;
+    if (!m.out) {
+      _setOf(peer).bury(m);
+      _saveSets();
     }
     _changed();
+    // nicht erst in einer halben Sekunde: weg ist weg
+    unawaited(flush());
+  }
+
+  // --------------------------------------------- einstellungen je chat
+
+  /// `c:<Schluessel>` oder `g:<Gruppe>` → Einstellungen.
+  final _sets = <String, ChatSet>{};
+
+  String _idOf(int peer) {
+    if (_group(peer) case final g?) return 'g:$g';
+    final c = backend.contacts[peer];
+    return 'c:${c.key.isEmpty ? c.handle : c.key}';
+  }
+
+  ChatSet? _set(int peer) => peer >= backend.contacts.length || (peer < 0 && _group(peer) == null) ? null : _sets[_idOf(peer)];
+  ChatSet _setOf(int peer) => _sets.putIfAbsent(_idOf(peer), ChatSet.new);
+  void _saveSets() => unawaited(store?.write('chatset', jsonEncode({for (final e in _sets.entries) e.key: e.value.toJson()})) ??
+      Future<void>.value());
+
+  /// Stumm: keine Mitteilungen (Notrufe immer).
+  bool muted(int peer) => _set(peer)?.mute ?? false;
+
+  void setMuted(int peer, bool on) {
+    _setOf(peer).mute = on;
+    _saveSets();
+    notifyListeners();
+  }
+
+  /// Nachrichten loeschen sich nach so vielen Minuten; 0: nein.
+  int ttlOf(int peer) => _set(peer)?.ttl ?? 0;
+
+  /// Fuer beide Seiten (Gruppe: alle) umstellen. false: ging nicht.
+  bool setTtl(int peer, int minutes) => ttlOf(peer) == minutes || _sendTimer(peer, minutes) != null;
+
+  Msg? _sendTimer(int peer, int minutes) {
+    final Sent s;
+    try {
+      final g = _group(peer);
+      s = g != null ? backend.groupSendTimer(g, minutes) : backend.sendTimer(peer, minutes);
+    } catch (e) {
+      debugPrint('timer fehlgeschlagen: $e');
+      return null;
+    }
+    _gotTtl(peer, minutes);
+    return _mine(peer, s, timer: minutes);
+  }
+
+  void _gotTtl(int peer, int minutes) {
+    _setOf(peer).ttl = minutes;
+    _saveSets();
+  }
+
+  /// Ankommende Nachricht: Einstellung uebernehmen. Wer spaeter in eine Gruppe
+  /// kommt, kennt sie noch nicht und lernt sie von der ersten Nachricht.
+  void _learnTtl(int peer, MeshEv e) {
+    if (e.timer != null) {
+      _gotTtl(peer, e.timer!);
+    } else if (e.wrap.ttl != null && _set(peer)?.ttl == null) {
+      _gotTtl(peer, e.wrap.ttl!);
+    }
+  }
+
+  /// Wann die naechste Nachricht faellig ist (ms seit 1970).
+  int? _purgeAt;
+
+  void _startClock(Msg m) {
+    m.startClock(clock());
+    if (m.until > 0 && m.until < (_purgeAt ?? 1 << 52)) _purgeAt = m.until;
+  }
+
+  /// Abgelaufene Nachrichten loeschen. Eigene bleiben, solange sie noch auf dem
+  /// Weg sind: sonst erfuehre man nie, dass sie nicht ankamen.
+  void _purge() {
+    final now = clock(), ms = now.millisecondsSinceEpoch;
+    int? next;
+    var any = false, buried = false;
+    for (final e in chats.entries) {
+      e.value.removeWhere((m) {
+        if (m.until == 0) return false;
+        final under = m.out && (m.receipt == Receipt.waiting || m.receipt == Receipt.inMesh) && now.difference(m.at) < msgLife;
+        if (m.until > ms || under) {
+          // unterwegs: jede Minute wieder nachsehen ([_expire])
+          if (!under && (next == null || m.until < next!)) next = m.until;
+          return false;
+        }
+        any = true;
+        if (!m.out && (e.key < 0 || e.key < backend.contacts.length)) {
+          _setOf(e.key).bury(m);
+          buried = true;
+        }
+        return true;
+      });
+    }
+    _purgeAt = next;
+    if (buried) _saveSets();
+    if (!any) return;
+    _changed();
+    unawaited(flush());
+  }
+
+  // ------------------------------------------------------------- suchen
+
+  /// Treffer in allen Chats, neueste zuerst; dazu Kontakte und Gruppen, deren
+  /// Name passt. Alle Woerter muessen vorkommen.
+  ({List<int> chats, List<(int, Msg)> msgs}) search(String query, {int max = 100}) {
+    final words = _fold(query).split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) return (chats: const [], msgs: const []);
+    bool hit(String t) {
+      final f = _fold(t);
+      return words.every(f.contains);
+    }
+
+    final peers = [...groupChats, for (final c in backend.contacts.skip(1)) c.index];
+    final msgs = <(int, Msg)>[
+      for (final p in peers)
+        for (final m in shown(p))
+          if (m.timer == null && m.sticker == null && hit([m.summary, ...?m.attach?.options].join(' '))) (p, m),
+    ]..sort((x, y) => y.$2.at.compareTo(x.$2.at));
+    return (
+      chats: [for (final p in peers) if (hit(isGroup(p) ? groupName(p) : backend.contacts[p].handle)) p],
+      msgs: msgs.length > max ? msgs.sublist(0, max) : msgs,
+    );
+  }
+
+  /// Gross/klein und Akzente egal ("Muller" findet "müller").
+  static String _fold(String s) =>
+      [for (final r in s.toLowerCase().runes) if (r != 0x307) _plain[r] ?? String.fromCharCode(r)].join();
+
+  static final _plain = {
+    for (final (to, from) in const [
+      ('a', 'àáâãäå'), ('c', 'ç'), ('e', 'èéêë'), ('i', 'ìíîïı'), ('n', 'ñ'), ('o', 'òóôõöø'), ('u', 'ùúûü'), //
+      ('y', 'ýÿ'), ('g', 'ğ'), ('s', 'ş'), ('oe', 'œ'), ('ae', 'æ'), ('ss', 'ß'),
+    ])
+      for (final r in from.runes) r: to,
+  };
+
+  /// Nachricht, zu der der Chat springen soll (aus der Suche, aus einem Zitat).
+  Msg? target;
+
+  void openAt(int peer, Msg m) {
+    target = m;
+    openChat(peer);
   }
 
   /// Schon lange unterwegs (Hinweis wird angezeigt).
@@ -1100,6 +1458,7 @@ class ChatStore extends ChangeNotifier {
       }
     }
     _longWay.removeWhere((m) => m.receipt != Receipt.inMesh);
+    _purge();
     if (any) {
       _changed();
     } else if (show) {
@@ -1236,7 +1595,20 @@ class ChatStore extends ChangeNotifier {
     return i;
   }
 
-  /// Vorlaeufigen Kontakt (aus einem Notruf) dauerhaft behalten.
+  /// Kontakt aus einem Kontakt-Link aufnehmen; liefert den Kontakt-Index oder -1.
+  int linkContact(LinkCard card) {
+    final int i;
+    try {
+      i = backend.linkContact(card);
+    } catch (e) {
+      debugPrint('kontakt-link: $e');
+      return -1;
+    }
+    _changed();
+    return i;
+  }
+
+  /// Vorlaeufigen Kontakt (aus einem Notruf, ueber meinen Link) dauerhaft behalten.
   void keepContact(int peer) {
     backend.keepContact(peer);
     _changed();
@@ -1524,6 +1896,7 @@ class ChatStore extends ChangeNotifier {
     final c = backend.contacts;
     if (peer <= 0 || peer >= c.length) return;
     final key = c[peer].key;
+    if (_sets.remove(_idOf(peer)) != null) _saveSets();
     backend.removeContact(peer);
     // die folgenden Kontakte sind einen Platz aufgerueckt
     int? at(int p) => p == peer
@@ -1578,6 +1951,7 @@ class ChatStore extends ChangeNotifier {
 
   void openChat(int? peer) {
     open = peer;
+    if (peer == null) target = null;
     if (peer != null) _readAll(peer);
     _changed();
   }
@@ -1590,6 +1964,7 @@ class ChatStore extends ChangeNotifier {
     for (final m in shown(peer)) {
       if (!m.out && !m.readByMe) {
         m.readByMe = true;
+        _startClock(m);
         if (g == null) {
           if (!quiet) backend.markRead(m.msgId);
         } else if (m.msgId > (upTo[m.from] ?? 0)) {
@@ -1693,15 +2068,7 @@ class ChatStore extends ChangeNotifier {
       debugPrint('einladung fehlgeschlagen: $e');
       return false;
     }
-    of(peer).add(Msg(
-        out: true,
-        text: '',
-        at: clock(),
-        msgId: s.msgId,
-        bytes: s.wireBytes,
-        attach: Attach(AttachKind.invite, text: g.name, num: g.members.length, key: id))
-      ..times[Receipt.waiting.index] = clock().millisecondsSinceEpoch);
-    _changed();
+    _mine(peer, s, attach: Attach(AttachKind.invite, text: g.name, num: g.members.length, key: id));
     return true;
   }
 
@@ -1737,6 +2104,7 @@ class ChatStore extends ChangeNotifier {
       debugPrint('austreten fehlgeschlagen: $e');
     }
     _refreshGroups();
+    if (_sets.remove(_idOf(peer)) != null) _saveSets();
     chats.remove(peer);
     removedBy.remove(peer);
     _slotGroup.remove(peer);
@@ -1811,7 +2179,8 @@ class ChatStore extends ChangeNotifier {
   /// bieten ihm Nachbarn dieselbe Nachricht noch einmal an.
   bool _twice(int peer, MeshEv e) {
     final l = of(peer);
-    return l.reversed.take(200).any((m) => !m.out && m.msgId == e.msgId && m.from == e.from);
+    return l.reversed.take(200).any((m) => !m.out && m.msgId == e.msgId && m.from == e.from) ||
+        (_set(peer)?.dead.contains('${e.msgId}:${e.from}') ?? false);
   }
 
   Msg? _groupMessage(MeshEv e) {
@@ -1830,6 +2199,7 @@ class ChatStore extends ChangeNotifier {
       return null;
     }
     if (_twice(p, e)) return null;
+    if (!_blocked().contains(e.from)) _learnTtl(p, e);
     final st = e.attach == null ? (e.sticker ?? int.tryParse(RegExp(_stickerRe).firstMatch(e.text)?.group(1) ?? '')) : null;
     // nachgeholte Nachrichten an ihrer Zeit einsortieren (hoechstens bis jetzt)
     final now = clock();
@@ -1843,7 +2213,9 @@ class ChatStore extends ChangeNotifier {
         at: at,
         msgId: e.msgId,
         hops: e.hops,
-        from: e.from);
+        from: e.from,
+        wrap: e.wrap,
+        timer: e.timer);
     var i = l.length;
     while (i > 0 && l[i - 1].at.isAfter(at)) {
       i--;
@@ -1851,6 +2223,16 @@ class ChatStore extends ChangeNotifier {
     l.insert(i, m);
     if (open == p) _readAll(p);
     return _blocked().contains(e.from) ? null : m;
+  }
+
+  /// Meine Nachricht hat nach einem Umzug eine andere Nummer (auch in Antworten darauf).
+  void _renumbered(MeshEv e) {
+    final me = _short(backend.contacts.first.key);
+    for (final m in of(groupPeer(e.group))) {
+      if (m.out && m.msgId == e.msgId) m.msgId = e.hops;
+      final w = m.wrap;
+      if (w.reply == e.msgId && w.replyKey == me) m.wrap = Extra(reply: e.hops, replyKey: me, ttl: w.ttl);
+    }
   }
 
   /// Zustellstand eigener Gruppen-Nachrichten aus dem Kern: angekommen,
@@ -1907,13 +2289,18 @@ class ChatStore extends ChangeNotifier {
   /// (Chat-Kennung, Titel, Text). Im Schutzmodus "unsichtbar" nie.
   Future<void> Function(String thread, String title, String text)? onNotify;
 
-  void _notify(List<(int, Msg)> fresh, List<SosAlert> sosNew) {
+  void _notify(List<(int, Msg)> fresh, List<SosAlert> sosNew, List<int> linked) {
     final n = onNotify;
     if (n == null || _foreground || protect >= Protect.hidden) return;
     for (final a in sosNew) {
       n('sos', 'S O S', a.peer > 0 ? '${backend.contacts[a.peer].handle} · ${tr.lageSos(1)}' : tr.lageSos(1));
     }
+    for (final p in linked) {
+      final c = backend.contacts[p];
+      n('c:${c.key}', c.handle, tr.linkUsed);
+    }
     for (final (p, m) in fresh) {
+      if (muted(p)) continue;
       if (p < 0) {
         n('g:${_group(p)}', groupName(p), '${memberName(p, m.from)}: ${m.summary}');
       } else if (p < backend.contacts.length) {
@@ -1977,6 +2364,7 @@ class ChatStore extends ChangeNotifier {
 
     at(backend.nextDue());
     at(buried?.next);
+    if (_purgeAt case final t?) at(DateTime.fromMillisecondsSinceEpoch(t));
     final last = _sosLast;
     if (buried == null && last != null && sosActive) at(last.add(sosRepeat));
     if (battery != null) at((_batteryChecked ?? now).add(batteryEvery));
@@ -2033,6 +2421,7 @@ class ChatStore extends ChangeNotifier {
       _expired = clock();
       _expire();
     }
+    if (_purgeAt case final t? when clock().millisecondsSinceEpoch >= t) _purge();
     final bc = _batteryChecked;
     if (battery != null && (bc == null || !clock().isBefore(bc.add(batteryEvery)))) {
       _batteryChecked = clock();
@@ -2058,6 +2447,7 @@ class ChatStore extends ChangeNotifier {
     var sync = false, groupsChanged = false;
     final fresh = <(int, Msg)>[];
     final sosNew = <SosAlert>[];
+    final linked = <int>[];
     for (final e in ev) {
       if (e.kind == EvKind.sos || e.kind == EvKind.safe || e.kind == EvKind.sosHelp) sync = true;
       switch (e.kind) {
@@ -2080,12 +2470,6 @@ class ChatStore extends ChangeNotifier {
           }
         case EvKind.message when _twice(e.peer, e):
           break;
-        case EvKind.message when e.attach != null:
-          typing.remove(e.peer);
-          final m = Msg(out: false, text: '', attach: e.attach, at: clock(), msgId: e.msgId, hops: e.hops);
-          of(e.peer).add(m);
-          fresh.add((e.peer, m));
-          if (open == e.peer) _readAll(e.peer);
         case EvKind.sos:
           final a = SosAlert(mine: false, peer: e.peer, hops: e.hops, at: clock(), attach: e.attach!);
           _addSos(a);
@@ -2100,18 +2484,26 @@ class ChatStore extends ChangeNotifier {
           }
         case EvKind.message:
           typing.remove(e.peer);
-          final st = e.sticker ?? int.tryParse(RegExp(_stickerRe).firstMatch(e.text)?.group(1) ?? '');
+          _learnTtl(e.peer, e);
+          final st = e.attach == null ? (e.sticker ?? int.tryParse(RegExp(_stickerRe).firstMatch(e.text)?.group(1) ?? '')) : null;
           final m = Msg(
             out: false,
-            text: st != null ? '' : e.text,
+            text: e.attach != null || st != null ? '' : e.text,
             sticker: st,
+            attach: e.attach,
             at: clock(),
             msgId: e.msgId,
             hops: e.hops,
+            wrap: e.wrap,
+            timer: e.timer,
           );
           of(e.peer).add(m);
           fresh.add((e.peer, m));
           if (open == e.peer) _readAll(e.peer);
+        case EvKind.linked:
+          linked.add(e.peer);
+        case EvKind.renumbered:
+          _renumbered(e);
         case EvKind.typing:
           typing.add(e.peer);
         case EvKind.delivered || EvKind.read:
@@ -2140,7 +2532,7 @@ class ChatStore extends ChangeNotifier {
       _refreshGroups();
       _syncGroupReceipts();
     }
-    _notify(fresh, sosNew);
+    _notify(fresh, sosNew, linked);
     _changed();
   }
 

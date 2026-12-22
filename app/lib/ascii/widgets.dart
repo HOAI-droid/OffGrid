@@ -504,6 +504,7 @@ class OgInput extends StatelessWidget {
     this.keyboardType,
     this.inputFormatters,
     this.autofocus = false,
+    this.obscure = false,
   });
   final TextEditingController controller;
 
@@ -515,6 +516,9 @@ class OgInput extends StatelessWidget {
   final TextInputType? keyboardType;
   final List<TextInputFormatter>? inputFormatters;
   final bool autofocus;
+
+  /// Passwort: Zeichen verdecken, nichts vorschlagen.
+  final bool obscure;
 
   @override
   Widget build(BuildContext context) {
@@ -533,6 +537,9 @@ class OgInput extends StatelessWidget {
               controller: controller,
               maxLength: maxLength,
               autofocus: autofocus,
+              obscureText: obscure,
+              autocorrect: !obscure,
+              enableSuggestions: !obscure,
               onSubmitted: onSubmitted,
               onChanged: onChanged,
               keyboardType: keyboardType,

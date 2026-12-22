@@ -505,6 +505,37 @@ Ende des SOS verschwindet, wenn man ihn nicht behält. Kosten: +32 B nur für di
 Kachel als „beendet um 13:05“ (grün) und die App wiederholt nicht mehr. Notrufe bleiben bis 72 h nach dem
 letzten Lebenszeichen bzw. dem Ende sichtbar (höchstens 500).
 
+### 4.9 Kontakt-Link (umgesetzt: `og-core/src/card.rs`, `Node::my_invite`, `Node::link_contact`)
+
+Zwei Leute werden Kontakte, ohne sich je nahe zu sein: Einer schickt seinen Link über eine andere App oder
+zeigt den QR-Code, der andere öffnet ihn und schreibt.
+
+**Karte.** `[1][schlüssel 32][einladung 16][logo 2][name kurz][prüfsumme 4]`, base64url ohne Füllzeichen, rund
+80–110 Zeichen. Prüfsumme = erste 4 B von BLAKE2s(`og/3/card` ‖ alles davor); eine abgeschnittene Karte fällt
+damit auf. Die App findet die Karte in beliebigem Text, auch mitten in einer weitergeleiteten Nachricht.
+
+**Link.** `https://…/k/#<karte>`. Der Teil hinter `#` bleibt im Browser und kommt bei keinem Server an. Die
+Seite reicht ihn an die App weiter (`offgrid://k/<karte>`) oder öffnet die Browser-Version (`../#k=<karte>`).
+Der QR-Code enthält denselben Link.
+
+**Einladung.** 16 B = BLAKE2s(`og/3/invite` ‖ eigener geheimer Schlüssel ‖ zähler u32). Gespeichert wird nur der
+Zähler. „Neuen Link machen“ zählt hoch: Alte Links gelten dann nicht mehr, bestehende Kontakte bleiben.
+
+**Vorstellung.** Wer den Link hat, schreibt normal verschlüsselt (Art DATA) und stellt wie in 4.8 seinen
+eigenen Schlüssel (32 B) voran, bis eine Antwort oder Quittung kommt. Hier ist er verdeckt:
+`schlüssel XOR BLAKE2s("og/3/invite-key" ‖ einladung ‖ nachrichten-id)`. Nur der Aussteller des Links sieht
+also, wer ihm schreibt. Als Erstes geht ein PROFIL (Name, Logo) hinaus; es erscheint nicht als Nachricht.
+Der Empfänger probiert erst seine Kontakte, dann die verdeckte Fassung, dann (nur bei laufendem SOS) die offene.
+Passt sie, entsteht ein Kontakt „hat deinen kontakt-link benutzt · nicht geprüft“ mit den Knöpfen behalten und
+blockieren. Blockierte kommen auch mit einem Link nicht durch.
+
+**Internet.** Bis zur ersten Antwort geht die Post an die Marke BLAKE2s(`og/3/net-invite` ‖ einladung ‖ tag)[..8].
+Der Aussteller hört darauf (heute und gestern), sobald er einmal einen Link gezeigt hat. Danach gelten die
+normalen Marken je Kontaktpaar (6.5). Die Vorstellung wird über Tage wiederholt, bis der andere online war.
+
+**Grenzen.** Wer den Link unterwegs austauschen kann, kann sich als der andere ausgeben. Sicher ist ein Kontakt
+erst nach dem Vergleich der Codes (2.). Wer den Link hat, kann schreiben: Er gehört nicht auf öffentliche Seiten.
+
 ---
 
 ## 5. Inhalte (im verschlüsselten Teil)
@@ -529,7 +560,8 @@ Erstes Byte: **Inhaltstyp**. Danach folgt das feste Format des Typs. Die Größe
 | 0x0E | PROFIL | ~12 | Name + Logo 2 B + Profil-Version 1 B; **nur bei Kontaktaufnahme oder Änderung** |
 | 0x0F | REAKTION | 3 | Ref 2 B + Sticker/Status 1 B |
 | 0x10 | EINLADUNG | ~110 + 34/Mitglied | Einladung in eine Gruppe, siehe 4.3 |
-| 0x11–0x7F | — | — | reserviert (Standard) |
+| 0x11 | HÜLLE | 2–43 + Inhalt | Antwort auf eine Nachricht, löscht sich nach, siehe 5.17 |
+| 0x12–0x7F | — | — | reserviert (Standard) |
 | 0x80–0xFF | — | — | experimentell / Erweiterungen |
 
 ### 5.2 Notfallbausteine (STATUS, umgesetzt)
@@ -639,6 +671,27 @@ rahmen n B   codec2-rahmen hintereinander, 8 kHz mono
 - Die App nimmt mit 16 kHz auf; der Sender mittelt auf 8 kHz herunter und normalisiert auf ca. −3 dBFS.
 - Umgesetzt mit der reinen Rust-Bibliothek `codec2` (LGPL-2.1) in `app/rust`, nicht im Kern.
 - Codec2 700C (88 B/s) ist dort noch nicht verfügbar; sobald es kommt, wird es Modus 4.
+
+### 5.17 Hülle: antworten und selbst löschen (umgesetzt: `Content::With`)
+
+    0x11 | flags(1) | [id 4, wenn flags&1] | [absender 32, wenn flags&2] | [minuten varint, wenn flags&4] | inhalt
+
+- **Antwort:** `id` ist die Nachricht, auf die sich die Antwort bezieht: im 1:1-Chat die Nachrichten-ID, in der
+  Gruppe die laufende Nummer, dort mit Absender. Der zitierte Text geht nicht mit. Jeder zeigt ihn aus dem
+  eigenen Verlauf; ist er dort weg, steht „nachricht nicht mehr da“.
+- **Löscht sich nach:** Der Absender löscht so viele Minuten nach dem Senden, der Empfänger nach dem Lesen.
+  Eine eigene Nachricht, die noch unterwegs ist, bleibt, bis klar ist, ob sie ankam (höchstens 24 h).
+  Höchstens 366 Tage.
+- **Ohne Inhalt** stellt die Hülle die Frist für den Chat um (0 = nie). Beide Seiten zeigen das als Zeile im Chat.
+- Eine Hülle in einer Hülle ist ungültig.
+- **Unbekannte Inhalte** zeigt die App als „[inhalt]“ statt sie zu verschlucken. Versionen vor der Hülle können sie nicht
+  lesen und quittieren sie nicht: Antworten und selbstlöschende Nachrichten brauchen auf beiden Seiten die neue
+  Version. Ohne beides geht eine Nachricht hinaus wie bisher.
+- **Grenze:** In Gruppen halten die Mitglieder Einträge bis zu 7 Tage verschlüsselt zum Nachholen bereit (4.3),
+  auch solche, die sich im Chat schon gelöscht haben. Abfotografieren verhindert niemand.
+
+**Löschen** einer einzelnen Nachricht wirkt nur auf dem eigenen Handy. Eine eigene, die noch nicht angekommen
+ist, wird nicht weiter gesendet (`Node::cancel`); Kopien bei anderen Handys laufen ab.
 
 ### 5.x Fragmente (umgesetzt in `og-core/src/mesh.rs`)
 
@@ -1207,7 +1260,29 @@ Zum Vergleich: Bei 1 % Duty-Cycle stehen in EU868 **36 s Sendezeit pro Stunde** 
 
 ---
 
-## 10. Offene Fragen
+## 10. Sicherung und Umzug (umgesetzt: `og-core/src/backup.rs`, `Session.makeBackup` / `restore`)
+
+Eine Datei mit Passwort, mit der ein neues Handy dasselbe wird wie das alte.
+
+    "OGSICHER" | 1 | speicher_kib u32 | runden u32 | salz(16) | ChaCha20-Poly1305(inhalt) + tag(16)
+
+- **Schlüssel:** Argon2id(passwort, salz) mit 64 MiB und 3 Runden, damit sich die Datei nicht schnell
+  durchprobieren lässt. Mindestens 8 Zeichen; Leerzeichen am Rand zählen nicht. Der Kopf ist mitgesichert.
+  Dateien, die mehr als 256 MiB oder 10 Runden verlangen, nimmt die App nicht an.
+- **Inhalt:** JSON mit geheimem Schlüssel, Kontakten, Profil, Gruppen, Chats, Chat-Einstellungen, Blockierten, dem
+  Zähler des Kontakt-Links und den Einstellungen.
+- **Nicht dabei:** Nachrichten, die sich selbst löschen, geladene Karten, getragene fremde Post und der Code des
+  Taschenrechner-Modus.
+- **Einspielen** ersetzt alles auf dem neuen Handy. Bricht es mittendrin ab, startet die App leer; die Datei
+  bleibt gültig.
+- **Gruppen nach dem Umzug:** Die Sicherung kann älter sein als die letzte eigene Nachricht. Damit keine Nummer
+  doppelt vergeben wird, wartet das neue Handy mit eigenen Einträgen, bis ein Mitglied seinen Stand (4.3)
+  geschickt hat, und macht hinter der höchsten bekannten Nummer weiter.
+- **Nur ein Handy:** Altes und neues Handy haben denselben Schlüssel. Laufen beide, teilt sich die Post auf.
+  Das alte wird deshalb nach dem Umzug gelöscht.
+- **Passwort vergessen:** Niemand kann die Datei dann noch öffnen.
+
+## 11. Offene Fragen
 
 1. **Vorwärtssicherheit:** gibt es bisher nicht (Abschnitt 4.1). Ein Ratchet über BLE/WLAN oder wechselnde
    Schlüssel je Woche würden sie bringen.
@@ -1227,7 +1302,7 @@ Zum Vergleich: Bei 1 % Duty-Cycle stehen in EU868 **36 s Sendezeit pro Stunde** 
    Netz mit Vorrang 7 s, in einfacher Reihenfolge 48 s. Offen: echte Kanal-Kollisionen, die der
    Simulator nicht kennt, und Messungen auf Geräten.
 
-## 11. Nächste Schritte
+## 12. Nächste Schritte
 
 1. **Gemeinsamer Kern in Rust** (Krypto, Mesh, Codecs, Formate), per UniFFI in Swift und Kotlin eingebunden.
 2. **Firmware für Heltec V3 / XIAO ESP32-S3 + SX1262:** RadioLib, OGL-Rahmen, Begleiter-Protokoll über BLE, Relais-Modus mit Speichern.

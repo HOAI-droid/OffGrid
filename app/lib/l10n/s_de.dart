@@ -768,6 +768,9 @@ class SDe implements S {
         'Internet': 'Hat das Handy WLAN oder Mobilfunk, gehen Nachrichten zusätzlich über öffentliche Relays (Vermittler im Internet). Sie bleiben dort bis zu 24 h, falls der Empfänger offline ist. Notrufe gehen auch an alle in der Gegend.',
         'Gruppe': 'Bis zu 16 Leute mit einem gemeinsamen Schlüssel. Jedes Mitglied darf einladen; Admins dürfen entfernen. Verpasste Nachrichten der letzten 7 Tage holt dein Handy von den anderen nach.',
         'Karten': 'Straßen, Wege und Orte für unterwegs ohne Netz, in Stufen: Umgebung (alle Wege), Region, Land, grob. Laden über OpenFreeMap (OpenStreetMap), standardmäßig nur im WLAN. Geladene Karten kannst du an Handys in der Nähe weitergeben.',
+        'Kontakt-Link': 'Damit nimmt dich jemand als Kontakt auf, ohne dass ihr euch trefft: per Link über eine andere App oder als QR-Code. Der Link enthält deinen Namen und deinen öffentlichen Schlüssel. Ein neuer Link macht den alten ungültig.',
+        'Selbst löschen': 'Nachrichten verschwinden nach der gewählten Zeit auf allen Handys im Chat. Beim Absender läuft die Zeit ab dem Senden, beim Empfänger ab dem Lesen.',
+        'Sicherung': 'Eine verschlüsselte Datei mit deiner Identität, deinen Kontakten und Chats. Damit ziehst du auf ein neues Handy um.',
       };
   @override
   List<String> get strengthWords => const ['schwach', 'mittel', 'stark'];
@@ -1229,4 +1232,160 @@ class SDe implements S {
   String get unblockContact => '[ Blockierung aufheben (3s) ]';
   @override
   String get youHere => 'Du hier';
+  @override
+  String get pageLink => 'Kontakt-Link';
+  @override
+  String get linkLead => 'So findet ihr euch, ohne euch zu treffen: Schick deinen Link über eine andere App oder lass deinen Code scannen.';
+  @override
+  String get linkMine => 'Mein Link';
+  @override
+  String get linkMineInfo => 'Wer diesen Link hat, kann dir schreiben. Gib ihn nur Leuten, die das sollen.';
+  @override
+  String get linkShare => '[ Link teilen ]';
+  @override
+  String get linkCopy => '[ Link kopieren ]';
+  @override
+  String get copied => 'Kopiert.';
+  @override
+  String linkShareText(String url) => 'Mein Kontakt bei OffGrid: $url';
+  @override
+  String get linkAdd => 'Kontakt hinzufügen';
+  @override
+  String get linkPasteHint => 'Link hier einfügen';
+  @override
+  String get linkAddBtn => '[ Hinzufügen ]';
+  @override
+  String get linkScan => '[ QR-Code fotografieren ]';
+  @override
+  String get linkPic => '[ QR-Code aus einem Bild ]';
+  @override
+  String get linkBad => 'Das ist kein vollständiger Kontakt-Link. Kopiere ihn noch einmal ganz.';
+  @override
+  String get linkNoQr => 'Kein QR-Code zu erkennen. Geh näher heran und halte das Handy ruhig.';
+  @override
+  String get linkOwn => 'Das ist dein eigener Link.';
+  @override
+  String linkKnown(String who) => '$who ist schon dein Kontakt.';
+  @override
+  String linkAddBody(String fp) => 'Code: $fp\n\nEin Link kann unterwegs vertauscht werden. Ganz sicher ist der Kontakt erst, wenn ihr eure Codes vergleicht, zum Beispiel am Telefon.';
+  @override
+  String get linkNetOff => 'Das Internet ist unter „Ich“ aus. Dein Kontakt erfährt erst von dir, wenn ihr über Funk verbunden seid.';
+  @override
+  String get linkWaits => 'Wartet auf Antwort';
+  @override
+  String get linkWaitNote => 'Wartet auf Antwort. Dein Kontakt sieht dich, sobald sein Handy erreichbar ist.';
+  @override
+  String get linkUsed => 'Hat deinen Kontakt-Link benutzt';
+  @override
+  String get linkUsedNote => 'Hat deinen Kontakt-Link benutzt · Nicht geprüft';
+  @override
+  String get linkRenew => '[ Neuen Link machen (3s) ]';
+  @override
+  String get linkRenewInfo => 'Der alte Link geht dann nicht mehr. Deine Kontakte bleiben.';
+  @override
+  String get linkRenewed => 'Neuer Link. Der alte gilt nicht mehr.';
+  @override
+  String get block => 'Blockieren';
+  @override
+  String get msgMenu => 'Nachricht';
+  @override
+  String get reply => 'Antworten';
+  @override
+  String get copyText => 'Text kopieren';
+  @override
+  String get delete => 'Löschen';
+  @override
+  String get deleteInfo => 'Löschen entfernt die Nachricht nur auf deinem Handy.';
+  @override
+  String get deleteStops => 'Löschen stoppt auch das Senden. Ist die Nachricht schon unterwegs, kann sie trotzdem ankommen.';
+  @override
+  String replyTo(String who) => 'Antwort an $who';
+  @override
+  String get replyGone => 'Nachricht nicht mehr da';
+  @override
+  String get replyStop => 'Antwort abbrechen';
+  @override
+  String get searchChats => 'In Chats suchen';
+  @override
+  String get findTag => 'Suche';
+  @override
+  String get searchHint => 'Wort oder Name';
+  @override
+  String get findNone => 'Nichts gefunden.';
+  @override
+  String get chatBox => 'Dieser Chat';
+  @override
+  String get muteToggle => 'Stumm: keine Mitteilungen (Notrufe immer)';
+  @override
+  String get muted => 'stumm';
+  @override
+  String get ttlTitle => 'Nachrichten löschen sich:';
+  @override
+  String get ttlNever => 'Nie';
+  @override
+  String ttlAfter(String span) => 'Nach $span';
+  @override
+  String ttlSub(String span) => 'löscht nach $span';
+  @override
+  String get ttlInfo => 'Gilt für alle in diesem Chat, ab der nächsten Nachricht. Die Zeit läuft ab dem Senden, beim Empfänger ab dem Lesen. Alle brauchen die neueste Version von OffGrid. Abfotografieren verhindert das nicht.';
+  @override
+  String get pageBackup => 'Sicherung & Umzug';
+  @override
+  String get backupLead => 'Geht das Handy verloren, ist ohne Sicherung alles weg: dein Name, deine Kontakte, deine Chats. Bewahre die Datei woanders auf, nicht nur auf diesem Handy.';
+  @override
+  String get backupMake => 'Sicherung machen';
+  @override
+  String get passHint => 'Passwort, mindestens 8 Zeichen';
+  @override
+  String get passAgain => 'Passwort wiederholen';
+  @override
+  String get passShort => 'Das Passwort braucht mindestens 8 Zeichen.';
+  @override
+  String get passDiffers => 'Die beiden Passwörter sind verschieden.';
+  @override
+  String get passInfo => 'Schreib dir das Passwort auf. Ohne es lässt sich die Datei nie wieder öffnen.';
+  @override
+  String get backupSave => '[ Als Datei speichern ]';
+  @override
+  String get backupShare => '[ An andere App geben ]';
+  @override
+  String get backupWorking => 'Moment ...';
+  @override
+  String get backupSaved => 'Sicherung gespeichert.';
+  @override
+  String get backupFailed => 'Das hat nicht geklappt. Versuch es noch einmal.';
+  @override
+  String get backupNotIn => 'Nicht dabei: Nachrichten, die sich selbst löschen, geladene Karten und der Code vom Taschenrechner.';
+  @override
+  String get restoreTitle => 'Sicherung einspielen';
+  @override
+  String get restoreInfo => 'Auf dem neuen Handy: Datei wählen, Passwort eingeben, fertig.';
+  @override
+  String get restorePick => '[ Datei wählen ]';
+  @override
+  String get restorePass => 'Passwort der Sicherung';
+  @override
+  String get restoreOpen => '[ Öffnen ]';
+  @override
+  String restoreFound(String name, String date, int contacts, int chats) => 'Sicherung von $name vom $date\nKontakte: $contacts · Chats: $chats';
+  @override
+  String get restoreWarn => 'Was jetzt auf diesem Handy in OffGrid ist, wird ersetzt und ist dann weg.';
+  @override
+  String get restoreOnce => 'Benutze danach nur noch ein Handy. Lösche OffGrid auf dem alten, sonst gehen Nachrichten verloren.';
+  @override
+  String get restoreBtn => '[ Einspielen (3s) ]';
+  @override
+  String get restoreDone => 'Sicherung eingespielt.';
+  @override
+  List<String> get restoreErrors => const ['Das ist keine Sicherung von OffGrid.', 'Die Sicherung kommt von einer neueren Version. Aktualisiere zuerst die App.', 'Das Passwort stimmt nicht, oder die Datei ist beschädigt.'];
+  @override
+  String get setupRestore => '[ Ich habe eine Sicherung ]';
+  @override
+  String ttlSpan(int min) {
+    final (n, u) = spanOf(min);
+    final (one, more) = const [('Minute', 'Minuten'), ('Stunde', 'Stunden'), ('Tag', 'Tagen'), ('Woche', 'Wochen')][u];
+    return '$n ${n == 1 ? one : more}';
+  }
+  @override
+  String timerSet(int min) => min == 0 ? 'Nachrichten bleiben ab jetzt erhalten' : 'Nachrichten löschen sich ab jetzt nach ${ttlSpan(min)}';
 }

@@ -30,15 +30,18 @@ Stand: 22. Dezember 2026. Grundlage ist die Gesamtanalyse vom 9. Dezember. Jeder
 | 14 | Lage oben in der Chatliste – nur wenn etwas los ist (Notruf, Sicherheitsmeldung, Suche nach mir, eigenes SOS): verbunden?, Notruf in der Nähe, „meine Leute“ (in Sicherheit / braucht Hilfe / ohne Meldung, aufklappbar mit Namen), Knopf „ich bin in sicherheit“. Standardmäßig zugeklappt: eine leise Zeile („> lage !! 1 notruf in der nähe“), erst Antippen klappt auf. Im Alltag bleibt die Chatliste unverändert | 7e20eb4, zugeklappt: 5ce6590 |
 | 14b | Internet als zusätzlicher Weg über 5 öffentliche Nostr-Relays (kein eigener Server), standardmäßig an, in „leise“/„unsichtbar“ immer aus: (1) eigene Chats übers Internet, Relay hält sie bis 24 h; (2) Brücke: ein Handy mit Internet trägt Post für seine Funk-Nachbarn hinaus und holt ihre Antworten; (3) Notruf, „in Sicherheit“, Suche gehen auch an alle in der Gegend (Gebietsmarke ~20 km). Fotos/Sprache auch über Mobilfunk, abschaltbar („nur im WLAN“). Anzeige „internet: 3 von 5 relays verbunden“, Schalter unter ich, Hilfe-Eintrag. Bluetooth-Warnleiste verschwindet, solange Internet trägt | 443d911 |
 | 10 | Gruppen bis 16 Leute mit gemeinsamem Schlüssel (ohne Server): gründen unter *chats* („+gruppe“), einladen per Nachricht im 1:1-Chat mit „beitreten“ oder direkt nebeneinander (Code vergleichen, dann einladen). Jedes Mitglied darf einladen, der Gründer und Admins dürfen entfernen und Admins ernennen, jeder darf austreten; beim Entfernen bekommen alle anderen einen neuen Schlüssel. Jede Nachricht ist signiert und trägt eine laufende Nummer je Absender; fehlt etwas, holt das Handy es bis 7 Tage zurück von jedem Mitglied (Funk oder Internet). Fremde Handys und alte LoRa-Module tragen Gruppen-Nachrichten mit, ohne sie lesen zu können. Zustellstand „angekommen bei 3 von 5 · gelesen von 2 von 5“, Antippen zeigt, wer. Namen über den Blasen, Hilfe-Eintrag „Gruppe“ | 257caa8 |
-| 8 | iPhone: iOS-Build in der CI (macOS, ohne Signatur, IPA als Artefakt), Installation über eigenen Mac mit Xcode (kostenloses Apple-Konto, 7 Tage). Bluetooth-Wiederherstellung (Restore-IDs), Verbinden auch mit Funden ohne Namen, doppelte Verbindungen werden aufgelöst. Mitteilung bei neuer Nachricht im Hintergrund (iPhone und Android, nicht in „unsichtbar“). Hinweis „App offen lassen“ unter *mesh* auf dem iPhone. Mindestens iOS 15 | (dieser Stand) |
+| 8 | iPhone: iOS-Build in der CI (macOS, ohne Signatur, IPA als Artefakt), Installation über eigenen Mac mit Xcode (kostenloses Apple-Konto, 7 Tage). Bluetooth-Wiederherstellung (Restore-IDs), Verbinden auch mit Funden ohne Namen, doppelte Verbindungen werden aufgelöst. Mitteilung bei neuer Nachricht im Hintergrund (iPhone und Android, nicht in „unsichtbar“). Hinweis „App offen lassen“ unter *mesh* auf dem iPhone. Mindestens iOS 15 | e2e172c |
 | P1 | Fehler aus der Gesamtprüfung im Dezember, Paket 1: Beim Treffen gehen getragene Nachrichten nicht mehr in der Sendebremse verloren; Vorrang „SOS“ gilt nur für echte Notrufe (Handy und LoRa-Modul); alte, wieder abgespielte Notrufe und Meldungen werden verworfen; Nachrichten von Handys mit vorgehender Uhr lassen sich lesen; keine Sicherung in iCloud/Google; keine Mitteilungen im Taschenrechner-Modus; Schnell-Löschen entfernt zuerst Schlüssel und Daten; iPhone-Schlüssel auch bei gesperrtem Bildschirm lesbar; sofort sichtbarer Start statt weißem Bild; unlesbare Dateien verhindern den Start nicht mehr | 025538d |
 | P2 | Paket 2: Sparsamer speichern (eine Datei je Chat, nur Geändertes; Funkzustand höchstens einmal je Minute und nur nach einer echten Änderung, Eigenes sofort); Chats, Kontakte und Profil verschlüsselt, Taschenrechner-Code im Schlüsselbund, alte Daten stellen sich beim ersten Start um; Kontakte löschen und blockieren (Notrufe kommen immer an, der andere merkt nichts) | 314b5e1 |
 | P3 | Paket 3, neues Funkformat: Häkchen nur noch mit Nachweis des echten Empfängers, Handys und LoRa-Module prüfen ihn, bevor sie löschen (+6 B je Nachricht); Bluetooth-Name wechselt stündlich (fest nur „verschüttet“), Handys weisen sich beim Verbinden aus, Fremde können Name und Logo eines Kontakts nicht mehr ändern; Internet mit täglicher Marke je Kontaktpaar; Stimmen auf der Lagekarte unterschrieben, „Von 7 bestätigt · 2 Kontakte“. Notrufe und „in Sicherheit“ gehen weiter zwischen alt und neu, normale Nachrichten nur zwischen neuen Versionen („Ältere Version, bitte aktualisieren“). LoRa-Module brauchen die neue Firmware | 9a6ac2c, 6ff0230 |
-| P4 | Paket 4, Bauen und Aufräumen: Android mit festem Schlüssel (`tools/android_key.sh`), dadurch Updates ohne Datenverlust; ein Release *android* statt eines neuen je Push; Rust und Flutter in festen Versionen, auch aus Xcode; iPhone-App startet in der CI im Simulator, Texte für alle Erlaubnis-Fragen werden geprüft; LoRa-Abbilder nur bei Änderungen neu; wöchentliche Prüfung fremder Bausteine auf bekannte Lücken; Nachrichtenspeicher zählt mit statt jedes Mal alles zu summieren (rund 30-mal schneller bei 12 000 Nachrichten), Obergrenzen für Stimmen, Meldungen und gesehene Nachrichten; unbenutzte Texte und Symbolschriften entfernt | (dieser Stand) |
+| P4 | Paket 4, Bauen und Aufräumen: Android mit festem Schlüssel (`tools/android_key.sh`), dadurch Updates ohne Datenverlust; ein Release *android* statt eines neuen je Push; Rust und Flutter in festen Versionen, auch aus Xcode; iPhone-App startet in der CI im Simulator, Texte für alle Erlaubnis-Fragen werden geprüft; LoRa-Abbilder nur bei Änderungen neu; wöchentliche Prüfung fremder Bausteine auf bekannte Lücken; Nachrichtenspeicher zählt mit statt jedes Mal alles zu summieren (rund 30-mal schneller bei 12 000 Nachrichten), Obergrenzen für Stimmen, Meldungen und gesehene Nachrichten; unbenutzte Texte und Symbolschriften entfernt | 1ac48fd |
+| 9 | Kontakt per Link oder QR-Code, ohne sich zu treffen: Link teilen (WhatsApp, Mail, ausgedruckt), öffnen, einfügen, scannen oder aus einem Bild lesen; eigene Seite `/k/`, die ihn an App oder Browser-Version weitergibt; „neuen link machen“ macht alte ungültig; wer ihn benutzt, steht als „nicht geprüft“ da und lässt sich behalten oder blockieren | (dieser Stand) |
+| 9b | Chat: auf Nachrichten antworten mit Zitat, Text kopieren, einzelne löschen, in allen Chats suchen, Chat stumm schalten (Notrufe melden sich immer), selbstlöschende Nachrichten (1 Stunde, 1 Tag, 1 Woche) auch in Gruppen. Antworten und Selbstlöschen brauchen auf beiden Seiten diese Version | (dieser Stand) |
+| 9c | Sicherung und Umzug: verschlüsselte Datei mit Passwort, einspielen bei der Einrichtung oder unter *ich*. Name, Kontakte, Gruppen, Chats, Einstellungen und der verschickte Link bleiben | (dieser Stand) |
 
 ## Offen, in vorgeschlagener Reihenfolge
 
-Vereinbarte Reihenfolge: 9 (Kontakt per Code ohne Nähe) → 15 (Einrichtung in 30 Sekunden) → Meshtastic im Browser.
+Vereinbarte Reihenfolge: 15 (Einrichtung in 30 Sekunden) → Meshtastic im Browser.
 Nicht mehr geplant: 10b (offener Lagekanal), 16 (Barrierefreiheit), 17 (Feldtest-Modus), MeshCore-Weg.
 
 ### Stufe 1 – lebenswichtig
@@ -240,7 +243,27 @@ Erledigt: Punkte 11–14 und 14b.
 2. Alte App ein letztes Mal löschen, neue installieren, Kontakt und Nachricht anlegen.
 3. Nächsten Bau darüber installieren: Name, Kontakte und Chats sind noch da.
 
+**Punkt 9 (Kontakt-Link)**
+1. Zwei Handys, die sich nie getroffen haben, beide mit Internet: A teilt den Link über einen Messenger, B tippt ihn an,
+   dann „in offgrid öffnen“. Einmal mit laufender, einmal mit beendeter App, auf iPhone und Android.
+2. B schreibt: Bei A erscheint B mit Name, „hat deinen kontakt-link benutzt“ und die Nachricht; bei B „>> angekommen“.
+3. QR-Code vom Bildschirm und von Papier scannen, auch aus einem Bildschirmfoto.
+4. A ist zwei Tage aus: Nachricht und Vorstellung kommen danach an.
+5. „Neuen link machen“, C versucht den alten: Bei A kommt nichts an.
+6. Taschenrechner-Modus an, Link antippen: Es bleibt der Taschenrechner, erst nach dem Code kommt die Frage.
+
+**Punkt 9b (Chat)**
+1. Antworten mit Zitat, auch auf Foto und Sprache, 1:1 und in der Gruppe; Zitat antippen springt zur Stelle.
+2. Löscht nach 1 Stunde: verschwindet auf beiden Handys, auch wenn die App zu war.
+3. Eigene wartende Nachricht löschen, dann den anderen in die Nähe holen: Sie kommt nicht an.
+4. Chat stumm: keine Mitteilung bei Nachrichten, wohl aber beim Notruf.
+
+**Punkt 9c (Sicherung)**
+1. Sicherung auf dem alten Handy speichern und an eine andere App geben (Dateien, Drive, Mail), auf dem neuen einspielen:
+   iPhone → Android und umgekehrt. Name, Kontakte, Gruppen und Chats sind da, Nachrichten gehen in beide Richtungen.
+2. Zwischen Sicherung und Umzug noch in die Gruppe schreiben: Danach fehlt keine Nachricht und keine ist doppelt.
+3. Falsches Passwort und irgendeine andere Datei: verständliche Meldung, nichts wird gelöscht.
+
 ## Nächster Schritt
 
-Punkt 8 auf Geräten testen (siehe oben). Danach Punkt 9 (Kontakt per Code ohne Nähe), dann 15 und
-Meshtastic im Browser.
+Punkte 8 und 9 auf Geräten testen (siehe oben). Danach 15 und Meshtastic im Browser.

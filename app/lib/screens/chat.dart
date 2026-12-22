@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../art/stickers.dart';
@@ -31,6 +32,39 @@ class _ChatScreenState extends State<ChatScreen> {
   int _lastCount = 0;
   String? _note;
   Timer? _noteTimer;
+  final _input = FocusNode();
+
+  /// Nachricht, auf die ich gerade antworte.
+  Msg? _reply;
+
+  /// Hierhin springen (aus der Suche oder einem Zitat) und hervorheben. Dann
+  /// steht der ganze Verlauf, nicht nur der sichtbare Teil, sonst ist die
+  /// Stelle nicht zu finden.
+  Msg? _target;
+  final _targetKey = GlobalKey();
+
+  void _jumpTo(Msg m) {
+    setState(() => _target = m);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _targetKey.currentContext;
+      if (c != null) Scrollable.ensureVisible(c, alignment: .3);
+    });
+  }
+
+  void _startReply(Msg m) {
+    setState(() => _reply = m);
+    _input.requestFocus();
+  }
+
+  Msg? _takeReply() {
+    final r = _reply;
+    if (r != null || _target != null) {
+      setState(() => _reply = _target = null);
+      // die Zielansicht ist weg: wieder nach unten
+      _toBottom();
+    }
+    return r;
+  }
 
   void _say(String t) {
     _noteTimer?.cancel();
@@ -83,19 +117,24 @@ class _ChatScreenState extends State<ChatScreen> {
         x = Attach(AttachKind.sensor, battery: r.battery, pressureHpa: r.pressureHpa, altitudeM: r.altitudeM);
     }
     if (x == null) return;
-    if (s.sendAttach(widget.peer, x) == null) _say(tr.sendFailed);
+    if (s.sendAttach(widget.peer, x, reply: _takeReply()) == null) _say(tr.sendFailed);
   }
 
   @override
   void initState() {
     super.initState();
     _ctl.addListener(() => setState(() {}));
+    if (widget.store.target case final t?) {
+      widget.store.target = null;
+      _jumpTo(t);
+    }
   }
 
   @override
   void dispose() {
     _noteTimer?.cancel();
     _ctl.dispose();
+    _input.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -103,7 +142,10 @@ class _ChatScreenState extends State<ChatScreen> {
   void _send() {
     final t = _ctl.text.trim();
     if (t.isEmpty) return;
-    widget.store.send(widget.peer, t);
+    if (!widget.store.send(widget.peer, t, reply: _takeReply())) {
+      _say(tr.sendFailed);
+      return;
+    }
     _ctl.clear();
   }
 
@@ -125,9 +167,29 @@ class _ChatScreenState extends State<ChatScreen> {
     final gone = p == null && g == null;
     final msgs = s.shown(widget.peer);
     if (msgs.length != _lastCount) {
+      final grew = msgs.length > _lastCount;
       _lastCount = msgs.length;
-      _toBottom();
+      if (_target == null && grew) _toBottom();
     }
+    // inzwischen geloescht oder abgelaufen
+    if (_reply != null && !msgs.contains(_reply)) _reply = null;
+    if (_target != null && !msgs.contains(_target)) _target = null;
+    final ttl = s.ttlOf(widget.peer);
+    final canWrite = !gone && !(p?.blocked ?? false);
+    Widget bubble(int i) => msgs[i].timer != null
+        ? _TimerLine(m: msgs[i], who: msgs[i].out ? tr.you : p?.handle ?? s.memberName(widget.peer, msgs[i].from))
+        : _Bubble(
+            key: identical(msgs[i], _target) ? _targetKey : null,
+            m: msgs[i],
+            name: p?.name ?? s.memberName(widget.peer, msgs[i].from),
+            store: s,
+            peer: widget.peer,
+            device: widget.device,
+            marked: identical(msgs[i], _target),
+            onReply: canWrite ? _startReply : null,
+            onQuote: _jumpTo,
+          );
+    const pad = EdgeInsets.fromLTRB(16, 21, 16, 8);
     final draft = _ctl.text;
     final packed = draft.isEmpty ? 0 : s.backend.packedSize(draft);
     return Column(
@@ -170,10 +232,16 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
           sub: Text(
             p == null
-                ? (g == null ? s.groupName(widget.peer) : '${s.groupName(widget.peer)} · ${tr.members(g.members.length)}')
+                ? (g == null
+                      ? s.groupName(widget.peer)
+                      : '${s.groupName(widget.peer)} · ${ttl > 0 ? tr.ttlSub(tr.ttlSpan(ttl)) : tr.members(g.members.length)}')
                 : s.typing.contains(p.index)
                 ? '${p.handle} · ${tr.typing}'
-                : '${p.handle} · ${p.blocked ? tr.blocked : '${tr.hops(p.hops)} · ${tr.encrypted}'}',
+                : '${p.handle} · ${p.blocked
+                      ? tr.blocked
+                      : ttl > 0
+                      ? tr.ttlSub(tr.ttlSpan(ttl))
+                      : '${tr.hops(p.hops)} · ${tr.encrypted}'}',
           ),
         ),
         // aus der Gruppe entfernt: Verlauf bleibt, schreiben geht nicht mehr
@@ -236,33 +304,72 @@ class _ChatScreenState extends State<ChatScreen> {
               ],
             ),
           ),
-        Expanded(
-          child: ListView.builder(
-            controller: _scroll,
-            padding: const EdgeInsets.fromLTRB(16, 21, 16, 8),
-            itemCount: msgs.length,
-            itemBuilder: (context, i) => _Bubble(
-              m: msgs[i],
-              name: p?.name ?? s.memberName(widget.peer, msgs[i].from),
-              store: s,
-              peer: widget.peer,
-              device: widget.device,
+        // hat meinen Kontakt-Link benutzt: behalten oder blockieren
+        if (p != null && p.viaLink && !p.blocked)
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            padding: const EdgeInsets.fromLTRB(10, 7, 10, 2),
+            decoration: BoxDecoration(
+              color: Og.tint(Og.amber),
+              border: Border.all(color: Og.amber, width: 1.2),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(tr.linkUsedNote, style: ogStyle(10, Og.amber)),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OgButton(tr.sosContactKeep, color: Og.amber, onTap: () => s.keepContact(widget.peer)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OgButton(tr.block, color: Og.red, onTap: () => s.setBlocked(widget.peer, true)),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
+        // ueber seinen Link aufgenommen: er weiss noch nichts von mir
+        if (p != null && !p.blocked && s.backend.linkWaiting.contains(p.key))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: Text(tr.linkWaitNote, style: ogMeta(Og.amber)),
+          ),
+        Expanded(
+          child: _target != null
+              ? SingleChildScrollView(
+                  controller: _scroll,
+                  padding: pad,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [for (var i = 0; i < msgs.length; i++) bubble(i)],
+                  ),
+                )
+              : ListView.builder(controller: _scroll, padding: pad, itemCount: msgs.length, itemBuilder: (context, i) => bubble(i)),
         ),
-        if (gone || (p?.blocked ?? false))
+        if (!canWrite)
           const SizedBox(height: 8)
         else ...[
           if (_menu) AttachMenu(onPick: _attach),
           if (_stickers)
             _StickerPicker(
               onPick: (id) {
-                s.send(widget.peer, '', sticker: id);
+                s.send(widget.peer, '', sticker: id, reply: _takeReply());
                 setState(() => _stickers = false);
               },
             ),
           _InputLine(
             controller: _ctl,
+            focus: _input,
+            above: _reply == null
+                ? null
+                : _Quote(
+                    title: tr.replyTo(_who(s, widget.peer, p, _reply!)),
+                    text: _reply!.summary,
+                    onStop: () => setState(() => _reply = null),
+                  ),
             stickers: _stickers,
             menu: _menu,
             onStickers: () => setState(() {
@@ -303,6 +410,79 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 }
 
+/// Absender einer Nachricht, wie er im Zitat steht.
+String _who(ChatStore s, int peer, Contact? p, Msg m) => m.out ? tr.you : p?.handle ?? s.memberName(peer, m.from);
+
+/// Zitat: Strich in der Akzentfarbe, Absender, hoechstens zwei Zeilen Text.
+class _Quote extends StatelessWidget {
+  const _Quote({this.title, required this.text, this.onTap, this.onStop});
+
+  /// null: die Nachricht ist nicht mehr da.
+  final String? title;
+  final String text;
+  final VoidCallback? onTap, onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    final box = Container(
+      margin: const EdgeInsets.only(bottom: 7),
+      padding: const EdgeInsets.only(left: 8),
+      decoration: BoxDecoration(
+        border: Border(left: BorderSide(color: title == null ? Og.frame : a, width: 2.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (title != null) Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis, style: ogMeta(a)),
+          Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: ogMeta(Og.mid)),
+        ],
+      ),
+    );
+    if (onStop != null) {
+      return Row(
+        children: [
+          Expanded(child: box),
+          Semantics(
+            button: true,
+            label: tr.replyStop,
+            child: InkWell(
+              onTap: onStop,
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Center(child: Text('[x]', style: ogStyle(13, Og.text))),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return onTap == null ? box : InkWell(onTap: onTap, child: box);
+  }
+}
+
+/// "du: nachrichten loeschen sich ab jetzt nach 1 tag", mittig statt als Blase.
+class _TimerLine extends StatelessWidget {
+  const _TimerLine({required this.m, required this.who});
+  final Msg m;
+  final String who;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Column(
+      children: [
+        Text('$who: ${m.summary}', textAlign: TextAlign.center, style: ogMeta(Og.mid)),
+        Text(
+          '${hhmm(m.at)}${m.out && m.receipt != Receipt.delivered && m.receipt != Receipt.read ? ' · ${receiptMark(m.receipt)} ${tr.receipts[m.receipt.index]}' : ''}',
+          style: ogMeta(m.receipt == Receipt.failed ? Og.red : Og.mid),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Vier Balken wie die Empfangsanzeige des Handys.
 class SignalBars extends StatelessWidget {
   const SignalBars(this.level, {super.key});
@@ -333,6 +513,8 @@ class _SignalPainter extends CustomPainter {
 class _InputLine extends StatelessWidget {
   const _InputLine({
     required this.controller,
+    required this.focus,
+    this.above,
     required this.stickers,
     required this.menu,
     required this.onStickers,
@@ -342,6 +524,10 @@ class _InputLine extends StatelessWidget {
     required this.below,
   });
   final TextEditingController controller;
+  final FocusNode focus;
+
+  /// Zitat ueber der Eingabe.
+  final Widget? above;
   final bool stickers, menu;
   final VoidCallback onStickers, onMenu, onSubmit;
   final VoidCallback? onSend;
@@ -385,6 +571,7 @@ class _InputLine extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (above != null) Padding(padding: const EdgeInsets.only(top: 10), child: above),
                     Row(
                       children: [
                         chip(stickers ? 'x' : ':)', tr.stickerSem, onStickers),
@@ -393,6 +580,7 @@ class _InputLine extends StatelessWidget {
                         Expanded(
                           child: TextField(
                             controller: controller,
+                            focusNode: focus,
                             onSubmitted: (_) => onSubmit(),
                             cursorColor: a,
                             style: ogStyle(13, Og.text),
@@ -468,7 +656,24 @@ class _OpenFrame extends CustomPainter {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.m, required this.name, required this.store, required this.peer, required this.device});
+  const _Bubble({
+    super.key,
+    required this.m,
+    required this.name,
+    required this.store,
+    required this.peer,
+    required this.device,
+    this.marked = false,
+    this.onReply,
+    required this.onQuote,
+  });
+
+  /// Ziel der Suche oder eines Zitats: Rahmen in der Akzentfarbe.
+  final bool marked;
+
+  /// null: hier kann man nicht schreiben.
+  final ValueChanged<Msg>? onReply;
+  final ValueChanged<Msg> onQuote;
   final Msg m;
   final String name;
   final ChatStore store;
@@ -496,6 +701,15 @@ class _Bubble extends StatelessWidget {
         ? _StickerView(stickers[m.sticker! % stickers.length], color: m.out ? a : Og.text)
         : Text(m.text, style: ogStyle(13, Og.text, height: 1.27));
     final card = hasCard(m.attach);
+    Widget? quote;
+    if (m.wrap.reply != null) {
+      final q = store.quoted(peer, m);
+      quote = _Quote(
+        title: q == null ? null : _who(store, peer, group ? null : store.backend.contacts[peer], q),
+        text: q?.summary ?? tr.replyGone,
+        onTap: q == null ? null : () => onQuote(q),
+      );
+    }
     const r = Radius.circular(5);
     final bubble = Align(
       alignment: m.out ? Alignment.centerRight : Alignment.centerLeft,
@@ -511,14 +725,21 @@ class _Bubble extends StatelessWidget {
               // wie in der Vorlage: Blase mit duennem Rahmen und einer eckigen
               // Ecke zum Absender hin; Umfrage, Position ... als eigener Kasten
               if (!m.out && group) Text(name, style: ogMeta(a)),
+              if (card && quote != null) quote,
               if (card)
-                body
+                marked
+                    ? DecoratedBox(
+                        position: DecorationPosition.foreground,
+                        decoration: BoxDecoration(border: Border.all(color: a, width: 1.2)),
+                        child: body,
+                      )
+                    : body
               else
                 Container(
                   padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
                   decoration: BoxDecoration(
                     color: m.out ? Og.panelActive : Og.panel,
-                    border: Border.all(color: Og.frame, width: 1.2),
+                    border: Border.all(color: marked ? a : Og.frame, width: 1.2),
                     borderRadius: BorderRadius.only(
                       topLeft: r,
                       topRight: r,
@@ -526,7 +747,9 @@ class _Bubble extends StatelessWidget {
                       bottomRight: m.out ? Radius.zero : r,
                     ),
                   ),
-                  child: body,
+                  child: quote == null
+                      ? body
+                      : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [quote, body]),
                 ),
               const SizedBox(height: 3),
               Text(meta, style: ogMeta(metaColor)),
@@ -560,13 +783,20 @@ class _Bubble extends StatelessWidget {
         ),
       ),
     );
-    if (!m.out) return bubble;
-    // eigene Nachricht antippen: Verlauf der Zustellung (Gruppe: wer hat sie)
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => group ? groupReceiptDialog(context, store, peer, m) : _history(context),
-      child: bubble,
-    );
+    // antippen oder halten: antworten, kopieren, loeschen; bei eigenen dazu der
+    // Verlauf der Zustellung (Gruppe: wer hat sie)
+    void menu() {
+      final actions = _MsgActions(m: m, store: store, peer: peer, onReply: onReply);
+      if (!m.out) {
+        ogDialog<void>(context, tr.msgMenu, (_, _) => actions, actions: _close);
+      } else if (group) {
+        groupReceiptDialog(context, store, peer, m, below: actions);
+      } else {
+        _history(context, actions);
+      }
+    }
+
+    return GestureDetector(behavior: HitTestBehavior.opaque, onTap: menu, onLongPress: menu, child: bubble);
   }
 
   /// "angekommen bei 3 von 5 · gelesen von 2 von 5" (ohne Antwort: wie 1:1).
@@ -602,7 +832,9 @@ class _Bubble extends StatelessWidget {
     }
   }
 
-  void _history(BuildContext context) {
+  static List<Widget> _close(BuildContext context) => [OgButton(tr.close, onTap: () => Navigator.of(context).pop())];
+
+  void _history(BuildContext context, Widget actions) {
     final a = OgScope.of(context).accent;
     final rows = <(String, DateTime?, Color)>[
       (tr.receiptSentAt, m.at, Og.text),
@@ -627,9 +859,84 @@ class _Bubble extends StatelessWidget {
             ),
           if (_hint(m) case final h?) ...[const SizedBox(height: 8), Text(h, style: ogStyle(11, Og.mid, height: 1.35))],
           if (techInfo) ...[const SizedBox(height: 8), Text('${m.bytes} b · id ${m.msgId.toRadixString(16)}', style: ogStyle(10, Og.dim))],
+          actions,
         ],
       ),
-      actions: (context) => [OgButton(tr.close, onTap: () => Navigator.of(context).pop())],
+      actions: _close,
+    );
+  }
+}
+
+/// Was man mit einer Nachricht tun kann.
+class _MsgActions extends StatefulWidget {
+  const _MsgActions({required this.m, required this.store, required this.peer, this.onReply});
+  final Msg m;
+  final ChatStore store;
+  final int peer;
+  final ValueChanged<Msg>? onReply;
+
+  @override
+  State<_MsgActions> createState() => _MsgActionsState();
+}
+
+class _MsgActionsState extends State<_MsgActions> {
+  bool _delete = false;
+
+  /// Text zum Kopieren; null bei Fotos, Sprache und Stickern.
+  String? get _text {
+    final m = widget.m, a = m.attach;
+    if (a == null) return m.text.isEmpty ? null : m.text;
+    return switch (a.kind) {
+      AttachKind.phrases || AttachKind.poll => [a.summary, ...a.options].join('\n'),
+      AttachKind.position || AttachKind.meet => '${a.lat.toStringAsFixed(5)}, ${a.lon.toStringAsFixed(5)} ${a.text}'.trim(),
+      _ => null,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.m, t = _text;
+    final ttl = m.wrap.ttl;
+    final sending = m.out && !ChatStore.isGroup(widget.peer) && (m.receipt == Receipt.waiting || m.receipt == Receipt.inMesh);
+    void close() => Navigator.of(context).pop();
+    return SizedBox(
+      width: 326,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (ttl != null) Text(tr.ttlSub(tr.ttlSpan(ttl)), style: ogMeta(Og.mid)),
+          const SizedBox(height: 6),
+          if (widget.onReply != null)
+            OgLink(
+              tr.reply,
+              onTap: () {
+                close();
+                widget.onReply!(m);
+              },
+            ),
+          if (t != null)
+            OgLink(
+              tr.copyText,
+              onTap: () {
+                Clipboard.setData(ClipboardData(text: t));
+                close();
+              },
+            ),
+          if (!_delete)
+            OgLink(tr.delete, color: Og.red, onTap: () => setState(() => _delete = true))
+          else ...[
+            Text(sending ? tr.deleteStops : tr.deleteInfo, style: ogMeta(Og.mid)),
+            OgButton(
+              tr.delete,
+              color: Og.red,
+              onTap: () {
+                close();
+                widget.store.deleteMsg(widget.peer, m);
+              },
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

@@ -15,6 +15,7 @@ use og_core::identity::{Identity, Logo, PublicId};
 use og_core::link::{self, Hello, Intro, LinkCodec, Packet, Trust};
 use og_core::mesh::{Action, Config, Event, LinkId, Node, RxInfo};
 use rand_core::{OsRng, RngCore};
+use og_core::card::Card;
 use og_core::group::{GroupBook, GroupEvent, GroupId, Invite};
 use og_core::identity::NodeId;
 use og_core::wire::{Header, Kind, Prio};
@@ -54,6 +55,12 @@ pub enum RadioEventKind {
     /// Ein Unbekannter hat auf meinen Notruf geantwortet: `key`, jetzt vorlaeufiger
     /// Kontakt. Die Nachricht folgt als `Message`.
     SosContact,
+    /// Jemand hat meinen Kontakt-Link benutzt: `key`, jetzt Kontakt. Name und Logo
+    /// folgen als `Message` mit [crate::api::content::PayloadKind::Hello].
+    LinkContact,
+    /// Nach einem Umzug: meine Nachricht `msg_id` in `group` hat jetzt die Nummer
+    /// `time_s`.
+    GroupRenumbered,
     /// Empfangsrate einer Verbindung nach einer groesseren Uebertragung:
     /// `link`, `msg_id` = Bytes pro Sekunde.
     LinkRate,
@@ -343,10 +350,15 @@ pub struct Radio {
     chan_day: u16,
     /// Werbe-Kennung, mit der ich gerade werbe (wechselt stuendlich)
     adv: [u8; 3],
+    /// Kontakte aus einem Link: wann ich mich zuletzt vorgestellt habe
+    introduced: BTreeMap<PublicId, u64>,
 }
 
 const HOUR_MS: u64 = 3_600_000;
 const DAY_MS: u64 = 24 * HOUR_MS;
+/// Kontakt aus einem Link antwortet nicht: so oft hoechstens neu vorstellen
+/// (und erst, wenn die letzte Vorstellung nicht mehr unterwegs ist).
+const INTRODUCE_MS: u64 = HOUR_MS;
 
 /// Verbindungen ab hier sind der Internet-Weg (keine BLE-Stuecke).
 const NET_BASE: LinkId = 0xF000_0000;
@@ -499,6 +511,7 @@ impl Radio {
             now: 0,
             chan_day: 0,
             adv,
+            introduced: BTreeMap::new(),
         })
     }
 
@@ -867,6 +880,55 @@ impl Radio {
         Ok(())
     }
 
+    // ------------------------------------------------------------ kontakt-link
+
+    /// Meine Kontakt-Karte fuer Link und QR-Code. `renew`: neue Einladung, alle
+    /// bisherigen Links gelten dann nicht mehr.
+    #[frb(sync)]
+    pub fn my_card(&mut self, renew: bool) -> String {
+        let invite = self.node.my_invite(renew);
+        self.net.dirty = true;
+        Card { key: self.hello.key, invite, logo: self.hello.logo, name: self.name.clone() }.encode()
+    }
+
+    /// Kontakt aus einer Karte ([crate::api::transfer::read_card]) aufnehmen und
+    /// mich ihm vorstellen.
+    #[frb(sync)]
+    pub fn link_contact(&mut self, code: String, now_ms: u64) -> anyhow::Result<()> {
+        self.now = now_ms;
+        let c = Card::find(&code).map_err(|e| anyhow::anyhow!("{e:?}"))?;
+        anyhow::ensure!(c.key != self.hello.key, "eigener link");
+        self.node.link_contact(c.key, c.invite);
+        self.net.dirty = true;
+        self.introduce(c.key);
+        self.pump();
+        Ok(())
+    }
+
+    /// Kontakte aus Links, die sich noch nicht gemeldet haben (Schluessel, Hex).
+    #[frb(sync)]
+    pub fn link_waiting(&self) -> Vec<String> {
+        self.node.link_waiting().iter().map(|k| hex(&k.0)).collect()
+    }
+
+    fn introduce(&mut self, to: PublicId) {
+        self.introduced.insert(to, self.now);
+        let c = Content::Contact { key: self.hello.key, logo: self.hello.logo, name: self.name.clone(), flags: 0 };
+        let _ = self.node.send(&to, &c, self.now);
+    }
+
+    /// Wann ich mich diesem Kontakt wieder vorstelle (None: er ist noch dran).
+    fn introduce_at(&self, k: &PublicId) -> Option<u64> {
+        let last = self.introduced.get(k).map_or(0, |t| t + INTRODUCE_MS);
+        (self.protect == 0 && !self.node.sending_to(k)).then_some(last)
+    }
+
+    /// Nachricht nicht weiter versuchen (geloescht, bevor sie ankam).
+    #[frb(sync)]
+    pub fn cancel(&mut self, msg_id: u32) {
+        self.node.cancel(msg_id.to_be_bytes());
+    }
+
     /// Kontakt entfernen: seine privaten Nachrichten kommen nicht mehr an.
     #[frb(sync)]
     pub fn remove_contact(&mut self, key: String) -> anyhow::Result<()> {
@@ -1085,6 +1147,9 @@ impl Radio {
         if self.net.dirty {
             due = now_ms;
         }
+        for k in self.node.link_waiting() {
+            due = due.min(self.introduce_at(&k).unwrap_or(u64::MAX));
+        }
         // volle Stunde: neuer Werbe-Name, um Mitternacht (UTC) neue Marken
         due = due.min((now_ms / HOUR_MS + 1) * HOUR_MS);
         // hoechstens eine Stunde voraus (die App wacht ohnehin frueher auf)
@@ -1116,6 +1181,11 @@ impl Radio {
             self.greet(link);
         }
         self.node.tick(now_ms);
+        for k in self.node.link_waiting() {
+            if self.introduce_at(&k).is_some_and(|t| t <= now_ms) {
+                self.introduce(k);
+            }
+        }
         // unsichtbar: kein Stand (er waere eine Lesebestaetigung), kein Nachreichen
         if self.protect < 2 {
             self.groups.tick(now_ms);
@@ -1380,6 +1450,14 @@ impl Radio {
         self.node.save_state(now_ms)
     }
 
+    /// Zustand fuer die Sicherungsdatei: ohne fremde Nachrichten, die dieses Handy
+    /// nur weitertraegt; Gruppen gleichen auf dem neuen Handy zuerst ab.
+    #[frb(sync)]
+    pub fn backup_state(&mut self, now_ms: u64) -> Vec<u8> {
+        self.node.extra = self.groups.encode_moved();
+        self.node.save_own_state(now_ms)
+    }
+
     /// Wie [save_state], aber None, wenn sich seit dem letzten Mal nichts geaendert hat.
     #[frb(sync)]
     pub fn save_state_if_changed(&mut self, now_ms: u64) -> Option<Vec<u8>> {
@@ -1470,7 +1548,7 @@ impl Radio {
 
     fn group_content(&mut self, group: &str, c: Content, now_ms: u64) -> anyhow::Result<SendInfo> {
         self.now = now_ms;
-        let prio = match c {
+        let prio = match c.inner() {
             Content::Image(_) | Content::Voice { .. } | Content::Sketch(_) => Prio::BACKGROUND,
             Content::Sticker(_) | Content::Reaction { .. } => Prio::STATUS,
             _ => Prio::MESSAGE,
@@ -1623,6 +1701,13 @@ impl Radio {
                     changed = true;
                     e
                 }
+                GroupEvent::Renumbered { group, old, new } => {
+                    let mut e = RadioEvent::new(RadioEventKind::GroupRenumbered);
+                    e.group = hex(&group);
+                    e.msg_id = old;
+                    e.time_s = new as u64;
+                    e
+                }
                 GroupEvent::Removed { group, by } => {
                     let mut e = RadioEvent::new(RadioEventKind::GroupRemoved);
                     e.group = hex(&group);
@@ -1754,6 +1839,12 @@ impl Radio {
                 Event::SosContact { key } => {
                     self.net.dirty = true;
                     let mut e = RadioEvent::new(RadioEventKind::SosContact);
+                    e.key = hex(&key.0);
+                    e
+                }
+                Event::LinkContact { key } => {
+                    self.net.dirty = true;
+                    let mut e = RadioEvent::new(RadioEventKind::LinkContact);
                     e.key = hex(&key.0);
                     e
                 }
@@ -1891,6 +1982,88 @@ mod tests {
             air.r[a].add_contact(kb).unwrap();
             air.r[b].add_contact(ka).unwrap();
         }
+    }
+
+    fn of(ev: &[RadioEvent], k: RadioEventKind) -> Vec<RadioEvent> {
+        ev.iter().filter(|e| e.kind == k).cloned().collect()
+    }
+
+    /// Nie begegnet, nur Internet: Link oeffnen, schon koennen sich beide schreiben.
+    #[test]
+    fn contact_link_over_the_internet() {
+        let mut air = Air::new(&["anna", "ben", "eve"], 180);
+        let now = air.now;
+        for r in &mut air.r {
+            r.net_up(now);
+        }
+        air.run(500);
+        let link = format!("https://example.org/k/#{}", air.r[0].my_card(false));
+        assert_eq!(link, format!("https://example.org/k/#{}", air.r[0].my_card(false)), "bleibt gleich");
+        let info = crate::api::transfer::read_card(link.clone()).unwrap();
+        assert_eq!((info.key, info.name.as_str(), info.handle), (air.r[0].key(), "anna", air.r[0].handle()));
+        let now = air.now;
+        air.r[1].link_contact(link.clone(), now).unwrap();
+        assert_eq!(air.r[1].link_waiting(), [air.r[0].key()]);
+        assert!(air.r[0].link_contact(link, now).is_err(), "eigener link");
+        let ev = air.run(4_000);
+        let ben = air.r[1].key();
+        assert_eq!(of(&ev[0], RadioEventKind::LinkContact)[0].key, ben);
+        let hello = of(&ev[0], RadioEventKind::Message)[0].clone();
+        let p = hello.payload.unwrap();
+        assert_eq!((p.kind, p.text.as_str(), hello.key), (PayloadKind::Hello, "ben", ben.clone()));
+        assert!(air.r[1].link_waiting().is_empty());
+        assert!(ev[2].is_empty());
+        let (anna, now) = (air.r[0].key(), air.now);
+        air.r[0].send_text(ben, "hallo ben".into(), now).unwrap();
+        air.r[1].send_text(anna, "hallo anna".into(), now).unwrap();
+        let ev = air.run(4_000);
+        for e in &ev[..2] {
+            assert_eq!(of(e, RadioEventKind::Message).len(), 1);
+            assert_eq!(of(e, RadioEventKind::Delivered).len(), 1);
+        }
+    }
+
+    /// Der andere ist tagelang aus: die Vorstellung kommt trotzdem an.
+    #[test]
+    fn contact_link_keeps_trying_for_days() {
+        let mut air = Air::new(&["anna", "ben"], 180);
+        let code = air.r[0].my_card(false);
+        let now = air.now;
+        air.r[1].link_contact(code, now).unwrap();
+        for _ in 0..30 {
+            air.now += 2 * HOUR_MS;
+            let now = air.now;
+            air.r[1].tick(now);
+            // danach ist Ruhe: kein Aufwachen im Takt
+            let mut t = now;
+            for _ in 0..5 {
+                t = air.r[1].next_due(t).max(t + 1);
+                air.r[1].tick(t);
+            }
+            assert!(t > now + 30_000, "wacht staendig auf: {}", t - now);
+        }
+        assert_eq!(air.r[1].link_waiting().len(), 1);
+        air.connect(0, 1);
+        let ev = air.run(20_000);
+        assert_eq!(of(&ev[0], RadioEventKind::LinkContact).len(), 1);
+        assert!(air.r[1].link_waiting().is_empty());
+    }
+
+    #[test]
+    fn a_reply_in_a_group_names_its_author() {
+        let mut air = Air::new(&["anna", "ben"], 180);
+        contacts(&mut air, &[(0, 1)]);
+        air.connect(0, 1);
+        air.run(2_000);
+        let now = air.now;
+        let g = air.r[0].group_create("haus".into(), now);
+        join_via_invite(&mut air, &g, 0, 1);
+        let (anna, now) = (air.r[0].key(), air.now);
+        let p = Payload { reply: Some(3), reply_key: anna.clone(), ttl: Some(60), ..Payload::plain("ja".into()) };
+        air.r[1].group_send(g, p, now).unwrap();
+        let ev = air.run(4_000);
+        let m = of(&ev[0], RadioEventKind::GroupMessage)[0].payload.clone().unwrap();
+        assert_eq!((m.reply, m.reply_key.as_str(), m.ttl), (Some(3), &anna[..8], Some(60)));
     }
 
     #[test]

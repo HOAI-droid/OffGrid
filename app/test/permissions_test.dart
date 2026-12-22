@@ -23,6 +23,10 @@ const _android = {
   'web_socket_channel': ['INTERNET'],
 };
 
+/// Bausteine, die keinen Eintrag brauchen: Dateien und Teilen laufen ueber die
+/// Auswahl des Systems.
+const _none = ['file_picker', 'share_plus'];
+
 void main() {
   final pub = File('pubspec.yaml').readAsStringSync();
   bool uses(String p) => RegExp('^  $p:', multiLine: true).hasMatch(pub);
@@ -53,5 +57,22 @@ void main() {
         expect(m, contains('android.permission.$k"'), reason: '$k fehlt (fuer $p)');
       }
     }
+  });
+
+  test('teilen und dateien: kein zugriff auf alle dateien des handys', () {
+    for (final p in _none) {
+      expect(uses(p), isTrue, reason: '$p nicht mehr in pubspec.yaml: hier streichen');
+    }
+    final m = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(m, isNot(contains('EXTERNAL_STORAGE')));
+  });
+
+  test('kontakt-link: offgrid:// oeffnet die app auf beiden systemen', () {
+    final m = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(m, contains('<data android:scheme="offgrid"/>'));
+    expect(m, contains('android:name="flutter_deeplinking_enabled" android:value="true"'));
+    final plist = File('ios/Runner/Info.plist').readAsStringSync();
+    expect(plist, matches(RegExp(r'<key>CFBundleURLSchemes</key>\s*<array>\s*<string>offgrid</string>')));
+    expect(plist, matches(RegExp(r'<key>FlutterDeepLinkingEnabled</key>\s*<true/>')));
   });
 }

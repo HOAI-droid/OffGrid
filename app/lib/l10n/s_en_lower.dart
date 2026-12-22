@@ -770,6 +770,9 @@ class SEnLower implements S {
         'internet': 'if the phone has wi-fi or mobile data, messages also go via public relays (go-betweens on the internet). they stay there up to 24 h in case the recipient is offline. emergency calls also reach everyone in the area.',
         'group': 'up to 16 people sharing one key. every member can invite; admins can remove. your phone fetches missed messages from the last 7 days from the others.',
         'maps': 'streets, paths and places for when there is no network, in levels: area (all paths), region, country, coarse. loaded via OpenFreeMap (OpenStreetMap), by default only on wi-fi. you can pass loaded maps on to phones nearby.',
+        'contact link': 'lets someone add you without meeting: as a link through another app or as a qr code. it contains your name and your public key. a new link makes the old one invalid.',
+        'self-deleting': 'messages disappear after the chosen time on all phones in the chat. for the sender time runs from sending, for the recipient from reading.',
+        'backup': 'an encrypted file with your identity, contacts and chats. use it to move to a new phone.',
       };
   @override
   List<String> get strengthWords => const ['weak', 'medium', 'strong'];
@@ -1231,4 +1234,160 @@ class SEnLower implements S {
   String get unblockContact => '[ unblock contact (3s) ]';
   @override
   String get youHere => 'you are here';
+  @override
+  String get pageLink => 'contact link';
+  @override
+  String get linkLead => 'find each other without meeting: send your link through another app or let someone scan your code.';
+  @override
+  String get linkMine => 'my link';
+  @override
+  String get linkMineInfo => 'anyone with this link can write to you. only give it to people who should.';
+  @override
+  String get linkShare => '[ share link ]';
+  @override
+  String get linkCopy => '[ copy link ]';
+  @override
+  String get copied => 'copied.';
+  @override
+  String linkShareText(String url) => 'my contact on offgrid: $url';
+  @override
+  String get linkAdd => 'add a contact';
+  @override
+  String get linkPasteHint => 'paste the link here';
+  @override
+  String get linkAddBtn => '[ add ]';
+  @override
+  String get linkScan => '[ photograph a qr code ]';
+  @override
+  String get linkPic => '[ qr code from a picture ]';
+  @override
+  String get linkBad => 'that is not a complete contact link. copy the whole link again.';
+  @override
+  String get linkNoQr => 'no qr code found. move closer and hold the phone still.';
+  @override
+  String get linkOwn => 'that is your own link.';
+  @override
+  String linkKnown(String who) => '$who is already your contact.';
+  @override
+  String linkAddBody(String fp) => 'code: $fp\n\na link can be swapped on its way. you can only be sure once you compare your codes, for example on the phone.';
+  @override
+  String get linkNetOff => 'the internet is off under "me". your contact only hears from you once you are connected by radio.';
+  @override
+  String get linkWaits => 'waiting for a reply';
+  @override
+  String get linkWaitNote => 'waiting for a reply. your contact sees you as soon as their phone can be reached.';
+  @override
+  String get linkUsed => 'used your contact link';
+  @override
+  String get linkUsedNote => 'used your contact link · not verified';
+  @override
+  String get linkRenew => '[ make a new link (3s) ]';
+  @override
+  String get linkRenewInfo => 'the old link then stops working. your contacts stay.';
+  @override
+  String get linkRenewed => 'new link. the old one no longer works.';
+  @override
+  String get block => 'block';
+  @override
+  String get msgMenu => 'message';
+  @override
+  String get reply => 'reply';
+  @override
+  String get copyText => 'copy text';
+  @override
+  String get delete => 'delete';
+  @override
+  String get deleteInfo => 'deleting only removes the message on your phone.';
+  @override
+  String get deleteStops => 'deleting also stops sending. if the message is already on its way, it may still arrive.';
+  @override
+  String replyTo(String who) => 'reply to $who';
+  @override
+  String get replyGone => 'message no longer here';
+  @override
+  String get replyStop => 'cancel reply';
+  @override
+  String get searchChats => 'search chats';
+  @override
+  String get findTag => 'search';
+  @override
+  String get searchHint => 'word or name';
+  @override
+  String get findNone => 'nothing found.';
+  @override
+  String get chatBox => 'this chat';
+  @override
+  String get muteToggle => 'muted: no notifications (sos always)';
+  @override
+  String get muted => 'muted';
+  @override
+  String get ttlTitle => 'messages delete themselves:';
+  @override
+  String get ttlNever => 'never';
+  @override
+  String ttlAfter(String span) => 'after $span';
+  @override
+  String ttlSub(String span) => 'deletes after $span';
+  @override
+  String get ttlInfo => 'applies to everyone in this chat, from the next message on. time runs from sending, for the recipient from reading. everyone needs the latest version of offgrid. it cannot stop anyone from taking a photo.';
+  @override
+  String get pageBackup => 'backup & new phone';
+  @override
+  String get backupLead => 'if you lose the phone, everything is gone without a backup: your name, your contacts, your chats. keep the file somewhere else, not only on this phone.';
+  @override
+  String get backupMake => 'make a backup';
+  @override
+  String get passHint => 'password, at least 8 characters';
+  @override
+  String get passAgain => 'repeat the password';
+  @override
+  String get passShort => 'the password needs at least 8 characters.';
+  @override
+  String get passDiffers => 'the two passwords do not match.';
+  @override
+  String get passInfo => 'write the password down. without it the file can never be opened again.';
+  @override
+  String get backupSave => '[ save as a file ]';
+  @override
+  String get backupShare => '[ send to another app ]';
+  @override
+  String get backupWorking => 'one moment ...';
+  @override
+  String get backupSaved => 'backup saved.';
+  @override
+  String get backupFailed => 'that did not work. please try again.';
+  @override
+  String get backupNotIn => 'not included: messages that delete themselves, downloaded maps and the calculator code.';
+  @override
+  String get restoreTitle => 'restore a backup';
+  @override
+  String get restoreInfo => 'on the new phone: choose the file, enter the password, done.';
+  @override
+  String get restorePick => '[ choose file ]';
+  @override
+  String get restorePass => 'password of the backup';
+  @override
+  String get restoreOpen => '[ open ]';
+  @override
+  String restoreFound(String name, String date, int contacts, int chats) => 'backup of $name from $date\ncontacts: $contacts · chats: $chats';
+  @override
+  String get restoreWarn => 'everything in offgrid on this phone will be replaced and is then gone.';
+  @override
+  String get restoreOnce => 'after that, use only one phone. delete offgrid on the old one, or messages will get lost.';
+  @override
+  String get restoreBtn => '[ restore (3s) ]';
+  @override
+  String get restoreDone => 'backup restored.';
+  @override
+  List<String> get restoreErrors => const ['this is not an offgrid backup.', 'the backup comes from a newer version. update the app first.', 'the password is wrong, or the file is damaged.'];
+  @override
+  String get setupRestore => '[ i have a backup ]';
+  @override
+  String ttlSpan(int min) {
+    final (n, u) = spanOf(min);
+    final (one, more) = const [('minute', 'minutes'), ('hour', 'hours'), ('day', 'days'), ('week', 'weeks')][u];
+    return '$n ${n == 1 ? one : more}';
+  }
+  @override
+  String timerSet(int min) => min == 0 ? 'messages now stay' : 'messages now delete themselves after ${ttlSpan(min)}';
 }

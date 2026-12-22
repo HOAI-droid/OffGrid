@@ -22,8 +22,20 @@ c.PayloadKind _kind(AttachKind k) => switch (k) {
       AttachKind.invite => c.PayloadKind.invite,
     };
 
-c.Payload toPayload(Attach a) => c.Payload(
-      kind: _kind(a.kind),
+c.Payload toPayload(Attach a, [Extra w = const Extra()]) => _payload(_kind(a.kind), a, w);
+
+/// Text, Sticker und die Einstellung "loescht sich nach ..." (fuer Antworten
+/// und Nachrichten, die sich selbst loeschen).
+c.Payload textPayload(String t, Extra w) => _payload(c.PayloadKind.text, Attach(AttachKind.other, text: t), w);
+c.Payload stickerPayload(int n, Extra w) => _payload(c.PayloadKind.sticker, Attach(AttachKind.other, num: n), w);
+c.Payload timerPayload(int minutes) => _payload(c.PayloadKind.timer, const Attach(AttachKind.other), Extra(ttl: minutes));
+
+Extra wrapOf(c.Payload? p) => p == null || p.kind == c.PayloadKind.timer
+    ? const Extra()
+    : Extra(reply: p.reply, replyKey: p.replyKey, ttl: p.ttl);
+
+c.Payload _payload(c.PayloadKind kind, Attach a, Extra w) => c.Payload(
+      kind: kind,
       text: a.text,
       num: a.num,
       choice: a.choice,
@@ -47,13 +59,16 @@ c.Payload toPayload(Attach a) => c.Payload(
       data: Uint8List.fromList(a.data),
       nums: Int32List.fromList(a.nums),
       key: a.key,
+      reply: w.reply,
+      replyKey: w.replyKey,
+      ttl: w.ttl,
     );
 
 /// `null` fuer Text und Sticker (die stehen in [MeshEv.text]).
 Attach? fromPayload(c.Payload? p) {
   if (p == null) return null;
   final k = switch (p.kind) {
-    c.PayloadKind.text || c.PayloadKind.sticker => null,
+    c.PayloadKind.text || c.PayloadKind.sticker || c.PayloadKind.timer || c.PayloadKind.hello => null,
     c.PayloadKind.status => AttachKind.phrases,
     c.PayloadKind.position => AttachKind.position,
     c.PayloadKind.meet => AttachKind.meet,

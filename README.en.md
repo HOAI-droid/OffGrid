@@ -203,6 +203,11 @@ Real screens of the app (generated automatically by the tests; the app was in Ge
   no permission, browser), a red bar at the top of every page says why, with a button to fix it.
   An SOS without a connection says "waiting for connection" and goes out as soon as someone is in range
 - ✅ Keys in the keychain (Keychain/Keystore), contacts and chats stored encrypted; contacts can be deleted and blocked
+- ✅ **Contact by link or QR code:** no need to meet. Send your link through another app or let someone scan the code,
+  then write. A new link makes the old ones invalid
+- ✅ **In the chat:** reply with a quote, copy, delete, search all chats, mute,
+  self-deleting messages (1 hour, 1 day, 1 week)
+- ✅ **Moving to a new phone:** encrypted backup file with a password (name, contacts, groups, chats)
 
 ## Roadmap
 

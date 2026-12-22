@@ -772,6 +772,9 @@ class STrLower implements S {
         'internet': 'telefonda wifi ya da mobil veri varsa mesajlar ayrıca herkese açık aktarıcılar (internetteki aracılar) üzerinden gider. alıcı çevrimdışıysa orada 24 saate kadar kalır. acil çağrılar bölgedeki herkese de ulaşır.',
         'grup': 'ortak bir anahtarla en fazla 16 kişi. her üye davet edebilir; yöneticiler çıkarabilir. telefonun son 7 günde kaçırılan mesajları diğerlerinden alır.',
         'haritalar': 'şebeke yokken yollar, patikalar ve yerler, kademeli: çevre (tüm patikalar), bölge, ülke, kaba. OpenFreeMap (OpenStreetMap) üzerinden yüklenir, varsayılan olarak sadece wi-fi\'de. yüklenen haritaları yakındaki telefonlara aktarabilirsin.',
+        'kişi bağlantısı': 'buluşmadan birinin seni eklemesini sağlar: başka bir uygulamayla bağlantı ya da qr kod olarak. adını ve açık anahtarını içerir. yeni bağlantı eskisini geçersiz kılar.',
+        'kendini silme': 'mesajlar seçilen süreden sonra sohbetteki tüm telefonlarda kaybolur. gönderende süre gönderince, alıcıda okuyunca başlar.',
+        'yedek': 'kimliğini, kişilerini ve sohbetlerini içeren şifreli bir dosya. yeni telefona bununla geçersin.',
       };
   @override
   List<String> get strengthWords => const ['zayıf', 'orta', 'güçlü'];
@@ -1233,4 +1236,160 @@ class STrLower implements S {
   String get unblockContact => '[ engeli kaldır (3s) ]';
   @override
   String get youHere => 'buradasın';
+  @override
+  String get pageLink => 'kişi bağlantısı';
+  @override
+  String get linkLead => 'buluşmadan birbirinizi bulun: bağlantını başka bir uygulamayla gönder ya da kodunu taratın.';
+  @override
+  String get linkMine => 'bağlantım';
+  @override
+  String get linkMineInfo => 'bu bağlantıya sahip olan sana yazabilir. yalnızca yazması gerekenlere ver.';
+  @override
+  String get linkShare => '[ bağlantıyı paylaş ]';
+  @override
+  String get linkCopy => '[ bağlantıyı kopyala ]';
+  @override
+  String get copied => 'kopyalandı.';
+  @override
+  String linkShareText(String url) => 'offgrid kişim: $url';
+  @override
+  String get linkAdd => 'kişi ekle';
+  @override
+  String get linkPasteHint => 'bağlantıyı buraya yapıştır';
+  @override
+  String get linkAddBtn => '[ ekle ]';
+  @override
+  String get linkScan => '[ qr kodun fotoğrafını çek ]';
+  @override
+  String get linkPic => '[ resimden qr kod ]';
+  @override
+  String get linkBad => 'bu tam bir kişi bağlantısı değil. tamamını yeniden kopyala.';
+  @override
+  String get linkNoQr => 'qr kod bulunamadı. yaklaş ve telefonu sabit tut.';
+  @override
+  String get linkOwn => 'bu senin kendi bağlantın.';
+  @override
+  String linkKnown(String who) => '$who zaten kişin.';
+  @override
+  String linkAddBody(String fp) => 'kod: $fp\n\nbir bağlantı yolda değiştirilebilir. kişi ancak kodlarınızı karşılaştırınca güvenlidir, örneğin telefonda.';
+  @override
+  String get linkNetOff => 'internet "ben" altında kapalı. kişin seni ancak telsizle bağlanınca duyar.';
+  @override
+  String get linkWaits => 'yanıt bekliyor';
+  @override
+  String get linkWaitNote => 'yanıt bekliyor. kişin, telefonuna ulaşılınca seni görür.';
+  @override
+  String get linkUsed => 'kişi bağlantını kullandı';
+  @override
+  String get linkUsedNote => 'kişi bağlantını kullandı · doğrulanmadı';
+  @override
+  String get linkRenew => '[ yeni bağlantı oluştur (3s) ]';
+  @override
+  String get linkRenewInfo => 'eski bağlantı artık çalışmaz. kişilerin kalır.';
+  @override
+  String get linkRenewed => 'yeni bağlantı. eskisi artık geçersiz.';
+  @override
+  String get block => 'engelle';
+  @override
+  String get msgMenu => 'mesaj';
+  @override
+  String get reply => 'yanıtla';
+  @override
+  String get copyText => 'metni kopyala';
+  @override
+  String get delete => 'sil';
+  @override
+  String get deleteInfo => 'silmek mesajı yalnızca senin telefonundan kaldırır.';
+  @override
+  String get deleteStops => 'silmek göndermeyi de durdurur. mesaj yola çıktıysa yine de ulaşabilir.';
+  @override
+  String replyTo(String who) => '$who için yanıt';
+  @override
+  String get replyGone => 'mesaj artık yok';
+  @override
+  String get replyStop => 'yanıtı iptal et';
+  @override
+  String get searchChats => 'sohbetlerde ara';
+  @override
+  String get findTag => 'ara';
+  @override
+  String get searchHint => 'kelime ya da ad';
+  @override
+  String get findNone => 'hiçbir şey bulunamadı.';
+  @override
+  String get chatBox => 'bu sohbet';
+  @override
+  String get muteToggle => 'sessiz: bildirim yok (sos her zaman)';
+  @override
+  String get muted => 'sessiz';
+  @override
+  String get ttlTitle => 'mesajlar kendini siler:';
+  @override
+  String get ttlNever => 'asla';
+  @override
+  String ttlAfter(String span) => '$span sonra';
+  @override
+  String ttlSub(String span) => '$span sonra siler';
+  @override
+  String get ttlInfo => 'bu sohbetteki herkes için, sonraki mesajdan itibaren geçerlidir. süre gönderince, alıcıda okuyunca başlar. herkesin en yeni offgrid sürümü olmalı. birinin fotoğraf çekmesini engellemez.';
+  @override
+  String get pageBackup => 'yedek ve yeni telefon';
+  @override
+  String get backupLead => 'telefonu kaybedersen yedek yoksa her şey gider: adın, kişilerin, sohbetlerin. dosyayı başka bir yerde sakla, yalnızca bu telefonda değil.';
+  @override
+  String get backupMake => 'yedek al';
+  @override
+  String get passHint => 'parola, en az 8 karakter';
+  @override
+  String get passAgain => 'parolayı yinele';
+  @override
+  String get passShort => 'parola en az 8 karakter olmalı.';
+  @override
+  String get passDiffers => 'iki parola aynı değil.';
+  @override
+  String get passInfo => 'parolayı bir yere yaz. onsuz dosya bir daha asla açılamaz.';
+  @override
+  String get backupSave => '[ dosya olarak kaydet ]';
+  @override
+  String get backupShare => '[ başka uygulamaya ver ]';
+  @override
+  String get backupWorking => 'bir dakika ...';
+  @override
+  String get backupSaved => 'yedek kaydedildi.';
+  @override
+  String get backupFailed => 'olmadı. yeniden dene.';
+  @override
+  String get backupNotIn => 'dahil değil: kendini silen mesajlar, indirilen haritalar ve hesap makinesi kodu.';
+  @override
+  String get restoreTitle => 'yedeği geri yükle';
+  @override
+  String get restoreInfo => 'yeni telefonda: dosyayı seç, parolayı gir, tamam.';
+  @override
+  String get restorePick => '[ dosya seç ]';
+  @override
+  String get restorePass => 'yedeğin parolası';
+  @override
+  String get restoreOpen => '[ aç ]';
+  @override
+  String restoreFound(String name, String date, int contacts, int chats) => '$name yedeği, $date\nkişiler: $contacts · sohbetler: $chats';
+  @override
+  String get restoreWarn => 'bu telefondaki offgrid içeriği değiştirilir ve kaybolur.';
+  @override
+  String get restoreOnce => 'sonra yalnızca bir telefon kullan. eskisinde offgrid\'i sil, yoksa mesajlar kaybolur.';
+  @override
+  String get restoreBtn => '[ geri yükle (3s) ]';
+  @override
+  String get restoreDone => 'yedek geri yüklendi.';
+  @override
+  List<String> get restoreErrors => const ['bu bir offgrid yedeği değil.', 'yedek daha yeni bir sürümden. önce uygulamayı güncelle.', 'parola yanlış ya da dosya bozuk.'];
+  @override
+  String get setupRestore => '[ yedeğim var ]';
+  @override
+  String ttlSpan(int min) {
+    final (n, u) = spanOf(min);
+    final (one, more) = const [('dakika', 'dakika'), ('saat', 'saat'), ('gün', 'gün'), ('hafta', 'hafta')][u];
+    return '$n ${n == 1 ? one : more}';
+  }
+  @override
+  String timerSet(int min) => min == 0 ? 'mesajlar artık kalıyor' : 'mesajlar artık ${ttlSpan(min)} sonra siliniyor';
 }

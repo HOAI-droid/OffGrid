@@ -114,6 +114,8 @@ class _MeScreenState extends State<MeScreen> {
                         child: OgLink('${tr.nameLabel} ${me.name}', onTap: _rename),
                       ),
                       if (ses != null) ...[
+                        OgLink(tr.pageLink, onTap: () => Shell.open(context, SubPage.link)),
+                        OgLink(tr.pageBackup, onTap: () => Shell.open(context, SubPage.backup)),
                         OgLink(tr.pageLogo, onTap: () => Shell.open(context, SubPage.audio)),
                         OgLink(tr.pagePower, onTap: () => Shell.open(context, SubPage.power)),
                         OgLink(tr.pageLora, onTap: () => Shell.open(context, SubPage.lora)),

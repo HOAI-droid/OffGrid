@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../ascii/theme.dart';
 import '../ascii/widgets.dart';
 import '../backend/device.dart';
+import '../backend/session.dart';
 import '../l10n/strings.dart';
 import '../map/maps.dart';
 import 'maps.dart';
 import 'shell.dart' show OgHeader, StatusRow;
+import 'transfer.dart' show RestorePanel;
 
 /// Einrichtung beim ersten Start auf einer Seite: Sprache, Name, Logo-Stil und
 /// (freiwillig) eine Offline-Karte fuer die eigene Gegend.
@@ -21,6 +23,7 @@ class SetupScreen extends StatefulWidget {
     this.logo = 0,
     this.onLogo,
     this.bleOk = true,
+    this.session,
   });
 
   /// Mit dem gewaehlten Namen.
@@ -39,6 +42,9 @@ class SetupScreen extends StatefulWidget {
   final ValueChanged<int>? onLogo;
   final bool bleOk;
 
+  /// Zum Einspielen einer Sicherung (Umzug auf dieses Handy).
+  final Session? session;
+
   @override
   State<SetupScreen> createState() => _SetupScreenState();
 }
@@ -47,6 +53,7 @@ class _SetupScreenState extends State<SetupScreen> {
   final _name = TextEditingController();
   final _map = GlobalKey<MapChooserState>();
   late int _logo = widget.logo;
+  bool _restore = false;
 
   Future<void> _done() async {
     await _map.currentState?.start();
@@ -162,6 +169,17 @@ class _SetupScreenState extends State<SetupScreen> {
                   ),
                 const SizedBox(height: 20),
                 OgButton(tr.finish, onTap: _done, filled: true, minHeight: 37),
+                if (widget.session != null) ...[
+                  OgButton(tr.setupRestore, selected: _restore, onTap: () => setState(() => _restore = !_restore)),
+                  if (_restore)
+                    HatchPanel(
+                      title: '[ ${tr.restoreTitle} ]',
+                      upper: false,
+                      top: 14,
+                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+                      child: RestorePanel(session: widget.session!, setup: true),
+                    ),
+                ],
               ],
             ),
           ),

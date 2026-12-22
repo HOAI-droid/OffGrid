@@ -15,6 +15,8 @@ anyhow = "1"
 codec2 = "0.3"
 k256 = { version = "0.13", default-features = false, features = ["schnorr", "arithmetic"] }
 sha2 = "0.10"
+# QR-Code aus einem Foto lesen (Kontakt-Link)
+rqrr = { version = "0.11", default-features = false }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

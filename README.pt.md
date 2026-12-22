@@ -201,6 +201,11 @@ Telas reais do app (geradas automaticamente pelos testes; o app estava em alemã
   sem permissão, navegador), uma barra vermelha no topo de cada página diz por quê, com um botão para resolver.
   Um SOS sem conexão mostra "aguardando conexão" e sai assim que houver alguém ao alcance
 - ✅ Chaves no chaveiro (Keychain/Keystore), contatos e conversas salvos com criptografia; é possível apagar e bloquear contatos
+- ✅ **Contato por link ou código QR:** não é preciso se encontrar. Envie seu link por outro app ou deixe escanear o código
+  e escrevam. Um link novo invalida os antigos
+- ✅ **No chat:** responder com citação, copiar, apagar, buscar em todos os chats, silenciar,
+  mensagens que se apagam sozinhas (1 hora, 1 dia, 1 semana)
+- ✅ **Mudança para um novo celular:** arquivo de backup criptografado com senha (nome, contatos, grupos, chats)
 
 ## Roteiro
 

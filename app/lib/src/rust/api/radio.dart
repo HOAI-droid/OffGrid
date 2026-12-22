@@ -8,9 +8,9 @@ import 'content.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `emit`, `greet`, `group_content`, `group_id`, `hex`, `map_mark`, `max_write`, `met`, `my_tags`, `net_emit`, `net_note`, `net_peer`, `new`, `new`, `peer_key`, `proved`, `pump_node`, `pump`, `refresh_tags`, `reply_to`, `shared`, `sync_channels`, `tags_of`, `unhex32`, `uplink_changed`, `uplink`, `wire_size`
+// These functions are ignored because they are not marked as `pub`: `emit`, `greet`, `group_content`, `group_id`, `hex`, `introduce_at`, `introduce`, `map_mark`, `max_write`, `met`, `my_tags`, `net_emit`, `net_note`, `net_peer`, `new`, `new`, `peer_key`, `proved`, `pump_node`, `pump`, `refresh_tags`, `reply_to`, `shared`, `sync_channels`, `tags_of`, `unhex32`, `uplink_changed`, `uplink`, `wire_size`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `LinkState`, `Net`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 
 /// Kurzname (`name#abcd`) zu einem Schluessel (Hex).
@@ -46,6 +46,13 @@ abstract class Radio implements RustOpaqueInterface {
   /// Soll Bluetooth werben? Im Schutzmodus nicht – ausser verschuettet,
   /// dann muss man gefunden werden.
   bool advertises();
+
+  /// Zustand fuer die Sicherungsdatei: ohne fremde Nachrichten, die dieses Handy
+  /// nur weitertraegt; Gruppen gleichen auf dem neuen Handy zuerst ab.
+  Uint8List backupState({required BigInt nowMs});
+
+  /// Nachricht nicht weiter versuchen (geloescht, bevor sie ankam).
+  void cancel({required int msgId});
 
   /// Dateiname (Hex), der nicht verraet, zu wem ein Chat gehoert.
   String fileTag({required String name});
@@ -121,6 +128,10 @@ abstract class Radio implements RustOpaqueInterface {
 
   String key();
 
+  /// Kontakt aus einer Karte ([crate::api::transfer::read_card]) aufnehmen und
+  /// mich ihm vorstellen.
+  void linkContact({required String code, required BigInt nowMs});
+
   void linkDown({required int link});
 
   /// Neue Verbindung. `chunk` = nutzbare Bytes pro BLE-Schreibvorgang.
@@ -133,6 +144,9 @@ abstract class Radio implements RustOpaqueInterface {
     required BigInt nowMs,
   });
 
+  /// Kontakte aus Links, die sich noch nicht gemeldet haben (Schluessel, Hex).
+  List<String> linkWaiting();
+
   /// Gespeichertes Abbild laden, direkt nach dem Start. `false` bei einer
   /// beschaedigten oder fremden Datei; der Zustand bleibt dann leer.
   bool loadState({required List<int> data, required BigInt nowMs});
@@ -141,6 +155,10 @@ abstract class Radio implements RustOpaqueInterface {
 
   /// Gueltige Punkte der Lagekarte, neueste zuerst.
   List<MapMark> marks({required BigInt nowMs});
+
+  /// Meine Kontakt-Karte fuer Link und QR-Code. `renew`: neue Einladung, alle
+  /// bisherigen Links gelten dann nicht mehr.
+  String myCard({required bool renew});
 
   /// Eigene Position: Gebiet fuer Notrufe, Sicherheitsmeldungen, Suche.
   void netArea({required double lat, required double lon});
@@ -706,6 +724,14 @@ enum RadioEventKind {
   /// Ein Unbekannter hat auf meinen Notruf geantwortet: `key`, jetzt vorlaeufiger
   /// Kontakt. Die Nachricht folgt als `Message`.
   sosContact,
+
+  /// Jemand hat meinen Kontakt-Link benutzt: `key`, jetzt Kontakt. Name und Logo
+  /// folgen als `Message` mit [crate::api::content::PayloadKind::Hello].
+  linkContact,
+
+  /// Nach einem Umzug: meine Nachricht `msg_id` in `group` hat jetzt die Nummer
+  /// `time_s`.
+  groupRenumbered,
 
   /// Empfangsrate einer Verbindung nach einer groesseren Uebertragung:
   /// `link`, `msg_id` = Bytes pro Sekunde.

@@ -728,4 +728,93 @@ abstract class S {
   String get youHere;
   List<List<String>> get protectPoints;
   List<String> get guestPoints;
+
+  // kontakt-link, chat, sicherung
+  String get pageLink;
+  String get linkLead;
+  String get linkMine;
+  String get linkMineInfo;
+  String get linkShare;
+  String get linkCopy;
+  String get copied;
+  String linkShareText(String url);
+  String get linkAdd;
+  String get linkPasteHint;
+  String get linkAddBtn;
+  String get linkScan;
+  String get linkPic;
+  String get linkBad;
+  String get linkNoQr;
+  String get linkOwn;
+  String linkKnown(String who);
+  String linkAddBody(String fp);
+  String get linkNetOff;
+  String get linkWaits;
+  String get linkWaitNote;
+  String get linkUsed;
+  String get linkUsedNote;
+  String get linkRenew;
+  String get linkRenewInfo;
+  String get linkRenewed;
+  String get block;
+  String get msgMenu;
+  String get reply;
+  String get copyText;
+  String get delete;
+  String get deleteInfo;
+  String get deleteStops;
+  String replyTo(String who);
+  String get replyGone;
+  String get replyStop;
+  String get searchChats;
+  String get findTag;
+  String get searchHint;
+  String get findNone;
+  String get chatBox;
+  String get muteToggle;
+  String get muted;
+  String get ttlTitle;
+  String get ttlNever;
+  String ttlAfter(String span);
+  String ttlSub(String span);
+  String get ttlInfo;
+  String get pageBackup;
+  String get backupLead;
+  String get backupMake;
+  String get passHint;
+  String get passAgain;
+  String get passShort;
+  String get passDiffers;
+  String get passInfo;
+  String get backupSave;
+  String get backupShare;
+  String get backupWorking;
+  String get backupSaved;
+  String get backupFailed;
+  String get backupNotIn;
+  String get restoreTitle;
+  String get restoreInfo;
+  String get restorePick;
+  String get restorePass;
+  String get restoreOpen;
+  String restoreFound(String name, String date, int contacts, int chats);
+  String get restoreWarn;
+  String get restoreOnce;
+  String get restoreBtn;
+  String get restoreDone;
+  List<String> get restoreErrors;
+  String get setupRestore;
+
+  /// "1 Stunde", "2 Tage" ... aus Minuten.
+  String ttlSpan(int min);
+  String timerSet(int min);
 }
+
+/// Minuten in der groessten glatten Einheit: (Anzahl, 0 Minuten, 1 Stunden, 2 Tage, 3 Wochen).
+(int, int) spanOf(int min) => min > 0 && min % 10080 == 0
+    ? (min ~/ 10080, 3)
+    : min > 0 && min % 1440 == 0
+        ? (min ~/ 1440, 2)
+        : min > 0 && min % 60 == 0
+            ? (min ~/ 60, 1)
+            : (min, 0);

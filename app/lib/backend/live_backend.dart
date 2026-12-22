@@ -9,7 +9,9 @@ import '../net/meshtastic.dart';
 import '../net/no_radio.dart';
 import '../net/relays.dart';
 import '../net/wlan.dart';
+import '../src/rust/api/content.dart' show Payload, PayloadKind;
 import '../src/rust/api/radio.dart' as rs;
+import '../src/rust/api/transfer.dart' as rt;
 import 'backend.dart';
 import 'payload_map.dart';
 import 'storage.dart';
@@ -225,6 +227,13 @@ class LiveBackend extends Backend with RustMedia {
     return b;
   }
 
+  /// Speicher, der Persoenliches mit dem Schluessel [secret] verschluesselt
+  /// (zum Einspielen einer Sicherung).
+  static SealedStore sealedFor(KeyValueStore kv, List<int> secret) {
+    final r = rs.Radio(secret: secret, name: '', logoStyle: 0, logoVariant: 0);
+    return SealedStore(kv, seal: (n, t) => r.sealFile(name: n, data: t), open: (n, d) => r.openFile(name: n, data: d));
+  }
+
   static int? _int(Object? v) => v is int ? v : null;
 
   BigInt get _now => BigInt.from(_clock().millisecondsSinceEpoch);
@@ -342,25 +351,99 @@ class LiveBackend extends Backend with RustMedia {
       Sent(msgId: s.msgId, textBytes: s.textBytes, packedBytes: s.packedBytes, wireBytes: s.wireBytes);
 
   @override
-  Sent sendText(int peer, String text) {
-    final s = radio.sendText(to: _contacts[peer].key, text: text, nowMs: _now);
+  Sent sendText(int peer, String text, {Extra wrap = const Extra()}) {
+    final s = wrap.isEmpty
+        ? radio.sendText(to: _contacts[peer].key, text: text, nowMs: _now)
+        : radio.send(to: _contacts[peer].key, payload: textPayload(text, wrap), nowMs: _now);
     _own();
     return _sent(s);
   }
 
   @override
-  Sent sendSticker(int peer, int sticker) {
-    final s = radio.sendSticker(to: _contacts[peer].key, sticker: sticker, nowMs: _now);
+  Sent sendSticker(int peer, int sticker, {Extra wrap = const Extra()}) {
+    final s = wrap.isEmpty
+        ? radio.sendSticker(to: _contacts[peer].key, sticker: sticker, nowMs: _now)
+        : radio.send(to: _contacts[peer].key, payload: stickerPayload(sticker, wrap), nowMs: _now);
     _own();
     return _sent(s);
   }
 
   @override
-  Sent sendAttach(int peer, Attach a) {
-    final s = radio.send(to: _contacts[peer].key, payload: toPayload(a), nowMs: _now);
+  Sent sendAttach(int peer, Attach a, {Extra wrap = const Extra()}) {
+    final s = radio.send(to: _contacts[peer].key, payload: toPayload(a, wrap), nowMs: _now);
     _own();
     return _sent(s);
   }
+
+  @override
+  Sent sendTimer(int peer, int minutes) {
+    final s = radio.send(to: _contacts[peer].key, payload: timerPayload(minutes), nowMs: _now);
+    _own();
+    return _sent(s);
+  }
+
+  @override
+  void cancel(int msgId) {
+    radio.cancel(msgId: msgId);
+    _own();
+  }
+
+  // -------------------------------------------------------- kontakt-link
+
+  @override
+  String myCard({bool renew = false}) {
+    final c = radio.myCard(renew: renew);
+    if (renew) _own();
+    return c;
+  }
+
+  @override
+  LinkCard? readCard(String text) {
+    final c = rt.readCard(text: text);
+    return c == null
+        ? null
+        : LinkCard(
+            key: c.key,
+            name: c.name,
+            handle: c.handle,
+            fingerprint: c.fingerprint,
+            logoStyle: c.logoStyle,
+            logoVariant: c.logoVariant,
+            code: c.code);
+  }
+
+  @override
+  Future<String?> readQr(Uint8List rgba, int width, int height) => rt.readQr(rgba: rgba, width: width, height: height);
+
+  @override
+  int linkContact(LinkCard card) {
+    if (card.key == _contacts.first.key) return -1;
+    var i = _peerIndex(card.key);
+    if (i > 0 && _contacts[i].blocked) setBlocked(i, false);
+    radio.linkContact(code: card.code, nowMs: _now);
+    if (i < 0) {
+      i = _addUnseen(Contact(
+        index: _contacts.length,
+        key: card.key,
+        name: card.name,
+        handle: card.handle,
+        fingerprint: card.fingerprint,
+        logoStyle: card.logoStyle,
+        logoVariant: card.logoVariant,
+        hops: 1,
+      ));
+    } else {
+      keepContact(i);
+    }
+    _own();
+    return i;
+  }
+
+  @override
+  Set<String> get linkWaiting => radio.linkWaiting().toSet();
+
+  @override
+  Uint8List backupState() => radio.backupState(nowMs: _now);
 
   @override
   int sendSos(double lat, double lon, double accM, int code, {int? battery}) {
@@ -426,22 +509,33 @@ class LiveBackend extends Backend with RustMedia {
   }
 
   @override
-  Sent groupSendText(String group, String text) {
-    final s = radio.groupSendText(group: group, text: text, nowMs: _now);
+  Sent groupSendText(String group, String text, {Extra wrap = const Extra()}) {
+    final s = wrap.isEmpty
+        ? radio.groupSendText(group: group, text: text, nowMs: _now)
+        : radio.groupSend(group: group, payload: textPayload(text, wrap), nowMs: _now);
     _own();
     return _sent(s);
   }
 
   @override
-  Sent groupSendSticker(String group, int sticker) {
-    final s = radio.groupSendSticker(group: group, sticker: sticker, nowMs: _now);
+  Sent groupSendSticker(String group, int sticker, {Extra wrap = const Extra()}) {
+    final s = wrap.isEmpty
+        ? radio.groupSendSticker(group: group, sticker: sticker, nowMs: _now)
+        : radio.groupSend(group: group, payload: stickerPayload(sticker, wrap), nowMs: _now);
     _own();
     return _sent(s);
   }
 
   @override
-  Sent groupSendAttach(String group, Attach a) {
-    final s = radio.groupSend(group: group, payload: toPayload(a), nowMs: _now);
+  Sent groupSendAttach(String group, Attach a, {Extra wrap = const Extra()}) {
+    final s = radio.groupSend(group: group, payload: toPayload(a, wrap), nowMs: _now);
+    _own();
+    return _sent(s);
+  }
+
+  @override
+  Sent groupSendTimer(String group, int minutes) {
+    final s = radio.groupSend(group: group, payload: timerPayload(minutes), nowMs: _now);
     _own();
     return _sent(s);
   }
@@ -790,30 +884,43 @@ class LiveBackend extends Backend with RustMedia {
   }
 
   /// Vorlaeufigen Kontakt anlegen (Name unbekannt, Logo aus dem Schluessel).
-  int _addSosContact(String key, String sosKey) {
-    final i = _contacts.length;
-    if (_gone.remove(key)) _saveGone();
-    _contacts.add(Contact(
-      index: i,
-      key: key,
-      name: '',
-      handle: rs.keyHandle(key: key, name: tr.unknown),
-      fingerprint: rs.keyFingerprint(key: key),
-      logoStyle: int.parse(key.substring(0, 2), radix: 16) % 12,
-      logoVariant: int.parse(key.substring(2, 5), radix: 16),
-      hops: 1,
-      sosKey: sosKey,
-    ));
-    _say(tr.logContact(_contacts[i].handle));
+  int _addSosContact(String key, String sosKey) => _addUnseen(_byKey(key, sosKey: sosKey));
+
+  Contact _byKey(String key, {String sosKey = '', bool viaLink = false}) => Contact(
+        index: _contacts.length,
+        key: key,
+        name: '',
+        handle: rs.keyHandle(key: key, name: tr.unknown),
+        fingerprint: rs.keyFingerprint(key: key),
+        logoStyle: int.parse(key.substring(0, 2), radix: 16) % 12,
+        logoVariant: int.parse(key.substring(2, 5), radix: 16),
+        hops: 1,
+        sosKey: sosKey,
+        viaLink: viaLink,
+      );
+
+  /// Kontakt eintragen, der nicht in der Naehe ist; der Kern kennt ihn schon.
+  int _addUnseen(Contact c) {
+    if (_gone.remove(c.key)) _saveGone();
+    _contacts.add(c);
+    _say(tr.logContact(c.handle));
     _saveContacts();
     _pending.add(const MeshEv(EvKind.changed));
-    return i;
+    return c.index;
+  }
+
+  /// Name und Logo, mit denen sich jemand ueber meinen Link vorgestellt hat.
+  void _hello(int i, String name, int logoStyle, int logoVariant) {
+    _contacts[i] = _contacts[i].copyWith(
+        name: name, handle: rs.keyHandle(key: _contacts[i].key, name: name), logoStyle: logoStyle % 12, logoVariant: logoVariant);
+    _saveContacts();
+    _pending.add(const MeshEv(EvKind.changed));
   }
 
   @override
   void keepContact(int peer) {
-    if (peer <= 0 || peer >= _contacts.length || !_contacts[peer].fromSos) return;
-    _contacts[peer] = _contacts[peer].copyWith(sosKey: '');
+    if (peer <= 0 || peer >= _contacts.length || !(_contacts[peer].fromSos || _contacts[peer].viaLink)) return;
+    _contacts[peer] = _contacts[peer].copyWith(sosKey: '', viaLink: false);
     _saveContacts();
     _pending.add(const MeshEv(EvKind.changed));
   }
@@ -965,7 +1072,15 @@ class LiveBackend extends Backend with RustMedia {
           _contacts[i] = _contacts[i].copyWith(hops: e.hops);
           _saveContacts();
         }
-        _pending.add(MeshEv(EvKind.message, peer: i, msgId: e.msgId, text: e.text, hops: e.hops, attach: fromPayload(e.payload)));
+        if (e.payload case final p? when p.kind == PayloadKind.hello) return _hello(i, p.text, p.choice, p.num);
+        _pending.add(MeshEv(EvKind.message,
+            peer: i,
+            msgId: e.msgId,
+            text: e.text,
+            hops: e.hops,
+            attach: fromPayload(e.payload),
+            wrap: wrapOf(e.payload),
+            timer: _timer(e.payload)));
       case rs.RadioEventKind.sos:
         final i = _peerIndex(e.key);
         _say(tr.logSos(i > 0 ? _contacts[i].handle : e.key.substring(0, 8)));
@@ -1005,7 +1120,16 @@ class LiveBackend extends Backend with RustMedia {
             text: e.text,
             hops: e.hops,
             timeS: e.timeS.toInt(),
-            attach: fromPayload(e.payload)));
+            attach: fromPayload(e.payload),
+            wrap: wrapOf(e.payload),
+            timer: _timer(e.payload)));
+      case rs.RadioEventKind.groupRenumbered:
+        _pending.add(MeshEv(EvKind.renumbered, group: e.group, msgId: e.msgId, hops: e.timeS.toInt()));
+      case rs.RadioEventKind.linkContact:
+        if (_peerIndex(e.key) < 0) {
+          final i = _addUnseen(_byKey(e.key, viaLink: true));
+          _pending.add(MeshEv(EvKind.linked, peer: i));
+        }
       case rs.RadioEventKind.groupChanged:
         _pending.add(MeshEv(EvKind.group, group: e.group));
       case rs.RadioEventKind.groupRemoved:
@@ -1020,6 +1144,8 @@ class LiveBackend extends Backend with RustMedia {
         }
     }
   }
+
+  static int? _timer(Payload? p) => p?.kind == PayloadKind.timer ? p!.ttl ?? 0 : null;
 
   /// Nach einer eigenen Nachricht: raus damit und sofort sichern.
   void _own() {

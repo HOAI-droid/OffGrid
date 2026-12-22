@@ -79,7 +79,7 @@ class SealedStore implements KeyValueStore {
   final String? Function(String key, List<int> data) open;
 
   static const mark = 'og1:';
-  static const _names = {'contacts', 'profile', 'verified', 'gone', 'chats', 'chatlist'};
+  static const _names = {'contacts', 'profile', 'verified', 'gone', 'chats', 'chatlist', 'chatset'};
 
   static bool secret(String key) => _names.contains(key.replaceFirst('.broken', '')) || key.startsWith('chat.');
 

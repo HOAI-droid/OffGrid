@@ -27,6 +27,8 @@ pub mod ty {
     pub const REACTION: u8 = 0x0F;
     /// Einladung in eine Gruppe ([`crate::group::Invite`], enthaelt den Schluessel)
     pub const INVITE: u8 = 0x10;
+    /// Huelle um einen anderen Inhalt: Antwort auf, loescht sich nach
+    pub const WITH: u8 = 0x11;
 }
 
 /// Position, 11 B: lat/lon in 1e-7 Grad, Genauigkeit (log), Alter in Sekunden.
@@ -176,7 +178,34 @@ pub enum Content {
     Reaction { reference: u16, code: u8 },
     /// Gruppen-Einladung, kodiert wie [`crate::group::Invite::encode`]
     Invite(Vec<u8>),
+    /// Inhalt mit Zusatz (PROTOKOLL.md 5.17)
+    With(With),
+    /// Art, die erst eine neuere Version kennt: kommt an und wird quittiert, die
+    /// App sagt, dass sie sie nicht anzeigen kann.
+    Unknown(u8),
 }
+
+/// Worauf sich eine Antwort bezieht.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Ref {
+    /// 1:1 die Nachrichten-ID, in der Gruppe die laufende Nummer des Verfassers
+    pub id: u32,
+    /// Gruppe: Verfasser (die ersten 4 Byte seines Schluessels)
+    pub author: Option<[u8; 4]>,
+}
+
+/// Zusatz zu einem Inhalt.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct With {
+    pub reply: Option<Ref>,
+    /// loescht sich nach so vielen Minuten; `Some(0)` = gar nicht. Ohne Inhalt
+    /// heisst es: so gilt es ab jetzt fuer den ganzen Chat.
+    pub ttl_min: Option<u32>,
+    pub inner: Option<Box<Content>>,
+}
+
+/// Laengste Frist: ein Jahr.
+pub const TTL_MAX_MIN: u32 = 366 * 24 * 60;
 
 fn put_packed(v: &mut Vec<u8>, s: &str) {
     let p = pack::compress(s);
@@ -208,6 +237,16 @@ impl Content {
             Content::Profile { .. } => ty::PROFILE,
             Content::Reaction { .. } => ty::REACTION,
             Content::Invite(_) => ty::INVITE,
+            Content::With(_) => ty::WITH,
+            Content::Unknown(t) => *t,
+        }
+    }
+
+    /// Der eigentliche Inhalt ohne Huelle (bei einer Huelle ohne Inhalt sie selbst).
+    pub fn inner(&self) -> &Content {
+        match self {
+            Content::With(With { inner: Some(c), .. }) => c,
+            c => c,
         }
     }
 
@@ -293,6 +332,21 @@ impl Content {
                 v.push(*code);
             }
             Content::Invite(b) => v.extend_from_slice(b),
+            Content::With(w) => {
+                let author = w.reply.and_then(|r| r.author);
+                v.push((w.reply.is_some() as u8) | (author.is_some() as u8) << 1 | (w.ttl_min.is_some() as u8) << 2);
+                if let Some(r) = w.reply {
+                    v.extend_from_slice(&r.id.to_be_bytes());
+                }
+                v.extend_from_slice(author.as_ref().map_or(&[][..], |a| a));
+                if let Some(t) = w.ttl_min {
+                    put_varint(&mut v, t.min(TTL_MAX_MIN));
+                }
+                if let Some(c) = &w.inner {
+                    v.extend_from_slice(&c.encode());
+                }
+            }
+            Content::Unknown(_) => {}
         }
         v
     }
@@ -389,7 +443,24 @@ impl Content {
             },
             ty::REACTION => Content::Reaction { reference: r.u16()?, code: r.u8()? },
             ty::INVITE => Content::Invite(r.rest().to_vec()),
-            x => return Err(Error::Unknown(x)),
+            ty::WITH => {
+                let flags = r.u8()?;
+                let id = if flags & 1 != 0 { Some(r.array()?) } else { None };
+                let author = if flags & 2 != 0 { Some(r.array()?) } else { None };
+                let ttl_min = if flags & 4 != 0 { Some(r.varint()?.min(TTL_MAX_MIN)) } else { None };
+                let rest = r.rest();
+                let inner = match rest.first() {
+                    None => None,
+                    Some(&ty::WITH) => return Err(Error::Invalid("huelle in huelle")),
+                    Some(_) => Some(Box::new(Content::decode(rest)?)),
+                };
+                Content::With(With { reply: id.map(|id| Ref { id: u32::from_be_bytes(id), author }), ttl_min, inner })
+            }
+            0 => return Err(Error::Unknown(0)),
+            x => {
+                r.rest();
+                Content::Unknown(x)
+            }
         };
         r.finish()?;
         Ok(c)
@@ -404,6 +475,41 @@ mod tests {
         let e = c.encode();
         assert_eq!(Content::decode(&e).unwrap(), c, "roundtrip {c:?}");
         e.len()
+    }
+
+    #[test]
+    fn with_reply_and_timer() {
+        let text = || Some(Box::new(Content::Text("ja".into())));
+        let plain = rt(Content::Text("ja".into()));
+        let r = Ref { id: 0xdead_beef, author: None };
+        assert_eq!(rt(Content::With(With { reply: Some(r), ttl_min: None, inner: text() })), plain + 6);
+        let g = Ref { id: 7, author: Some([1, 2, 3, 4]) };
+        assert_eq!(rt(Content::With(With { reply: Some(g), ttl_min: Some(60), inner: text() })), plain + 11);
+        // nur die Einstellung
+        assert_eq!(rt(Content::With(With { reply: None, ttl_min: Some(0), inner: None })), 3);
+        let c = Content::With(With { reply: Some(r), ttl_min: None, inner: text() });
+        assert_eq!(c.inner(), &Content::Text("ja".into()));
+        // Huelle in Huelle, abgeschnitten
+        let mut twice = vec![ty::WITH, 0];
+        twice.extend(c.encode());
+        assert!(Content::decode(&twice).is_err());
+        for n in 1..6 {
+            assert!(Content::decode(&c.encode()[..n]).is_err(), "{n}");
+        }
+        // absurde Frist wird begrenzt
+        let mut long = vec![ty::WITH, 4];
+        put_varint(&mut long, u32::MAX);
+        assert_eq!(
+            Content::decode(&long).unwrap(),
+            Content::With(With { reply: None, ttl_min: Some(TTL_MAX_MIN), inner: None })
+        );
+    }
+
+    #[test]
+    fn newer_kinds_do_not_get_lost() {
+        assert_eq!(Content::decode(&[0x55, 1, 2, 3]).unwrap(), Content::Unknown(0x55));
+        assert!(Content::decode(&[]).is_err());
+        assert!(Content::decode(&[0]).is_err());
     }
 
     #[test]
@@ -456,7 +562,7 @@ mod tests {
 
     #[test]
     fn rejects_garbage() {
-        assert!(Content::decode(&[0x7f]).is_err());
+        assert!(Content::decode(&[0]).is_err());
         assert!(Content::decode(&[ty::STATUS]).is_err());
         assert!(Content::decode(&[ty::STATUS, 0x81]).is_err(), "zahl fehlt");
         assert!(Content::decode(&[ty::STATUS, 1, 2, 3, 4, 5, 6, 7, 8, 9]).is_err(), "mehr als 8");

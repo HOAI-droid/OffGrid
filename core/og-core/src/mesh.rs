@@ -20,6 +20,7 @@
 //! Noch offen: Kanaele im Mesh, Announce mit Faehigkeiten, Quittungen ebenfalls
 //! speichern-und-weiterleiten.
 
+use crate::card::Invite;
 use crate::content::{Content, Position};
 use crate::crypto;
 use crate::identity::{Identity, NodeId, PublicId};
@@ -139,6 +140,11 @@ pub enum Event {
     /// Ein bisher Unbekannter hat auf meinen Notruf geantwortet; er ist jetzt
     /// vorlaeufiger Kontakt (die Nachricht selbst folgt als `Message`).
     SosContact {
+        key: PublicId,
+    },
+    /// Jemand hat meinen Kontakt-Link benutzt und ist jetzt Kontakt (die
+    /// Nachricht selbst folgt als `Message`).
+    LinkContact {
         key: PublicId,
     },
     /// Rahmen an einen abonnierten Kanal (Gruppe, siehe [`Node::set_channels`]).
@@ -389,6 +395,8 @@ struct Origin {
     keys: PeerKeys,
     /// Nachweis "gelesen"
     read: [u8; 8],
+    /// Unbekannter, der sich mit meinem Kontakt-Link vorgestellt hat
+    by_link: bool,
 }
 
 struct Pending {
@@ -419,7 +427,7 @@ struct GroupIn {
     prio: Prio,
     expires: u64,
     /// Absender, sobald ein Stueck ihn verraet
-    from: Option<(PublicId, PeerKeys)>,
+    from: Option<(PublicId, PeerKeys, bool)>,
     /// Stuecke von jemandem, den ich (noch) nicht kenne: sein Schluessel steht
     /// nur im ersten Stueck, das spaeter kommen kann
     wait: Vec<([u8; 4], Vec<u8>, LinkId)>,
@@ -540,8 +548,11 @@ pub struct Node {
     /// "ich komme": (notruf-absender, helfer) -> meldung
     comings: HashMap<(PublicId, PublicId), Coming>,
     /// an diese Kontakte geht der eigene Schluessel vor jeder Nachricht mit,
-    /// bis sie antworten (Antwort auf einen Notruf ohne Kontakt)
-    intro_to: BTreeSet<PublicId>,
+    /// bis sie antworten: Antwort auf einen Notruf ohne Kontakt (None) oder
+    /// Kontakt-Link mit seiner Einladung
+    intro_to: BTreeMap<PublicId, Option<Invite>>,
+    /// Wievielter Kontakt-Link gerade gilt (0: noch nie einen gezeigt)
+    invite_gen: u32,
     /// abonnierte Kanaele (Gruppen-Adressen)
     channels: BTreeSet<NodeId>,
     /// eigene Kanal-Rahmen: Rahmen-ID -> (ID des Ganzen, gesendet)
@@ -690,7 +701,8 @@ impl Node {
             my_sos: None,
             heard_fwd: HashMap::new(),
             comings: HashMap::new(),
-            intro_to: BTreeSet::new(),
+            intro_to: BTreeMap::new(),
+            invite_gen: 0,
             channels: BTreeSet::new(),
             chan_out: HashMap::new(),
             extra: vec![],
@@ -716,6 +728,7 @@ impl Node {
             self.cfg.clone(),
         );
         n.contacts = self.contacts.clone();
+        n.keys = self.keys.clone();
         n.blocked = self.blocked.clone();
         n
     }
@@ -738,6 +751,63 @@ impl Node {
         }
     }
 
+    // ------------------------------------------------ kontakt-link
+
+    /// Einladung, die gerade gilt (None: noch nie einen Link gezeigt).
+    fn invite(&self) -> Option<Invite> {
+        (self.invite_gen > 0).then(|| crypto::invite(&self.me, self.invite_gen))
+    }
+
+    /// Einladung fuer meinen Kontakt-Link. `renew`: eine neue, die bisherigen
+    /// Links gelten dann nicht mehr.
+    pub fn my_invite(&mut self, renew: bool) -> Invite {
+        if renew || self.invite_gen == 0 {
+            self.invite_gen += 1;
+        }
+        self.invite().expect("mindestens 1")
+    }
+
+    /// Kontakt aus einem Link: bis er antwortet, geht mein Schluessel (nur fuer
+    /// ihn lesbar) vor jeder Nachricht mit.
+    pub fn link_contact(&mut self, p: PublicId, invite: Invite) {
+        if p == self.public {
+            return;
+        }
+        self.set_blocked(p, false);
+        self.intro_to.insert(p, Some(invite));
+    }
+
+    /// Kontakte aus Links, die noch nicht geantwortet haben.
+    pub fn link_waiting(&self) -> Vec<PublicId> {
+        let w = self.intro_to.iter().filter(|(_, i)| i.is_some());
+        w.map(|(p, _)| *p).collect()
+    }
+
+    /// Ist noch eine unquittierte Nachricht an `p` unterwegs?
+    pub fn sending_to(&self, p: &PublicId) -> bool {
+        let dst = p.node_id();
+        self.outbox
+            .iter()
+            .any(|(id, o)| o.dst == dst && !self.delivered.contains(id))
+    }
+
+    /// Eigene Nachricht nicht weiter versuchen (geloescht). Was schon bei anderen
+    /// liegt, laesst sich nicht zurueckholen.
+    pub fn cancel(&mut self, msg_id: [u8; 4]) {
+        let parts: Vec<[u8; 4]> = self
+            .outbox
+            .iter()
+            .filter(|(id, o)| **id == msg_id || o.group == Some(msg_id))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in parts {
+            self.outbox.remove(&id);
+            self.store.remove(&id);
+            self.pending.remove(&id);
+        }
+        self.groups_out.remove(&msg_id);
+    }
+
     // ------------------------------------------------ marken fuers internet
 
     /// Marken, unter denen im Internet Post fuer mich liegt: je Kontakt eine
@@ -753,6 +823,9 @@ impl Node {
             if self.sos_accepts(now) {
                 v.push(crypto::open_tag(&self.public, d));
             }
+            if let Some(i) = self.invite() {
+                v.push(crypto::invite_tag(&i, d));
+            }
         }
         v
     }
@@ -763,8 +836,10 @@ impl Node {
     pub fn net_tag(&self, dst: NodeId, now: u64) -> Option<[u8; 8]> {
         let day = (now / 86_400_000) as u32;
         let c = self.contacts.iter().find(|c| c.node_id() == dst)?;
-        if self.intro_to.contains(c) {
-            return Some(crypto::open_tag(c, day));
+        match self.intro_to.get(c) {
+            Some(None) => return Some(crypto::open_tag(c, day)),
+            Some(Some(i)) => return Some(crypto::invite_tag(i, day)),
+            None => {}
         }
         Some(crypto::pair_tag(&self.keys.get(c)?.shared, c, day))
     }
@@ -898,6 +973,11 @@ impl Node {
     /// Anzahl gespeicherter (noch nicht zugestellter) Nachrichten.
     pub fn stored(&self) -> usize {
         self.store.len()
+    }
+
+    /// Alle gerade gespeicherten Rahmen (fuer Tests und Statistik).
+    pub fn stored_frames(&self) -> Vec<Vec<u8>> {
+        self.store.iter().map(|(_, s)| s.frame.clone()).collect()
     }
 
     fn new_id(&mut self) -> [u8; 4] {
@@ -1120,11 +1200,12 @@ impl Node {
         let id = self.new_id();
         let mut h = Header::new(Kind::Data, Prio::MESSAGE, id, to.node_id());
         // Notfallbausteine (Status) bleiben auf Nachrichten-Vorrang.
-        if matches!(content, Content::Sticker(_) | Content::Reaction { .. }) {
+        let kind = content.inner();
+        if matches!(kind, Content::Sticker(_) | Content::Reaction { .. }) {
             h.prio = Prio::STATUS;
         }
         if matches!(
-            content,
+            kind,
             Content::Image(_) | Content::Voice { .. } | Content::Sketch(_)
         ) {
             h.prio = Prio::BACKGROUND;
@@ -1139,9 +1220,13 @@ impl Node {
             &h.aad(),
             &content.encode(),
         )?;
-        if self.intro_to.contains(to) {
-            // der andere kennt mich noch nicht: Schluessel voran (PROTOKOLL 4.8)
-            let mut b = self.public.0.to_vec();
+        if let Some(invite) = self.intro_to.get(to) {
+            // der andere kennt mich noch nicht: Schluessel voran (PROTOKOLL 4.8),
+            // mit Einladung verdeckt (4.9)
+            let key = self.public.0;
+            let mut b = invite
+                .map_or(key, |i| crypto::invite_mask(&i, id, &key))
+                .to_vec();
             b.extend_from_slice(&body);
             body = b;
         }
@@ -1456,7 +1541,7 @@ impl Node {
             return;
         }
         self.set_blocked(sos_sender, false);
-        self.intro_to.insert(sos_sender);
+        self.intro_to.insert(sos_sender, None);
     }
 
     /// Entwarnung: neueste Sicherheitsmeldung des Absenders, wenn sie nicht
@@ -1583,47 +1668,65 @@ impl Node {
     }
 
     /// Von wem ist ein Rahmen an mich? Das Schloss passt nur zum Absender. Einen
-    /// Unbekannten nehme ich an, wenn sein Schluessel vorangestellt ist (`key`)
-    /// und mein Notruf gerade Antworten erlaubt.
-    fn origin(&self, h: &Header, body: &[u8], key: Option<&[u8]>, now: u64) -> Option<Origin> {
+    /// Unbekannten nehme ich an, wenn sein Schluessel vorangestellt ist (`key`,
+    /// mit der ID der ganzen Nachricht)
+    /// und mein Notruf gerade Antworten erlaubt oder er meinen Kontakt-Link hat.
+    fn origin(
+        &self,
+        h: &Header,
+        body: &[u8],
+        key: Option<([u8; 4], &[u8])>,
+        now: u64,
+    ) -> Option<Origin> {
         let (lock, rest) = body.split_at_checked(crypto::LOCK_LEN)?;
-        let fits = |from: PublicId, keys: PeerKeys| {
+        let fits = |from: PublicId, keys: PeerKeys, by_link: bool| {
             let p = crypto::proofs(&keys.ack, h.msg_id, &h.aad(), rest);
             (p.lock == lock).then_some(Origin {
                 from,
                 keys,
                 read: p.read,
+                by_link,
             })
         };
         for c in &self.contacts {
-            if let Some(o) = self.keys.get(c).and_then(|k| fits(*c, *k)) {
+            if let Some(o) = self.keys.get(c).and_then(|k| fits(*c, *k, false)) {
                 return Some(o);
             }
         }
-        let key = PublicId(key?.get(..32)?.try_into().ok()?);
-        if key == self.public || self.blocked.contains(&key) || !self.sos_accepts(now) {
-            return None;
-        }
-        fits(key, PeerKeys::new(&self.me, &key).ok()?)
+        let (id, key) = key?;
+        let key: [u8; 32] = key.get(..32)?.try_into().ok()?;
+        let try_key = |k: [u8; 32], by_link| {
+            let k = PublicId(k);
+            if k == self.public || self.blocked.contains(&k) {
+                return None;
+            }
+            fits(k, PeerKeys::new(&self.me, &k).ok()?, by_link)
+        };
+        let invited = self
+            .invite()
+            .and_then(|i| try_key(crypto::invite_mask(&i, id, &key), true));
+        invited.or_else(|| {
+            let sos = self.sos_accepts(now);
+            sos.then(|| try_key(key, false)).flatten()
+        })
     }
 
     /// Inhalt von `from` entschluesseln; steht sein Schluessel davor
     /// (Einfuehrung), ihn ueberspringen. Ein Unbekannter wird damit Kontakt.
-    fn open_from(
-        &mut self,
-        from: PublicId,
-        keys: &PeerKeys,
-        h: &Header,
-        sealed: &[u8],
-        now: u64,
-    ) -> Option<Vec<u8>> {
-        let ct = sealed.strip_prefix(&from.0[..]).unwrap_or(sealed);
+    fn open_from(&mut self, o: &Origin, h: &Header, sealed: &[u8], now: u64) -> Option<Vec<u8>> {
+        let from = o.from;
         let day = crypto::epoch_day(now);
         let (me, id) = (&self.public, h.msg_id);
-        let plain = crypto::open(&keys.shared, &from, me, day, id, &h.aad(), ct)?;
+        let open = |ct| crypto::open(&o.keys.shared, &from, me, day, id, &h.aad(), ct);
+        // steht der Schluessel davor (offen oder verdeckt), hinter ihm weiterlesen
+        let plain = open(sealed).or_else(|| open(sealed.get(32..)?))?;
         if !self.contacts.contains(&from) {
             self.add_contact(from);
-            self.events.push(Event::SosContact { key: from });
+            self.events.push(if o.by_link {
+                Event::LinkContact { key: from }
+            } else {
+                Event::SosContact { key: from }
+            });
         }
         Some(plain)
     }
@@ -1869,9 +1972,9 @@ impl Node {
             Kind::Data => {
                 if h.dst == self.node_id {
                     let sealed = body.get(crypto::LOCK_LEN..).unwrap_or(&[]);
-                    if let Some(o) = self.origin(&h, body, Some(sealed), now) {
+                    if let Some(o) = self.origin(&h, body, Some((h.msg_id, sealed)), now) {
                         // das Schloss passt: der Rahmen ist echt und unveraendert
-                        let Some(plain) = self.open_from(o.from, &o.keys, &h, sealed, now) else {
+                        let Some(plain) = self.open_from(&o, &h, sealed, now) else {
                             return Err(Error::Crypto);
                         };
                         let content = Content::decode(&plain)?;
@@ -2213,22 +2316,24 @@ impl Node {
     /// werden nicht quittiert: beim Absender steht nicht faelschlich "angekommen".
     fn on_fragment(&mut self, h: &Header, body: &[u8], link: LinkId, now: u64) -> Result<()> {
         let (fh, part) = FragHead::decode(body.get(crypto::LOCK_LEN..).unwrap_or(&[]))?;
-        let first = (fh.index == 0).then_some(part);
+        let first = (fh.index == 0).then_some((fh.group, part));
         let group = self.groups_in.get(&fh.group).and_then(|g| g.from);
         let origin = self.origin(h, body, first, now).or_else(|| {
             // Unbekannter, dessen Schluessel im ersten Stueck schon da war
-            let (from, keys) = group?;
+            let (from, keys, by_link) = group?;
             let (lock, rest) = body.split_at_checked(crypto::LOCK_LEN)?;
             let p = crypto::proofs(&keys.ack, h.msg_id, &h.aad(), rest);
             (p.lock == lock).then_some(Origin {
                 from,
                 keys,
                 read: p.read,
+                by_link,
             })
         });
         let Some(o) = origin else {
             // der Schluessel kommt vielleicht noch: aufheben, nicht quittieren
-            if self.sos_accepts(now) && !self.group_last.contains_key(&fh.group) {
+            let open = self.sos_accepts(now) || self.invite_gen > 0;
+            if open && !self.group_last.contains_key(&fh.group) {
                 let g = self.group_in(fh.group, h, now);
                 if g.from.is_none() && g.bytes() + body.len() <= MAX_GROUP_BYTES {
                     g.wait.push((h.msg_id, body.to_vec(), link));
@@ -2236,7 +2341,7 @@ impl Node {
             }
             return Ok(());
         };
-        if group.is_some_and(|(from, _)| from != o.from) {
+        if group.is_some_and(|(from, ..)| from != o.from) {
             return Err(Error::Invalid("fragment")); // gleiche Nummer, anderer Absender
         }
         self.accept(h.msg_id, o.read, link, now);
@@ -2244,7 +2349,7 @@ impl Node {
             return Ok(()); // schon fertig
         }
         let g = self.group_in(fh.group, h, now);
-        g.from = Some((o.from, o.keys));
+        g.from = Some((o.from, o.keys, o.by_link));
         let wait = std::mem::take(&mut g.wait);
         if g.bytes() + body.len() > MAX_GROUP_BYTES {
             self.groups_in.remove(&fh.group);
@@ -2263,7 +2368,7 @@ impl Node {
         self.groups_in.remove(&fh.group);
         // gleicher Kopf wie beim Verschluesseln (siehe send)
         let vh = Header::new(Kind::Data, prio, fh.group, self.node_id);
-        if let Some(plain) = self.open_from(o.from, &o.keys, &vh, &sealed, now) {
+        if let Some(plain) = self.open_from(&o, &vh, &sealed, now) {
             let content = Content::decode(&plain)?;
             self.intro_to.remove(&o.from);
             self.group_last.insert(fh.group, h.msg_id);
@@ -2560,6 +2665,9 @@ impl Node {
                 };
                 if self.delivered.insert(whole) {
                     self.events.push(Event::Delivered { msg_id: whole });
+                    // angekommen heisst: er hat mich ueber den Link angenommen
+                    self.intro_to
+                        .retain(|p, i| i.is_none() || p.node_id() != dst);
                 }
                 if st == AckState::Read && self.read.insert(whole) {
                     self.events.push(Event::Read { msg_id: whole });
@@ -2881,8 +2989,9 @@ fn coming_key(c: &Coming) -> Vec<u8> {
 
 /// 1: bis Punkt 2; 2: dazu eigener und fremde Notrufe, Einfuehrungen;
 /// 3: dazu der Zustand der Schicht darueber (Gruppen, [`Node::extra`]).
-/// 4: Funkformat 2 (Schloss je Nachricht, Nachweise, unterschriebene Stimmen).
-const STATE_VERSION: u8 = 4;
+/// 4: Funkformat 2 (Schloss je Nachricht, Nachweise, unterschriebene Stimmen);
+/// 5: dazu Kontakt-Links.
+const STATE_VERSION: u8 = 5;
 
 fn put_u64(v: &mut Vec<u8>, x: u64) {
     v.extend_from_slice(&x.to_be_bytes());
@@ -2956,11 +3065,26 @@ impl Node {
         crypto::seal_state(&self.me, nonce, plain)
     }
 
+    /// Zustand fuer die Sicherungsdatei: wie [`Node::save_state`], aber ohne die
+    /// fremden Nachrichten, die dieses Handy nur weitertraegt.
+    pub fn save_own_state(&mut self, now: u64) -> Vec<u8> {
+        let v = self.plain(now, true);
+        self.seal(&v)
+    }
+
     fn plain_state(&self, now: u64) -> Vec<u8> {
+        self.plain(now, false)
+    }
+
+    fn plain(&self, now: u64, own: bool) -> Vec<u8> {
         let mut v = vec![STATE_VERSION];
         put_u64(&mut v, now);
 
-        let store: Vec<_> = self.store.iter().filter(|(_, s)| s.expires > now).collect();
+        let store: Vec<_> = self
+            .store
+            .iter()
+            .filter(|(id, s)| s.expires > now && (!own || self.outbox.contains_key(*id)))
+            .collect();
         put_len(&mut v, store.len());
         for (id, s) in store {
             v.extend_from_slice(id);
@@ -3068,8 +3192,10 @@ impl Node {
             v.push(e.hops);
             put_u64(&mut v, e.at);
         }
-        put_len(&mut v, self.intro_to.len());
-        for p in &self.intro_to {
+        let (by_link, by_sos): (Vec<_>, Vec<_>) =
+            self.intro_to.iter().partition(|(_, i)| i.is_some());
+        put_len(&mut v, by_sos.len());
+        for (p, _) in by_sos {
             v.extend_from_slice(&p.0);
         }
         // ab Version 3
@@ -3079,6 +3205,13 @@ impl Node {
         for (id, proof) in &self.proofs {
             v.extend_from_slice(id);
             v.extend_from_slice(proof);
+        }
+        // ab Version 5
+        v.extend_from_slice(&self.invite_gen.to_be_bytes());
+        put_len(&mut v, by_link.len());
+        for (p, i) in by_link {
+            v.extend_from_slice(&p.0);
+            v.extend_from_slice(&i.unwrap_or_default());
         }
         v
     }
@@ -3163,6 +3296,7 @@ impl Node {
             }
         }
         self.intro_to.extend(s.intro_to);
+        self.invite_gen = self.invite_gen.max(s.invite_gen);
         if self.extra.is_empty() {
             self.extra = s.extra;
         }
@@ -3189,7 +3323,8 @@ struct SavedState {
     safes: Vec<(Safe, u64)>,
     my_sos: Option<MySos>,
     soses: Vec<SosSeen>,
-    intro_to: Vec<PublicId>,
+    intro_to: Vec<(PublicId, Option<Invite>)>,
+    invite_gen: u32,
     extra: Vec<u8>,
 }
 
@@ -3373,7 +3508,7 @@ impl SavedState {
             }
             let n = r.varint()?;
             for _ in 0..n {
-                intro_to.push(PublicId(r.array()?));
+                intro_to.push((PublicId(r.array()?), None));
             }
         }
         let extra = if ver >= 3 {
@@ -3396,6 +3531,13 @@ impl SavedState {
             outbox.clear();
             groups_out.clear();
         }
+        let mut invite_gen = 0;
+        if ver >= 5 {
+            invite_gen = u32::from_be_bytes(r.array()?);
+            for _ in 0..r.varint()? {
+                intro_to.push((PublicId(r.array()?), Some(r.array()?)));
+            }
+        }
         r.finish()?;
         Ok(Self {
             store,
@@ -3414,6 +3556,7 @@ impl SavedState {
             my_sos,
             soses,
             intro_to,
+            invite_gen,
             extra,
         })
     }

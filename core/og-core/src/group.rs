@@ -47,9 +47,11 @@ const STAND_EVERY_MS: u64 = 30 * 60_000;
 const STAND_DEBOUNCE_MS: u64 = 3_000;
 /// Neuer Nachbar / Internet da: hoechstens so oft einen Stand ausloesen.
 const NUDGE_GAP_MS: u64 = 60_000;
+const LEAVE_JUMP: u32 = 1_000_000;
 const SIG_LEN: usize = 64;
 const PLAIN_HEAD: usize = 32 + 4 + 4 + 1;
-const STATE_VERSION: u8 = 1;
+/// 2: dazu, was nach einem Umzug noch auf seine Nummer wartet.
+const STATE_VERSION: u8 = 2;
 
 pub type GroupId = [u8; 16];
 
@@ -161,6 +163,18 @@ pub struct Group {
     stand_sent: u64,
     nudged: u64,
     resend: BTreeMap<(PublicId, u32), u64>,
+    /// Nach dem Umzug auf ein neues Handy: Das alte kann nach der Sicherung noch
+    /// geschrieben haben, und eine zweimal vergebene Nummer verwerfen die anderen.
+    /// Darum wartet alles hier, bis ein Mitglied sagt, bis wohin es meine kennt.
+    hold: Option<Vec<Held>>,
+}
+
+/// Wartender Eintrag; seine vorlaeufige Nummer ist `next_seq` + Platz in der Liste.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Held {
+    kind: u8,
+    prio: Prio,
+    data: Vec<u8>,
 }
 
 impl Group {
@@ -376,6 +390,8 @@ pub enum GroupEvent {
     },
     /// Mitglieder, Admins oder Zustellstatus haben sich geaendert.
     Changed { group: GroupId },
+    /// Meine wartende Nachricht `old` hat jetzt die Nummer `new` (nach einem Umzug).
+    Renumbered { group: GroupId, old: u32, new: u32 },
     /// Ich wurde entfernt (die Gruppe ist hier weg).
     Removed { group: GroupId, by: PublicId },
 }
@@ -501,6 +517,7 @@ impl GroupBook {
             stand_sent: now,
             nudged: 0,
             resend: BTreeMap::new(),
+            hold: None,
         };
         self.groups.insert(id, g);
         self.events.push(GroupEvent::Changed { group: id });
@@ -580,6 +597,7 @@ impl GroupBook {
             stand_sent: 0,
             nudged: 0,
             resend: BTreeMap::new(),
+            hold: None,
         };
         self.groups.insert(inv.id, g);
         let mut data = vec![];
@@ -597,6 +615,12 @@ impl GroupBook {
 
     /// Austreten: "ausgetreten" an alle, dann ist die Gruppe hier weg.
     pub fn leave(&mut self, id: &GroupId, now: u64) -> Result<()> {
+        if let Some(g) = self.groups.get_mut(id).filter(|g| g.hold.is_some()) {
+            // nach einem Umzug nicht warten: eine Nummer, die das alte Handy
+            // sicher nie vergeben hat (danach schreibe ich hier nichts mehr)
+            g.hold = None;
+            g.next_seq = g.next_seq.saturating_add(LEAVE_JUMP);
+        }
         self.post(id, kind::LEAVE, &[], Prio::MESSAGE, now)?;
         self.groups.remove(id);
         Ok(())
@@ -722,6 +746,14 @@ impl GroupBook {
             return Err(Error::Invalid("kein mitglied"));
         }
         let seq = if k == kind::STAND { 0 } else { g.next_seq };
+        if let Some(h) = g.hold.as_mut().filter(|_| seq > 0) {
+            h.push(Held {
+                kind: k,
+                prio,
+                data: data.to_vec(),
+            });
+            return Ok(seq + h.len() as u32 - 1);
+        }
         let time_s = (now / 1000) as u32;
         let rec = seal_record(&self.me, g, &nonce, seq, time_s, k, data)?;
         if seq > 0 {
@@ -754,6 +786,10 @@ impl GroupBook {
         }
         for (k, n) in &g.read {
             have.entry(tag(k)).or_default().1 = *n;
+        }
+        if g.hold.is_some() {
+            // "sagt mir, wie weit ich war"
+            have.remove(&tag(&self.public));
         }
         let mut data = vec![have.len().min(255) as u8];
         for (t, (h, r)) in have.iter().take(255) {
@@ -993,11 +1029,32 @@ impl GroupBook {
         {
             return;
         }
+        // so viele Nachrichten von mir kennt er. Mehr, als ich weiss (Umzug mit
+        // einer aelteren Sicherung): dort weitermachen, sonst gingen neue verloren
+        let mine = st.have.get(&tag(&me)).copied().unwrap_or(0);
+        if mine >= g.next_seq {
+            let first = g.next_seq;
+            g.next_seq = mine.saturating_add(1);
+            g.have.insert(me, mine);
+            for i in 0..g.hold.as_ref().map_or(0, |h| h.len()) as u32 {
+                self.events.push(GroupEvent::Renumbered {
+                    group: *id,
+                    old: first + i,
+                    new: g.next_seq + i,
+                });
+            }
+        }
+        let held = g.hold.take().unwrap_or_default();
         // was dem anderen fehlt und ich habe: nach kurzer, zufaelliger Pause nachreichen
         let mut planned = 0;
         let mut behind = false;
         let senders: Vec<(PublicId, u32)> = g.have.iter().map(|(k, n)| (*k, *n)).collect();
         for (s, mine) in senders {
+            if s == rec.sender {
+                // er weiss weniger ueber sich als ich: umgezogen, mein Stand hilft ihm
+                behind |= mine > 0 && !st.have.contains_key(&tag(&s));
+                continue;
+            }
             let theirs = st.have.get(&tag(&s)).copied().unwrap_or(0);
             if theirs > mine {
                 behind = true;
@@ -1025,11 +1082,24 @@ impl GroupBook {
         if changed {
             self.events.push(GroupEvent::Changed { group: *id });
         }
+        for h in held {
+            let _ = self.post(id, h.kind, &h.data, h.prio, now);
+        }
     }
 
     // -------------------------------------------------------------- abbild
 
+    /// Abbild fuer die Sicherungsdatei: Dort, wo es geladen wird, fragt es erst
+    /// die anderen, bis zu welcher Nummer sie meine Nachrichten kennen.
+    pub fn encode_moved(&self) -> Vec<u8> {
+        self.write(true)
+    }
+
     pub fn encode(&self) -> Vec<u8> {
+        self.write(false)
+    }
+
+    fn write(&self, moved: bool) -> Vec<u8> {
         let mut v = vec![STATE_VERSION];
         put_varint(&mut v, self.groups.len() as u32);
         for g in self.groups.values() {
@@ -1078,6 +1148,21 @@ impl GroupBook {
             }
             put_counts(&mut v, &g.removed);
             v.extend_from_slice(&g.stand_sent.to_be_bytes());
+            let ask = moved && g.others(&self.public) > 0;
+            let none = vec![];
+            match g.hold.as_ref().or(ask.then_some(&none)) {
+                Some(h) => {
+                    v.push(1);
+                    put_varint(&mut v, h.len() as u32);
+                    for e in h {
+                        v.push(e.kind);
+                        v.push(e.prio.0);
+                        put_varint(&mut v, e.data.len() as u32);
+                        v.extend_from_slice(&e.data);
+                    }
+                }
+                None => v.push(0),
+            }
         }
         v
     }
@@ -1089,7 +1174,7 @@ impl GroupBook {
         }
         let mut r = Reader::new(b);
         let ver = r.u8()?;
-        if ver != STATE_VERSION {
+        if ver == 0 || ver > STATE_VERSION {
             return Err(Error::Unknown(ver));
         }
         let n = r.varint()?;
@@ -1150,6 +1235,18 @@ impl GroupBook {
             }
             let removed = get_counts(&mut r)?;
             let stand_sent = u64::from_be_bytes(r.array()?);
+            let hold = if ver >= 2 && r.u8()? == 1 {
+                let n = r.varint()?;
+                let one = |r: &mut Reader| {
+                    let (kind, prio) = (r.u8()?, Prio(r.u8()?));
+                    let len = r.varint()? as usize;
+                    let data = r.bytes(len)?.to_vec();
+                    Ok(Held { kind, prio, data })
+                };
+                Some((0..n).map(|_| one(&mut r)).collect::<Result<Vec<_>>>()?)
+            } else {
+                None
+            };
             let mut g = Group {
                 id,
                 name,
@@ -1167,6 +1264,7 @@ impl GroupBook {
                 stand_sent,
                 nudged: 0,
                 resend: BTreeMap::new(),
+                hold,
             };
             g.trim_history(now);
             groups.insert(id, g);
@@ -1444,6 +1542,99 @@ mod tests {
         n.add(&id, 0, 1, "ben");
         n.add(&id, 1, 2, "cara"); // jedes Mitglied darf einladen
         (n, id)
+    }
+
+    #[test]
+    fn moving_to_a_new_phone_with_an_old_backup_loses_nothing() {
+        let (mut n, id) = group3();
+        let say = |n: &mut Net, i: usize, t: &[u8]| {
+            let now = n.now;
+            let s = n.b[i].send(&id, t, Prio::MESSAGE, now).unwrap();
+            n.flush();
+            s
+        };
+        say(&mut n, 1, b"eins");
+        n.run(20_000);
+        // ben sichert, schreibt auf dem alten Handy weiter, dann geht es verloren
+        let file = n.b[1].encode_moved();
+        say(&mut n, 1, b"zwei");
+        let last = say(&mut n, 1, b"drei");
+        n.run(20_000);
+        n.online[1] = false;
+        n.b[1] = book(1);
+        n.b[1].decode(&file, n.now).unwrap();
+        // auf dem neuen schreibt er, bevor er jemanden trifft
+        let a = say(&mut n, 1, b"vier");
+        let b = say(&mut n, 1, b"fuenf");
+        assert_eq!((a, b), (last - 1, last), "vorlaeufig: schon vergeben");
+        // auch ein Neustart dazwischen vergisst nichts
+        let again = n.b[1].encode();
+        n.b[1] = book(1);
+        n.b[1].decode(&again, n.now).unwrap();
+        n.online[1] = true;
+        n.ev[1].clear();
+        let now = n.now;
+        n.b[1].nudge(now);
+        n.run(60_000);
+        let got = |n: &Net, i: usize| -> Vec<Vec<u8>> {
+            n.msgs(i).into_iter().map(|(_, _, d)| d).collect()
+        };
+        let want: [&[u8]; 5] = [b"eins", b"zwei", b"drei", b"vier", b"fuenf"];
+        assert_eq!(got(&n, 0), want);
+        assert_eq!(got(&n, 2), want);
+        let new: Vec<(u32, u32)> = n.ev[1]
+            .iter()
+            .filter_map(|e| match e {
+                GroupEvent::Renumbered { old, new, .. } => Some((*old, *new)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(new, [(a, last + 1), (b, last + 2)]);
+        n.run(20_000);
+        let r = n.b[1].receipts(&id, last + 2);
+        assert!(r.iter().all(|r| r.delivered), "{r:?}");
+        // danach laeuft alles normal
+        assert_eq!(say(&mut n, 1, b"sechs"), last + 3);
+        say(&mut n, 0, b"hallo ben");
+        assert_eq!(got(&n, 1), [b"hallo ben"]);
+        assert_eq!(got(&n, 2).len(), 7);
+    }
+
+    #[test]
+    fn moving_with_a_fresh_backup_and_leaving_right_away() {
+        let (mut n, id) = group3();
+        n.run(20_000);
+        let file = n.b[1].encode_moved();
+        n.b[1] = book(1);
+        n.b[1].decode(&file, n.now).unwrap();
+        let now = n.now;
+        n.b[1].send(&id, b"neu", Prio::MESSAGE, now).unwrap();
+        n.b[1].nudge(now);
+        n.run(60_000);
+        assert!(!n.ev[1]
+            .iter()
+            .any(|e| matches!(e, GroupEvent::Renumbered { .. })));
+        assert_eq!(n.msgs(0).last().unwrap().2, b"neu");
+        // cara zieht um und tritt sofort aus
+        let file = n.b[2].encode_moved();
+        n.b[2] = book(2);
+        n.b[2].decode(&file, n.now).unwrap();
+        let now = n.now;
+        n.b[2].leave(&id, now).unwrap();
+        n.flush();
+        assert_eq!(n.b[0].get(&id).unwrap().members.len(), 2);
+    }
+
+    #[test]
+    fn state_from_the_previous_version_still_loads() {
+        let (n, _) = group3();
+        // Version 1 endet je Gruppe vor dem letzten Byte (0 = nichts wartet)
+        let mut old = n.b[0].encode();
+        old[0] = 1;
+        assert_eq!(old.pop(), Some(0));
+        let mut b = book(0);
+        b.decode(&old, n.now).unwrap();
+        assert_eq!(b.encode(), n.b[0].encode());
     }
 
     #[test]

@@ -3,11 +3,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show ExternalLibrary;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show TextField;
 import 'package:offgrid/ascii/theme.dart' show OgClock;
+import 'package:offgrid/ascii/widgets.dart' show OgHoldButton;
 import 'package:offgrid/backend/background.dart';
 import 'package:offgrid/backend/backend.dart';
 import 'package:offgrid/backend/device.dart';
@@ -20,10 +23,23 @@ import 'package:offgrid/net/no_radio.dart';
 import 'package:offgrid/screens/boot.dart';
 import 'package:offgrid/screens/calc.dart';
 import 'package:offgrid/src/rust/api/radio.dart' as rs;
+import 'package:offgrid/src/rust/api/transfer.dart' show BackupError;
 import 'package:offgrid/src/rust/frb_generated.dart';
 
+import 'app_test.dart' show hold, loadFonts, seen, tapSeen;
 import 'fake_backend.dart';
 import 'finders.dart';
+
+/// Kontakt-Link eines anderen Handys.
+Future<String> _card() async {
+  final s = Session(kv: MemStore(), secret: MemSecret(), ble: null, device: FakeDevice());
+  await s.init();
+  final c = s.store.backend.myCard();
+  s.store.dispose();
+  await s.store.backend.dispose();
+  s.dispose();
+  return c;
+}
 
 /// Funk, der sich nicht anhalten laesst.
 class HangingBle extends NoRadio {
@@ -350,6 +366,132 @@ void main() {
     await ses.store.backend.dispose();
     ses.store.dispose();
     ses.dispose();
+  }, skip: !_have);
+
+  test('umzug: sicherung vom alten handy, neues handy ist danach dasselbe', () async {
+    final kv = MemStore(), secret = MemSecret();
+    final old = Session(kv: kv, secret: secret, ble: null, device: FakeDevice());
+    await old.init();
+    await old.finishSetup('anna');
+    final me = old.store.backend.contacts.first;
+    // ein kontakt ueber den link, eine nachricht, eine gruppe, einstellungen
+    final other = Session(kv: MemStore(), secret: MemSecret(), ble: null, device: FakeDevice());
+    await other.init();
+    final i = old.store.linkContact(old.store.backend.readCard(other.store.backend.myCard())!);
+    old.store.send(i, 'bis samstag am see');
+    final g = old.store.createGroup('zelt', [i])!;
+    old.store.send(g, 'wer kocht?');
+    old.store
+      ..setMuted(i, true)
+      ..setVerified(old.store.backend.contacts[i].key);
+    await old.setCased(true);
+    addTearDown(() => setNormalCase(false));
+    final card = old.store.backend.myCard();
+    final file = await old.makeBackup('ein langes wort');
+    expect(utf8.decode(file, allowMalformed: true), isNot(contains('samstag')));
+
+    // neues handy: schon benutzt, das verschwindet
+    final kv2 = MemStore(), secret2 = MemSecret();
+    final neu = Session(kv: kv2, secret: secret2, ble: null, device: FakeDevice());
+    await neu.init();
+    await neu.finishSetup('test');
+    await expectLater(Session.readBackup('falsch geraten', file), throwsA(BackupError.wrongPassword));
+    await expectLater(Session.readBackup('ein langes wort', Uint8List(80)), throwsA(BackupError.notABackup));
+    final b = await Session.readBackup('ein langes wort', file);
+    expect((b.name, b.contacts, b.chats), ('anna', 1, 2));
+    await neu.restore(b);
+    expect((neu.restored, neu.wiped, neu.ready, neu.busy), (true, false, true, false));
+    final nb = neu.store.backend;
+    expect((nb.contacts.first.key, nb.contacts.first.handle), (me.key, me.handle));
+    expect(secret2.v, secret.v);
+    expect([for (final m in neu.store.of(1)) m.text], [for (final m in old.store.of(i)) m.text]);
+    expect(neu.store.of(1).first.text, 'bis samstag am see');
+    expect(neu.store.muted(1), isTrue);
+    expect(neu.store.verified, {nb.contacts[1].key});
+    expect(neu.store.groupName(neu.store.groupChats.single), 'zelt');
+    expect(neu.store.of(neu.store.groupChats.single).single.text, 'wer kocht?');
+    expect(neu.cased, isTrue);
+    expect(nb.myCard(), card, reason: 'der verschickte link gilt weiter');
+    expect(await neu.setupDone, isTrue);
+    expect(kv2.data['wiping'], isNull);
+    expect(kv2.data.values.any((v) => v.contains('samstag')), isFalse, reason: 'wieder verschluesselt');
+    // auch nach einem neustart
+    await neu.store.backend.persist();
+    await nb.dispose();
+    final again = Session(kv: kv2, secret: secret2, ble: null, device: FakeDevice());
+    await again.init();
+    expect(again.store.of(1).first.text, 'bis samstag am see');
+    neu.store.dispose();
+    neu.dispose();
+    for (final s in [old, other, again]) {
+      await s.store.backend.dispose();
+      s.store.dispose();
+      s.dispose();
+    }
+  }, skip: !_have);
+
+  testWidgets('einrichtung mit sicherung: datei, falsches passwort, richtiges, fertig', (t) async {
+    await loadFonts();
+    await phone(t);
+    late Uint8List file;
+    final d = FakeDevice(), kv = MemStore();
+    final neu = Session(kv: kv, secret: MemSecret(), ble: null, device: d);
+    // die sitzung laeuft in der testuhr weiter: ohne eigenen takt
+    addTearDown(() => setNormalCase(false));
+    await t.runAsync(() async {
+      final old = Session(kv: MemStore(), secret: MemSecret(), ble: null, device: FakeDevice());
+      await old.init();
+      await old.finishSetup('anna');
+      old.store.linkContact(old.store.backend.readCard((await _card()))!);
+      file = await old.makeBackup('ein langes wort');
+      old.store.dispose();
+      await old.store.backend.dispose();
+      old.dispose();
+      await neu.init();
+    });
+    setLang(Lang.de);
+    addTearDown(() => setLang(Lang.de));
+    await t.pumpWidget(OffGridApp(session: neu, stage: Stage.setup, load: () async {}));
+    await t.pump();
+    // das passwort zu pruefen dauert mit absicht (hier ohne optimierung sekunden)
+    Future<void> until(Finder f) async {
+      for (var i = 0; i < 400 && f.evaluate().isEmpty; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await t.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await tapSeen(t, findText(tr.setupRestore));
+    await t.pump();
+    d.file = file;
+    await tapSeen(t, findText(tr.restorePick));
+    final pass = find.byWidgetPredicate((w) => w is TextField && w.obscureText);
+    await until(pass);
+    await t.enterText(pass, 'falsches wort');
+    await tapSeen(t, findText(tr.restoreOpen));
+    await until(findText(tr.restoreErrors[2]));
+    expect(findText(tr.restoreErrors[2]), findsOneWidget);
+    await t.enterText(pass, 'ein langes wort');
+    await tapSeen(t, findText(tr.restoreOpen));
+    final go = find.byWidgetPredicate((w) => w is OgHoldButton && w.label == tr.restoreBtn);
+    await until(go);
+    await seen(t, go);
+    expect(findTextContaining('anna vom'), findsOneWidget);
+    await t.pump();
+    expect(findText(tr.restoreWarn), findsNothing, reason: 'hier ist noch nichts, was verschwinden koennte');
+    await hold(t, go);
+    await until(findText('[1:chats]'));
+    await until(findText(tr.restoreDone));
+    expect(neu.store.backend.contacts.first.name, 'anna');
+    expect(neu.store.backend.contacts.length, 2);
+    expect(findText('[1:chats]'), findsOneWidget, reason: 'einrichtung ist fertig');
+    expect(findText(tr.restoreDone), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    neu.store.dispose();
+    OgClock.instance.stop();
+    await t.runAsync(neu.store.backend.dispose);
+    neu.dispose();
+    await t.pump(const Duration(seconds: 5));
   }, skip: !_have);
 
   test('als taschenrechner getarnt: keine mitteilungen', () async {

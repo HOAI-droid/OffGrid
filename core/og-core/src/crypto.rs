@@ -103,6 +103,36 @@ pub fn reply_tag(me: &Identity, target: &[u8]) -> [u8; 8] {
     first8(blake(&[b"og/2/net-reply", &me.secret_bytes(), target]))
 }
 
+// ------------------------------------------------------ kontakt-karte
+
+/// Pruefsumme einer Kontakt-Karte gegen Tippfehler und abgeschnittene Links.
+pub fn card_sum(body: &[u8]) -> [u8; 4] {
+    blake(&[b"og/3/card", body])[..4]
+        .try_into()
+        .expect("4 von 32")
+}
+
+/// Einladung in meinem Kontakt-Link. `gen` zaehlt hoch, wenn ich ihn erneuere;
+/// die alten Links gelten dann nicht mehr.
+pub fn invite(me: &Identity, gen: u32) -> [u8; 16] {
+    blake(&[b"og/3/invite", &me.secret_bytes(), &gen.to_be_bytes()])[..16]
+        .try_into()
+        .expect("16 von 32")
+}
+
+/// Verdeckt den Schluessel, mit dem sich jemand per Einladung vorstellt: nur der
+/// Aussteller des Links sieht, wer ihm da schreibt. Hebt sich beim zweiten Mal auf.
+pub fn invite_mask(invite: &[u8; 16], msg_id: [u8; 4], key: &[u8; 32]) -> [u8; 32] {
+    let mut m = blake(&[b"og/3/invite-key", invite, &msg_id]);
+    m.iter_mut().zip(key).for_each(|(a, b)| *a ^= b);
+    m
+}
+
+/// Internet-Marke, unter der sich jemand mit meiner Einladung vorstellt.
+pub fn invite_tag(invite: &[u8; 16], day: u32) -> [u8; 8] {
+    first8(blake(&[b"og/3/net-invite", invite, &day.to_be_bytes()]))
+}
+
 // ------------------------------------------------------ nachrichten
 
 /// Gemeinsamer Schluessel mit einem Kontakt (vor Tagesableitung).

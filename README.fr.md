@@ -207,6 +207,11 @@ Vrais écrans de l'app (générés automatiquement par les tests ; l'app était 
   avec un bouton pour y remédier. Un SOS sans connexion indique « en attente de connexion » et part dès
   qu'un appareil est à portée
 - ✅ Clés dans le trousseau (Keychain/Keystore), contacts et discussions enregistrés chiffrés ; on peut supprimer et bloquer des contacts
+- ✅ **Contact par lien ou code QR :** pas besoin de se rencontrer. Envoie ton lien par une autre app ou fais scanner le code,
+  puis écrivez-vous. Un nouveau lien annule les anciens
+- ✅ **Dans le chat :** répondre avec citation, copier, supprimer, chercher dans tous les chats, couper le son,
+  messages qui s'effacent tout seuls (1 heure, 1 jour, 1 semaine)
+- ✅ **Changer de téléphone :** fichier de sauvegarde chiffré par mot de passe (nom, contacts, groupes, chats)
 
 ## Feuille de route
 

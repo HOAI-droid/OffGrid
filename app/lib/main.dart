@@ -36,11 +36,32 @@ void main() {
       netLinks: _netLinks,
       device: PluginDevice(),
       background: PluginBackground());
+  // Kontakt-Links aus anderen Apps: vor der Oberflaeche anmelden, sonst haelt
+  // sie die Adresse fuer eine ihrer Seiten
+  WidgetsBinding.instance.addObserver(LinkObserver(session.openUri));
+  if (Uri.tryParse(PlatformDispatcher.instance.defaultRouteName) case final u?) session.openUri(u);
+  if (kIsWeb && Uri.base.fragment.startsWith('k=')) {
+    session.openUri(Uri.parse('${Session.linkScheme}://k/${Uri.base.fragment.substring(2)}'));
+  }
   // sofort zeichnen, dahinter laden: sonst bleibt der Bildschirm so lange leer
   runApp(OffGridApp(session: session, load: () async {
     if (!RustLib.instance.initialized) await RustLib.init();
     await session.init();
   }));
+}
+
+/// Adressen, mit denen eine andere App OffGrid oeffnet (`offgrid://k/...`).
+class LinkObserver with WidgetsBindingObserver {
+  LinkObserver(this.onUri);
+  final void Function(Uri u) onUri;
+
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation routeInformation) async {
+    final u = routeInformation.uri;
+    if (u.scheme != Session.linkScheme) return false;
+    onUri(u);
+    return true;
+  }
 }
 
 /// WLAN/Kabel, Mobilfunk oder nichts (fuer "Fotos nur im WLAN").
@@ -151,6 +172,8 @@ class _OffGridAppState extends State<OffGridApp> {
 
   /// Nach dem Schnell-Loeschen: zurueck zur Einrichtung.
   void _onSession() {
+    // Sicherung eingespielt: die Einrichtung ist damit erledigt
+    if (widget.session.restored && stage != Stage.app) setState(() => stage = Stage.app);
     if (!widget.session.wiped) return;
     widget.session.wiped = false;
     setState(() {
@@ -225,6 +248,7 @@ class _OffGridAppState extends State<OffGridApp> {
                   onLang: s.setLanguage,
                   maps: s.maps,
                   device: s.device,
+                  session: widget.load == null ? null : s,
                   bleOk: s.store.backend.radioIssue == null,
                   logo: s.store.backend.contacts.first.logoStyle,
                   onLogo: (k) {

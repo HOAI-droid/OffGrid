@@ -18,9 +18,10 @@ import 'maps.dart';
 import 'mesh.dart';
 import 'pages.dart';
 import 'sos.dart';
+import 'transfer.dart';
 
 /// Unterseiten mit eigener Kopfzeile; die Navigation unten bleibt.
-enum SubPage { power, audio, lora, share, contact, maps }
+enum SubPage { power, audio, lora, share, contact, maps, link, backup, find }
 
 /// Haupt-Rahmen: Statuszeile, Inhalt, Navigationsleiste – immer sichtbar,
 /// auch im geoeffneten Chat und auf Unterseiten.
@@ -29,7 +30,11 @@ class Shell extends StatefulWidget {
   final Session session;
 
   /// Unterseite oeffnen bzw. (null) zurueck.
-  static void open(BuildContext context, SubPage? p) => context.findAncestorStateOfType<_ShellState>()?.openSub(p);
+  static void open(BuildContext context, SubPage? p) =>
+      (context is StatefulElement && context.state is _ShellState
+              ? context.state as _ShellState
+              : context.findAncestorStateOfType<_ShellState>())
+          ?.openSub(p);
 
   @override
   State<Shell> createState() => _ShellState();
@@ -84,8 +89,39 @@ class _ShellState extends State<Shell> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    if (!widget.session.restored) return;
+    widget.session.restored = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _say(tr.restoreDone));
+  }
+
+  void _say(String t) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        backgroundColor: Og.bg,
+        content: Text(t, style: ogStyle(13, OgScope.of(context).accent)),
+      ),
+    );
+  }
+
+  /// Ein Kontakt-Link aus einer anderen App; im Taschenrechner-Modus erst nach dem Code.
+  void _takeLink(Session ses) {
+    final l = ses.pendingLink;
+    if (l == null || ses.calc) return;
+    ses.pendingLink = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final e = await addByLink(context, ses, l);
+      if (e != null) _say(e);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final ses = widget.session, s = ses.store;
+    _takeLink(ses);
     return ListenableBuilder(
       listenable: s,
       builder: (context, _) {
@@ -102,6 +138,9 @@ class _ShellState extends State<Shell> {
           SubPage.audio => AudioPage(session: ses),
           SubPage.lora => LoraPage(session: ses),
           SubPage.share => SharePage(session: ses),
+          SubPage.link => LinkPage(session: ses),
+          SubPage.backup => BackupPage(session: ses),
+          SubPage.find => FindPage(store: s),
           SubPage.maps => MapsScreen(
             maps: ses.maps,
             device: ses.device,
@@ -113,6 +152,8 @@ class _ShellState extends State<Shell> {
             0 when s.open != null => ChatScreen(store: s, peer: s.open!, device: ses.device, onBack: () => s.openChat(null)),
             0 => ChatsScreen(
               store: s,
+              onLink: () => openSub(SubPage.link),
+              onFind: () => openSub(SubPage.find),
               onFindPeople: () => go(2),
               onNotfall: (page) {
                 s.notfallPage = page;

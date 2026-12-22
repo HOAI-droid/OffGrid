@@ -8,6 +8,7 @@ import '../ascii/widgets.dart';
 import '../backend/backend.dart';
 import '../l10n/strings.dart';
 import 'attach_ui.dart';
+import 'transfer.dart' show ChatSettings;
 
 /// Neue Gruppe: Name und wen einladen. Liefert den Gruppen-Chat oder null.
 Future<int?> createGroupDialog(BuildContext context, ChatStore store) {
@@ -101,6 +102,8 @@ Future<void> groupInfoDialog(BuildContext context, ChatStore store, int peer) {
             ),
           const SizedBox(height: 8),
           Text(tr.groupCatchUp, style: ogStyle(10, Og.mid, height: 1.35)),
+          const SizedBox(height: 10),
+          ChatSettings(store: store, peer: peer, onChanged: () => set(() {})),
           const SizedBox(height: 10),
           OgButton(tr.groupInviteBtn, onTap: g.full ? null : () => _inviteDialog(context, store, peer).then((_) => set(() {}))),
           if (g.full) Text(tr.groupFull, style: ogStyle(10, Og.amber)),
@@ -210,7 +213,7 @@ Future<void> _inviteDialog(BuildContext context, ChatStore store, int peer) {
 }
 
 /// Wer hat meine Gruppen-Nachricht: angekommen / gelesen / noch nicht.
-Future<void> groupReceiptDialog(BuildContext context, ChatStore store, int peer, Msg m) {
+Future<void> groupReceiptDialog(BuildContext context, ChatStore store, int peer, Msg m, {Widget? below}) {
   final a = OgScope.of(context).accent;
   final r = store.groupReceipts(peer, m);
   final d = r.where((x) => x.delivered).length, rd = r.where((x) => x.read).length;
@@ -238,6 +241,7 @@ Future<void> groupReceiptDialog(BuildContext context, ChatStore store, int peer,
                   style: ogStyle(11, x.read ? a : x.delivered ? Og.text : Og.faint)),
             ]),
           ),
+        ?below,
       ],
     ),
     actions: (context) => [OgButton(tr.close, onTap: () => Navigator.of(context).pop())],

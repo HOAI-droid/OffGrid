@@ -9,12 +9,14 @@ import 'dart:ui' as ui;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:battery_plus/battery_plus.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:sensors_plus/sensors_plus.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'direction.dart';
 
@@ -43,8 +45,20 @@ abstract class Device {
   /// Aktuelle Position, `null` ohne Erlaubnis oder ohne Fix.
   Future<Fix?> locate();
 
-  /// Foto aus Kamera oder Galerie, verkleinert, als RGBA.
-  Future<Rgba?> pickPhoto({required bool camera});
+  /// Foto aus Kamera oder Galerie, verkleinert auf [size], als RGBA.
+  Future<Rgba?> pickPhoto({required bool camera, int size = 640});
+
+  /// Text an eine andere App geben (Teilen-Menue des Handys).
+  Future<void> shareText(String text);
+
+  /// Datei an eine andere App geben.
+  Future<void> shareFile(String name, Uint8List bytes);
+
+  /// Datei dort speichern, wo man will; false: abgebrochen.
+  Future<bool> saveFile(String name, Uint8List bytes);
+
+  /// Datei auswaehlen und lesen; null: abgebrochen.
+  Future<Uint8List?> pickFile();
 
   /// Aufnahme starten (16 bit mono, [sampleRate]). false ohne Mikrofon-Erlaubnis.
   Future<bool> startRecording();
@@ -114,11 +128,33 @@ class PluginDevice extends Device {
   }
 
   @override
-  Future<Rgba?> pickPhoto({required bool camera}) async {
+  Future<Rgba?> pickPhoto({required bool camera, int size = 640}) async {
     final f = await ImagePicker()
-        .pickImage(source: camera ? ImageSource.camera : ImageSource.gallery, maxWidth: 640, maxHeight: 640);
+        .pickImage(source: camera ? ImageSource.camera : ImageSource.gallery, maxWidth: size * 1.0, maxHeight: size * 1.0);
     if (f == null) return null;
-    return decodeRgba(await f.readAsBytes());
+    return decodeRgba(await f.readAsBytes(), size);
+  }
+
+  @override
+  Future<void> shareText(String text) => SharePlus.instance.share(ShareParams(text: text, mailToFallbackEnabled: false));
+
+  @override
+  Future<void> shareFile(String name, Uint8List bytes) => SharePlus.instance.share(ShareParams(
+      files: [XFile.fromData(bytes, name: name, mimeType: 'application/octet-stream')], fileNameOverrides: [name]));
+
+  @override
+  Future<bool> saveFile(String name, Uint8List bytes) async =>
+      // Browser: laedt herunter und meldet nichts zurueck
+      await FilePicker.saveFile(fileName: name, bytes: bytes) != null || kIsWeb;
+
+  @override
+  Future<Uint8List?> pickFile() async {
+    final f = await FilePicker.pickFile();
+    if (f == null) return null;
+    final b = await f.readAsBytes();
+    // Android und iOS legen beim Auswaehlen eine Kopie an
+    if (!kIsWeb) unawaited(FilePicker.clearTemporaryFiles().catchError((Object _) {}));
+    return b;
   }
 
   @override
@@ -206,8 +242,8 @@ class PluginDevice extends Device {
 }
 
 /// Bilddatei (JPEG/PNG/HEIC je nach Plattform) → RGBA.
-Future<Rgba> decodeRgba(Uint8List bytes) async {
-  final codec = await ui.instantiateImageCodec(bytes, targetWidth: 640);
+Future<Rgba> decodeRgba(Uint8List bytes, [int size = 640]) async {
+  final codec = await ui.instantiateImageCodec(bytes, targetWidth: size);
   final img = (await codec.getNextFrame()).image;
   final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
   final r = Rgba(data!.buffer.asUint8List(), img.width, img.height);
@@ -239,7 +275,30 @@ class FakeDevice extends Device {
   Future<Fix?> locate() async => fix;
 
   @override
-  Future<Rgba?> pickPhoto({required bool camera}) async => photo ?? testPhoto();
+  Future<Rgba?> pickPhoto({required bool camera, int size = 640}) async => photo ?? testPhoto();
+
+  /// Was geteilt und gespeichert wurde, und die Datei, die [pickFile] liefert.
+  final shared = <String>[];
+  final files = <String, Uint8List>{};
+  Uint8List? file;
+
+  @override
+  Future<void> shareText(String text) async => shared.add(text);
+
+  @override
+  Future<void> shareFile(String name, Uint8List bytes) async {
+    shared.add(name);
+    files[name] = bytes;
+  }
+
+  @override
+  Future<bool> saveFile(String name, Uint8List bytes) async {
+    files[name] = bytes;
+    return true;
+  }
+
+  @override
+  Future<Uint8List?> pickFile() async => file;
 
   @override
   Future<bool> startRecording() async => recording = true;

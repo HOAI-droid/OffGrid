@@ -19,9 +19,12 @@ String receiptMark(Receipt r) => switch (r) {
     };
 
 class ChatsScreen extends StatelessWidget {
-  const ChatsScreen({super.key, required this.store, this.onFindPeople, this.onNotfall});
+  const ChatsScreen({super.key, required this.store, this.onFindPeople, this.onNotfall, this.onLink, this.onFind});
   final ChatStore store;
   final VoidCallback? onFindPeople;
+
+  /// Kontakt-Link; Suche in den Chats.
+  final VoidCallback? onLink, onFind;
 
   /// Notfall-Seite oeffnen (aus der Lage).
   final ValueChanged<int>? onNotfall;
@@ -31,6 +34,7 @@ class ChatsScreen extends StatelessWidget {
     final a = OgScope.of(context).accent;
     final peers = store.backend.contacts.skip(1).toList();
     // Gruppen zuerst, dann Kontakte (wie bisher)
+    final waiting = store.backend.linkWaiting;
     final chats = [...store.groupChats, for (final p in peers) p.index];
     return Column(
       children: [
@@ -39,22 +43,13 @@ class ChatsScreen extends StatelessWidget {
           sub: Text(tr.contacts(peers.length)),
           action: peers.isEmpty
               ? null
-              : Semantics(
-                  button: true,
-                  label: tr.newGroup,
-                  child: InkWell(
-                    onTap: () async {
-                      final p = await createGroupDialog(context, store);
-                      if (p != null) store.openChat(p);
-                    },
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Text('[+${tr.groupTag}]', style: ogMeta(a)),
-                    ),
-                  ),
-                ),
+              : Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (onFind != null) _HeadBtn('[${tr.findTag}]', tr.searchChats, onFind!),
+                  _HeadBtn('[+${tr.groupTag}]', tr.newGroup, () async {
+                    final p = await createGroupDialog(context, store);
+                    if (p != null) store.openChat(p);
+                  }),
+                ]),
         ),
         // nur wenn etwas los ist; im Alltag bleibt die Chatliste wie sie ist
         if (store.crisis) LagePanel(store: store, onNotfall: onNotfall ?? (_) {}),
@@ -76,6 +71,7 @@ class ChatsScreen extends StatelessWidget {
                       textAlign: TextAlign.center, style: ogStyle(13, Og.mid)),
                   const SizedBox(height: 16),
                   if (onFindPeople != null) OgButton(tr.whoNearby, onTap: onFindPeople),
+                  if (onLink != null) OgButton('[ ${tr.pageLink} ]', onTap: onLink),
                 ],
               ),
             ),
@@ -83,14 +79,21 @@ class ChatsScreen extends StatelessWidget {
         else
         Expanded(
           child: ListView.separated(
-            itemCount: chats.length,
+            itemCount: chats.length + (onLink == null ? 0 : 1),
             padding: const EdgeInsets.only(top: 8),
             separatorBuilder: (_, _) => const Divider(height: 1, color: Og.line),
             itemBuilder: (context, i) {
+              if (i == chats.length) {
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(OgSp.lg, 6, OgSp.lg, 6),
+                  child: OgLink(tr.linkAdd, onTap: onLink!),
+                );
+              }
               if (ChatStore.isGroup(chats[i])) return _GroupRow(store: store, peer: chats[i]);
               final p = store.backend.contacts[chats[i]];
               final last = store.last(p.index);
               final un = store.unread(p.index);
+              final waits = !p.blocked && waiting.contains(p.key);
               final typing = store.typing.contains(p.index);
               final preview = typing
                   ? tr.typing
@@ -114,7 +117,9 @@ class ChatsScreen extends StatelessWidget {
                             children: [
                               Row(children: [
                                 Flexible(child: Text(p.handle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ogStyle(13, Og.text))),
-                                Text(' · ${p.blocked ? tr.blocked : tr.hops(p.hops)}', style: ogMeta(p.blocked ? Og.red : Og.mid)),
+                                Text(' · ${p.blocked ? tr.blocked : waits ? tr.linkWaits : tr.hops(p.hops)}',
+                                    style: ogMeta(p.blocked ? Og.red : waits ? Og.amber : Og.mid)),
+                                if (store.muted(p.index)) Text(' · ${tr.muted}', style: ogMeta(Og.mid)),
                               ]),
                               const SizedBox(height: 3),
                               Text(preview,
@@ -141,6 +146,28 @@ class ChatsScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+/// `[+gruppe]` rechts in der Kopfzeile.
+class _HeadBtn extends StatelessWidget {
+  const _HeadBtn(this.text, this.label, this.onTap);
+  final String text, label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.only(right: 8),
+            child: Text(text, style: ogMeta(OgScope.of(context).accent)),
+          ),
+        ),
+      );
 }
 
 /// Gruppe in der Chatliste: Name, Mitglieder, letzte Nachricht mit Absender.
@@ -193,7 +220,7 @@ class _GroupRow extends StatelessWidget {
                           child: Text(name,
                               maxLines: 1, overflow: TextOverflow.ellipsis, style: ogStyle(13, Og.text))),
                       const SizedBox(width: 8),
-                      Text(g == null ? '[${tr.groupTag}]' : '[${tr.groupTag}] ${tr.members(g.members.length)}',
+                      Text('${g == null ? '[${tr.groupTag}]' : '[${tr.groupTag}] ${tr.members(g.members.length)}'}${store.muted(peer) ? ' · ${tr.muted}' : ''}',
                           style: ogMeta(Og.mid)),
                     ]),
                     const SizedBox(height: 3),

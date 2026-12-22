@@ -7,9 +7,9 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `clamp_i16`, `from_content`, `from_safe`, `from_seek`, `from_sos`, `to_8k`, `to_content`, `voice_mode`
+// These functions are ignored because they are not marked as `pub`: `author`, `bare_content`, `clamp_i16`, `from_content`, `from_safe`, `from_seek`, `from_sos`, `to_8k`, `to_content`, `voice_mode`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `VoiceMode`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `eq`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `eq`, `fmt`, `fmt`
 
 /// Kurzer Text fuer Chatliste und Benachrichtigung.
 String payloadSummary({required Payload p}) =>
@@ -87,6 +87,15 @@ class Payload {
   final Int32List nums;
   final String key;
 
+  /// Antwort auf: 1:1 die Nachrichten-ID, in der Gruppe die laufende Nummer
+  final int? reply;
+
+  /// Gruppe: Verfasser der beantworteten Nachricht (8 Hex-Zeichen), sonst leer
+  final String replyKey;
+
+  /// loescht sich nach so vielen Minuten (None: bleibt)
+  final int? ttl;
+
   const Payload({
     required this.kind,
     required this.text,
@@ -112,6 +121,9 @@ class Payload {
     required this.data,
     required this.nums,
     required this.key,
+    this.reply,
+    required this.replyKey,
+    this.ttl,
   });
 
   /// Bytes des Inhalts (ohne die 28 B Verwaltung).
@@ -210,7 +222,10 @@ class Payload {
       mode.hashCode ^
       data.hashCode ^
       nums.hashCode ^
-      key.hashCode;
+      key.hashCode ^
+      reply.hashCode ^
+      replyKey.hashCode ^
+      ttl.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -240,7 +255,10 @@ class Payload {
           mode == other.mode &&
           data == other.data &&
           nums == other.nums &&
-          key == other.key;
+          key == other.key &&
+          reply == other.reply &&
+          replyKey == other.replyKey &&
+          ttl == other.ttl;
 }
 
 enum PayloadKind {
@@ -291,4 +309,11 @@ enum PayloadKind {
   /// Einladung in eine Gruppe: `text` = Gruppenname, `num` = Mitglieder,
   /// `key` = Gruppen-ID (Hex), `data` = Einladung (fuer [crate::api::radio::Radio::group_join])
   invite,
+
+  /// Selbstloeschen fuer den ganzen Chat umgestellt: `ttl` = Minuten, 0 = aus
+  timer,
+
+  /// Vorstellung ueber einen Kontakt-Link: `text` = Name, `choice` = Logo-Stil,
+  /// `num` = Logo-Variante
+  hello,
 }

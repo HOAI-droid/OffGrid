@@ -14,6 +14,7 @@ import 'package:offgrid/backend/live_backend.dart';
 import 'package:offgrid/backend/storage.dart';
 import 'package:offgrid/net/relays.dart';
 import 'package:offgrid/src/rust/frb_generated.dart';
+import 'package:qr/qr.dart';
 
 const _lib = 'rust/target/debug/libog_bridge.so';
 
@@ -288,6 +289,78 @@ void main() {
       await anna.dispose();
       await ben.dispose();
       air = null;
+    });
+
+    test('kontakt-link: nie getroffen, nur der link; antwort, selbst loeschen, neuer link', () async {
+      final relay = FakeRelay();
+      air = null;
+      final anna = await phone(relay, 'anna'), ben = await phone(relay, 'ben'), eve = await phone(relay, 'eve');
+      anna.setProfile('anna', 4, 77);
+      await run([anna, ben, eve], 1000);
+      final link = 'schau: https://hoai-droid.github.io/OffGrid/k/#${anna.myCard()} bis dann';
+      final c = ben.readCard(link)!;
+      expect((c.name, c.key, c.fingerprint, c.logoStyle, c.logoVariant), ('anna', anna.contacts.first.key, anna.contacts.first.fingerprint, 4, 77));
+      expect(ben.readCard('offgrid://k/${anna.myCard()}')!.key, c.key);
+      expect(ben.readCard(link.replaceFirst('#', '#x')), isNull, reason: 'verstuemmelt');
+      expect(anna.linkContact(anna.readCard(link)!), -1, reason: 'eigener link');
+
+      expect(ben.linkContact(c), 1);
+      expect(ben.linkWaiting, {c.key});
+      final sent = ben.sendText(1, 'hallo anna');
+      var ev = await run([anna, ben, eve], 3000);
+      expect(anna.contacts[1].handle, ben.contacts.first.handle, reason: 'name aus der vorstellung');
+      expect(anna.contacts[1].viaLink, isTrue);
+      expect(ev[0].where((e) => e.kind == EvKind.linked).single.peer, 1);
+      expect(ev[0].where((e) => e.kind == EvKind.message).map((e) => e.text), ['hallo anna'], reason: 'die vorstellung ist keine nachricht');
+      expect(ev[1].any((e) => e.kind == EvKind.delivered && e.msgId == sent.msgId), isTrue);
+      expect(ben.linkWaiting, isEmpty);
+      anna.keepContact(1);
+      expect(anna.contacts[1].viaLink, isFalse);
+
+      // antwort und selbst loeschen kommen so an, wie sie gesendet wurden
+      anna.sendText(1, 'hallo ben', wrap: Extra(reply: sent.msgId, ttl: 60));
+      anna.sendSticker(1, 7, wrap: Extra(reply: sent.msgId));
+      anna.sendTimer(1, 1440);
+      ev = await run([anna, ben, eve], 3000);
+      final got = ev[1].where((e) => e.kind == EvKind.message).toList();
+      expect(got.map((e) => (e.text, e.wrap.reply, e.wrap.ttl, e.timer)), [
+        ('hallo ben', sent.msgId, 60, null),
+        ('[sticker:7]', sent.msgId, null, null),
+        ('[loescht sich nach 1440 min]', null, null, 1440),
+      ]);
+
+      // neuer link: der alte nuetzt nichts mehr
+      final old = anna.myCard();
+      final fresh = anna.myCard(renew: true);
+      expect(fresh, isNot(old));
+      eve.linkContact(eve.readCard(old)!);
+      ev = await run([anna, ben, eve], 3000);
+      expect(anna.contacts.length, 2);
+      expect(eve.linkWaiting, isNotEmpty);
+      eve.linkContact(eve.readCard(fresh)!);
+      await run([anna, ben, eve], 3000);
+      expect(anna.contacts.last.name, 'eve');
+      expect(relay.events.every((e) => !jsonEncode(e).contains(anna.contacts.first.key)), isTrue);
+      for (final p in [anna, ben, eve]) {
+        await p.dispose();
+      }
+    });
+
+    test('qr-code: vom bildschirm abfotografiert wieder lesbar', () async {
+      final p = await phone(FakeRelay(), 'anna');
+      final text = 'https://hoai-droid.github.io/OffGrid/k/#${p.myCard()}';
+      final q = QrImage(QrCode(payload: QrPayload.fromString(text)));
+      const s = 6;
+      final n = (q.moduleCount + 8) * s, px = Uint8List(n * n * 4);
+      for (var y = 0; y < n; y++) {
+        for (var x = 0; x < n; x++) {
+          final (mx, my) = (x ~/ s - 4, y ~/ s - 4);
+          final dark = mx >= 0 && my >= 0 && mx < q.moduleCount && my < q.moduleCount && q.isDark(my, mx);
+          px.setRange((y * n + x) * 4, (y * n + x) * 4 + 4, dark ? const [9, 11, 10, 255] : const [238, 242, 238, 255]);
+        }
+      }
+      expect(await p.readQr(px, n, n), text);
+      await p.dispose();
     });
 
     test('schutzmodus trennt das internet; einstellungen bleiben gespeichert', () async {

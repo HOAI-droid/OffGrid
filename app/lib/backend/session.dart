@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleState;
@@ -15,6 +16,7 @@ import '../net/meshtastic.dart';
 import '../net/no_radio.dart';
 import '../net/relays.dart';
 import '../net/wlan.dart';
+import '../src/rust/api/transfer.dart' as rt;
 import 'background.dart';
 import 'backend.dart';
 import 'device.dart';
@@ -425,6 +427,136 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  // -------------------------------------------------------- kontakt-link
+
+  /// Kontakt-Link aus einer anderen App; wartet, bis ihn die Oberflaeche zeigt
+  /// (Einrichtung fertig, Taschenrechner offen).
+  String? pendingLink;
+
+  /// Adresse, mit der die App geoeffnet wurde. Nur Kontakt-Links zaehlen.
+  void openUri(Uri u) {
+    if (u.scheme != linkScheme || u.toString().length > 2000) return;
+    pendingLink = u.toString();
+    notifyListeners();
+  }
+
+  static const linkScheme = 'offgrid';
+
+  /// Die Seite im Internet, die den Link an die App weitergibt. Der Teil hinter
+  /// dem `#` bleibt im Browser und kommt nie bei einem Server an.
+  static const linkPage = 'https://hoai-droid.github.io/OffGrid/k/#';
+
+  // ----------------------------------------------------------- sicherung
+
+  /// Einstellungen, die mit umziehen. Nicht dabei: Taschenrechner-Code,
+  /// Schutzmodus und was nur zu diesem Geraet gehoert.
+  static const _moves = ['lang', 'bigText', 'cased', 'tech', 'photoLook', 'bg', 'shakeWipe', 'net', 'netMobile', 'protect', 'quietBlink'];
+  static const _people = ['profile', 'contacts', 'verified', 'gone', 'chatlist', 'chatset'];
+
+  /// Alles, was zu mir gehoert, mit [password] verschluesselt.
+  Future<Uint8List> makeBackup(String password) async {
+    final st = store, kv = st.store!;
+    await st.flush();
+    final key = await secret.read();
+    if (key == null) throw const IdentityLost();
+    final files = <String, String>{};
+    for (final k in [..._people, ..._moves]) {
+      if (await kv.read(k) case final v? when v.isNotEmpty) files[k] = v;
+    }
+    files.addAll(st.backupFiles());
+    final plain = utf8.encode(jsonEncode({
+      'v': 1,
+      'made': DateTime.now().millisecondsSinceEpoch,
+      'secret': base64Encode(key),
+      'files': files,
+      'state': base64Encode(st.backend.backupState()),
+    }));
+    return rt.backupSeal(password: password, plain: plain);
+  }
+
+  /// Sicherung oeffnen und pruefen. Wirft [rt.BackupError].
+  static Future<Backup> readBackup(String password, Uint8List data) async {
+    final plain = await rt.backupOpen(password: password, data: data);
+    try {
+      final j = jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
+      if (j['v'] != 1) throw rt.BackupError.tooNew;
+      final b = Backup(
+        made: DateTime.fromMillisecondsSinceEpoch(j['made'] as int),
+        secret: base64Decode(j['secret'] as String),
+        files: (j['files'] as Map<String, dynamic>).cast<String, String>(),
+        state: j['state'] as String,
+      );
+      if (b.secret.length != 32) throw const FormatException('secret');
+      // jeder Eintrag muss ein bekannter sein: die Namen werden zu Dateien
+      if (b.files.keys.any((k) => !_people.contains(k) && !_moves.contains(k) && !RegExp(r'^chat\.[0-9A-Za-z_-]+$').hasMatch(k))) {
+        throw const FormatException('files');
+      }
+      return b;
+    } on rt.BackupError {
+      rethrow;
+    } catch (_) {
+      throw rt.BackupError.notABackup;
+    }
+  }
+
+  /// Dieses Handy wird zu dem aus der Sicherung; was hier war, ist danach weg.
+  /// Wird die App mittendrin beendet, faengt der naechste Start leer an (wie
+  /// nach dem Schnell-Loeschen), und man kann es noch einmal versuchen.
+  Future<void> restore(Backup b) async {
+    if (busy) return;
+    busy = true;
+    restored = false;
+    try {
+      _gate?.closed = true;
+      _shakeSub?.cancel();
+      _shakeSub = null;
+      final old = _store;
+      old?.openChat(null);
+      _watched?.removeListener(_syncBg);
+      _watched = null;
+      _store = null;
+      notifyListeners();
+      await _quiet('mitteilungen', background.clearNotifications);
+      if (old != null) await _quiet('funk', old.backend.dispose);
+      old?.dispose();
+      await kv.write('wiping', '1');
+      await secret.clear();
+      await kv.clear();
+      await kv.write('wiping', '1');
+      await secret.write(b.secret);
+      final sealed = LiveBackend.sealedFor(kv, b.secret);
+      for (final e in b.files.entries) {
+        await sealed.write(e.key, e.value);
+      }
+      await kv.write('state', b.state);
+      await kv.write('setup', '1');
+      await kv.remove('wiping');
+      restored = true;
+    } finally {
+      // misslungen: leer und mit neuer Identitaet weiter statt halb
+      _fresh = !restored;
+      calc = false;
+      calcCode = null;
+      if (restored) {
+        lang = Lang.byCode(await kv.read('lang'));
+        setLang(lang ?? deviceLang());
+        await loadLook();
+        bgFunk = await kv.read('bg') != '0';
+        shakeWipe = false;
+      }
+      await _open();
+      if (!restored) await kv.remove('wiping');
+      if (restored && await kv.read('shakeWipe') == '1') await setShakeWipe(true);
+      _watch();
+      wiped = !restored;
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Das letzte [restore] hat geklappt.
+  bool restored = false;
+
   /// 5x kraeftig schuetteln loescht alles (abschaltbar, Standard aus).
   bool shakeWipe = false;
   StreamSubscription<double>? _shakeSub;
@@ -497,5 +629,31 @@ class Session extends ChangeNotifier {
     final me = store.backend.contacts.first;
     store.backend.setProfile(n, me.logoStyle, me.logoVariant);
     notifyListeners();
+  }
+}
+
+/// Eine geoeffnete Sicherung.
+class Backup {
+  const Backup({required this.made, required this.secret, required this.files, required this.state});
+  final DateTime made;
+  final Uint8List secret;
+
+  /// Name der Datei → Inhalt (Klartext).
+  final Map<String, String> files;
+
+  /// Zustand des Funk-Kerns (Base64).
+  final String state;
+
+  /// Name und Zahl der Kontakte und Chats, fuer die Rueckfrage vor dem Einspielen.
+  String get name => _json('profile') is Map<String, dynamic> ? '${(_json('profile') as Map<String, dynamic>)['name'] ?? ''}' : '';
+  int get contacts => _json('contacts') is List<dynamic> ? (_json('contacts') as List<dynamic>).length : 0;
+  int get chats => files.keys.where((k) => k.startsWith('chat.')).length;
+
+  Object? _json(String k) {
+    try {
+      return jsonDecode(files[k] ?? 'null');
+    } on FormatException {
+      return null;
+    }
   }
 }

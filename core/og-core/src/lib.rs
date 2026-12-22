@@ -3,6 +3,8 @@
 //! Umsetzung des Protokoll-Entwurfs `docs/PROTOKOLL.md` (OGP v0.1):
 //!
 //! * [`identity`] – Schluessel, Node-ID, Handle, Profil-Logo
+//! * [`card`]     – Kontakt-Karte fuer Link und QR-Code
+//! * [`backup`]   – Sicherungsdatei mit Passwort
 //! * [`crypto`]   – Ende-zu-Ende-Verschluesselung (X25519 + ChaCha20-Poly1305), Signaturen
 //! * [`wire`]     – Mesh-Kopf (10 B), Rahmenarten, Fragmente
 //! * [`content`]  – Inhaltstypen (Text, Status, Sticker, Position, ...)
@@ -15,6 +17,8 @@
 //! Rahmen an [`mesh::Node::on_frame`] und fuehrt die zurueckgegebenen
 //! [`mesh::Action`]s auf BLE, WLAN oder LoRa aus.
 
+pub mod backup;
+pub mod card;
 pub mod content;
 pub mod crypto;
 pub mod group;
