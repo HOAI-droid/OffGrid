@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../ascii/theme.dart' show Og;
+
 /// Taschenrechner-Modus: ein gewoehnlicher, funktionierender Rechner ohne
 /// jeden Hinweis auf OffGrid. Zurueck in die App nur mit dem Code: Ziffern
 /// eintippen und "=" druecken.
@@ -32,6 +34,7 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
       ['1', '2', '3', '+'],
       ['0', '.', '='],
     ];
+    final w = (MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal - 32 - 3 * _Calc.gap) / 4;
     return ColoredBox(
       color: _Calc.bg,
       child: SafeArea(
@@ -43,33 +46,39 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
               const Spacer(),
               // Anzeige: 7-Segment-Ziffern, nicht leuchtende Segmente als blasse 8
               Container(
-                height: 116,
-                padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
+                height: 136,
+                padding: const EdgeInsets.all(5),
                 decoration: BoxDecoration(
-                  color: _Calc.lcd,
-                  border: Border.all(color: _Calc.edge, width: 1.5),
-                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: _Calc.rim, width: 1.8),
+                  borderRadius: BorderRadius.circular(9),
                 ),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(16, 28, 14, 28),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_Calc.lcdTop, _Calc.lcd]),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 child: SevenSegment(calc.display, key: const ValueKey('calc-display')),
+                ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 11),
               for (final row in keys)
                 Padding(
-                  padding: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.only(top: 15.5),
                   child: Row(
                     children: [
-                      for (final k in row)
-                        Expanded(
-                          flex: k == '0' ? 2 : 1,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            child: Semantics(
-                              button: true,
-                              label: k,
-                              child: GestureDetector(onTap: () => _press(k), child: _key(k)),
-                            ),
+                      // buendig mit der Anzeige; die 0 ist zwei Tasten und eine Luecke breit
+                      for (final (i, k) in row.indexed) ...[
+                        if (i > 0) const SizedBox(width: _Calc.gap),
+                        SizedBox(
+                          width: k == '0' ? w * 2 + _Calc.gap : w,
+                          child: Semantics(
+                            button: true,
+                            label: k,
+                            child: GestureDetector(onTap: () => _press(k), child: _key(k)),
                           ),
                         ),
+                      ],
                     ],
                   ),
                 ),
@@ -81,38 +90,50 @@ class _CalculatorScreenState extends State<CalculatorScreen> {
   }
 
   Widget _key(String k) {
-    final eq = k == '=', op = '÷×−+'.contains(k);
+    final eq = k == '=', op = '÷×−+'.contains(k), dark = op || 'C±%'.contains(k);
     return Container(
-      height: 72,
+      height: 68,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: eq ? _Calc.amber : _Calc.keyFill,
-        border: Border.all(color: eq ? _Calc.amber : _Calc.edge, width: 1.5),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: eq ? const [_Calc.amber, _Calc.amber] : [for (final o in const [.06, 0.0]) Color.alphaBlend(Colors.white.withValues(alpha: o), dark ? _Calc.keyDark : _Calc.keyFill)],
+        ),
+        border: Border.all(color: eq ? _Calc.amber : dark ? _Calc.edgeDark : _Calc.edge, width: 1.5),
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Text(
+      // Zahlen so breit wie bei normaler JetBrains Mono
+      child: Transform.scale(scaleX: k == '±' ? 1.1 : 1.18, child: Text(
         k == '±' ? '+/-' : k,
         style: TextStyle(
-          fontFamily: 'JetBrainsMono',
-          fontSize: k == '±' ? 22 : 26,
-          fontWeight: FontWeight.w600,
+          fontFamily: Og.font,
+          fontSize: k == '±' ? 28 : op || eq ? 40 : 34,
+          height: 1.1,
+          fontWeight: FontWeight.w700,
           color: eq ? _Calc.bg : (op ? _Calc.amber : _Calc.label),
         ),
-      ),
+      )),
     );
   }
 }
 
 /// Farben des Rechners (wie ein schlichter Tischrechner mit LCD).
 class _Calc {
-  static const bg = Color(0xFF0C0F0E);
-  static const keyFill = Color(0xFF1E2421);
-  static const edge = Color(0xFF353E39);
-  static const label = Color(0xFFE6ECE9);
-  static const amber = Color(0xFFFFB020);
-  static const lcd = Color(0xFF111714);
-  static const lit = Color(0xFFCFF5DC);
-  static const ghost = Color(0xFF1F2A24);
+  /// Luecke zwischen den Tasten.
+  static const gap = 15.0;
+  static const bg = Color(0xFF070C0A);
+  static const keyFill = Color(0xFF262E2B);
+  static const keyDark = Color(0xFF181D1B);
+  static const edge = Color(0xFF45504B);
+  static const edgeDark = Color(0xFF3A433F);
+  static const rim = Color(0xFF7F8D87);
+  static const label = Color(0xFFDDE4E0);
+  static const amber = Color(0xFFFFA820);
+  static const lcdTop = Color(0xFF14201A);
+  static const lcd = Color(0xFF1C2F24);
+  static const lit = Color(0xFFBFE6C8);
+  static const ghost = Color(0xFF293D31);
 }
 
 /// Anzeige aus 7-Segment-Ziffern, rechtsbuendig; freie Stellen zeigen eine
@@ -167,19 +188,19 @@ class _SegPainter extends CustomPainter {
         cells.add((_map.containsKey(ch) ? ch : ' ', false));
       }
     }
-    final n = cells.length < 8 ? 8 : cells.length;
+    final n = cells.length < 7 ? 7 : cells.length;
     final all = [for (var i = 0; i < n - cells.length; i++) (' ', false), ...cells];
     final h = size.height;
-    var w = h * .52;
-    var gap = h * .14;
+    var w = h * .55;
+    var gap = h * .15;
     if (n * (w + gap) > size.width) {
       final k = size.width / (n * (w + gap));
       w *= k;
       gap *= k;
     }
-    final ch = w / .52;
+    final ch = w / .55;
     final top = (h - ch) / 2;
-    final t = ch * .095; // Segmentstaerke
+    final t = ch * .1; // Segmentstaerke
     final lit = Paint()..color = _Calc.lit;
     final off = Paint()..color = _Calc.ghost;
     var x = size.width - n * (w + gap) + gap;
@@ -189,14 +210,14 @@ class _SegPainter extends CustomPainter {
         canvas.drawPath(_seg(s, x, top, w, ch, t), on.contains(s) ? lit : off);
       }
       // Dezimalpunkt
-      canvas.drawRect(Rect.fromLTWH(x + w + gap * .2, top + ch - t, t, t), dot ? lit : off);
+      if (dot) canvas.drawRect(Rect.fromLTWH(x + w + gap * .2, top + ch - t, t, t), lit);
       x += w + gap;
     }
   }
 
   /// Ein Segment als Sechseck, leicht schraeg wie ein LCD.
   static Path _seg(String s, double x, double y, double w, double h, double t) {
-    final m = h / 2, k = t / 2, sl = .08 * h, gp = t * .35; // gp: Fuge zwischen Segmenten
+    final m = h / 2, k = t / 2, sl = .02 * h, gp = t * .12; // gp: Fuge zwischen Segmenten
     double sx(double px, double py) => px + sl * (1 - (py - y) / h);
     Path hor(double cy) => Path()
       ..moveTo(sx(x + k + gp, cy), cy)

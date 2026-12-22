@@ -2,14 +2,13 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../art/logos.dart';
 import '../art/stickers.dart';
 import '../ascii/theme.dart';
 import '../ascii/widgets.dart';
 import '../backend/backend.dart';
 import '../backend/device.dart';
 import 'attach_ui.dart';
-import 'chats.dart';
+import 'chats.dart' show receiptMark;
 import 'group.dart';
 import 'shell.dart';
 import '../l10n/strings.dart';
@@ -134,56 +133,65 @@ class _ChatScreenState extends State<ChatScreen> {
     return Column(
       children: [
         OgHeader(
-          p?.handle ?? s.groupName(widget.peer),
-          leading: Semantics(
-            button: true,
-            label: tr.back,
-            child: InkWell(
-              onTap: widget.onBack,
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 48),
-                alignment: Alignment.center,
-                child: Text('<', style: ogStyle(18, a, bold: true)),
-              ),
-            ),
-          ),
-          right: p == null
+          p == null ? tr.groupTag : tr.chat,
+          onBack: widget.onBack,
+          action: p == null
               ? Semantics(
                   button: true,
                   label: tr.groupInfoSem,
                   child: InkWell(
                     onTap: () => groupInfoDialog(context, s, widget.peer),
                     child: Container(
-                      constraints: const BoxConstraints(minHeight: 48),
+                      height: 48,
                       alignment: Alignment.center,
-                      child: Text('[${tr.groupTag}]', style: ogStyle(11, a)),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text('[${tr.groupTag}]', style: ogMeta(a)),
                     ),
                   ),
                 )
-              : LogoView(style: p.logoStyle, variant: p.logoVariant, cols: 17, rows: 10, fontSize: 4),
-          sub: p == null
-              ? Text(
-                  g == null ? tr.groupRemovedNote : '${tr.members(g.members.length)} · ${tr.encrypted}',
-                  style: ogStyle(10, g == null ? Og.amber : Og.dim),
-                )
-              : Text(
-                  s.typing.contains(p.index) ? tr.typing : '${tr.hops(p.hops)} · ${tr.encrypted} · ${p.fingerprint.substring(0, 9)}',
-                  style: ogStyle(10, Og.dim),
+              : Semantics(
+                  button: true,
+                  label: tr.pageContact,
+                  child: InkWell(
+                    onTap: () => Shell.open(context, SubPage.contact),
+                    child: Container(
+                      height: 48,
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SignalBars(_strength(s, p)),
+                          Text(' ${_way(s, p)}', style: ogMeta(Og.mid)),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
+          sub: Text(
+            p == null
+                ? (g == null ? s.groupName(widget.peer) : '${s.groupName(widget.peer)} · ${tr.members(g.members.length)}')
+                : s.typing.contains(p.index)
+                ? '${p.handle} · ${tr.typing}'
+                : '${p.handle} · ${tr.hops(p.hops)} · ${tr.encrypted}',
+          ),
         ),
         // aus der Gruppe entfernt: Verlauf bleibt, schreiben geht nicht mehr
         if (gone)
           Container(
-            margin: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(border: Border.all(color: Og.amber.o(.6))),
+            margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
+            decoration: BoxDecoration(
+              color: Og.tint(Og.amber),
+              border: Border.all(color: Og.amber, width: 1.2),
+            ),
             child: Row(
               children: [
                 Expanded(child: Text(tr.groupRemovedNote, style: ogStyle(10, Og.amber))),
                 const SizedBox(width: 6),
                 SizedBox(
                   width: 110,
-                  child: OgButton(tr.deleteChat, color: Og.amber, minHeight: 30, fontSize: 11, onTap: () => s.leaveGroup(widget.peer)),
+                  child: OgButton(tr.deleteChat, color: Og.amber, onTap: () => s.leaveGroup(widget.peer)),
                 ),
               ],
             ),
@@ -191,16 +199,19 @@ class _ChatScreenState extends State<ChatScreen> {
         // vorlaeufiger Kontakt aus einem Notruf: noch nicht geprueft
         if (p != null && p.fromSos)
           Container(
-            margin: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(border: Border.all(color: Og.amber.o(.6))),
+            margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            padding: const EdgeInsets.fromLTRB(10, 4, 6, 4),
+            decoration: BoxDecoration(
+              color: Og.tint(Og.amber),
+              border: Border.all(color: Og.amber, width: 1.2),
+            ),
             child: Row(
               children: [
                 Expanded(child: Text(tr.sosContactNote, style: ogStyle(10, Og.amber))),
                 const SizedBox(width: 6),
                 SizedBox(
                   width: 90,
-                  child: OgButton(tr.sosContactKeep, color: Og.amber, minHeight: 30, fontSize: 11, onTap: () => s.keepContact(widget.peer)),
+                  child: OgButton(tr.sosContactKeep, color: Og.amber, onTap: () => s.keepContact(widget.peer)),
                 ),
               ],
             ),
@@ -208,7 +219,7 @@ class _ChatScreenState extends State<ChatScreen> {
         Expanded(
           child: ListView.builder(
             controller: _scroll,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.fromLTRB(16, 21, 16, 8),
             itemCount: msgs.length,
             itemBuilder: (context, i) => _Bubble(
               m: msgs[i],
@@ -230,123 +241,211 @@ class _ChatScreenState extends State<ChatScreen> {
                 setState(() => _stickers = false);
               },
             ),
-          Container(
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: Og.frame, width: .5)),
-            ),
-            padding: const EdgeInsets.fromLTRB(OgSp.lg, 0, OgSp.lg, OgSp.sm),
-            child: Stack(
-              children: [
-                Container(
-                  margin: const EdgeInsets.only(top: 14),
-                  decoration: BoxDecoration(border: Border.all(color: Og.borderOf(a))),
-                  padding: const EdgeInsets.fromLTRB(2, 2, 2, 0),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          Semantics(
-                            button: true,
-                            label: tr.stickerSem,
-                            child: InkWell(
-                              onTap: () => setState(() {
-                                _stickers = !_stickers;
-                                _menu = false;
-                              }),
-                              child: Container(width: 44, height: 44, alignment: Alignment.center, child: _chip(_stickers ? 'x' : ':)', a)),
-                            ),
-                          ),
-                          Semantics(
-                            button: true,
-                            label: tr.attachSem,
-                            child: InkWell(
-                              onTap: () => setState(() {
-                                _menu = !_menu;
-                                _stickers = false;
-                              }),
-                              child: Container(width: 36, height: 44, alignment: Alignment.center, child: _chip(_menu ? 'x' : '+', a)),
-                            ),
-                          ),
-                          Expanded(
-                            child: TextField(
-                              controller: _ctl,
-                              onSubmitted: (_) => _send(),
-                              cursorColor: a,
-                              style: ogStyle(13, Og.bright),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                hintText: tr.messageHint,
-                                hintStyle: ogStyle(13, Og.faint),
-                                border: InputBorder.none,
-                              ),
-                            ),
-                          ),
-                          // Platz fuer [SENDEN] auf der Rahmenlinie
-                          const SizedBox(width: 64),
-                        ],
-                      ),
-                      if (_note != null)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(_note!, style: ogStyle(10, Og.amber)),
-                        ),
-                      if (draft.isNotEmpty)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(tr.draftInfo(draft.length, packed, packed + (p == null ? 144 : 31)), style: ogStyle(10, Og.dim)),
-                        ),
-                    ],
-                  ),
-                ),
-                Positioned(
-                  right: 10,
-                  top: 0,
-                  child: Semantics(
-                    button: true,
-                    enabled: draft.trim().isNotEmpty,
-                    child: InkWell(
-                      onTap: draft.trim().isEmpty ? null : _send,
-                      child: Container(
-                        height: 48,
-                        constraints: const BoxConstraints(minWidth: 48),
-                        // Mitte des Labels auf der Rahmenlinie (14 von oben)
-                        alignment: const Alignment(0, -.42),
-                        child: Container(
-                          color: Og.bg,
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text('[', style: ogButton(draft.trim().isEmpty ? Og.faint : a)),
-                              Text(ogUpper(tr.send), style: ogButton(draft.trim().isEmpty ? Og.faint : a)),
-                              Text(']', style: ogButton(draft.trim().isEmpty ? Og.faint : a)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          _InputLine(
+            controller: _ctl,
+            stickers: _stickers,
+            menu: _menu,
+            onStickers: () => setState(() {
+              _stickers = !_stickers;
+              _menu = false;
+            }),
+            onMenu: () => setState(() {
+              _menu = !_menu;
+              _stickers = false;
+            }),
+            onSend: draft.trim().isEmpty ? null : _send,
+            onSubmit: _send,
+            below: [
+              if (_note != null) Text(_note!, style: ogMeta(Og.amber)),
+              if (draft.isNotEmpty) Text(tr.draftInfo(draft.length, packed, packed + (p == null ? 144 : 31)), style: ogMeta(Og.mid)),
+            ],
           ),
         ],
       ],
     );
   }
+
+  /// 1..4 Balken: gemessene Staerke, wenn direkt verbunden, sonst je Hop einer weniger.
+  static int _strength(ChatStore s, Contact p) {
+    final n = s.backend.nearby.where((n) => n.key == p.key && n.key.isNotEmpty).firstOrNull;
+    if (n == null) return (5 - p.hops).clamp(1, 3);
+    return n.link >= 0x10000 ? 4 : ((n.rssi + 100) / 12).round().clamp(1, 4);
+  }
+
+  /// Weg zum Kontakt: direkt per BLE/WLAN oder ueber andere (MESH).
+  static String _way(ChatStore s, Contact p) {
+    final n = s.backend.nearby.where((n) => n.key == p.key && n.key.isNotEmpty).firstOrNull;
+    return n == null
+        ? 'MESH'
+        : n.link >= 0x10000
+        ? ogUpper(tr.wifi)
+        : 'BLE';
+  }
 }
 
-/// Kleines Kaestchen fuer ":)" und "+" in der Eingabezeile.
-Widget _chip(String t, Color a) => Container(
-  width: 26,
-  height: 24,
-  alignment: Alignment.center,
-  decoration: BoxDecoration(
-    color: Og.panel,
-    border: Border.all(color: Og.frame),
-  ),
-  child: Text(t, style: ogStyle(12, a, bold: true)),
-);
+/// Vier Balken wie die Empfangsanzeige des Handys.
+class SignalBars extends StatelessWidget {
+  const SignalBars(this.level, {super.key});
+  final int level;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: const Size(15, 13), painter: _SignalPainter(level, OgScope.of(context).accent));
+}
+
+class _SignalPainter extends CustomPainter {
+  _SignalPainter(this.level, this.color);
+  final int level;
+  final Color color;
+
+  @override
+  void paint(Canvas c, Size s) {
+    for (var i = 0; i < 4; i++) {
+      final h = s.height * (.3 + .7 * i / 3);
+      c.drawRect(Rect.fromLTWH(i * 4.0, s.height - h, 2.8, h), Paint()..color = i < level ? color : Og.faint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SignalPainter o) => o.level != level || o.color != color;
+}
+
+/// Eingabezeile im offenen Rahmen, `[SENDEN]` steht auf der oberen Linie.
+class _InputLine extends StatelessWidget {
+  const _InputLine({
+    required this.controller,
+    required this.stickers,
+    required this.menu,
+    required this.onStickers,
+    required this.onMenu,
+    required this.onSend,
+    required this.onSubmit,
+    required this.below,
+  });
+  final TextEditingController controller;
+  final bool stickers, menu;
+  final VoidCallback onStickers, onMenu, onSubmit;
+  final VoidCallback? onSend;
+  final List<Widget> below;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    Widget chip(String t, String sem, VoidCallback onTap) => Semantics(
+      button: true,
+      label: sem,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          width: 34,
+          height: 48,
+          alignment: Alignment.center,
+          child: Container(
+            width: 27,
+            height: 26,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: Og.chip, borderRadius: BorderRadius.circular(5)),
+            child: Text(t, style: ogStyle(13, Og.text, height: 1.1)),
+          ),
+        ),
+      ),
+    );
+    return Container(
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: Og.line, width: 1.2)),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 17),
+      child: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 22),
+            child: CustomPaint(
+              painter: _OpenFrame(),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 5, 10, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        chip(stickers ? 'x' : ':)', tr.stickerSem, onStickers),
+                        chip(menu ? 'x' : '+', tr.attachSem, onMenu),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: TextField(
+                            controller: controller,
+                            onSubmitted: (_) => onSubmit(),
+                            cursorColor: a,
+                            style: ogStyle(13, Og.text),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              hintText: tr.messageHint,
+                              hintStyle: ogStyle(13, Og.mid),
+                              border: InputBorder.none,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    ...below,
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: 8,
+            top: 0,
+            child: Semantics(
+              button: true,
+              enabled: onSend != null,
+              child: InkWell(
+                onTap: onSend,
+                child: Container(
+                  height: 44,
+                  alignment: Alignment.center,
+                  color: Colors.transparent,
+                  child: Container(
+                    color: Og.bg,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('[', style: ogButton(a)),
+                        Text(ogUpper(tr.send), style: ogButton(a)),
+                        Text(']', style: ogButton(a)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Rahmen mit unterbrochenen Seiten wie in der Vorlage.
+class _OpenFrame extends CustomPainter {
+  @override
+  void paint(Canvas c, Size s) {
+    final p = Paint()
+      ..color = Og.frame
+      ..strokeWidth = 1.2;
+    final h = s.height, w = s.width;
+    c.drawLine(Offset.zero, Offset(w, 0), p);
+    c.drawLine(Offset(0, h), Offset(w, h), p);
+    for (final x in [.6, w - .6]) {
+      c.drawLine(Offset(x, 0), Offset(x, 11), p);
+      c.drawLine(Offset(x, h - 11), Offset(x, h), p);
+      c.drawLine(Offset(x, h / 2 - 10), Offset(x, h / 2 + 10), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_OpenFrame o) => false;
+}
 
 class _Bubble extends StatelessWidget {
   const _Bubble({required this.m, required this.name, required this.store, required this.peer, required this.device});
@@ -361,12 +460,11 @@ class _Bubble extends StatelessWidget {
     final a = OgScope.of(context).accent;
     final group = ChatStore.isGroup(peer);
     final meta = m.out
-        ? '${hhmm(m.at)} · ${m.bytes} b · ${group ? _groupMeta() : '${receiptMark(m.receipt)} ${tr.receipts[m.receipt.index]}'}'
+        ? '${hhmm(m.at)} · ${m.bytes}b · ${group ? _groupMeta() : '${receiptMark(m.receipt)} ${tr.receipts[m.receipt.index]}'}'
         : '${hhmm(m.at)} · ${tr.hops(m.hops)}';
     final metaColor = !m.out
         ? Og.dim
         : switch (m.receipt) {
-            Receipt.read => a,
             Receipt.failed => Og.red,
             Receipt.waiting => Og.amber,
             _ => Og.dim,
@@ -376,40 +474,42 @@ class _Bubble extends StatelessWidget {
         ? AttachBody(m: m, store: store, peer: peer, device: device)
         : m.sticker != null
         ? _StickerView(stickers[m.sticker! % stickers.length], color: m.out ? a : Og.text)
-        : Text(m.text, style: ogStyle(13, m.out ? Og.bright : Og.text, height: 1.35));
+        : Text(m.text, style: ogStyle(13, Og.text, height: 1.27));
+    final card = hasCard(m.attach);
+    const r = Radius.circular(5);
     final bubble = Align(
       alignment: m.out ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .82),
+        constraints: BoxConstraints(
+          maxWidth: card ? 326 * (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(1, 1.1) : MediaQuery.sizeOf(context).width * .82,
+        ),
         child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 6),
+          margin: const EdgeInsets.only(bottom: 16),
           child: Column(
             crossAxisAlignment: m.out ? CrossAxisAlignment.end : CrossAxisAlignment.start,
             children: [
-              // wie in der Vorlage: graue Blase mit duennem Rahmen, Zeit und Stand darunter
-              Container(
-                padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
-                decoration: BoxDecoration(
-                  // eigene: bgSurfaceActive + borderPhosphor; eingehende: bgSurface + borderNeutral
-                  color: m.out ? Og.panelActive : Og.panel,
-                  border: Border.all(color: m.out ? Og.borderOf(a) : Og.line),
+              // wie in der Vorlage: Blase mit duennem Rahmen und einer eckigen
+              // Ecke zum Absender hin; Umfrage, Position ... als eigener Kasten
+              if (!m.out && group) Text(name, style: ogMeta(a)),
+              if (card)
+                body
+              else
+                Container(
+                  padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
+                  decoration: BoxDecoration(
+                    color: m.out ? Og.panelActive : Og.panel,
+                    border: Border.all(color: Og.frame, width: 1.2),
+                    borderRadius: BorderRadius.only(
+                      topLeft: r,
+                      topRight: r,
+                      bottomLeft: m.out ? r : Radius.zero,
+                      bottomRight: m.out ? Radius.zero : r,
+                    ),
+                  ),
+                  child: body,
                 ),
-                child: Column(
-                  crossAxisAlignment: m.out ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-                  children: [
-                    if (!m.out && ChatStore.isGroup(peer)) Text(name, style: ogStyle(10, a)),
-                    body,
-                  ],
-                ),
-              ),
               const SizedBox(height: 3),
-              Text(
-                meta,
-                style: ogStyle(
-                  10,
-                  metaColor,
-                ).copyWith(shadows: m.out && m.receipt == Receipt.read ? [Shadow(color: a, blurRadius: 6)] : null),
-              ),
+              Text(meta, style: ogMeta(metaColor)),
               // was die Lage ist und was hilft
               if (hint != null)
                 Padding(
@@ -533,11 +633,10 @@ class _StickerPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final a = OgScope.of(context).accent;
     return Container(
       height: 230,
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: a.o(.2))),
+        border: const Border(top: BorderSide(color: Og.line, width: 1.2)),
       ),
       child: GridView.builder(
         padding: const EdgeInsets.all(6),
@@ -547,7 +646,7 @@ class _StickerPicker extends StatelessWidget {
           onTap: () => onPick(i),
           child: Container(
             margin: const EdgeInsets.all(2),
-            decoration: BoxDecoration(border: Border.all(color: a.o(.15))),
+            decoration: BoxDecoration(border: Border.all(color: Og.line)),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [

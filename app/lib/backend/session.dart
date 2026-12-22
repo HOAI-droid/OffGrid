@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleSta
 import 'package:flutter/services.dart' show PlatformException, rootBundle;
 import 'package:og_ble/og_ble.dart';
 
-import '../ascii/theme.dart' show OgClock, techInfo;
+import '../ascii/theme.dart' show OgClock, photoLook, techInfo;
 import '../l10n/strings.dart';
 import '../map/maps.dart';
 import '../map/pack.dart' show MapPack;
@@ -361,7 +361,11 @@ class Session extends ChangeNotifier {
     bigText = await kv.read('bigText') == '1';
     setNormalCase(await kv.read('cased') == '1');
     techInfo = await kv.read('tech') == '1';
+    photoLook.load(await kv.read('photoLook'));
   }
+
+  /// Vorgaben fuer neue Fotos merken (Seite "sprache & audio").
+  Future<void> savePhotoLook() => kv.write('photoLook', photoLook.save());
 
   Future<void> setBigText(bool on) async {
     bigText = on;

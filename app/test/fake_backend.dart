@@ -32,6 +32,12 @@ class FakeBackend extends Backend {
   @override
   RadioIssue? get radioIssue => issue;
 
+  /// Fuer Tests: Geraete in Reichweite.
+  List<Nearby> around = const [];
+
+  @override
+  List<Nearby> get nearby => around;
+
   @override
   bool get connected => link;
 

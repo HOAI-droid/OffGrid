@@ -10,9 +10,6 @@ Nearby _n(int link, String name, {LoraState? lora}) =>
     Nearby(link: link, key: 'k$link', name: name, handle: '$name#0001', fingerprint: '0000', logoStyle: 0, logoVariant: 0, lora: lora);
 
 class _Air extends FakeBackend {
-  List<Nearby> around = const [];
-  @override
-  List<Nearby> get nearby => around;
   @override
   bool get onlyLora => around.isNotEmpty && around.every((n) => n.module);
 }

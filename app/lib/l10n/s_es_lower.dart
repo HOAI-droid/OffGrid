@@ -51,9 +51,9 @@ class SEsLower implements S {
 
   // ------------------------------------------------------------ start
   @override
-  String get tagline => 'mensajería sin red · v0.1';
+  String get tagline => 'mensajería sin red';
   @override
-  String get bootKeys => 'claves ed25519/x25519';
+  String get bootKeys => 'claves Ed25519/X25519';
   @override
   String get bootPack => 'og-pack 1 (mezcla contextual)';
   @override
@@ -105,7 +105,7 @@ class SEsLower implements S {
   @override
   String get attachSem => 'adjunto';
   @override
-  String get messageHint => 'mensaje ...';
+  String get messageHint => 'escribe un mensaje...';
   @override
   String draftInfo(int chars, int packed, int air) => '$chars caracteres -> og-pack $packed b -> radio $air b';
   @override
@@ -157,7 +157,7 @@ class SEsLower implements S {
   @override
   String get playSem => 'reproducir mensaje de voz';
   @override
-  String voiceInfo(String secs) => 'voz $secs s · codec2';
+  String voiceInfo(String secs) => 'voz $secs s · Codec2';
   @override
   List<String> get attachMenu => const ['!  emergencia', '[*] posición', '>> encuentro', '?  encuesta', '#  foto', ')) voz', '~  sensores'];
 
@@ -189,7 +189,7 @@ class SEsLower implements S {
   @override
   String get voiceTitle => 'mensaje de voz';
   @override
-  String get voiceIntro => 'máx. 30 s · codec2 1200 bit/s (150 b por segundo)';
+  String get voiceIntro => 'máx. 30 s · Codec2 1200 bit/s (150 b por segundo)';
   @override
   String recording(int secs) => '● grabando  $secs s';
   @override
@@ -247,7 +247,7 @@ class SEsLower implements S {
   @override
   String get sosSendSem => 'enviar emergencia, mantener pulsado';
   @override
-  String get sosIdle => 'S O S\n\nmantener\npulsado';
+  String get sosIdle => 'S O S';
   @override
   String get sosSent => 'enviado\n\notra vez:\nmantener';
   @override
@@ -255,7 +255,7 @@ class SEsLower implements S {
   @override
   String sentPos(String acc) => 'enviado a todos · posición ±$acc';
   @override
-  String sosInNet(int n) => 'emergencias en la red ($n)';
+  String sosInNet(int n) => 'emergencias en la red: $n';
   @override
   List<String> get sosCodes => const ['ayuda', 'herido', 'médico', 'perdido', 'fuego', 'agua/comida', 'atrapado'];
   @override
@@ -416,7 +416,7 @@ class SEsLower implements S {
   @override
   String get yourName => 'tu nombre';
   @override
-  String get nameHint => 'p. ej. ana (no tiene que ser único)';
+  String get nameHint => 'p. ej. ana';
   @override
   String get done => '[ listo ]';
   @override
@@ -430,7 +430,7 @@ class SEsLower implements S {
 
   // ------------------------------------------------------------ notfallbausteine
   @override
-  String get phrasesTitle => 'frases de emergencia';
+  String get phrasesTitle => 'Frases de emergencia';
   @override
   String get phraseHint => 'llega en el idioma de quien lo lee';
   @override
@@ -506,9 +506,9 @@ class SEsLower implements S {
   @override
   String get safeName => 'nombre con el que te buscan';
   @override
-  String get safeWithPos => 'enviar posición aproximada (~1 km)';
+  String get safeWithPos => 'enviar posición (~1 km)';
   @override
-  String get safeSend => '[ enviar aviso ]';
+  String get safeSend => '[ actualizar / enviar estado ]';
   @override
   String safeSent(String t) => 'enviado · $t. enviarlo de nuevo lo reemplaza.';
   @override
@@ -536,7 +536,7 @@ class SEsLower implements S {
   @override
   String get webOpenBrowser => '[ unirse ahora en el navegador ]';
   @override
-  String get webBrowserHint => 'para iphone y todos los demás: mensajes, sos, "estoy a salvo", búsqueda. sin instalar, unos 250 kb.';
+  String get webBrowserHint => 'para iphone y todos los demás: mensajes, sos, "estoy a salvo", búsqueda. sin instalar, unos 250 KB.';
   @override
   String get webNothing => 'ahora no hay nada que descargar aquí.';
   @override
@@ -592,23 +592,23 @@ class SEsLower implements S {
   @override
   String get buriedTitle => 'ATRAPADO';
   @override
-  String get buriedBeacon => 'señal de vida por bluetooth: activa';
+  String get buriedBeacon => 'envía señales de vida por BLE durante días';
   @override
   String buriedSent(int n, String at) => 'sos enviado: $n× · último $at';
   @override
   String buriedNext(String at) => 'próximo: $at';
   @override
-  String buriedBattery(int pct, String left, bool measured) => 'batería $pct% · dura ~$left (${measured ? 'medido' : 'estimado'})';
+  String buriedBattery(int pct, String left) => 'batería: $pct% · dura ~$left';
   @override
   String get buriedNoBattery => 'batería: desconocida';
   @override
-  String duration(int d, int h) => d > 0 ? '$d d $h h' : '$h h';
+  String duration(int d, int h) => d > 1 ? '$d días $h h' : d == 1 ? '1 día $h h' : '$h h';
   @override
-  List<String> get buriedTips => const ['deja la pantalla apagada, mantén el móvil caliente junto al cuerpo', 'golpea en vez de gritar: 3 golpes, pausa – llega más lejos, ahorra fuerzas', 'protege boca y nariz del polvo con tela', 'si oyes a rescatistas: golpea, luego llama'];
+  List<String> get buriedTips => const ['golpea en vez de gritar: ahorra fuerzas', 'protege boca y nariz del polvo', 'mantén el móvil caliente junto al cuerpo', '¿oyes a rescatistas? golpea, luego llama'];
   @override
   String get buriedSendNow => '[ enviar sos ahora ]';
   @override
-  String get buriedStop => '[ terminar: mantener pulsado ]';
+  String get buriedStop => '[ terminar: mantener pulsado (3s) ]';
   @override
   String sosRepeats(int n) => '$n× llamado';
   @override
@@ -618,7 +618,7 @@ class SEsLower implements S {
   @override
   String logBuriedSeen(String n, int rssi) => '!! persona atrapada cerca: $n ($rssi dBm)';
   @override
-  String get searchTitle => 'búsqueda de rescate';
+  String get searchTitle => 'modo de búsqueda';
   @override
   String get searchInfo => 'muestra móviles atrapados cerca. camina despacio, sostén el móvil quieto: cuanto más fuerte la señal, más cerca. bluetooth busca rápido y gasta más batería.';
   @override
@@ -640,13 +640,13 @@ class SEsLower implements S {
   @override
   String searchSeen(int s) => 'hace $s s';
   @override
-  String get searchFoundBtn => '[ encontrado ]';
+  String get searchFoundBtn => '[ marcar como encontrado ]';
   @override
   String searchFoundBy(String who, String at) => 'encontrado por $who · $at';
   @override
   String logFound(String a, String b) => 'encontrado: $a (por $b)';
   @override
-  String get protectTitle => 'modo protegido';
+  String get protectTitle => 'protección de radio';
   @override
   List<String> get protectModes => const ['normal', 'discreto', 'invisible'];
   @override
@@ -656,7 +656,7 @@ class SEsLower implements S {
   @override
   String get wipeShake => 'agitar fuerte 5× borra todo';
   @override
-  String get wipeBtn => '[ borrar todo: mantener pulsado ]';
+  String get wipeBtn => '[ borrar todo: mantener (3s) ]';
   @override
   String get wipeInfo => 'borra al instante clave, contactos, chats y ajustes. no se puede deshacer.';
   @override
@@ -664,7 +664,7 @@ class SEsLower implements S {
   @override
   List<String> get markKinds => const ['agua', 'comida', 'refugio', 'médico', 'luz/cargar', 'red', 'punto de encuentro', 'peligro', 'cortado', 'fuego', 'inundado', 'derrumbe'];
   @override
-  String get markHint => 'mantén pulsado el mapa: añadir punto (agua, peligro, encuentro ...)';
+  String get markHint => 'Mantener pulsado: marcar un punto\n(+ agua, ! peligro, punto de reunión)';
   @override
   String get markAddTitle => 'añadir punto aquí – visible para todos:';
   @override
@@ -694,7 +694,7 @@ class SEsLower implements S {
   @override
   String get calcTitle => 'calculadora';
   @override
-  String get calcBtn => '[ modo calculadora ]';
+  String get calcBtn => '[ camuflaje: modo calculadora ]';
   @override
   String get calcInfo => 'la app parece entonces una calculadora (calcula de verdad) y sigue transmitiendo. para volver: teclea el código y pulsa =. la calculadora sigue tras reiniciar hasta que llegue el código.';
   @override
@@ -802,14 +802,14 @@ class SEsLower implements S {
         'entrega': '~ esperando: aún en tu móvil. > en camino: otro aparato lo lleva. >> entregado: en el móvil del destinatario. >>> leído: abierto (si lo comparte). x no entregado: abandonado tras 24 h. toca un mensaje para ver su recorrido.',
         'internet': 'si el móvil tiene wifi o datos, los mensajes van además por relés públicos (intermediarios en internet). se guardan hasta 24 h por si el destinatario no está conectado. las llamadas de emergencia llegan también a todos en la zona.',
         'grupo': 'hasta 16 personas con una clave común. cualquier miembro puede invitar; los admins pueden quitar. tu móvil recupera de los demás los mensajes perdidos de los últimos 7 días.',
-        'mapas': 'calles, caminos y lugares para cuando no hay red, por niveles: alrededores (todos los caminos), región, país, aproximado. se cargan vía openfreemap (openstreetmap), por defecto solo con wifi. puedes pasar los mapas cargados a móviles cercanos.',
+        'mapas': 'calles, caminos y lugares para cuando no hay red, por niveles: alrededores (todos los caminos), región, país, aproximado. se cargan vía OpenFreeMap (OpenStreetMap), por defecto solo con wifi. puedes pasar los mapas cargados a móviles cercanos.',
       };
   @override
   List<String> get strengthWords => const ['débil', 'media', 'fuerte'];
   @override
   String signal(String word) => 'señal $word';
   @override
-  String peilTarget(String who) => 'dirección a: $who';
+  String peilTarget(String who) => 'señal: $who';
   @override
   String get peilStart => 'sostén el móvil delante del pecho y gira despacio una vuelta completa (unos 20 s). tu cuerpo tapa la señal por detrás: así la app encuentra la dirección.';
   @override
@@ -951,11 +951,11 @@ class SEsLower implements S {
   @override
   String get mapsTitle => 'mapas';
   @override
-  String get mapsInfo => 'calles, caminos y lugares para cuando no hay red. datos del mapa © colaboradores de openstreetmap, cargados vía openfreemap.';
+  String get mapsInfo => 'calles, caminos y lugares para cuando no hay red. datos del mapa © colaboradores de OpenStreetMap, cargados vía OpenFreeMap.';
   @override
   String get mapsNoWeb => 'cargar mapas solo funciona en la app, no en el navegador.';
   @override
-  String mapsSize(int dl, int kept) => '~$dl mb de descarga · ~$kept mb en el móvil';
+  String mapsSize(int dl, int kept) => '~$dl MB de descarga · ~$kept MB en el móvil';
   @override
   String get mapsWhere => '[ gps: ¿dónde estoy? ]';
   @override
@@ -973,11 +973,11 @@ class SEsLower implements S {
   @override
   String get mapsAll => 'todos';
   @override
-  String mapsLoadBtn(int mb) => '[ cargar · ~$mb mb ]';
+  String mapsLoadBtn(int mb) => '[ cargar · ~$mb MB ]';
   @override
   String get mapsWaitWifi => 'sin wifi: se carga en cuanto haya wifi (o permite datos móviles abajo).';
   @override
-  String get mapsPrivacy => 'al cargar, openfreemap ve qué zona cargas, como con cualquier mapa en línea. nada más sale del móvil.';
+  String get mapsPrivacy => 'al cargar, OpenFreeMap ve qué zona cargas, como con cualquier mapa en línea. nada más sale del móvil.';
   @override
   String get mapsLoadingHead => 'cargando';
   @override
@@ -1031,9 +1031,235 @@ class SEsLower implements S {
   @override
   String get mapsSkip => 'omitir';
   @override
-  String statusPeers(int n) => '$n vecinos';
+  String statusPeers(int n) => '$n peer${n == 1 ? '' : 's'}';
   @override
   String statusBattery(int p) => 'batería: $p%';
   @override
   String get notfallTitle => 'emergencia y sos';
+
+  // ------------------------------------------------------------ seiten nach den bildvorlagen
+  @override
+  String get statusSetup => 'primer inicio';
+  @override
+  String get sosHold => 'mantener pulsado (3s)';
+  @override
+  String get sosHoldSub => 'envía sos con gps a todos';
+  @override
+  String get quickTitle => 'mensaje rápido (1 byte / multi-lang)';
+  @override
+  String get rescueBtn => 'modo rescate';
+  @override
+  String modeActive(String m) => 'modo $m activo:';
+  @override
+  String get quickCmds => 'Quick Emergency Commands';
+  @override
+  String get shakeBtn => '5× agitar: borrado rápido';
+  @override
+  String get identityTitle => 'Identity & Keys';
+  @override
+  String get moreTitle => 'más';
+  @override
+  String get pageLogo => 'idioma y audio';
+  @override
+  String get pagePower => 'segundo plano y batería';
+  @override
+  String get pageLora => 'lora & meshtastic';
+  @override
+  String get pageShare => 'compartir sin red';
+  @override
+  String get pageContact => 'contacto y claves';
+  @override
+  String get pageMaps => 'mapas sin conexión';
+  @override
+  String get pageMesh => 'mesh y nodos';
+  @override
+  String get pageSafe => 'a salvo y buscar';
+  @override
+  String get pageSearch => 'localizar (rescate)';
+  @override
+  String get transports => 'transports';
+  @override
+  String meshLine(int n, int h) => 'peers cerca: $n · saltos activos: 1-$h';
+  @override
+  String get peersTitle => 'peers cerca';
+  @override
+  String get relayTitle => 'mesh relay status';
+  @override
+  String get relayOn => 'active';
+  @override
+  String get relayOff => 'off';
+  @override
+  String relayInfo(int n, int k) => 'enviados: $n paq. · en búfer: $k';
+  @override
+  String get meshLegend => '=== directo · ··· a través de otros';
+  @override
+  String get safeSection => 'enviar mensaje de estado';
+  @override
+  String get seekSection => 'buscar personas en la red';
+  @override
+  String get seekLabel => 'buscar:';
+  @override
+  String get nameLabel => 'nombre:';
+  @override
+  String get inputLabel => 'entrada:';
+  @override
+  String get statusLabel => 'estado:';
+  @override
+  String get statusNone => 'aún sin informe';
+  @override
+  String get peopleCount => 'personas:';
+  @override
+  String get buriedActive => 'modo sepultado activo';
+  @override
+  String get buriedCall => 'sos:';
+  @override
+  String buriedCallInfo(int n, String at) => 'enviado $n× · siguiente $at';
+  @override
+  String get buriedEnergy => 'batería y energía';
+  @override
+  String get buriedEco => '[ pantalla oscura · radio reducida ]';
+  @override
+  String get tipsTitle => 'consejos:';
+  @override
+  String get searchShort => 'localizar: móviles sepultados cerca';
+  @override
+  String get signalLabel => 'señal';
+  @override
+  String get distLabel => 'distancia';
+  @override
+  String get trendLabel => 'tendencia';
+  @override
+  String get detectedTitle => 'llamadas detectadas';
+  @override
+  String get setupWelcome => 'bienvenido a offgrid - mesh messenger';
+  @override
+  String get langHead => 'idioma / language';
+  @override
+  String get nameHead => 'tu nombre y alias';
+  @override
+  String get keyLine => 'generando clave...';
+  @override
+  String get logoLine => 'estilo de logo:';
+  @override
+  String get mapHead => '¿cargar un mapa sin conexión?';
+  @override
+  String get finish => 'listo y empezar';
+  @override
+  String get mapsSource => 'fuente: OpenStreetMap vía OpenFreeMap';
+  @override
+  String get sizeLabel => 'tamaño:';
+  @override
+  String get installed => 'instalado [ok]';
+  @override
+  String get ready => 'listo';
+  @override
+  String get downloadStart => '[ iniciar descarga ]';
+  @override
+  String get mapTransfer => 'transferencia de mapas (mesh)';
+  @override
+  String get wifiOnly => 'descargar solo con wifi (no móvil)';
+  @override
+  String get shareLead => '¿sin internet? pasa la app directamente:';
+  @override
+  String get shareStart => '[ empezar a compartir ]';
+  @override
+  String get shareStep1 => '1. conectar al wifi';
+  @override
+  String get shareStep2 => '2. abrir en el navegador';
+  @override
+  String shareNet(String s) => 'red: $s';
+  @override
+  String sharePass(String s) => 'contraseña: $s';
+  @override
+  String get guestHead => 'acceso de invitado (og-web)';
+  @override
+  String get fpLabel => 'huella (Ed25519):';
+  @override
+  String get fpCheck => '[ comprobar huella ]';
+  @override
+  String fpCompare(String mine) => 'comparad los códigos en ambos móviles. el otro debe mostrar este código. tu código: $mine';
+  @override
+  String get verified => '[x] verificado';
+  @override
+  String get unverified => '[!] SIN VERIFICAR';
+  @override
+  String get verifyBtn => '[✓ confirmar: en persona]';
+  @override
+  String get cryptoTitle => 'datos criptográficos:';
+  @override
+  String get cryptoInfo => 'intercambio X25519: activo\nChaCha20-Poly1305: extremo a extremo';
+  @override
+  String get radioModule => 'external radio module';
+  @override
+  String get noModule => 'ningún módulo lora conectado';
+  @override
+  String loraRows(int air, int queued, int held) => 'tiempo de emisión: $air %\ncola: $queued paq.\nguardados: $held paq.';
+  @override
+  String get bridgeTitle => 'meshtastic bridge';
+  @override
+  String get trafficTitle => 'radio traffic & telemetry';
+  @override
+  String trafficInfo(int n, String b) => 'enviados: $n paq. · $b';
+  @override
+  String get bgService => 'background service';
+  @override
+  String get batteryTitle => 'battery & endurance';
+  @override
+  String get batteryLevel => 'batería';
+  @override
+  String get queueTitle => 'packet queue summary';
+  @override
+  String queueInfo(int k) => 'búfer: $k paq. (válido 24h)';
+  @override
+  String get queuePrio => 'prioridad:';
+  @override
+  String get queueOrder => ' > texto > resto';
+  @override
+  String get langSelector => 'language selector';
+  @override
+  String get voiceBox => 'voice Codec2 & audio';
+  @override
+  String get voiceBoxInfo => 'códec: Codec2 (150 byte/s)\nbitrate: 1200 bps\nduración máx.: 30 s';
+  @override
+  String get logoPicker => 'sticker & logo picker';
+  @override
+  String get activeLogo => 'logo activo:';
+  @override
+  List<List<String>> get protectPoints => const [['Otros cerca pueden verte.', 'Reenvía mensajes del mesh.', 'Confirma recepción y lectura.'], ['Pasivo, no se anuncia.', 'Reenvía mensajes del mesh.', 'Sin confirmación de lectura.'], ['Solo recibe, no se anuncia.', 'No reenvía nada.', 'Tu nombre queda oculto.']];
+  @override
+  List<String> get guestPoints => const ['android descarga la .apk directamente', 'ios/navegador funciona en la web', 'nodo mesh completo vía webassembly'];
+  @override
+  String get quickSend => '[ enviar a contacto ]';
+  @override
+  String get quickTo => '¿a quién?';
+  @override
+  String quickSent(String who) => 'mensaje rápido enviado a $who';
+  @override
+  String get sosKind => 'tipo de emergencia';
+  @override
+  String get activeTag => '(activo)';
+  @override
+  String get foundLabel => 'encontrado:';
+  @override
+  String get bgPause => '[ pausar segundo plano ]';
+  @override
+  String get bgResume => '[ iniciar segundo plano ]';
+  @override
+  String queueWaiting(int n) => 'pendientes de envío: $n';
+  @override
+  String get audioTest => 'prueba de audio:';
+  @override
+  String get playTest => 'probar';
+  @override
+  String get photoQuality => 'photo & ascii quality';
+  @override
+  String get resolution => 'columnas:';
+  @override
+  String get rendering => 'vista:';
+  @override
+  String get moduleHint => 'un módulo con firmware offgrid (Heltec V3, XIAO S3) se conecta solo por bluetooth.';
+  @override
+  String get wipeChat => '[ borrado rápido: destruir chat (3s) ]';
+  @override
+  String get youHere => 'estás aquí';
 }

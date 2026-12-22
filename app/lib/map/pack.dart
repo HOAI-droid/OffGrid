@@ -28,8 +28,12 @@ enum PackStage {
   final int zoom;
 }
 
-/// Arten im Paket. Linien < 20, Punkte >= 20.
+/// Arten im Paket. Linien und Flaechen < 20, Punkte >= 20.
+/// Flaechen sind geschlossene Ringe (Loecher als eigene Ringe, gerade/ungerade).
 abstract final class PK {
+  static const wood = 12, built = 13, field = 14;
+  static bool isArea(int k) => k >= wood && k <= field;
+
   static const motorway = 1, primary = 2, secondary = 3, minor = 4, path = 5, rail = 6, river = 7, stream = 8, water = 9;
   static const city = 20, town = 21, village = 22, suburb = 23;
   static const hospital = 30, pharmacy = 31, police = 32, fire = 33, drinkingWater = 34;
@@ -47,6 +51,7 @@ abstract final class PK {
         river => 8,
         stream => 12.5,
         water => 8,
+        wood || built || field => 9,
         city => 6,
         town => 9,
         village => 11,
@@ -56,8 +61,8 @@ abstract final class PK {
 
   /// Was jede Stufe behaelt.
   static Set<int> keep(PackStage s) => switch (s) {
-        PackStage.area => const {1, 2, 3, 4, 5, 6, 7, 8, 9, 20, 21, 22, 23, 30, 31, 32, 33, 34},
-        PackStage.state => const {1, 2, 3, 6, 7, 9, 20, 21, 22},
+        PackStage.area => const {1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 20, 21, 22, 23, 30, 31, 32, 33, 34},
+        PackStage.state => const {1, 2, 3, 6, 7, 9, 12, 13, 20, 21, 22},
         PackStage.country => const {1, 2, 6, 7, 9, 20, 21},
         PackStage.coarse => const {1, 2, 7, 9, 20},
       };
@@ -260,6 +265,19 @@ int? _kindOf(String layer, MvtFeature f) {
     case 'water':
       if (f.type != 3 || c == 'ocean' || c == 'swimming_pool') return null;
       return PK.water;
+    case 'landcover':
+      if (f.type != 3) return null;
+      return switch (c) {
+        'wood' => PK.wood,
+        'grass' || 'farmland' || 'wetland' => PK.field,
+        _ => null,
+      };
+    case 'landuse':
+      if (f.type != 3) return null;
+      return switch (c) {
+        'residential' || 'suburb' || 'neighbourhood' || 'commercial' || 'industrial' || 'retail' => PK.built,
+        _ => null,
+      };
     case 'place':
       if (f.type != 1) return null;
       return switch (c) {
@@ -276,7 +294,7 @@ int? _kindOf(String layer, MvtFeature f) {
   return null;
 }
 
-const _layers = {'transportation', 'waterway', 'water', 'place', 'poi'};
+const _layers = {'transportation', 'waterway', 'water', 'landcover', 'landuse', 'place', 'poi'};
 
 /// Wandelt eine Vektorkachel in eine Paket-Kachel um (nur was die Stufe braucht).
 Uint8List convertTile(Uint8List mvt, PackStage stage) {
@@ -299,10 +317,13 @@ Uint8List convertTile(Uint8List mvt, PackStage stage) {
       final k = _kindOf(l.name, f);
       if (k == null || !keep.contains(k)) continue;
       if (PK.isLine(k)) {
-        final parts = f.type == 3 ? [for (final r in f.geometry) ..._dropEdges(r, l.extent)] : f.geometry;
+        final area = PK.isArea(k);
+        final parts = f.type == 3 && !area ? [for (final r in f.geometry) ..._dropEdges(r, l.extent)] : f.geometry;
         for (final part in parts) {
-          final pts = _simplify(part, 6 / scale);
-          if (pts.length < 4) continue;
+          // Flaechen werden nur als grobes Zeichenmuster gezeichnet: staerker vereinfachen
+          if (area && _tiny(part, 160 / scale)) continue;
+          final pts = area ? _simplifyRing(part, 24 / scale) : _simplify(part, 6 / scale);
+          if (pts.length < (area ? 6 : 4)) continue;
           body.addByte(k);
           varint(pts.length ~/ 2);
           var px = 0, py = 0;
@@ -375,6 +396,28 @@ List<Int32List> _dropEdges(Int32List r, int ext) {
   }
   if (cur.length >= 4) out.add(Int32List.fromList(cur));
   return out;
+}
+
+/// Ring kleiner als [min] in beiden Richtungen: im Zeichenmuster nicht zu sehen.
+bool _tiny(Int32List r, double min) {
+  var x0 = 1 << 30, y0 = 1 << 30, x1 = -(1 << 30), y1 = -(1 << 30);
+  for (var i = 0; i + 1 < r.length; i += 2) {
+    x0 = math.min(x0, r[i]);
+    x1 = math.max(x1, r[i]);
+    y0 = math.min(y0, r[i + 1]);
+    y1 = math.max(y1, r[i + 1]);
+  }
+  return x1 - x0 < min && y1 - y0 < min;
+}
+
+/// Geschlossener Ring: in zwei Haelften vereinfachen (Anfang = Ende).
+List<int> _simplifyRing(Int32List p, double tol) {
+  final n = p.length ~/ 2;
+  if (n < 4) return p;
+  final h = n ~/ 2;
+  final a = _simplify(Int32List.sublistView(p, 0, (h + 1) * 2), tol);
+  final b = _simplify(Int32List.sublistView(p, h * 2), tol);
+  return [...a, ...b.skip(2)];
 }
 
 /// Douglas-Peucker in Kachel-Einheiten.

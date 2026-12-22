@@ -45,7 +45,7 @@ class STrLower implements S {
   @override
   String agoHours(int h) => '$h sa önce';
   @override
-  List<String> get compass => const ['k', 'kd', 'd', 'gd', 'g', 'gb', 'b', 'kb'];
+  List<String> get compass => const ['k', 'kd', 'd', 'gd', 'g', 'gb', 'b', 'KB'];
   @override
   String get nearYou => 'yanında';
   @override
@@ -53,9 +53,9 @@ class STrLower implements S {
 
   // ------------------------------------------------------------ start
   @override
-  String get tagline => 'şebekesiz mesajlaşma · v0.1';
+  String get tagline => 'şebekesiz mesajlaşma';
   @override
-  String get bootKeys => 'anahtarlar ed25519/x25519';
+  String get bootKeys => 'anahtarlar Ed25519/X25519';
   @override
   String get bootPack => 'og-pack 1 (bağlam karışımı)';
   @override
@@ -107,7 +107,7 @@ class STrLower implements S {
   @override
   String get attachSem => 'ek';
   @override
-  String get messageHint => 'mesaj ...';
+  String get messageHint => 'mesaj yaz...';
   @override
   String draftInfo(int chars, int packed, int air) => '$chars karakter -> og-pack $packed b -> telsiz $air b';
   @override
@@ -159,7 +159,7 @@ class STrLower implements S {
   @override
   String get playSem => 'sesli mesajı oynat';
   @override
-  String voiceInfo(String secs) => 'ses $secs sn · codec2';
+  String voiceInfo(String secs) => 'ses $secs sn · Codec2';
   @override
   List<String> get attachMenu => const ['!  acil', '[*] konum', '>> buluşma', '?  anket', '#  fotoğraf', ')) ses', '~  sensörler'];
 
@@ -191,7 +191,7 @@ class STrLower implements S {
   @override
   String get voiceTitle => 'sesli mesaj';
   @override
-  String get voiceIntro => 'en fazla 30 sn · codec2 1200 bit/s (saniyede 150 b)';
+  String get voiceIntro => 'en fazla 30 sn · Codec2 1200 bit/s (saniyede 150 b)';
   @override
   String recording(int secs) => '● kayıt  $secs sn';
   @override
@@ -249,7 +249,7 @@ class STrLower implements S {
   @override
   String get sosSendSem => 'acil çağrı gönder, uzun bas';
   @override
-  String get sosIdle => 'S O S\n\nuzun\nbas';
+  String get sosIdle => 'S O S';
   @override
   String get sosSent => 'gönderildi\n\ntekrar:\nuzun bas';
   @override
@@ -257,7 +257,7 @@ class STrLower implements S {
   @override
   String sentPos(String acc) => 'herkese gönderildi · konum ±$acc';
   @override
-  String sosInNet(int n) => 'ağdaki acil çağrılar ($n)';
+  String sosInNet(int n) => 'ağdaki acil çağrılar: $n';
   @override
   List<String> get sosCodes => const ['yardım', 'yaralı', 'tıbbi', 'kayıp', 'yangın', 'su/yemek', 'enkazda'];
   @override
@@ -418,7 +418,7 @@ class STrLower implements S {
   @override
   String get yourName => 'ismin';
   @override
-  String get nameHint => 'örn. ayşe (benzersiz olması gerekmez)';
+  String get nameHint => 'örn. ayşe';
   @override
   String get done => '[ bitti ]';
   @override
@@ -432,7 +432,7 @@ class STrLower implements S {
 
   // ------------------------------------------------------------ notfallbausteine
   @override
-  String get phrasesTitle => 'acil durum cümleleri';
+  String get phrasesTitle => 'Acil durum cümleleri';
   @override
   String get phraseHint => 'okuyana kendi dilinde ulaşır';
   @override
@@ -508,9 +508,9 @@ class STrLower implements S {
   @override
   String get safeName => 'seni aradıkları isim';
   @override
-  String get safeWithPos => 'yaklaşık konumu gönder (~1 km)';
+  String get safeWithPos => 'konumu da gönder (~1 km)';
   @override
-  String get safeSend => '[ bildirimi gönder ]';
+  String get safeSend => '[ durumu güncelle / gönder ]';
   @override
   String safeSent(String t) => 'gönderildi · $t. tekrar göndermek öncekinin yerine geçer.';
   @override
@@ -538,7 +538,7 @@ class STrLower implements S {
   @override
   String get webOpenBrowser => '[ hemen tarayıcıda katıl ]';
   @override
-  String get webBrowserHint => 'iphone ve diğer herkes için: mesajlar, sos, "güvendeyim", arama. kurulum yok, yaklaşık 250 kb.';
+  String get webBrowserHint => 'iphone ve diğer herkes için: mesajlar, sos, "güvendeyim", arama. kurulum yok, yaklaşık 250 KB.';
   @override
   String get webNothing => 'şu an burada indirilecek bir şey yok.';
   @override
@@ -594,23 +594,23 @@ class STrLower implements S {
   @override
   String get buriedTitle => 'ENKAZ ALTINDA';
   @override
-  String get buriedBeacon => 'bluetooth ile yaşam sinyali: açık';
+  String get buriedBeacon => 'günlerce BLE ile yaşam işareti gönderir';
   @override
   String buriedSent(int n, String at) => 'sos gönderildi: $n× · son $at';
   @override
   String buriedNext(String at) => 'sonraki: $at';
   @override
-  String buriedBattery(int pct, String left, bool measured) => 'pil %$pct · yaklaşık $left (${measured ? 'ölçülen' : 'tahmini'})';
+  String buriedBattery(int pct, String left) => 'pil: %$pct · yaklaşık $left';
   @override
   String get buriedNoBattery => 'pil: bilinmiyor';
   @override
-  String duration(int d, int h) => d > 0 ? '$d g $h sa' : '$h sa';
+  String duration(int d, int h) => d > 1 ? '$d gün $h sa' : d == 1 ? '1 gün $h sa' : '$h sa';
   @override
-  List<String> get buriedTips => const ['ekranı kapalı tut, telefonu vücudunda sıcak tut', 'bağırmak yerine vur: 3 vuruş, ara – daha uzağa ulaşır, güç kazandırır', 'ağız ve burnunu tozdan bir bezle koru', 'kurtarıcıları duyarsan: vur, sonra seslen'];
+  List<String> get buriedTips => const ['bağırmak yerine vur: güç kazandırır', 'ağız ve burnunu tozdan koru', 'telefonu vücudunda sıcak tut', 'kurtarıcıları duyarsan: vur, sonra seslen'];
   @override
   String get buriedSendNow => '[ şimdi sos gönder ]';
   @override
-  String get buriedStop => '[ bitir: uzun bas ]';
+  String get buriedStop => '[ bitir: basılı tut (3s) ]';
   @override
   String sosRepeats(int n) => '$n× çağırdı';
   @override
@@ -620,7 +620,7 @@ class STrLower implements S {
   @override
   String logBuriedSeen(String n, int rssi) => '!! yakında enkaz altında biri: $n ($rssi dBm)';
   @override
-  String get searchTitle => 'kurtarıcı araması';
+  String get searchTitle => 'kurtarma arama modu';
   @override
   String get searchInfo => 'yakındaki enkaz altındaki telefonları gösterir. yavaş yürü, telefonu sabit tut: sinyal ne kadar güçlüyse o kadar yakın. bluetooth şimdi hızlı arar ve daha çok pil harcar.';
   @override
@@ -642,13 +642,13 @@ class STrLower implements S {
   @override
   String searchSeen(int s) => '$s sn önce';
   @override
-  String get searchFoundBtn => '[ bulundu ]';
+  String get searchFoundBtn => '[ bulundu olarak işaretle ]';
   @override
   String searchFoundBy(String who, String at) => '$who buldu · $at';
   @override
   String logFound(String a, String b) => 'bulundu: $a ($b)';
   @override
-  String get protectTitle => 'koruma modu';
+  String get protectTitle => 'radyo koruması';
   @override
   List<String> get protectModes => const ['normal', 'sessiz', 'görünmez'];
   @override
@@ -658,7 +658,7 @@ class STrLower implements S {
   @override
   String get wipeShake => '5× sert sallamak her şeyi siler';
   @override
-  String get wipeBtn => '[ hepsini sil: uzun bas ]';
+  String get wipeBtn => '[ hepsini sil: basılı tut (3s) ]';
   @override
   String get wipeInfo => 'anahtarı, kişileri, sohbetleri ve ayarları hemen siler. geri alınamaz.';
   @override
@@ -666,7 +666,7 @@ class STrLower implements S {
   @override
   List<String> get markKinds => const ['su', 'yemek', 'barınak', 'doktor', 'elektrik/şarj', 'şebeke', 'toplanma yeri', 'tehlike', 'kapalı', 'yangın', 'sel', 'çökme'];
   @override
-  String get markHint => 'haritaya uzun bas: nokta ekle (su, tehlike, toplanma ...)';
+  String get markHint => 'Basılı tut: nokta koy\n(+ su, ! tehlike, toplanma yeri)';
   @override
   String get markAddTitle => 'buraya nokta ekle – herkes görür:';
   @override
@@ -696,7 +696,7 @@ class STrLower implements S {
   @override
   String get calcTitle => 'hesap makinesi';
   @override
-  String get calcBtn => '[ hesap makinesi modu ]';
+  String get calcBtn => '[ kılık: hesap makinesi ]';
   @override
   String get calcInfo => 'uygulama o zaman hesap makinesi gibi görünür (gerçekten hesaplar) ve iletmeye devam eder. geri dönmek için: kodu yaz ve = bas. yeniden başlatınca da kod girilene kadar hesap makinesi kalır.';
   @override
@@ -804,14 +804,14 @@ class STrLower implements S {
         'teslimat': '~ bekliyor: hâlâ telefonunda. > yolda: başka bir cihaz taşıyor. >> ulaştı: alıcının telefonunda. >>> okundu: açıldı (paylaşıyorsa). x ulaşmadı: 24 saat sonra bırakıldı. geçmişi görmek için mesaja dokun.',
         'internet': 'telefonda wifi ya da mobil veri varsa mesajlar ayrıca herkese açık aktarıcılar (internetteki aracılar) üzerinden gider. alıcı çevrimdışıysa orada 24 saate kadar kalır. acil çağrılar bölgedeki herkese de ulaşır.',
         'grup': 'ortak bir anahtarla en fazla 16 kişi. her üye davet edebilir; yöneticiler çıkarabilir. telefonun son 7 günde kaçırılan mesajları diğerlerinden alır.',
-        'haritalar': 'şebeke yokken yollar, patikalar ve yerler, kademeli: çevre (tüm patikalar), bölge, ülke, kaba. openfreemap (openstreetmap) üzerinden yüklenir, varsayılan olarak sadece wi-fi\'de. yüklenen haritaları yakındaki telefonlara aktarabilirsin.',
+        'haritalar': 'şebeke yokken yollar, patikalar ve yerler, kademeli: çevre (tüm patikalar), bölge, ülke, kaba. OpenFreeMap (OpenStreetMap) üzerinden yüklenir, varsayılan olarak sadece wi-fi\'de. yüklenen haritaları yakındaki telefonlara aktarabilirsin.',
       };
   @override
   List<String> get strengthWords => const ['zayıf', 'orta', 'güçlü'];
   @override
   String signal(String word) => 'sinyal $word';
   @override
-  String peilTarget(String who) => 'yön: $who';
+  String peilTarget(String who) => 'sinyal: $who';
   @override
   String get peilStart => 'telefonu göğsünün önünde tut ve yavaşça bir tam tur dön (yaklaşık 20 sn). vücudun sinyali arkadan keser: uygulama yönü böyle bulur.';
   @override
@@ -953,11 +953,11 @@ class STrLower implements S {
   @override
   String get mapsTitle => 'haritalar';
   @override
-  String get mapsInfo => 'şebeke yokken yollar, patikalar ve yerler. harita verileri © openstreetmap katkıda bulunanları, openfreemap üzerinden yüklenir.';
+  String get mapsInfo => 'şebeke yokken yollar, patikalar ve yerler. harita verileri © OpenStreetMap katkıda bulunanları, OpenFreeMap üzerinden yüklenir.';
   @override
   String get mapsNoWeb => 'harita yükleme sadece uygulamada çalışır, tarayıcıda çalışmaz.';
   @override
-  String mapsSize(int dl, int kept) => '~$dl mb indirme · telefonda ~$kept mb';
+  String mapsSize(int dl, int kept) => '~$dl MB indirme · telefonda ~$kept MB';
   @override
   String get mapsWhere => '[ gps: neredeyim? ]';
   @override
@@ -975,11 +975,11 @@ class STrLower implements S {
   @override
   String get mapsAll => 'hepsi';
   @override
-  String mapsLoadBtn(int mb) => '[ yükle · ~$mb mb ]';
+  String mapsLoadBtn(int mb) => '[ yükle · ~$mb MB ]';
   @override
   String get mapsWaitWifi => 'wi-fi yok: wi-fi olunca yüklenir (veya aşağıda mobil veriye izin ver).';
   @override
-  String get mapsPrivacy => 'yükleme sırasında openfreemap hangi bölgeyi yüklediğini görür, her çevrimiçi haritada olduğu gibi. başka hiçbir şey telefondan çıkmaz.';
+  String get mapsPrivacy => 'yükleme sırasında OpenFreeMap hangi bölgeyi yüklediğini görür, her çevrimiçi haritada olduğu gibi. başka hiçbir şey telefondan çıkmaz.';
   @override
   String get mapsLoadingHead => 'yükleniyor';
   @override
@@ -1033,9 +1033,235 @@ class STrLower implements S {
   @override
   String get mapsSkip => 'atla';
   @override
-  String statusPeers(int n) => '$n komşu';
+  String statusPeers(int n) => '$n peer';
   @override
   String statusBattery(int p) => 'pil %$p';
   @override
   String get notfallTitle => 'acil durum & sos';
+
+  // ------------------------------------------------------------ seiten nach den bildvorlagen
+  @override
+  String get statusSetup => 'ilk kurulum';
+  @override
+  String get sosHold => 'basılı tut (3s)';
+  @override
+  String get sosHoldSub => 'herkese gps ile sos gönderir';
+  @override
+  String get quickTitle => 'hızlı mesaj (1 bayt / çok dilli)';
+  @override
+  String get rescueBtn => 'kurtarma modu';
+  @override
+  String modeActive(String m) => '$m modu etkin:';
+  @override
+  String get quickCmds => 'Quick Emergency Commands';
+  @override
+  String get shakeBtn => '5× salla: hızlı silme';
+  @override
+  String get identityTitle => 'Identity & Keys';
+  @override
+  String get moreTitle => 'daha fazla';
+  @override
+  String get pageLogo => 'dil ve ses';
+  @override
+  String get pagePower => 'arka plan ve pil';
+  @override
+  String get pageLora => 'lora & meshtastic';
+  @override
+  String get pageShare => 'ağsız paylaş';
+  @override
+  String get pageContact => 'kişi ve anahtarlar';
+  @override
+  String get pageMaps => 'çevrimdışı haritalar';
+  @override
+  String get pageMesh => 'mesh ve düğümler';
+  @override
+  String get pageSafe => 'güvende ve arama';
+  @override
+  String get pageSearch => 'yer bul (kurtarma)';
+  @override
+  String get transports => 'transports';
+  @override
+  String meshLine(int n, int h) => 'yakındaki: $n · etkin atlama: 1-$h';
+  @override
+  String get peersTitle => 'menzildekiler';
+  @override
+  String get relayTitle => 'mesh relay status';
+  @override
+  String get relayOn => 'active';
+  @override
+  String get relayOff => 'off';
+  @override
+  String relayInfo(int n, int k) => 'gönderilen: $n pkt · bekleyen: $k';
+  @override
+  String get meshLegend => '=== doğrudan · ··· başkaları üzerinden';
+  @override
+  String get safeSection => 'durum mesajı gönder';
+  @override
+  String get seekSection => 'ağda kişi arama';
+  @override
+  String get seekLabel => 'ara:';
+  @override
+  String get nameLabel => 'isim:';
+  @override
+  String get inputLabel => 'giriş:';
+  @override
+  String get statusLabel => 'durum:';
+  @override
+  String get statusNone => 'henüz bildirim yok';
+  @override
+  String get peopleCount => 'kişi sayısı:';
+  @override
+  String get buriedActive => 'enkaz modu etkin';
+  @override
+  String get buriedCall => 'sos:';
+  @override
+  String buriedCallInfo(int n, String at) => '$n× gönderildi · sonraki $at';
+  @override
+  String get buriedEnergy => 'pil ve enerji';
+  @override
+  String get buriedEco => '[ ekran karanlık · radyo kısık ]';
+  @override
+  String get tipsTitle => 'ne yapmalı:';
+  @override
+  String get searchShort => 'ara: yakındaki enkaz altı telefonlar';
+  @override
+  String get signalLabel => 'sinyal';
+  @override
+  String get distLabel => 'mesafe';
+  @override
+  String get trendLabel => 'eğilim';
+  @override
+  String get detectedTitle => 'algılanan çağrılar';
+  @override
+  String get setupWelcome => 'offgrid’e hoş geldin - mesh messenger';
+  @override
+  String get langHead => 'dil / language';
+  @override
+  String get nameHead => 'adın ve takma adın';
+  @override
+  String get keyLine => 'anahtar üretiliyor...';
+  @override
+  String get logoLine => 'logo stili:';
+  @override
+  String get mapHead => 'çevrimdışı harita indirilsin mi?';
+  @override
+  String get finish => 'bitir ve başla';
+  @override
+  String get mapsSource => 'kaynak: OpenStreetMap, OpenFreeMap ile';
+  @override
+  String get sizeLabel => 'boyut:';
+  @override
+  String get installed => 'yüklü [ok]';
+  @override
+  String get ready => 'hazır';
+  @override
+  String get downloadStart => '[ indirmeyi başlat ]';
+  @override
+  String get mapTransfer => 'harita aktarımı (mesh)';
+  @override
+  String get wifiOnly => 'yalnızca wi-fi ile indir';
+  @override
+  String get shareLead => 'internet yok mu? uygulamayı doğrudan ver:';
+  @override
+  String get shareStart => '[ paylaşımı başlat ]';
+  @override
+  String get shareStep1 => '1. wi-fi’ye bağlan';
+  @override
+  String get shareStep2 => '2. tarayıcıda aç';
+  @override
+  String shareNet(String s) => 'ağ: $s';
+  @override
+  String sharePass(String s) => 'parola: $s';
+  @override
+  String get guestHead => 'tarayıcı konuk erişimi (og-web)';
+  @override
+  String get fpLabel => 'parmak izi (Ed25519):';
+  @override
+  String get fpCheck => '[ parmak izini kontrol et ]';
+  @override
+  String fpCompare(String mine) => 'iki telefondaki kodları karşılaştırın. diğer telefonda bu kod görünmeli. senin kodun: $mine';
+  @override
+  String get verified => '[x] doğrulandi';
+  @override
+  String get unverified => '[!] DOĞRULANMADI';
+  @override
+  String get verifyBtn => '[✓ onayla: yüz yüze görüştük]';
+  @override
+  String get cryptoTitle => 'kripto verileri:';
+  @override
+  String get cryptoInfo => 'X25519 anahtar değişimi: etkin\nChaCha20-Poly1305: uçtan uca';
+  @override
+  String get radioModule => 'external radio module';
+  @override
+  String get noModule => 'lora modülü bağlı değil';
+  @override
+  String loraRows(int air, int queued, int held) => 'yayın süresi: % $air\nkuyruk: $queued pkt\nsaklanan: $held pkt';
+  @override
+  String get bridgeTitle => 'meshtastic bridge';
+  @override
+  String get trafficTitle => 'radio traffic & telemetry';
+  @override
+  String trafficInfo(int n, String b) => 'gönderilen: $n pkt · $b';
+  @override
+  String get bgService => 'background service';
+  @override
+  String get batteryTitle => 'battery & endurance';
+  @override
+  String get batteryLevel => 'pil düzeyi';
+  @override
+  String get queueTitle => 'packet queue summary';
+  @override
+  String queueInfo(int k) => 'tampon: $k pkt (24s geçerli)';
+  @override
+  String get queuePrio => 'öncelik:';
+  @override
+  String get queueOrder => ' > metin > diğer';
+  @override
+  String get langSelector => 'language selector';
+  @override
+  String get voiceBox => 'voice Codec2 & audio';
+  @override
+  String get voiceBoxInfo => 'kodek: Codec2 (150 bayt/s)\nbit hızı: 1200 bps\nen fazla: 30 s';
+  @override
+  String get logoPicker => 'sticker & logo picker';
+  @override
+  String get activeLogo => 'etkin logo:';
+  @override
+  List<List<String>> get protectPoints => const [['Yakındakiler seni görür.', 'Mesh mesajlarını iletir.', 'Alındı ve okundu bildirir.'], ['Pasif, kendini duyurmaz.', 'Mesh mesajlarını iletir.', 'Okundu bilgisi göndermez.'], ['Yalnızca alır, duyurmaz.', 'Hiçbir şey iletmez.', 'Adın gizli kalır.']];
+  @override
+  List<String> get guestPoints => const ['android .apk’yı doğrudan indirir', 'ios/tarayıcı web’de çalışır', 'webassembly ile tam mesh düğümü'];
+  @override
+  String get quickSend => '[ kişiye gönder ]';
+  @override
+  String get quickTo => 'kime?';
+  @override
+  String quickSent(String who) => 'hızlı mesaj gönderildi: $who';
+  @override
+  String get sosKind => 'acil durum türü';
+  @override
+  String get activeTag => '(etkin)';
+  @override
+  String get foundLabel => 'bulundu:';
+  @override
+  String get bgPause => '[ arka planı durdur ]';
+  @override
+  String get bgResume => '[ arka planı başlat ]';
+  @override
+  String queueWaiting(int n) => 'gönderilmeyi bekleyen: $n';
+  @override
+  String get audioTest => 'ses testi:';
+  @override
+  String get playTest => 'test sesi';
+  @override
+  String get photoQuality => 'photo & ascii quality';
+  @override
+  String get resolution => 'sütun:';
+  @override
+  String get rendering => 'görünüm:';
+  @override
+  String get moduleHint => 'offgrid yazılımlı bir modül (Heltec V3, XIAO S3) bluetooth ile kendiliğinden bağlanır.';
+  @override
+  String get wipeChat => '[ hızlı silme: sohbeti yok et (3s) ]';
+  @override
+  String get youHere => 'buradasın';
 }

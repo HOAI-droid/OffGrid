@@ -74,7 +74,7 @@ void main() {
     final m = RegExp(r'window\.OG=(\{.*?\})</script>').firstMatch(page)!;
     final og = jsonDecode(m.group(1)!) as Map<String, dynamic>;
     expect(og['tabSos'], 'notruf');
-    expect(og['sosInNet'], 'notrufe im netz (%s)');
+    expect(og['sosInNet'], 'notrufe im netz: %s');
     expect(og['connected'], 'verbunden über %s');
     expect((og['phrases'] as Map)['20'], 'brauchen wasser');
     expect((og['catalog'] as List).first, [1, 0, null]);

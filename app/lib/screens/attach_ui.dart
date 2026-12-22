@@ -82,7 +82,7 @@ class AsciiPhoto extends StatelessWidget {
       child: FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
-        child: Text.rich(TextSpan(children: lines), softWrap: false, style: ogStyle(fontSize, Og.text, height: 1.2)),
+        child: Text.rich(TextSpan(children: lines), softWrap: false, style: ogStyle(fontSize, Og.text, height: 1.2).copyWith(letterSpacing: Og.artSpacing(fontSize))),
       ),
     );
   }
@@ -101,7 +101,7 @@ class DotPhoto extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pitch = fontSize * Og.charWidth / 2;
+    final pitch = fontSize * Og.artWidth / 2;
     return Semantics(
       label: tr.photoSem,
       child: FittedBox(
@@ -170,9 +170,12 @@ class PhotoView extends StatelessWidget {
   Widget build(BuildContext context) => dots ? DotPhoto(a, fontSize: fontSize) : AsciiPhoto(a, fontSize: fontSize);
 }
 
-/// "50.11090 n  8.68210 o" (Himmelsrichtungen in der eingestellten Sprache).
+/// "50.1109° N  8.6821° O" (Himmelsrichtungen in der eingestellten Sprache).
 String coordText(double lat, double lon) =>
-    '${lat.abs().toStringAsFixed(5)} ${tr.compass[lat >= 0 ? 0 : 4]}  ${lon.abs().toStringAsFixed(5)} ${tr.compass[lon >= 0 ? 2 : 6]}';
+    '${lat.abs().toStringAsFixed(4)}° ${ogUpper(tr.compass[lat >= 0 ? 0 : 4])}  ${lon.abs().toStringAsFixed(4)}° ${ogUpper(tr.compass[lon >= 0 ? 2 : 6])}';
+
+/// Titel einer Karte im Chat ohne sein Zeichen: "[*] Position" -> "Position".
+String _bare(String t) => t.replaceFirst(RegExp(r'^\s*(\[.\]|\S{1,2})\s+'), '');
 
 /// "1,2 km no" von meiner letzten Position aus, sonst leer.
 String distanceFrom(ChatStore s, double lat, double lon) {
@@ -190,6 +193,9 @@ String inMinutes(DateTime t, DateTime now) {
   return -m < 120 ? tr.agoMin(-m) : tr.agoHours((-m / 60).round());
 }
 
+/// Inhalte mit eigenem Rahmen ([OgCard]) statt einer Blase.
+bool hasCard(Attach? a) => a != null && !const {AttachKind.phrases, AttachKind.vote, AttachKind.sos, AttachKind.safe, AttachKind.seek, AttachKind.other}.contains(a.kind);
+
 /// Inhalt einer Chat-Blase (ausser Text/Sticker).
 class AttachBody extends StatelessWidget {
   const AttachBody({super.key, required this.m, required this.store, required this.peer, required this.device});
@@ -202,50 +208,68 @@ class AttachBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = OgScope.of(context).accent;
     final x = m.attach!;
-    final c = m.out ? Og.bright : Og.text;
-    final small = ogStyle(11, Og.mid);
-    Widget lines(List<(String, TextStyle)> l) => Column(
+    Widget lines(List<(String, Color)> l) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [for (final (t, st) in l) if (t.isNotEmpty) Text(t, style: st)],
+          children: [for (final (t, c) in l) if (t.isNotEmpty) Text(t, style: ogStyle(13, c, height: 1.27))],
         );
+    final far = m.out ? '' : distanceFrom(store, x.lat, x.lon);
     switch (x.kind) {
       case AttachKind.position:
-        return _onMap(lines([
-          ('${tr.position}  ±${formatDistance(x.accM)}', ogStyle(13, a, bold: true)),
-          (coordText(x.lat, x.lon), ogStyle(12, c)),
-          (m.out ? '' : distanceFrom(store, x.lat, x.lon), small),
-          (tr.onMap, ogStyle(10, a)),
-        ]));
+        return _onMap(OgCard(
+          mark: '*',
+          title: ogUpper(_bare(tr.position)),
+          child: lines([
+            ('${coordText(x.lat, x.lon)} (±${formatDistance(x.accM)})', Og.text),
+            (far, Og.text),
+            (tr.onMap, a),
+          ]),
+        ));
       case AttachKind.meet:
-        return _onMap(lines([
-          (tr.meetTitle, ogStyle(11, a)),
-          (x.text.isEmpty ? tr.noName : x.text, ogStyle(14, c, bold: true)),
-          ('${hhmm(x.time)} · ${inMinutes(x.time, store.clock())}', ogStyle(12, a)),
-          (coordText(x.lat, x.lon), small),
-          (m.out ? '' : distanceFrom(store, x.lat, x.lon), small),
-          (tr.onMap, ogStyle(10, a)),
-        ]));
+        return _onMap(OgCard(
+          mark: '+',
+          title: ogUpper(_bare(tr.meetTitle)),
+          child: lines([
+            (x.text.isEmpty ? tr.noName : x.text, Og.text),
+            ('${hhmm(x.time)} · ${inMinutes(x.time, store.clock())}', a),
+            (coordText(x.lat, x.lon), Og.text),
+            (far, Og.text),
+            (tr.onMap, a),
+          ]),
+        ));
       case AttachKind.phrases:
-        return PhrasesView(x, color: c);
+        return PhrasesView(x);
       case AttachKind.poll:
         return _PollView(m: m, store: store, peer: peer);
       case AttachKind.sensor:
-        return lines([
-          (tr.sensors, ogStyle(13, a, bold: true)),
-          if (x.battery != null) ('${tr.battery.padRight(11)}${x.battery} %', ogStyle(12, c)),
-          if (x.pressureHpa != null) ('${tr.pressure.padRight(11)}${x.pressureHpa!.toStringAsFixed(1)} hpa', ogStyle(12, c)),
-          if (x.altitudeM != null) ('${tr.altitude.padRight(11)}~${x.altitudeM} m', ogStyle(12, c)),
-          if (x.tempC != null) ('${tr.temperature.padRight(11)}${x.tempC!.toStringAsFixed(1)} °c', ogStyle(12, c)),
-          if (x.humidity != null) ('${tr.humidity.padRight(11)}${x.humidity} %', ogStyle(12, c)),
-        ]);
+        return OgCard(
+          mark: '~',
+          title: ogUpper(_bare(tr.sensors)),
+          child: lines([
+            (
+              [
+                if (x.battery != null) '${tr.battery} ${x.battery}%',
+                if (x.pressureHpa != null) '${tr.pressure} ${x.pressureHpa!.round()} hPa',
+              ].join(' · '),
+              Og.text
+            ),
+            (
+              [
+                if (x.altitudeM != null) '${tr.altitude} ~${x.altitudeM} m',
+                if (x.tempC != null) '${tr.temperature} ${x.tempC!.toStringAsFixed(1)} °C',
+                if (x.humidity != null) '${tr.humidity} ${x.humidity}%',
+              ].join(' · '),
+              Og.text
+            ),
+          ]),
+        );
       case AttachKind.image:
-        return _PhotoBubble(x);
+        return OgCard(mark: '#', title: ogUpper(tr.photo), child: _PhotoBubble(x));
       case AttachKind.voice:
-        return VoiceView(a: x, store: store, device: device);
+        return OgCard(mark: ')', title: ogUpper(tr.voiceTitle), child: VoiceView(a: x, store: store, device: device));
       case AttachKind.invite:
-        return _InviteView(m: m, store: store);
+        return OgCard(mark: '&', title: ogUpper(tr.groupTag), child: _InviteView(m: m, store: store));
       case AttachKind.vote || AttachKind.sos || AttachKind.safe || AttachKind.seek || AttachKind.other:
-        return Text(tr.unknownContent, style: small);
+        return Text(tr.unknownContent, style: ogStyle(13, Og.mid));
     }
   }
 
@@ -272,7 +296,7 @@ class ViewSwitch extends StatelessWidget {
             onTap: () => onChange(d),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-              child: Text(d == dots ? '[$label]' : ' $label ', style: ogStyle(11, d == dots ? a : Og.dim, bold: d == dots)),
+              child: Text('[$label]', style: ogStyle(13, d == dots ? a : Og.text)),
             ),
           ),
         );
@@ -312,11 +336,10 @@ class _InviteView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final a = OgScope.of(context).accent;
     final x = m.attach!;
     final joined = store.joinedGroup(x);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(tr.groupInvite, style: ogStyle(11, a)),
+      Text(tr.groupInvite, style: ogMeta(Og.mid)),
       Text(x.text, style: ogStyle(14, m.out ? Og.bright : Og.text, bold: true)),
       Text(tr.members(x.num), style: ogStyle(11, Og.mid)),
       if (!m.out) ...[
@@ -324,8 +347,8 @@ class _InviteView extends StatelessWidget {
         SizedBox(
           width: 160,
           child: joined != null
-              ? OgButton(tr.groupOpen, minHeight: 36, onTap: () => store.openChat(joined))
-              : OgButton(tr.groupJoin, filled: true, minHeight: 36, onTap: () {
+              ? OgButton(tr.groupOpen, onTap: () => store.openChat(joined))
+              : OgButton(tr.groupJoin, filled: true, onTap: () {
                   final p = store.joinGroup(x);
                   if (p != null) store.openChat(p);
                 }),
@@ -335,6 +358,7 @@ class _InviteView extends StatelessWidget {
   }
 }
 
+/// `[a] ja  [■■■■■■■■···] 5 stimmen`
 class _PollView extends StatelessWidget {
   const _PollView({required this.m, required this.store, required this.peer});
   final Msg m;
@@ -346,38 +370,45 @@ class _PollView extends StatelessWidget {
     final a = OgScope.of(context).accent;
     final x = m.attach!;
     final total = math.max(1, m.votes.length);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(tr.poll, style: ogStyle(11, a)),
-      Text(x.text, style: ogStyle(14, m.out ? Og.bright : Og.text, bold: true)),
-      const SizedBox(height: 4),
-      for (var i = 0; i < x.options.length; i++)
-        Builder(builder: (context) {
-          final n = m.votes.values.where((v) => v == i).length;
-          final mine = m.votes[0] == i;
-          return Semantics(
-            button: true,
-            selected: mine,
-            label: tr.answerSem(x.options[i]),
-            child: InkWell(
-              onTap: () => store.vote(peer, m, i),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Row(children: [
-                  Expanded(
-                    child: Text('${mine ? '>' : ' '} [${String.fromCharCode(97 + i)}] ${x.options[i]}',
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: ogStyle(12, mine ? a : Og.text, bold: mine)),
-                  ),
-                  const SizedBox(width: OgSp.sm),
-                  OgMeter(value: n / total, cells: 8, color: a),
-                  SizedBox(width: 28, child: Text(' $n', textAlign: TextAlign.right, style: ogMeta(Og.mid))),
-                ]),
+    // lange Fragen passen nicht in die Titelzeile: dann als Text darunter
+    final long = x.text.length > 22;
+    final head = ogUpper(_bare(tr.poll));
+    return OgCard(
+      mark: '?',
+      title: long ? head : '$head: ${x.text}',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (long) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(x.text, style: ogStyle(13, Og.text, bold: true))),
+        for (var i = 0; i < x.options.length; i++)
+          Builder(builder: (context) {
+            final n = m.votes.values.where((v) => v == i).length;
+            final mine = m.votes[0] == i;
+            final many = x.options.any((o) => o.length > 8);
+            return Semantics(
+              button: true,
+              selected: mine,
+              label: tr.answerSem(x.options[i]),
+              child: InkWell(
+                onTap: () => store.vote(peer, m, i),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 30),
+                  child: Row(children: [
+                    Expanded(
+                      child: Text('[${String.fromCharCode(97 + i)}] ${x.options[i]}',
+                          maxLines: 2, overflow: TextOverflow.ellipsis, style: ogStyle(13, mine ? a : Og.text, height: 1.15)),
+                    ),
+                    OgMeter(value: n / total, cells: many ? 6 : 11, color: a),
+                    SizedBox(
+                      width: MediaQuery.textScalerOf(context).scale(OgType.body) * Og.charWidth * (many ? 4 : 10),
+                      child: Text(' ${many ? '$n' : tr.votes(n)}', maxLines: 1, softWrap: false, style: ogStyle(13, Og.text)),
+                    ),
+                  ]),
+                ),
               ),
-            ),
-          );
-        }),
-      Text(m.votes.isEmpty ? tr.tapToVote : tr.votes(m.votes.length),
-          style: ogStyle(10, Og.dim)),
-    ]);
+            );
+          }),
+        if (m.votes.isEmpty) Text(tr.tapToVote, style: ogMeta(Og.mid)),
+      ]),
+    );
   }
 }
 
@@ -422,7 +453,7 @@ class _VoiceViewState extends State<VoiceView> {
       wave.write(bars[(x.data[i] >> 6) & 3]);
     }
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      OgButton(playing ? tr.stop : '[ > ]', onTap: _toggle, minHeight: 36, semantic: tr.playSem),
+      OgButton(playing ? tr.stop : '[ > ]', onTap: _toggle, semantic: tr.playSem),
       const SizedBox(width: 8),
       Flexible(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -442,21 +473,18 @@ class AttachMenu extends StatelessWidget {
   const AttachMenu({super.key, required this.onPick});
   final ValueChanged<AttachAction> onPick;
 
-
   @override
   Widget build(BuildContext context) {
-    final a = OgScope.of(context).accent;
     return Container(
-      decoration: BoxDecoration(border: Border(top: BorderSide(color: a.o(.2)))),
-      padding: const EdgeInsets.all(6),
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: Og.line, width: 1.2))),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
       child: Wrap(
-        spacing: 6,
-        runSpacing: 6,
+        spacing: 8,
         children: [
           for (final e in AttachAction.values)
             SizedBox(
-              width: (MediaQuery.sizeOf(context).width - 24) / 3,
-              child: OgButton(tr.attachMenu[e.index], onTap: () => onPick(e), minHeight: 40, fontSize: 11),
+              width: (MediaQuery.sizeOf(context).width - 49) / 3,
+              child: OgButton(tr.attachMenu[e.index], onTap: () => onPick(e),),
             ),
         ],
       ),
@@ -473,24 +501,18 @@ Future<T?> ogDialog<T>(BuildContext context, String title, Widget Function(Build
     builder: (context) => StatefulBuilder(
       builder: (context, set) => AlertDialog(
         backgroundColor: Og.bg,
-        shape: RoundedRectangleBorder(side: BorderSide(color: a.o(.5))),
-        title: Text('> $title', style: ogStyle(14, a, bold: true)),
+        insetPadding: const EdgeInsets.all(16),
+        titlePadding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        contentPadding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        shape: const RoundedRectangleBorder(side: BorderSide(color: Og.frame, width: 1.2)),
+        title: Text('> $title', style: ogHead(a)),
         content: SingleChildScrollView(child: body(context, set)),
         actions: actions?.call(context),
       ),
     ),
   );
 }
-
-InputDecoration _field(String hint, Color a) => InputDecoration(
-      isDense: true,
-      hintText: hint,
-      hintStyle: ogStyle(13, Og.faint),
-      prefixText: '> ',
-      prefixStyle: ogStyle(13, a),
-      border: InputBorder.none,
-      counterText: '',
-    );
 
 /// Farbe je Gruppe: Gefahr und Gesundheit rot, Bedarf bernstein.
 Color phraseColor(PhraseCat? cat, Color normal) => switch (cat) {
@@ -543,95 +565,54 @@ Future<Attach?> composePhrases(BuildContext context) {
             final (c, n) = picked[i];
             picked[i] = (c, ((n ?? 0) + by).clamp(0, 9999));
           });
-      Widget small(String t, VoidCallback on, String sem) => Semantics(
-            button: true,
-            label: sem,
-            child: InkWell(
-              onTap: on,
-              child: Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(border: Border.all(color: a.o(.4))),
-                child: Text(t, style: ogStyle(14, a, bold: true)),
-              ),
-            ),
-          );
+      final shown = phraseCatalog.where((d) => d.cat == cat);
       return SizedBox(
-        width: 320,
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr.phraseHint, style: ogStyle(10, Og.dim)),
-          const SizedBox(height: 6),
-          // gewaehlt
-          for (var i = 0; i < picked.length; i++)
-            Builder(builder: (context) {
-              final (code, n) = picked[i];
-              final d = phraseDef(code)!;
-              final big = (d.def ?? 0) >= 15 ? 5 : 1;
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(children: [
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      child: InkWell(
-                        onTap: () => toggle(d),
-                        child: Text('${phraseMark[d.cat]} ${phraseText(code, n)}',
-                            style: ogStyle(12, phraseColor(d.cat, Og.bright), bold: true)),
-                      ),
-                    ),
-                  ),
-                  if (d.hasNum) ...[
-                    small('-', () => step(i, -big), '-$big'),
-                    const SizedBox(width: 4),
-                    small('+', () => step(i, big), '+$big'),
-                  ],
-                ]),
-              );
-            }),
-          if (picked.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 2, bottom: 6),
-              child: Text(tr.phrasePicked(picked.length, 29 + phraseBytes(picked)), style: ogStyle(10, a)),
-            ),
+        width: 326,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(tr.phraseHint, style: ogMeta(Og.mid)),
+          // gewaehlt, aus anderen Gruppen
+          for (final (code, n) in picked.where((p) => phraseDef(p.$1)!.cat != cat))
+            OgTick(phraseText(code, n), true, onTap: () => toggle(phraseDef(code)!)),
           // gruppen
-          Wrap(spacing: 4, runSpacing: 4, children: [
+          Wrap(spacing: 12, children: [
             for (final c in PhraseCat.values)
               Semantics(
                 button: true,
                 selected: c == cat,
                 child: InkWell(
                   onTap: () => set(() => cat = c),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-                    decoration: BoxDecoration(color: c == cat ? a.o(.14) : null, border: Border.all(color: c == cat ? a : a.o(.25))),
-                    child: Text(c == cat ? '> ${tr.phraseCats[c.index]}' : tr.phraseCats[c.index],
-                        style: ogStyle(12, c == cat ? Og.bright : Og.mid)),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 40),
+                    child: Align(
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      child: Text('${c == cat ? '> ' : ''}${tr.phraseCats[c.index]}', style: ogStyle(13, c == cat ? a : Og.mid)),
+                    ),
                   ),
                 ),
               ),
           ]),
-          const SizedBox(height: 6),
-          for (final d in phraseCatalog.where((d) => d.cat == cat))
-            Semantics(
-              button: true,
-              selected: picked.any((p) => p.$1 == d.code),
-              child: InkWell(
+          const Divider(height: 8, color: Og.line),
+          for (final d in shown)
+            Builder(builder: (context) {
+              final i = picked.indexWhere((p) => p.$1 == d.code);
+              final n = i < 0 ? d.def : picked[i].$2;
+              final big = (d.def ?? 0) >= 15 ? 5 : 1;
+              return OgTick(
+                phraseText(d.code, n),
+                i >= 0,
                 onTap: () => toggle(d),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Text(
-                    '${picked.any((p) => p.$1 == d.code) ? '>' : phraseMark[d.cat]} ${phraseText(d.code, d.def)}',
-                    style: ogStyle(13, picked.any((p) => p.$1 == d.code) ? a : phraseColor(d.cat, Og.text)),
-                  ),
-                ),
-              ),
-            ),
+                trailing: d.hasNum && i >= 0
+                    ? OgStepper(value: n ?? 0, max: 9999, onChanged: (v) => step(i, (v - (n ?? 0)) * big))
+                    : null,
+              );
+            }),
+          if (picked.isNotEmpty) Text(tr.phrasePicked(picked.length, 29 + phraseBytes(picked)), style: ogMeta(Og.mid)),
         ]),
       );
     },
     actions: (context) => [
-      OgButton(tr.send, filled: true, minHeight: 40, onTap: () {
+      OgButton(tr.send, filled: true, onTap: () {
         if (picked.isEmpty) return;
         Navigator.pop(context, Attach.phrases(picked));
       }),
@@ -641,29 +622,22 @@ Future<Attach?> composePhrases(BuildContext context) {
 
 /// Umfrage erstellen: Frage + 2 bis 8 Antworten.
 Future<Attach?> composePoll(BuildContext context) {
-  final a = OgScope.of(context).accent;
   final q = TextEditingController();
   final opts = [TextEditingController(), TextEditingController()];
   return ogDialog<Attach>(
     context,
     tr.pollTitle,
     (context, set) => SizedBox(
-      width: 300,
+      width: 326,
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        TextField(controller: q, autofocus: true, maxLength: 60, style: ogStyle(13, Og.bright), cursorColor: a, decoration: _field(tr.question, a)),
+        OgInput(controller: q, autofocus: true, maxLength: 60, hint: tr.question),
         for (var i = 0; i < opts.length; i++)
-          TextField(
-            controller: opts[i],
-            maxLength: 24,
-            style: ogStyle(13, Og.text),
-            cursorColor: a,
-            decoration: _field(tr.answer(String.fromCharCode(97 + i)), a),
-          ),
-        if (opts.length < 8) OgButton(tr.addAnswer, onTap: () => set(() => opts.add(TextEditingController())), minHeight: 36),
+          OgInput(controller: opts[i], maxLength: 24, hint: tr.answer(String.fromCharCode(97 + i))),
+        if (opts.length < 8) OgButton(tr.addAnswer, onTap: () => set(() => opts.add(TextEditingController())),),
       ]),
     ),
     actions: (context) => [
-      OgButton(tr.send, filled: true, minHeight: 40, onTap: () {
+      OgButton(tr.send, filled: true, onTap: () {
         final o = [for (final c in opts) c.text.trim()]..removeWhere((t) => t.isEmpty);
         if (q.text.trim().isEmpty || o.length < 2) return;
         Navigator.pop(context, Attach.poll(math.Random().nextInt(65535) + 1, q.text.trim(), o));
@@ -681,21 +655,21 @@ Future<Attach?> composeMeet(BuildContext context, Fix here, DateTime now) {
     context,
     tr.meetHere,
     (context, set) => SizedBox(
-      width: 300,
+      width: 326,
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(coordText(here.lat, here.lon), style: ogStyle(11, Og.mid)),
-        TextField(controller: label, autofocus: true, maxLength: 24, style: ogStyle(13, Og.bright), cursorColor: a, decoration: _field(tr.meetHint, a)),
+        OgInput(controller: label, autofocus: true, maxLength: 24, hint: tr.meetHint),
         const SizedBox(height: 6),
         Wrap(spacing: 6, children: [
           for (final m in [15, 30, 60, 120])
-            OgButton(m < 60 ? '$m min' : '${m ~/ 60} h', filled: mins == m, minHeight: 34, onTap: () => set(() => mins = m)),
+            OgButton(m < 60 ? '$m min' : '${m ~/ 60} h', selected: mins == m, onTap: () => set(() => mins = m)),
         ]),
         const SizedBox(height: 4),
         Text(tr.at(hhmm(now.add(Duration(minutes: mins)))), style: ogStyle(12, a)),
       ]),
     ),
     actions: (context) => [
-      OgButton(tr.send, filled: true, minHeight: 40, onTap: () {
+      OgButton(tr.send, filled: true, onTap: () {
         final t = now.add(Duration(minutes: mins));
         Navigator.pop(context, Attach.meet(here.lat, here.lon, DateTime(t.year, t.month, t.day, t.hour, t.minute), label.text.trim()));
       }),
@@ -705,10 +679,10 @@ Future<Attach?> composeMeet(BuildContext context, Fix here, DateTime now) {
 
 /// Foto als ASCII: Breite und Farbe waehlen, Groesse sehen.
 Future<Attach?> composePhoto(BuildContext context, Backend b, Rgba img) {
-  var cols = 64;
+  var cols = photoLook.cols;
   var color = true;
-  var contrast = 1.0, bright = 0.0;
-  var dots = true;
+  var contrast = photoLook.contrast, bright = 0.0;
+  var dots = photoLook.dots;
   Attach make() => b.photo(img.pixels, img.width, img.height,
       cols: cols, levels: 16, color: color, contrast: contrast, brightness: bright, dots: dots);
   var cur = make();
@@ -716,7 +690,7 @@ Future<Attach?> composePhoto(BuildContext context, Backend b, Rgba img) {
     context,
     tr.photoAscii,
     (context, set) => SizedBox(
-      width: 320,
+      width: 326,
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         PhotoView(cur, dots: dots, fontSize: 6),
         const SizedBox(height: 8),
@@ -730,11 +704,11 @@ Future<Attach?> composePhoto(BuildContext context, Backend b, Rgba img) {
         const SizedBox(height: 6),
         Wrap(spacing: 6, runSpacing: 6, children: [
           for (final w in [48, 64, 80, 96])
-            OgButton('$w', filled: cols == w, minHeight: 34, onTap: () => set(() {
+            OgButton('$w', selected: cols == w, onTap: () => set(() {
                   cols = w;
                   cur = make();
                 })),
-          OgButton(color ? tr.colorOn : tr.colorOff, filled: color, minHeight: 34, onTap: () => set(() {
+          OgButton(color ? tr.colorOn : tr.colorOff, selected: color, onTap: () => set(() {
                 color = !color;
                 cur = make();
               })),
@@ -770,7 +744,7 @@ Future<Attach?> composePhoto(BuildContext context, Backend b, Rgba img) {
         if (cur.data.length > 1500) Text(tr.photoBig, style: ogStyle(10, Og.amber)),
       ]),
     ),
-    actions: (context) => [OgButton(tr.send, filled: true, minHeight: 40, onTap: () => Navigator.pop(context, cur))],
+    actions: (context) => [OgButton(tr.send, filled: true, onTap: () => Navigator.pop(context, cur))],
   );
 }
 
@@ -795,28 +769,24 @@ class AsciiStepper extends StatelessWidget {
           child: InkWell(
             onTap: () => onStep(d),
             child: Container(
-              width: 40,
-              height: 36,
+              width: 44,
+              height: 44,
               alignment: Alignment.center,
-              decoration: BoxDecoration(border: Border.all(color: a.o(.4))),
-              child: Text(t, style: ogStyle(14, a, bold: true)),
+              child: Text('[$t]', style: ogStyle(13, a)),
             ),
           ),
         );
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(children: [
-        SizedBox(width: 96, child: Text(label, style: ogStyle(11, Og.mid), overflow: TextOverflow.ellipsis)),
-        btn('-', -1),
-        Expanded(
-          child: InkWell(
-            onTap: onReset,
-            child: Center(child: OgMeter(value: n / 12, cells: 12, color: a, brackets: false)),
-          ),
+    return Row(children: [
+      SizedBox(width: 92, child: Text(label, style: ogStyle(13, Og.text), overflow: TextOverflow.ellipsis)),
+      btn('-', -1),
+      Expanded(
+        child: InkWell(
+          onTap: onReset,
+          child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: OgMeter(value: n / 12, cells: 12, color: a))),
         ),
-        btn('+', 1),
-      ]),
-    );
+      ),
+      btn('+', 1),
+    ]);
   }
 }
 
@@ -842,7 +812,7 @@ Future<Attach?> composeVoice(BuildContext context, Backend b, Device d) {
     context,
     tr.voiceTitle,
     (context, set) => SizedBox(
-      width: 300,
+      width: 326,
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(switch (state) {
           0 => tr.voiceIntro,
@@ -851,7 +821,7 @@ Future<Attach?> composeVoice(BuildContext context, Backend b, Device d) {
         }, style: ogStyle(12, state == 1 ? Og.red : Og.mid)),
         const SizedBox(height: 10),
         if (state == 0)
-          OgButton(tr.recStart, minHeight: 44, onTap: () async {
+          OgButton(tr.recStart, onTap: () async {
             if (!await d.startRecording()) {
               set(() => err = tr.noMic);
               set(() => state = 2);
@@ -863,9 +833,9 @@ Future<Attach?> composeVoice(BuildContext context, Backend b, Device d) {
               if (secs >= 30) stop(set);
             });
           }),
-        if (state == 1) OgButton(tr.stop, minHeight: 44, color: Og.red, onTap: () => stop(set)),
+        if (state == 1) OgButton(tr.stop, color: Og.red, onTap: () => stop(set)),
         if (state == 2 && cur != null)
-          OgButton(tr.listen, minHeight: 40, onTap: () async {
+          OgButton(tr.listen, onTap: () async {
             try {
               await d.play(b.voiceWav(cur!));
             } catch (_) {}
@@ -873,7 +843,7 @@ Future<Attach?> composeVoice(BuildContext context, Backend b, Device d) {
       ]),
     ),
     actions: (context) => [
-      OgButton(tr.send, filled: true, minHeight: 40, onTap: () {
+      OgButton(tr.send, filled: true, onTap: () {
         if (cur != null) Navigator.pop(context, cur);
       }),
     ],

@@ -50,9 +50,8 @@ void main() {
       expect(got, greaterThanOrEqualTo(OgType.micro), reason: '$s');
       expect(OgType.all, contains(got), reason: '$s');
     }
-    expect(ogTitle(Og.text).fontSize, 13.5);
-    expect(ogButton(Og.text).fontWeight, FontWeight.w600);
-    expect(ogMicro(Og.text).letterSpacing, .4);
+    expect(ogTitle(Og.text).fontSize, OgType.title);
+    expect(ogButton(Og.text).fontSize, OgType.button);
     expect(ogStyle(13, Og.text).fontFeatures, contains(const FontFeature.tabularFigures()), reason: 'zahlen fluchten');
     expect(ogStyle(5, Og.text).fontSize, 5, reason: 'kleine ascii-grafik bleibt');
   });
@@ -104,8 +103,11 @@ void main() {
     await t.tap(find.text('<'));
     await frames(t, 4);
     await visit('[!sos]');
-    for (final tab in ['sicher', 'personen', 'orten', 'notruf']) {
-      await visit(tab);
+    // die ganze Seite einmal durchrollen
+    for (var i = 0; i < 6; i++) {
+      await t.drag(find.byType(Scrollable).first, const Offset(0, -500));
+      await frames(t, 2);
+      expect(t.takeException(), isNull, reason: 'sos $i');
     }
     done();
   });
@@ -122,12 +124,12 @@ void main() {
   testWidgets('unter ich: schreibung und grosse schrift umschalten, beides gespeichert', (t) async {
     final kv = MemStore();
     final ses = await app(t, kv: kv);
-    expect(find.text('[1:CHATS]'), findsOneWidget, reason: 'aktiver reiter gross');
+    expect(find.text('[1:chats]'), findsOneWidget, reason: 'wie in der vorlage alle klein');
     expect(find.text('[2:karte]'), findsOneWidget, reason: 'standard: inaktive klein');
     await t.tap(find.text('[4:ich]'));
     await frames(t, 6);
     final toggle = find.textContaining(tr.normalCaseToggle);
-    await t.dragUntilVisible(toggle, find.byType(ListView).first, const Offset(0, -300));
+    await t.dragUntilVisible(toggle, find.byType(Scrollable).first, const Offset(0, -300));
     await t.ensureVisible(toggle);
     await t.pump();
     await t.tap(toggle);
@@ -150,8 +152,11 @@ void main() {
     await t.tap(tech);
     await frames(t, 2);
     expect(await kv.read('tech'), '1');
-    await t.drag(find.byType(ListView).first, const Offset(0, 5000));
-    await frames(t, 2);
+    final page = find.textContaining(tr.pageLogo);
+    await t.ensureVisible(page);
+    await t.pump();
+    await t.tap(page);
+    await frames(t, 4);
     expect(find.textContaining('2 b, einmal'), findsOneWidget);
 
     // neu gestartet: alles wieder da

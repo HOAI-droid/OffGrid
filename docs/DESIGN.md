@@ -1,87 +1,93 @@
-# OffGrid – Design-System (Phosphor-ASCII)
+# OffGrid – Design-System
 
-Verbindlich für alle bestehenden und neuen Seiten. Umsetzung im Code:
-`app/lib/ascii/theme.dart` (Farben, Schrift, Abstände) und
-`app/lib/ascii/widgets.dart` (Sektionsbox, Knopf, Balken, Großschreibung).
+Maßgeblich sind die 16 Bildvorlagen des Auftraggebers. Wo eine Regel hier und
+ein Bild sich widersprechen, gilt das Bild. Alle Werte unten sind an den
+Bildern gemessen (logische Pixel, Bildschirm 390 breit).
+
+Umsetzung: `app/lib/ascii/theme.dart` (Farben, Schrift, Abstände),
+`app/lib/ascii/widgets.dart` (Bausteine), `app/lib/screens/shell.dart`
+(Statuszeile, Seitenkopf, Navigation).
 
 ## 1. Grundcharakter
 
-Dunkles Feld- und Funk-Terminal: Monospace-Raster, Rahmen mit eingelassenen
-Titeln (`┌── TITEL ───┐`), eckige Klammern (`[ AKTION ]`), Farbe nur nach
-Funktion. Keine abgerundeten Karten, keine Schatten, keine iOS-Schalter, keine
-Verläufe, kein übertriebenes Leuchten. Technische Kennzahlen (Bytes, Hops,
-Zeit, dBm, Koordinaten, Paketstatus) werden unaufdringlich gezeigt. Alle Zahlen
-mit `FontFeature.tabularFigures()`.
+Funk-Terminal auf fast schwarzem Grund: weißer Monospace-Text, dünne
+graugrüne Rahmen mit eingelassenen Titeln, eckige Klammern (`[ AKTION ]`).
+Farbe nur nach Funktion, mindestens 80–85 % einer Seite sind neutral. Keine
+Schatten, keine Systemschalter. Die App zeigt nur echte Werte (Version, Akku,
+Nachbarn, Pakete); was nicht gemessen wird, steht nicht da.
 
-## 2. Farben
+## 2. Farben (`Og`)
 
-| Token | Hex | Code | Rolle |
-| :--- | :--- | :--- | :--- |
-| bgCanvas | `#090B0A` | `Og.bg` | Grund aller Seiten |
-| bgSurface | `#141816` | `Og.panel` | eingehende Blasen, inaktive Knöpfe, Info |
-| bgSurfaceActive | `#1A231E` | `Og.panelActive` | eigene Blasen, aktive Auswahl |
-| borderNeutral | `#2C3430` | `Og.line` / `Og.frame` | neutrale Rahmen, Trennlinien |
-| borderPhosphor | `#2D8A56` | `Og.borderOf(akzent)` | Standard-Sektionen, eigene Blasen |
-| accentPhosphor | `#39FF88` | `OgScope.of(context).accent` | aktiv, verbunden, bestätigt, gelesen |
-| accentAmber | `#FFB020` | `Og.amber` | wartet, Suche, Peilung, Sammelpunkt |
-| accentDanger | `#FF3B4E` | `Og.red` | SOS, verschüttet, Gefahr, Sperrung, Löschen |
-| accentDangerBg | `#240D10` | `Og.redBg` | Grund von SOS-, Gefahren-, Lösch-Elementen |
-| textPrimary | `#E6ECE9` | `Og.text` | Lesetext, Werte |
-| textSecondary | `#8A9691` | `Og.mid` | Metadaten, Koordinaten, Untertitel |
-| textMuted | `#4E5A55` | `Og.faint` | Deaktiviertes, leere Balkenpunkte (kein Lesetext) |
+| Name | Hex | Rolle |
+| :--- | :--- | :--- |
+| `bg` | `#070C0A` | Grund aller Seiten |
+| `panel` / `panelActive` | `#1B221D` / `#243128` | fremde / eigene Blasen, Eingabefelder |
+| `panelInfo` | `#17211D` | Zustands-Kasten |
+| `frame` / `line` | `#5F6B66` / `#46504C` | Rahmen / Trennlinien über die ganze Breite |
+| `text` | `#F0F4F2` | Lesetext, Titel, Knöpfe |
+| `mid` | `#A3ABA7` | Metadaten, Untertitel, Statuszeile |
+| `faint` | `#5A6561` | leere Balkenpunkte (nie Lesetext) |
+| Akzent | `#52EE86` | aktiv, verbunden, gewählt, Seitenkopf |
+| `lamp` / `onLamp` | `#3DFF88` / `#07391C` | volle Fläche der Hauptaktion und ihr Text |
+| `amber` | `#FFB02E` | wartet, Suche, Peilung, Sammelpunkt |
+| `red` / `redBg` | `#F25549` / `#34110F` | Notruf, verschüttet, Gefahr, Löschen |
+| `water` | `#6FA8C8` | Wasser auf der Karte |
 
-Regeln:
-1. 85/15: mindestens 80–85 % einer Seite dunkel und neutral; Akzente punktuell.
-2. Grün = planmäßig/aktiv/sicher/gelesen; Amber = wartet/sucht/Treffpunkt;
-   Rot = Notruf, verschüttet, Gefahr, irreversibles Löschen.
-3. Farbschemata unter `ich` ersetzen nur accentPhosphor und borderPhosphor.
-   Rot und Amber bleiben immer gleich.
+Farbschemata unter *Ich* ersetzen nur den Akzent. Rot, Amber und Blau bleiben.
 
 ## 3. Schrift
 
-Einzige Schrift: JetBrains Mono (Fallback Fira Code, IBM Plex Mono), Ligaturen aus.
+JetBrains Mono, schmal gestellt: `JetBrainsMonoNarrow`, gebaut mit
+`tools/build_font.py` aus den Originalen in `tools/fonts` (OFL 1.1).
 
-| Token | Größe | Gewicht | Zeilenhöhe | Abstand | Code |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| textHero | 20 | 700 | 1.15 | 1.6 | `ogHero` |
-| textTitle | 13.5 | 700 | 1.20 | 0.8 | `ogTitle` |
-| textBody | 13.5 | 400 | 1.40 | 0 | `ogStyle(13…)` |
-| textButton | 11.5 | 600 | 1.20 | 0.6 | `ogButton` |
-| textMeta | 11 | 400 | 1.35 | 0.3 | `ogMeta` |
-| textMicro | 10 | 500 | 1.20 | 0.4 | `ogMicro` |
+| Rolle | Größe | Funktion |
+| :--- | :--- | :--- |
+| großer Seitentitel, SOS | 27 fett | `ogHero` |
+| Seitenkopf | 19 fett | `ogHead` |
+| Kastentitel | 17 fett | `ogTitle` |
+| Lesetext, Knöpfe | 16,5 | `ogStyle(13…)`, `ogButton` |
+| Statuszeile | 15,5 | `ogMicro` |
+| Metadaten | 14,5 | `ogMeta` |
 
-`ogStyle(größe, farbe)` hebt jede Größe auf die nächste Stufe.
+`ogStyle(größe, farbe)` hebt jede Größe auf die nächste Stufe. „Große Schrift“
+und die Systemeinstellung vergrößern höchstens auf 125 %.
 
-### Groß- und Kleinschreibung
+**Schreibung:** Standard ist klein, GROSS sind Kastentitel, Knöpfe und
+Zustände (`ogUpper`). Einige Texte bleiben wie in den Bildern normal
+geschrieben (`asWritten` in `app/tool/lower_strings.dart`), ebenso Eigennamen
+(`OpenStreetMap`, `BLE`, `Ed25519`). Namen mit Kennung bleiben immer klein.
 
-GROSS (`ogUpper`): Statuszeile, Sektions- und Kopftitel, alle Knöpfe und
-Modus-Schalter, Kartenkategorien (`(!) GEFAHR`, `(+) SAMMELPUNKT`), System-
-Status, aktiver Reiter (`[2:KARTE]`). Namen mit Kennung bleiben klein, auch in
-großen Titeln (`ICH: ich#5a21`).
+## 4. Aufbau einer Seite
 
-klein: Nachrichten, Umfragen (`[a] ja`), Notfallbausteine, Namen und
-Kennungen, Zusätze in Klammern, kurze Hinweise, inaktive Reiter (`[1:chats]`).
+1. **Statuszeile** (mittig, grau): `OFFGRID v… · BLE:OK · n PEERS · AKKU: n%`.
+2. **Seitenkopf** (`OgHeader`, 67 hoch), fünf Formen: Rahmen mit Titel
+   (`┌── CHAT ───┐`), doppelt rot für Notfall, groß mit Pfeil (`> mesh & nodes`),
+   mit Linie (`── LORA & MESHTASTIC ──`) und Rahmen mit Pfeil (`┌─ > teilen ohne netz ─┐`).
+3. **Inhalt** mit Rand 16, Abschnitte im Abstand von rund 30.
+4. **Navigation**: `[1:chats] [2:karte] [3:mesh] [4:ich] [!sos]`, aktiver
+   Reiter im Akzent, SOS immer rot.
 
-## 4. Raster und Bausteine
+Unterseiten enden mit `[ zurück ]`; die Zurück-Taste von Android tut dasselbe.
 
-Abstände (`OgSp`): xs 4, sm 8, md 12 (Innenabstand und Abstand zwischen
-Sektionen), lg 16 (Seitenrand links und rechts).
+## 5. Bausteine
 
-Jede Seite hat drei Ebenen:
-1. Statuszeile oben, 32 hoch, textMicro, `BLE:OK` im Akzent, Fehler rot/amber.
-2. Inhalt mit Rand 16 waagerecht / 8 senkrecht, Sektionen im Abstand 12.
-3. Navigation unten, 46+ hoch (Tippfläche 48), Linie oben in borderNeutral,
-   aktiver Reiter GROSS im Akzent (`[!SOS]` rot).
+- **Kasten** (`HatchPanel`): Linie `frame`, Titel weiß auf der Linie; mit
+  `color` getönter Grund und farbige Linie (Peilung, Gefahr).
+- **Knopf** (`OgButton`): 34 hoch, Tippfläche mindestens 48. Neutral mit
+  grauem Rahmen; mit Farbe getönt; `selected` als `■ WAHL`; `filled` nur für
+  die eine Hauptaktion einer Seite.
+- **Halten** (`HoldArea`, `OgHoldButton`): 3 Sekunden für Notruf, Löschen und
+  das Ende des Verschüttet-Modus.
+- **Auswahl** (`OgTick`): `[x] text`, bei Listen mit einer Wahl `> [x] text`.
+- **Balken** (`OgMeter`): `[■■■■■■■·]`; `big` ohne Klammern für die Peilung,
+  `dither` für Downloads.
+- **Zähler** (`OgStepper`): `[ - 4 + ]`.
 
-Sektionsbox (`HatchPanel`, `variant`):
-- `OgBox.normal`: Linie borderPhosphor, Titel im Akzent.
-- `OgBox.neutral`: Linie borderNeutral, Titel textSecondary.
-- `OgBox.danger` (oder `color: Og.red`): doppelte rote Linie auf accentDangerBg.
-- `action`: Label auf der Rahmenlinie oben rechts (z. B. `[SENDEN]`).
+Der Taschenrechner ist Tarnung und zeigt darum bewusst keinen Seitenkopf,
+keine Navigation und keinen Hinweis auf OffGrid.
 
-Knopf (`OgButton`): `[ AKTION ]` in textButton; neutral auf bgSurface mit
-borderNeutral; gewählt `[ ■ WAHL ]` auf bgSurfaceActive; gefüllt nur die
-Hauptaktion einer Seite. Tippfläche immer mindestens 48.
+## 6. Prüfen
 
-Balken (`OgMeter`): `[■■■■■■■■··]`, gefüllt in der Funktionsfarbe, leer in
-textMuted.
+`flutter test` vergleicht jede Seite mit den Bildern in `app/test/goldens`.
+Nach einer gewollten Änderung `flutter test --update-goldens` und die neuen
+Bilder neben den Vorlagen ansehen.

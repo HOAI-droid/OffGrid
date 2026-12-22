@@ -131,7 +131,7 @@ void main() {
             backgroundColor: Og.bg,
             body: Padding(
               padding: const EdgeInsets.all(12),
-              child: SearchPage(store: store, device: device),
+              child: SearchPage(store: store, device: device, onBack: () {}),
             ),
           ),
         ),
@@ -145,8 +145,8 @@ void main() {
     await t.pump(const Duration(milliseconds: 300));
     expect(findText(tr.peilStart), findsOneWidget);
     // Blocktitel (wird eingeblendet): Zieltext pruefen
-    expect(find.byWidgetPredicate((w) => w is DecodeText && w.text.toLowerCase() == 'peilen: og5a2101'), findsOneWidget);
-    expect(findTextContaining('signal mittel · -74 dBm'), findsOneWidget, reason: 'staerke direkt unter dem pfeil');
+    expect(find.byWidgetPredicate((w) => w is DecodeText && w.text.toLowerCase().contains('og5a2101')), findsOneWidget);
+    expect(find.textContaining('-74 dBm (MITTEL)', findRichText: true), findsOneWidget, reason: 'gemessene staerke in worten');
     await t.tap(findText(tr.peilStartBtn));
     await t.pump();
 

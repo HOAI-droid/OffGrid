@@ -2,65 +2,78 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-/// Farben und Schrift von OffGrid: Monospace-Text auf tiefschwarzem Grund,
-/// Bloecke in gedaempftem Dunkelgrau, Akzent nach Funktion (gruen = aktiv/
-/// sicher, amber = Suche/Hinweis, rot = SOS/Gefahr).
+/// Farben und Schrift von OffGrid, gemessen an den Bildvorlagen: heller
+/// Monospace-Text auf fast schwarzem Grund, graugruene Rahmen, weisse Titel;
+/// Farbe nur nach Funktion (gruen = aktiv/sicher, amber = Suche/Hinweis,
+/// rot = SOS/Gefahr, blau = Wasser).
 class Og {
   // --- Flaechen ---------------------------------------------------------
-  /// bgCanvas: Grund aller Seiten.
-  static const bg = Color(0xFF090B0A);
+  /// Grund aller Seiten.
+  static const bg = Color(0xFF070C0A);
 
-  /// bgSurface: neutrale Flaechen (eingehende Blasen, inaktive Knoepfe, Info).
-  static const panel = Color(0xFF141816);
+  /// Eingehende Blasen, Eingabefelder, kleine Tasten.
+  static const panel = Color(0xFF1B221D);
 
-  /// bgSurfaceActive: hervorgehoben (eigene Blasen, aktive Auswahl, Fokus).
-  static const panelActive = Color(0xFF1A231E);
+  /// Eigene Blasen, Hinweis-Kasten.
+  static const panelActive = Color(0xFF243128);
 
-  /// accentDangerBg: Grund von SOS-, Gefahren- und Loesch-Elementen.
-  static const redBg = Color(0xFF240D10);
+  /// Kleine Tasten in der Eingabezeile (`:)`, `+`).
+  static const chip = Color(0xFF2B352F);
+
+  /// Zustands-Kasten (`● MESH RELAY STATUS`).
+  static const panelInfo = Color(0xFF17211D);
+
+  /// Grund von SOS-, Gefahren- und Loesch-Elementen.
+  static const redBg = Color(0xFF34110F);
 
   // --- Rahmen -----------------------------------------------------------
-  /// borderNeutral: neutrale Rahmen, Trennlinien, inaktive Knoepfe.
-  static const line = Color(0xFF2C3430);
-  static const frame = line;
+  /// Rahmen von Kaesten, Knoepfen und Blasen.
+  static const frame = Color(0xFF5F6B66);
 
-  /// borderPhosphor zum gruenen Akzent; andere Farbschemata: [borderOf].
-  static const borderPhosphor = Color(0xFF2D8A56);
+  /// Trennlinien ueber die ganze Breite (Statuszeile, Kopf, Navigation).
+  static const line = Color(0xFF46504C);
 
   // --- Text -------------------------------------------------------------
-  /// textPrimary: Lesetext, Werte, aktive Beschriftungen.
-  static const text = Color(0xFFE6ECE9);
+  /// Lesetext, Titel, Beschriftungen.
+  static const text = Color(0xFFF0F4F2);
   static const bright = text;
 
-  /// textSecondary: Metadaten, Koordinaten, Fingerabdruecke, Untertitel.
-  static const mid = Color(0xFF8A9691);
+  /// Metadaten, Koordinaten, Untertitel, Statuszeile.
+  static const mid = Color(0xFFA3ABA7);
   static const dim = mid;
 
-  /// textMuted: Deaktiviertes, Platzhalter, leere Balkenpunkte (kein Lesetext).
-  static const faint = Color(0xFF4E5A55);
+  /// Leere Balkenpunkte und Linien (kein Lesetext).
+  static const faint = Color(0xFF5A6561);
+
+  /// Helle Flaeche der Hauptaktion (`[ FERTIG & STARTEN ]`).
+  static const lamp = Color(0xFF3DFF88);
+  static const onLamp = Color(0xFF07391C);
 
   // --- Funktionsfarben (bleiben bei jedem Farbschema gleich) -------------
-  /// accentDanger: SOS, verschuettet, Gefahr, Sperrung, Loeschen.
-  static const red = Color(0xFFFF3B4E);
+  /// SOS, verschuettet, Gefahr, Sperrung, Loeschen.
+  static const red = Color(0xFFF25549);
 
-  /// accentAmber: wartet, Suche, Peilung, Sammelpunkt.
-  static const amber = Color(0xFFFFB020);
+  /// Wartet, Suche, Peilung, Sammelpunkt.
+  static const amber = Color(0xFFFFB02E);
 
-  static const font = 'JetBrainsMono';
+  /// Wasser auf der Karte.
+  static const water = Color(0xFF6FA8C8);
 
-  /// Akzentfarben zum Umschalten (unter ich); ersetzen nur accentPhosphor und
-  /// borderPhosphor, nie Rot und Amber der Funktionen.
+  /// JetBrains Mono, schmal gestellt (tools/build_font.py).
+  static const font = 'JetBrainsMonoNarrow';
+
+  /// Akzentfarben zum Umschalten (unter ich); ersetzen nur das Gruen, nie
+  /// Rot, Amber und Blau der Funktionen.
   static const accents = <String, Color>{
-    'phosphor': Color(0xFF39FF88),
+    'phosphor': Color(0xFF52EE86),
     'amber': Color(0xFFFFB020),
     'cyan': Color(0xFF5FD7FF),
     'magenta': Color(0xFFFF6AD5),
     'eis': Color(0xFFE6E6E6),
   };
 
-  /// Rahmenfarbe zu einem Akzent (phosphor: #2D8A56, sonst gleich abgedunkelt).
-  static Color borderOf(Color accent) =>
-      accent == accents['phosphor'] ? borderPhosphor : Color.lerp(bg, accent, .52)!;
+  /// Dunkle Flaeche in einer Funktionsfarbe (gewaehlt, aktive Aktion).
+  static Color tint(Color c) => c == red ? redBg : Color.alphaBlend(c.o(.18), bg);
 
   /// Zweitfarben fuer Profil-Logos.
   static const hues = [
@@ -72,36 +85,38 @@ class Og {
     Color(0xFFFF8F4F),
   ];
 
-  /// Breite eines Zeichens relativ zur Schriftgroesse (JetBrains Mono).
-  static const charWidth = 0.6;
+  /// Breite eines Zeichens relativ zur Schriftgroesse (schmaler Schnitt).
+  static const charWidth = .492;
+
+  /// ASCII-Grafik (Logos, Fotos) rechnet mit 0,6 breiten Zeichen: so bleiben
+  /// Kreise rund. [artSpacing] gleicht den schmalen Schnitt aus.
+  static const artWidth = .6;
+  static double artSpacing(double size) => size * (artWidth - charWidth);
 }
 
-/// Schriftskala des Design-Systems. [ogStyle] hebt jede Groesse auf die
-/// naechste Stufe; Rollen mit eigenem Gewicht und Zeichenabstand haben eigene
-/// Funktionen ([ogTitle], [ogButton], [ogMeta], [ogMicro], [ogHero]).
+/// Schriftskala, gemessen an den Bildvorlagen. [ogStyle] hebt jede Groesse auf
+/// die naechste Stufe; Rollen haben eigene Funktionen ([ogTitle], [ogButton],
+/// [ogMeta], [ogMicro], [ogHead], [ogHero]).
 /// "grosse Schrift" (unter ich) hebt alles auf 125 %.
 class OgType {
-  static const micro = 10.0, meta = 11.0, button = 11.5, body = 13.5, title = 13.5, hero = 20.0;
+  static const meta = 14.5, status = 15.5, body = 16.5, title = 17.0, head = 19.0, hero = 27.0;
 
-  /// Frueherer Name der kleinsten Lesestufe.
-  static const small = micro;
+  /// Kleinste Lesestufe.
+  static const micro = meta, small = meta;
+  static const button = body;
   static const big = hero;
 
   /// Alle Stufen (fuer Tests).
-  static const all = [micro, meta, button, body, hero];
+  static const all = [meta, status, body, title, head, hero];
 
   /// Einzelgroessen auf die Stufen heben (ASCII-Grafik unter 8 bleibt).
   static double stage(double s) => s < 8
       ? s
-      : s <= 10
-          ? micro
-          : s <= 11
-              ? meta
-              : s <= 12
-                  ? button
-                  : s <= 17
-                      ? body
-                      : hero;
+      : s <= 11
+          ? meta
+          : s <= 16.5
+              ? body
+              : hero;
 }
 
 const _features = [
@@ -111,14 +126,14 @@ const _features = [
   FontFeature.tabularFigures(),
 ];
 
-TextStyle _style(double size, Color color, FontWeight w, double height, double spacing) => TextStyle(
+TextStyle _style(double size, Color color, FontWeight w, double height) => TextStyle(
       fontFamily: Og.font,
-      fontFamilyFallback: const ['Fira Code', 'IBM Plex Mono', 'monospace'],
+      fontFamilyFallback: const ['monospace'],
       fontSize: size,
       height: height,
       color: color == Og.faint ? Og.dim : color,
       fontWeight: w,
-      letterSpacing: spacing,
+      letterSpacing: 0,
       fontFeatures: _features,
     );
 
@@ -130,42 +145,56 @@ TextStyle ogStyle(
   double? height,
 }) {
   final s = OgType.stage(size);
-  final role = s >= OgType.hero
-      ? (1.15, 1.6)
-      : s >= OgType.body
-          ? (1.40, 0.0)
-          : s >= OgType.button
-              ? (1.20, 0.0)
-              : s >= OgType.meta
-                  ? (1.35, 0.3)
-                  : s >= OgType.micro
-                      ? (1.20, 0.4)
-                      : (1.0, 0.0);
-  return _style(s, color, bold ? FontWeight.w700 : FontWeight.w400, height ?? role.$1, role.$2);
+  return _style(s, color, bold ? FontWeight.w700 : FontWeight.w400, height ?? (s < 8 ? 1.0 : s >= OgType.hero ? 1.15 : 1.3));
 }
 
-/// textHero: `!! S O S !!`, grosse Titel, Peil-Distanz.
-TextStyle ogHero(Color c) => _style(OgType.hero, c, FontWeight.w700, 1.15, 1.6);
+/// `!! S O S !!`, grosse Seitentitel (`> mesh & nodes`), Peil-Distanz.
+TextStyle ogHero(Color c) => _style(OgType.hero, c, FontWeight.w700, 1.15);
 
-/// textTitle: Titel auf Rahmenlinien und in Kopfzeilen.
-TextStyle ogTitle(Color c) => _style(OgType.title, c, FontWeight.w700, 1.2, 0.8);
+/// Titel im Seitenkopf (`┌── CHAT ───┐`).
+TextStyle ogHead(Color c) => _style(OgType.head, c, FontWeight.w700, 1.15);
 
-/// textButton: Knoepfe in eckigen Klammern.
-TextStyle ogButton(Color c, {double size = OgType.button}) => _style(size, c, FontWeight.w600, 1.2, 0.6);
+/// Titel auf Rahmenlinien.
+TextStyle ogTitle(Color c) => _style(OgType.title, c, FontWeight.w700, 1.2);
 
-/// textMeta: `12:40 · 44b · >>> gelesen`, Koordinaten, Hops.
-TextStyle ogMeta(Color c) => _style(OgType.meta, c, FontWeight.w400, 1.35, 0.3);
+/// Knoepfe in eckigen Klammern.
+TextStyle ogButton(Color c, {double size = OgType.button}) => _style(size, c, FontWeight.w400, 1.2);
 
-/// textMicro: Statuszeile oben, Navigation unten.
-TextStyle ogMicro(Color c, {bool bold = false}) => _style(OgType.micro, c, bold ? FontWeight.w700 : FontWeight.w500, 1.2, 0.4);
+/// `12:40 · 44b · >>> gelesen`, Koordinaten, Hops.
+TextStyle ogMeta(Color c) => _style(OgType.meta, c, FontWeight.w400, 1.3);
+
+/// Statuszeile oben.
+TextStyle ogMicro(Color c) => _style(OgType.status, c, FontWeight.w400, 1.2);
 
 /// Abstaende (4er-Raster).
 class OgSp {
   static const xs = 4.0, sm = 8.0, md = 12.0, lg = 16.0;
 
-  /// Rand jeder Seite.
-  static const page = EdgeInsets.symmetric(horizontal: lg, vertical: sm);
+  /// Abstand zwischen Abschnitten.
+  static const section = 24.0;
+
+  /// Rand jeder Seite (Kaesten bringen ihren Abstand nach oben selbst mit).
+  static const page = EdgeInsets.fromLTRB(lg, sm, lg, lg);
 }
+
+/// Vorgaben fuer neue Fotos: Breite in Zeichen, Kontrast, Punkte oder ASCII.
+class PhotoLook {
+  int cols = 64;
+  double contrast = 1;
+  bool dots = true;
+
+  String save() => '$cols,$contrast,${dots ? 1 : 0}';
+
+  void load(String? s) {
+    final p = (s ?? '').split(',');
+    if (p.length != 3) return;
+    cols = int.tryParse(p[0]) ?? 64;
+    contrast = (double.tryParse(p[1]) ?? 1).clamp(.5, 3.0);
+    dots = p[2] == '1';
+  }
+}
+
+final photoLook = PhotoLook();
 
 /// Technische Angaben zeigen (Einstellung unter ich): dBm, Takt, Bytes je
 /// Paket, Logo-Details, Technik-Block unter mesh aufgeklappt.

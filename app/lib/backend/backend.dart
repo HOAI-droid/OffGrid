@@ -391,9 +391,8 @@ class Stats {
 }
 
 /// Schnittstelle zum Kern.
-/// * [RustBackend]: Demo-Mesh mit simulierten Kontakten (og-core).
-/// * [LiveBackend]: echter Knoten ueber Bluetooth.
-/// * [FakeBackend]: ohne Rust, fuer Widget-Tests.
+/// * [LiveBackend]: echter Knoten ueber Bluetooth, WLAN, LoRa und Internet.
+/// * [FakeBackend]: ohne Rust, nur in den Widget-Tests.
 /// Was dem Funk fehlt: Bluetooth aus, keine Berechtigung, kein Bluetooth im
 /// Geraet, Browser ohne Web Bluetooth, oder (Browser) noch kein Geraet gewaehlt.
 enum RadioIssue { off, unauthorized, unsupported, browser, pick }
@@ -786,6 +785,13 @@ class ChatStore extends ChangeNotifier {
   Future<void> load() async {
     await _loadPower();
     _syncSos();
+    if (await store?.read('verified') case final v?) {
+      try {
+        verified.addAll((jsonDecode(v) as List<dynamic>).cast<String>());
+      } catch (_) {
+        // unlesbar: dann gilt niemand als geprueft
+      }
+    }
     final raw = await store?.read('chats');
     if (raw == null) return;
     final j = jsonDecode(raw) as Map<String, dynamic>;
@@ -1295,9 +1301,26 @@ class ChatStore extends ChangeNotifier {
     return q.length >= 2 && name.toLowerCase().contains(q);
   }
 
-  /// Nachbarn als Kontakt aufnehmen.
-  void addContact(String key) {
+  /// Nachbarn als Kontakt aufnehmen. [compared]: der Code wurde auf beiden
+  /// Handys verglichen, der Kontakt gilt als geprueft.
+  void addContact(String key, {bool compared = false}) {
     backend.addContact(key);
+    if (compared) setVerified(key);
+    _changed();
+  }
+
+  /// Schluessel, deren Fingerabdruck persoenlich verglichen wurde.
+  final verified = <String>{};
+
+  void setVerified(String key) {
+    if (key.isEmpty || !verified.add(key)) return;
+    unawaited(store?.write('verified', jsonEncode([...verified])) ?? Future<void>.value());
+    notifyListeners();
+  }
+
+  /// Verlauf mit einem Kontakt auf diesem Handy loeschen.
+  void clearChat(int peer) {
+    chats.remove(peer);
     _changed();
   }
 

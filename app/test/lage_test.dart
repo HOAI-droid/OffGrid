@@ -80,7 +80,7 @@ void main() {
     // sicher melden: fuehrt auf die Seite "sicher"
     await t.tap(findText('[ ich bin in sicherheit ]'));
     await frames(t, 5);
-    expect(find.byType(SafePage), findsOneWidget);
+    expect(find.byType(SafeScreen), findsOneWidget);
     done();
   });
 }

@@ -6,12 +6,22 @@ import '../backend/device.dart';
 import '../l10n/strings.dart';
 import '../map/maps.dart';
 import 'maps.dart';
-import 'shell.dart' show OgHeader;
+import 'shell.dart' show OgHeader, StatusRow;
 
-/// Einrichtung beim ersten Start: Sprache und Name, danach (ueberspringbar)
-/// eine Offline-Karte fuer die eigene Gegend.
+/// Einrichtung beim ersten Start auf einer Seite: Sprache, Name, Logo-Stil und
+/// (freiwillig) eine Offline-Karte fuer die eigene Gegend.
 class SetupScreen extends StatefulWidget {
-  const SetupScreen({super.key, required this.onDone, this.lang, this.onLang, this.maps, this.device});
+  const SetupScreen({
+    super.key,
+    required this.onDone,
+    this.lang,
+    this.onLang,
+    this.maps,
+    this.device,
+    this.logo = 0,
+    this.onLogo,
+    this.bleOk = true,
+  });
 
   /// Mit dem gewaehlten Namen.
   final ValueChanged<String> onDone;
@@ -20,9 +30,14 @@ class SetupScreen extends StatefulWidget {
   final Lang? lang;
   final ValueChanged<Lang?>? onLang;
 
-  /// Danach (ueberspringbar): Karte fuer die eigene Gegend laden.
+  /// Karte fuer die eigene Gegend laden (nur wenn Karten geladen werden koennen).
   final MapsService? maps;
   final Device? device;
+
+  /// Logo-Stil und Umschalten auf den naechsten.
+  final int logo;
+  final ValueChanged<int>? onLogo;
+  final bool bleOk;
 
   @override
   State<SetupScreen> createState() => _SetupScreenState();
@@ -30,15 +45,11 @@ class SetupScreen extends StatefulWidget {
 
 class _SetupScreenState extends State<SetupScreen> {
   final _name = TextEditingController();
+  final _map = GlobalKey<MapChooserState>();
+  late int _logo = widget.logo;
 
-  /// Nach dem Namen: Kartenschritt (nur wenn Karten geladen werden koennen).
-  bool _mapStep = false;
-
-  void _done() {
-    if (!_mapStep && (widget.maps?.available ?? false) && widget.device != null) {
-      setState(() => _mapStep = true);
-      return;
-    }
+  Future<void> _done() async {
+    await _map.currentState?.start();
     widget.onDone(_name.text);
   }
 
@@ -51,102 +62,128 @@ class _SetupScreenState extends State<SetupScreen> {
   @override
   Widget build(BuildContext context) {
     final a = OgScope.of(context).accent;
-    Widget page(String title, List<Widget> children) => Column(
+    final fs = MediaQuery.textScalerOf(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        OgHeader(title),
+        StatusRow([('BLE:${widget.bleOk ? 'OK' : '!'}', widget.bleOk ? Og.mid : Og.red), (tr.statusSetup, Og.mid)]),
+        MediaQuery.removePadding(context: context, removeTop: true, child: OgHeader(tr.setupTitle, upper: false)),
         Expanded(
-          child: SafeArea(
-            top: false,
-            child: ListView(padding: OgSp.page, children: children),
-          ),
-        ),
-      ],
-    );
-    if (_mapStep) {
-      return page(tr.setupMapTitle, [
-        Text(tr.setupMapInfo, style: ogStyle(11, Og.dim)),
-        const SizedBox(height: 10),
-        MapChooser(maps: widget.maps!, device: widget.device!, onStarted: _done),
-        const SizedBox(height: 8),
-        OgButton(tr.mapsSkip, onTap: _done),
-      ]);
-    }
-    return page(tr.setupTitle, [
-      Text(tr.setupInfo, style: ogStyle(11, Og.dim)),
-      if (widget.onLang != null)
-        HatchPanel(
-          title: tr.language,
-          child: LangPicker(lang: widget.lang, onPick: widget.onLang!),
-        ),
-      const SizedBox(height: 10),
-      HatchPanel(
-        title: tr.yourName,
-        child: TextField(
-          controller: _name,
-          onSubmitted: (_) => _done(),
-          maxLength: 24,
-          style: ogStyle(14, Og.bright),
-          cursorColor: a,
-          decoration: InputDecoration(
-            isDense: true,
-            counterText: '',
-            hintText: tr.nameHint,
-            hintStyle: ogStyle(12, Og.faint),
-            prefixText: '> ',
-            prefixStyle: ogStyle(14, a),
-            border: InputBorder.none,
-          ),
-        ),
-      ),
-      const SizedBox(height: 8),
-      OgButton(tr.done, onTap: _done, filled: true),
-    ]);
-  }
-}
-
-/// Sprachwahl: "wie das handy" oder eine feste Sprache.
-class LangPicker extends StatelessWidget {
-  const LangPicker({super.key, required this.lang, required this.onPick});
-  final Lang? lang;
-  final ValueChanged<Lang?> onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    final a = OgScope.of(context).accent;
-    // wie in der Vorlage: Ankreuzliste, zweispaltig, die Wahl mit "> [x]"
-    Widget row(Lang? l, String label) {
-      final sel = l == lang;
-      return Semantics(
-        button: true,
-        selected: sel,
-        child: InkWell(
-          onTap: () => onPick(l),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            alignment: Alignment.centerLeft,
-            child: Text(
-              '${sel ? '>' : ' '} [${sel ? 'x' : ' '}] $label',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: ogStyle(12, sel ? a : Og.text),
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(OgSp.lg, 20, OgSp.lg, 20 + MediaQuery.paddingOf(context).bottom),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(tr.setupWelcome, style: ogStyle(13, Og.text)),
+                if (widget.onLang != null)
+                  HatchPanel(
+                    title: '[ ${tr.langHead} ]',
+                    upper: false,
+                    padding: const EdgeInsets.fromLTRB(14, 5, 14, 8),
+                    child: LangPicker(lang: widget.lang, onPick: widget.onLang!, mark: 'X'),
+                  ),
+                HatchPanel(
+                  title: '[ ${tr.nameHead} ]',
+                  upper: false,
+                  top: 26,
+                  padding: const EdgeInsets.fromLTRB(14, 5, 14, 9),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text('${tr.inputLabel} ', style: ogStyle(13, Og.text)),
+                          Expanded(
+                            child: OgInput(
+                              controller: _name,
+                              hint: tr.nameHint,
+                              maxLength: 24,
+                              onSubmitted: (_) => FocusScope.of(context).unfocus(),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(text: '${tr.keyLine} '),
+                            TextSpan(
+                              text: 'Ed25519 OK',
+                              style: TextStyle(color: a),
+                            ),
+                          ],
+                        ),
+                        style: ogStyle(13, Og.text),
+                      ),
+                      if (widget.onLogo != null)
+                        Row(
+                          children: [
+                            Text('${tr.logoLine} ', style: ogStyle(13, Og.text)),
+                            Flexible(
+                              child: Semantics(
+                                button: true,
+                                label: tr.logoStyle,
+                                child: InkWell(
+                                  onTap: () {
+                                    setState(() => _logo = (_logo + 1) % tr.logoNames.length);
+                                    widget.onLogo!(_logo);
+                                  },
+                                  child: Container(
+                                    height: 48,
+                                    alignment: Alignment.centerLeft,
+                                    child: Container(
+                                      height: fs.scale(OgType.body) + 17,
+                                      padding: const EdgeInsets.symmetric(horizontal: 9),
+                                      decoration: BoxDecoration(
+                                        color: Og.panel,
+                                        border: Border.all(color: Og.frame, width: 1.2),
+                                      ),
+                                      child: Align(
+                                        widthFactor: 1,
+                                        child: Text('[ ${tr.logoNames[_logo]} ◆ ]', style: ogStyle(13, Og.text)),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+                if ((widget.maps?.available ?? false) && widget.device != null)
+                  HatchPanel(
+                    title: '[ ${tr.mapHead} ]',
+                    upper: false,
+                    top: 26,
+                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+                    child: MapChooser(key: _map, maps: widget.maps!, device: widget.device!, embedded: true),
+                  ),
+                const SizedBox(height: 20),
+                OgButton(tr.finish, onTap: _done, filled: true, minHeight: 37),
+              ],
             ),
           ),
         ),
-      );
-    }
-
-    final items = [row(null, tr.languageAuto), for (final l in Lang.values) row(l, l.label)];
-    final half = (items.length + 1) ~/ 2;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: items.sublist(0, half)),
-        ),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: items.sublist(half)),
-        ),
       ],
     );
   }
+}
+
+/// Sprachwahl: "wie das handy" oder eine feste Sprache; die Wahl als `> [x]`.
+class LangPicker extends StatelessWidget {
+  const LangPicker({super.key, required this.lang, required this.onPick, this.mark = 'x'});
+  final Lang? lang;
+  final ValueChanged<Lang?> onPick;
+  final String mark;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      OgTick(tr.languageAuto, lang == null, arrow: true, mark: mark, onTap: () => onPick(null)),
+      for (final l in Lang.values) OgTick(l.label, lang == l, arrow: true, mark: mark, onTap: () => onPick(l)),
+    ],
+  );
 }

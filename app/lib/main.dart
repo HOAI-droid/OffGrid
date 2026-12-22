@@ -179,6 +179,12 @@ class _OffGridAppState extends State<OffGridApp> {
                   onLang: s.setLanguage,
                   maps: s.maps,
                   device: s.device,
+                  bleOk: s.store.backend.radioIssue == null,
+                  logo: s.store.backend.contacts.first.logoStyle,
+                  onLogo: (k) {
+                    final me = s.store.backend.contacts.first;
+                    s.store.setProfile(me.name, k, me.logoVariant);
+                  },
                   onDone: (name) async {
                     await s.finishSetup(name);
                     setState(() => stage = Stage.app);
@@ -208,7 +214,7 @@ class Scanlines extends StatelessWidget {
 class _ScanPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint()..color = const Color(0x0F000000);
+    final p = Paint()..color = const Color(0x0A000000);
     for (var y = 0.0; y < size.height; y += 3) {
       canvas.drawRect(Rect.fromLTWH(0, y, size.width, 1), p);
     }

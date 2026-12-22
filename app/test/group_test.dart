@@ -121,8 +121,8 @@ void main() {
     await t.tap(findText('+gruppe'));
     await t.pump();
     await t.enterText(find.byType(TextField).last, 'festival');
-    await t.tap(findText('[ ] ben#b31c'));
-    await t.tap(findText('[ ] cara#2e77'));
+    await t.tap(findText('ben#b31c').last);
+    await t.tap(findText('cara#2e77').last);
     await t.pump();
     await t.tap(findText('gründen'));
     await frames(t, 3);
@@ -133,7 +133,7 @@ void main() {
     b.inject(MeshEv(EvKind.message, group: id, from: 'k1', msgId: 1, text: 'wer bringt das zelt mit?', hops: 1, timeS: t0));
     s.tick(10);
     await frames(t, 3);
-    expect(findText('festival'), findsOneWidget);
+    expect(findTextContaining('festival'), findsOneWidget);
     expect(findText('ben#b31c'), findsOneWidget, reason: 'name ueber der blase');
     await t.enterText(find.byType(TextField), 'ich, und cara die lampen');
     await t.pump();
@@ -156,7 +156,7 @@ void main() {
     await t.tap(findText('schließen'));
     await frames(t, 3);
     // Mitglieder: ich bin Admin, ben zum Admin machen, cara entfernen
-    await t.tap(findText('[gruppe]'));
+    await t.tap(findText('[gruppe]').last);
     await frames(t, 3);
     expect(findText('du'), findsOneWidget);
     expect(findText('[admin]'), findsOneWidget);
@@ -210,7 +210,7 @@ void main() {
     await t.tap(findText('beitreten'));
     await frames(t, 3);
     expect(ChatStore.isGroup(s.open!), isTrue);
-    expect(findText('kletterclub'), findsOneWidget);
+    expect(findTextContaining('kletterclub'), findsWidgets);
     done();
   });
 

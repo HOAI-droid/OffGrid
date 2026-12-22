@@ -24,15 +24,14 @@ import 'package:offgrid/screens/sos.dart' show sosLines;
 import 'package:offgrid/map/basemap.dart';
 import 'package:offgrid/src/rust/frb_generated.dart';
 import 'package:offgrid/l10n/strings.dart';
+import 'package:offgrid/screens/chats.dart';
 
 import 'fake_backend.dart';
 
 Future<void> loadFonts() async {
   final l = FontLoader(Og.font)
-    ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-Regular.ttf'))
-    ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-Light.ttf'))
-    ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-ExtraBold.ttf'))
-    ..addFont(rootBundle.load('assets/fonts/JetBrainsMono-Bold.ttf'));
+    ..addFont(rootBundle.load('assets/fonts/JetBrainsMonoNarrow-Regular.ttf'))
+    ..addFont(rootBundle.load('assets/fonts/JetBrainsMonoNarrow-Bold.ttf'));
   await l.load();
 }
 
@@ -77,6 +76,32 @@ Future<void> frames(WidgetTester t, int n) async {
   }
 }
 
+/// In die Mitte rollen.
+Future<void> seen(WidgetTester t, Finder f) async {
+  await Scrollable.ensureVisible(t.element(f), alignment: .5);
+  await t.pump();
+}
+
+/// Balken mit n von zwoelf gefuellten Zellen.
+Finder bar(int n) => find.byWidgetPredicate((w) => w is OgMeter && w.cells == 12 && OgMeter.filledOf(w.value, 12) == n);
+
+/// Drei Sekunden halten (Notruf, Loeschen, Verschuettet beenden).
+Future<void> hold(WidgetTester t, Finder f) async {
+  await seen(t, f);
+  final g = await t.startGesture(t.getCenter(f));
+  await t.pump(const Duration(milliseconds: 100));
+  await t.pump(HoldArea.time);
+  await g.up();
+  await t.pump();
+}
+
+/// Antippen, auch wenn man dafuer erst rollen muss.
+Future<void> tapSeen(WidgetTester t, Finder f) async {
+  await seen(t, f);
+  await t.tap(f);
+  await t.pump();
+}
+
 String b2s(List<int> v) => v.join(',');
 
 /// Verlauf mit Kanten, wie ein Foto.
@@ -119,7 +144,7 @@ void main() {
     // keine Kartenauswahl mehr: nur Sprache und Name
     expect(findTextContaining('herunterladen'), findsNothing);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/setup.png'));
-    await t.tap(findText('[ fertig ]'));
+    await t.tap(findText(tr.finish));
     await t.pump();
     expect(findText('[1:chats]'), findsOneWidget);
     done();
@@ -172,28 +197,28 @@ void main() {
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/chats.png'));
     await t.tap(findText('[4:ich]'));
     await frames(t, 20);
-    await t.tap(findText('kristall'));
-    await frames(t, 4);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/me.png'));
     await t.tap(findText('[3:mesh]'));
     await frames(t, 10);
-    expect(findTextContaining('gesendet:'), findsNothing, reason: 'technik ist zugeklappt');
+    expect(findTextContaining('aufwachen:'), findsNothing, reason: 'technik ist zugeklappt');
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/mesh.png'));
-    await t.dragUntilVisible(findText('> technik'), find.byType(ListView).first, const Offset(0, -300));
-    await t.tap(findText('> technik'));
+    await tapSeen(t, findText(tr.techTitle));
     await frames(t, 2);
-    expect(findTextContaining('gesendet:'), findsOneWidget);
     expect(findTextContaining('aufwachen:'), findsOneWidget);
     await t.tap(findText('[!sos]'));
     await frames(t, 10);
     expect(findTextContaining('S O S'), findsOneWidget);
-    await t.longPress(findTextContaining('S O S'));
+    // kurz antippen loest nichts aus
+    await t.tap(findTextContaining('S O S'));
+    await t.pump(const Duration(seconds: 1));
+    expect(store.sos, isEmpty);
+    await hold(t, findTextContaining('S O S'));
     await frames(t, 5);
     expect(store.sos.single.mine, isTrue);
     expect(findTextContaining('gesendet an alle'), findsOneWidget);
-    await t.tap(findText('[ zurück ]'));
+    await t.tap(findText('[1:chats]'));
     await t.pump();
-    expect(findText('[1:chats]'), findsOneWidget);
+    expect(find.byType(ChatsScreen), findsOneWidget);
     done();
   });
 
@@ -202,31 +227,29 @@ void main() {
     final store = await pumpApp(t, Stage.app, backend: fake);
     await t.tap(findText('[!sos]'));
     await frames(t, 10);
-    await t.tap(findText('[ verschüttet-modus ]'));
+    await tapSeen(t, findText('verschüttet-modus'));
     await frames(t, 3);
     expect(store.buried, isNotNull);
     expect(fake.buried, isTrue, reason: 'bluetooth wirbt mit kennzeichen');
     expect(store.sos.single.attach.num, sosBuriedCode);
     expect(store.sos.single.attach.lat, closeTo(50.1109, 1e-6), reason: 'position vom start');
-    expect(findText('VERSCHÜTTET'), findsOneWidget);
-    expect(findText('nav'), findsNothing);
-    expect(findText('notruf gesendet: 1× · zuletzt 12:40'), findsOneWidget);
-    expect(findText('nächster: 12:50'), findsOneWidget);
+    expect(findTextContaining(tr.buriedActive), findsOneWidget);
+    expect(findTextContaining(tr.buriedCallInfo(1, '12:50')), findsOneWidget);
     // 81 % bei angenommenen 0,8 %/h
-    expect(findText('akku 81% · reicht ca. 4 tg 5 h (geschätzt)'), findsOneWidget);
+    expect(findText('akku: 81% · reicht ca. 4 tage 5 std'), findsOneWidget);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/buried.png'));
 
-    await t.tap(findText('[ jetzt notruf senden ]'));
+    await tapSeen(t, findText(tr.buriedSendNow));
     await t.pump();
     expect(store.buried!.sent, 2);
     expect(store.sos.length, 1, reason: 'eigene wiederholungen zusammengefasst');
     expect(store.sos.single.count, 2);
 
     // kurzes tippen beendet nicht, nur langes druecken
-    await t.tap(findText('[ beenden: lange drücken ]'));
+    await tapSeen(t, findText(tr.buriedStop));
     await t.pump();
     expect(store.buried, isNotNull);
-    await t.longPress(findText('[ beenden: lange drücken ]'));
+    await hold(t, findText(tr.buriedStop));
     await frames(t, 3);
     expect(store.buried, isNull);
     expect(fake.buried, isFalse);
@@ -264,7 +287,7 @@ void main() {
     await t.pump();
     Finder inDialog(Finder f) => find.descendant(of: find.byType(AlertDialog), matching: f);
     Future<void> menu(String item) async {
-      await t.tap(findText('+'));
+      await t.tap(findText('+').last);
       await t.pump();
       await t.tap(findText(item));
       await t.pumpAndSettle(const Duration(milliseconds: 100));
@@ -336,13 +359,13 @@ void main() {
     await t.tap(inDialog(findText('+')).first);
     await t.tap(inDialog(findText('+')).first);
     await t.pump();
-    expect(inDialog(findText('■■■■■·······')), findsOneWidget);
+    expect(inDialog(bar(5)), findsOneWidget);
     final hard = b2s(store.backend.photo(fakePhotoPixels(), 320, 240, cols: 64, contrast: 1.5).shades);
     expect(hard, isNot(soft));
-    await t.tap(inDialog(findText('■■■■■·······')));
+    await t.tap(inDialog(bar(5)));
     await t.pump();
-    expect(inDialog(findText('■■··········')), findsNWidgets(1));
-    expect(inDialog(findText('■■■■■■······')), findsOneWidget, reason: 'helligkeit in der mitte');
+    expect(inDialog(bar(2)), findsNWidgets(1));
+    expect(inDialog(bar(6)), findsOneWidget, reason: 'helligkeit in der mitte');
     // ansicht: punkte (standard) oder ascii; das punktbild ist kleiner
     expect(inDialog(findText('[punkte]')), findsOneWidget);
     final dotBytes = findTextContaining(' b auf dem funk').evaluate().single.widget as Text;
@@ -374,8 +397,7 @@ void main() {
     fake.inject(const MeshEv(EvKind.sos, peer: 2, hops: 2, attach: Attach(AttachKind.sos, lat: 50.1201, lon: 8.6950, accM: 12, num: 1)));
     store.tick(100);
     await frames(t, 2);
-    expect(findTextContaining('!! SOS  anna#9b6e · verletzt'), findsOneWidget);
-    expect(findTextContaining('1.4 km no von dir'), findsOneWidget);
+    expect(findTextContaining('!! SOS anna#9b6e · 1.4 km no von dir'), findsOneWidget);
     await t.tap(findTextContaining('!! SOS'));
     await frames(t, 8);
     expect(store.sos.single.seen, isTrue);
@@ -397,45 +419,45 @@ void main() {
     await t.tap(findTextContaining('jemand sucht nach dir'));
     await frames(t, 6);
     expect(findTextContaining('geht offen an alle'), findsOneWidget);
-    await t.tap(findText('in einer unterkunft'));
-    await t.tap(findText('+'));
-    await t.tap(findText('+'));
-    await t.pump();
-    expect(findText('personen: 3 personen'), findsOneWidget);
+    await tapSeen(t, findText('${tr.statusLabel} ${tr.safeStatus[0]}'));
+    await t.pumpAndSettle(const Duration(milliseconds: 100));
+    await t.tap(findTextContaining('in einer unterkunft').last);
+    await t.pumpAndSettle(const Duration(milliseconds: 100));
+    await tapSeen(t, findText('+'));
+    await tapSeen(t, findText('+'));
+    expect(findText('${tr.peopleCount} 3'), findsOneWidget);
     await frames(t, 12);
-    expect(findText('ich bin in sicherheit'), findsOneWidget);
+    expect(findText(tr.statusNone), findsNothing);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/safe.png'));
-    await t.tap(findText('[ meldung senden ]'));
+    await tapSeen(t, findText(tr.safeSend));
     await frames(t, 4);
     expect(store.seekingMe, isNull, reason: 'suche ist beantwortet');
     final mine = store.mySafe!;
     expect((mine.text, mine.num, mine.choice), ('ich', 2, 3));
     expect(store.safes.length, 3);
     expect(findTextContaining('gesendet · 12:40'), findsOneWidget);
-    expect(findText('ok ich · in einer unterkunft'), findsOneWidget);
+    expect(findText('gefunden: ich (du)'), findsOneWidget);
 
     // personen: alle meldungen, filtern, im netz suchen
-    await t.tap(findText('personen'));
-    await frames(t, 2);
     expect(findText('meldungen im netz (3)'), findsOneWidget);
-    await t.enterText(find.byType(TextField), 'an');
+    await t.enterText(find.byType(TextField).last, 'an');
     await t.pump();
     expect(findText('meldungen im netz (1)'), findsOneWidget);
-    expect(findText('ok anna · in sicherheit'), findsOneWidget);
-    await t.tap(findText('[ im netz suchen ]'));
+    expect(findText('gefunden: anna'), findsOneWidget);
+    await tapSeen(t, findText(tr.seekSend));
     await t.pump();
     expect(findTextContaining('suche nach "an" gesendet'), findsOneWidget);
     store.tick(1500);
     await frames(t, 2);
     expect(store.safePeer['9b6e4c1a'], 2, reason: 'antwort ordnet anna dem kontakt zu');
-    expect(findText('2 personen · anna#9b6e'), findsOneWidget);
-    await t.enterText(find.byType(TextField), '');
+    expect(findText('gefunden: anna#9b6e'), findsOneWidget);
+    await t.enterText(find.byType(TextField).last, '');
     await frames(t, 4);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/people.png'));
 
     // zu kurz
-    await t.enterText(find.byType(TextField), 'a');
-    await t.tap(findText('[ im netz suchen ]'));
+    await t.enterText(find.byType(TextField).last, 'a');
+    await tapSeen(t, findText(tr.seekSend));
     await t.pump();
     expect(findText('mindestens 2 zeichen'), findsOneWidget);
     done();
@@ -446,23 +468,23 @@ void main() {
     await t.tap(findText('anna#9b6e'));
     await t.pump();
     Finder inDialog(Finder f) => find.descendant(of: find.byType(AlertDialog), matching: f);
-    await t.tap(findText('+'));
+    await t.tap(findText('+').last);
     await t.pump();
     await t.tap(findText('!  notfall'));
     await t.pumpAndSettle(const Duration(milliseconds: 100));
     expect(findText('> notfallbausteine'), findsOneWidget);
-    await t.tap(inDialog(findText('o wir sind 2 personen')));
+    await t.tap(inDialog(findText('wir sind 2 personen')));
     await t.pump();
     await t.tap(inDialog(findText('+')));
     await t.tap(inDialog(findText('+')));
     await t.pump();
-    expect(inDialog(findText('o wir sind 4 personen')), findsOneWidget);
+    expect(inDialog(findText('wir sind 4 personen')), findsOneWidget);
     await t.tap(inDialog(findText('brauchen')));
     await t.pump();
-    await t.tap(inDialog(findText('+ brauchen wasser')));
+    await t.tap(inDialog(findText('brauchen wasser')));
     await t.tap(inDialog(findText('gefahr')));
     await t.pump();
-    await t.tap(inDialog(findText('x straße gesperrt')));
+    await t.tap(inDialog(findText('straße gesperrt')));
     await t.pump();
     // 3 bausteine: 2 + 1 + 1 byte, dazu 29 b verwaltung
     expect(inDialog(findText('3/8 gewählt · 33 b')), findsOneWidget);
@@ -519,21 +541,19 @@ void main() {
     await t.tap(findText('orten'));
     await frames(t, 20);
     expect(fake.searching, isTrue, reason: 'bluetooth sucht schnell');
-    expect(findText('verschüttete in der nähe: 2'), findsOneWidget);
     expect(findTextContaining('wärmer ++'), findsWidgets);
-    expect(findTextContaining('!! unbekannt#c4a1 · verschüttet'), findsOneWidget, reason: 'zum notruf zugeordnet');
-    expect(findText('peilen: unbekannt#c4a1'), findsOneWidget, reason: 'staerkstes signal wird angepeilt');
-    expect(findTextContaining('!! OG77AA01'), findsOneWidget);
-    expect(findText('[ gefunden ]'), findsOneWidget, reason: 'nur wer einen schluessel hat');
+    expect(findTextContaining('unbekannt#c4a1 · verschüttet'), findsOneWidget, reason: 'zum notruf zugeordnet');
+    expect(findText(tr.peilTarget('unbekannt#c4a1')), findsOneWidget, reason: 'staerkstes signal wird angepeilt');
+    expect(findTextContaining('OG77AA01 ·'), findsOneWidget);
+    expect(findText(tr.searchFoundBtn), findsOneWidget, reason: 'nur wer einen schluessel hat');
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/search.png'));
 
-    await t.tap(findText('[ gefunden ]'));
+    await tapSeen(t, findText(tr.searchFoundBtn));
     await frames(t, 2);
     expect(store.foundOf(key)?.finder, 'me');
     expect(findText('gefunden von du · ${hhmm(DateTime.fromMillisecondsSinceEpoch(store.founds.first.timeS * 1000))}'), findsOneWidget);
-    expect(findText('verschüttete in der nähe: 1'), findsOneWidget);
     // auch beim notruf vermerkt
-    await t.tap(findText('notruf'));
+    await tapSeen(t, findText(tr.backBtn));
     await frames(t, 4);
     expect(findTextContaining('gefunden von du'), findsOneWidget);
     expect(fake.searching, isFalse, reason: 'suchmodus aus, sobald die seite zu ist');
@@ -553,35 +573,33 @@ void main() {
     await t.pumpWidget(OffGridApp(session: ses, stage: Stage.app));
     await t.tap(findText('[4:ich]'));
     await frames(t, 10);
-    await t.dragUntilVisible(findText(tr.wipeBtn), find.byType(ListView).first, const Offset(0, -300));
-    await t.pump();
-    expect(findText(tr.protectInfo[0]), findsOneWidget);
+    expect(findTextContaining(tr.protectPoints[0].first), findsOneWidget);
     await t.tap(findText('leise'));
     await t.pump();
     expect(fake.protect, Protect.quiet);
-    expect(findText(tr.protectInfo[1]), findsOneWidget);
+    expect(findTextContaining(tr.protectPoints[1].first), findsOneWidget);
     await t.tap(findText('unsichtbar'));
     await t.pump();
     expect(store.protect, Protect.hidden);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/protect.png'));
 
     // schuetteln einschalten (gespeichert)
-    await t.tap(findText('[ ] ${tr.wipeShake}'));
+    await tapSeen(t, findText(tr.shakeBtn));
     await t.pump();
     expect(ses.shakeWipe, isTrue);
     expect(await kv.read('shakeWipe'), '1');
 
     // kurzes tippen loescht nicht, langes druecken schon
-    await t.tap(findText(tr.wipeBtn));
+    await tapSeen(t, findText(tr.wipeBtn));
     await t.pump();
     expect(secret.v, isNotNull);
-    await t.longPress(findText(tr.wipeBtn));
+    await hold(t, findText(tr.wipeBtn));
     await frames(t, 30);
     expect(secret.v, isNot(equals(List.filled(32, 7))), reason: 'alte identitaet weg, neue angelegt');
     expect(kv.data.keys.where((k) => k != 'chats'), isEmpty);
     expect(kv.data['chats'] ?? '{}', '{}', reason: 'keine chats mehr');
     expect(ses.shakeWipe, isFalse);
-    expect(findText(tr.setupTitle.replaceFirst('> ', '')), findsOneWidget, reason: 'wieder bei der einrichtung');
+    expect(findText(tr.setupTitle), findsOneWidget, reason: 'wieder bei der einrichtung');
     expect(ses.store, isNot(same(store)), reason: 'frischer zustand');
     // der frische zustand laeuft mit echtem kern und eigenem takt: anhalten
     await t.runAsync(ses.store.backend.dispose);
@@ -637,19 +655,14 @@ void main() {
     await t.pumpWidget(OffGridApp(session: ses, stage: Stage.app));
     await t.tap(findText('[4:ich]'));
     await frames(t, 10);
-    await t.dragUntilVisible(findText(tr.calcBtn), find.byType(ListView).first, const Offset(0, -300));
-    await t.ensureVisible(findText(tr.calcBtn));
-    await t.pump();
-    await t.tap(findText(tr.calcBtn));
-    await t.pump();
-    await t.dragUntilVisible(findText(tr.calcStart), find.byType(ListView).first, const Offset(0, -200));
+    await tapSeen(t, findText(tr.calcBtn));
     await t.enterText(find.byType(TextField).last, '12');
-    await t.tap(findText(tr.calcStart));
+    await tapSeen(t, findText(tr.calcStart));
     await t.pump();
     expect(findText(tr.calcBadCode), findsOneWidget);
     expect(ses.calc, isFalse);
     await t.enterText(find.byType(TextField).last, '1984');
-    await t.tap(findText(tr.calcStart));
+    await tapSeen(t, findText(tr.calcStart));
     await frames(t, 3);
     expect(find.byType(CalculatorScreen), findsOneWidget);
     expect(findText('[4:ich]'), findsNothing, reason: 'nichts von offgrid zu sehen');
@@ -743,7 +756,7 @@ void main() {
     store.showOnMap(50.1150, 8.6950);
     await t.pump();
     await frames(t, 4);
-    expect(findText('~ wasser'), findsOneWidget);
+    expect(findText('(~) wasser'), findsOneWidget);
     expect(findTextContaining('von 4 bestätigt · zuletzt vor 20 min'), findsOneWidget);
     await t.tap(findText('[ stimmt nicht mehr ]'));
     await t.pump();
@@ -761,7 +774,7 @@ void main() {
     await t.longPress(find.byType(MapView));
     await t.pump();
     expect(findText(tr.markAddTitle), findsOneWidget);
-    await t.tap(findText('** feuer'));
+    await t.tap(findText('(!) feuer'));
     await t.pump();
     expect(store.points.length, 5);
     expect(store.points.first.kind, MarkKinds.fire);
@@ -791,16 +804,16 @@ void main() {
     await t.pump();
     await t.tap(findText('[2:karte]'));
     await frames(t, 4);
-    expect(findTextContaining('z 1'), findsOneWidget); // eingepasst auf die Marker
+    expect(findTextContaining('z1'), findsOneWidget); // eingepasst auf die Marker
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/map.png'));
 
     // Antippen der Mitte waehlt den naechsten Marker; Europa-Ansicht
-    for (var i = 0; i < 12 && findText('z 5').evaluate().isEmpty; i++) {
+    for (var i = 0; i < 12 && findText('z5').evaluate().isEmpty; i++) {
       await t.tap(findText('-'));
       await t.pump();
     }
     await frames(t, 2);
-    expect(findTextContaining('z 5'), findsOneWidget);
+    expect(findTextContaining('z5'), findsOneWidget);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/map_europe.png'));
 
     // aus der Chat-Blase auf die Karte
@@ -810,7 +823,7 @@ void main() {
     await t.pump();
     await t.tap(findText('nordtor'));
     await frames(t, 3);
-    expect(findText('>> nordtor 13:30'), findsOneWidget, reason: 'info-leiste');
+    expect(findTextContaining('nordtor 13:30'), findsOneWidget, reason: 'info-leiste');
     expect(findTextContaining('km o von dir'), findsOneWidget);
     await t.tap(findText('chat'));
     await t.pump();
@@ -857,11 +870,11 @@ void main() {
 
     await t.tap(findText('[3:mesh]'));
     await frames(t, 5);
-    expect(findText(tr.radioIssues[RadioIssue.off.index]), findsNWidgets(2), reason: 'leiste und zustand');
+    expect(findText(tr.radioIssues[RadioIssue.off.index]), findsOneWidget, reason: 'leiste auch auf mesh');
 
     await t.tap(findText('[!sos]'));
     await frames(t, 10);
-    await t.longPress(findTextContaining('S O S'));
+    await hold(t, findTextContaining('S O S'));
     await frames(t, 5);
     expect(store.sos.single.mine, isTrue);
     expect(findText(sosLines(tr.sosWaiting).$2), findsOneWidget, reason: 'nicht "gesendet", solange niemand da ist');

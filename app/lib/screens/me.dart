@@ -1,20 +1,25 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../art/logos.dart';
+import '../art/wordmarks.dart';
 import '../ascii/theme.dart';
 import '../ascii/widgets.dart';
 import '../backend/backend.dart';
 import '../backend/session.dart';
-import 'setup.dart';
-import 'shell.dart';
 import '../l10n/strings.dart';
+import 'attach_ui.dart' show ogDialog;
+import 'mesh.dart' show TransportLine;
+import 'pages.dart' show transportsOf;
+import 'shell.dart';
 
+/// Ich: Schriftzug des Logos, Schutzmodus, Notfall-Befehle, Schluessel;
+/// darunter die Einstellungen und die Unterseiten.
 class MeScreen extends StatefulWidget {
   const MeScreen({super.key, required this.store, this.session});
   final ChatStore store;
 
-  /// Fuer die Sprachwahl; ohne Sitzung (Vorschau) keine Sprachwahl.
+  /// Ohne Sitzung (Vorschau) keine Sprachwahl, kein Loeschen.
   final Session? session;
 
   @override
@@ -23,214 +28,191 @@ class MeScreen extends StatefulWidget {
 
 class _MeScreenState extends State<MeScreen> {
   Contact get me => widget.store.backend.contacts.first;
-  late int style = me.logoStyle;
-  late int variant = me.logoVariant;
 
-  /// Logo/Name an den Kern geben (geht per HELLO an Nachbarn).
-  void _apply({String? name}) => widget.store.setProfile(name ?? me.name, style, variant);
-
-  Future<void> _rename(Color a) async {
+  Future<void> _rename() async {
     final c = TextEditingController(text: me.name);
-    final n = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Og.bg,
-        shape: RoundedRectangleBorder(side: BorderSide(color: a.o(.5))),
-        title: Text('> ${tr.name}', style: ogStyle(14, a, bold: true)),
-        content: TextField(
-          controller: c,
-          autofocus: true,
-          maxLength: 24,
-          style: ogStyle(14, Og.bright),
-          cursorColor: a,
-          onSubmitted: (v) => Navigator.pop(context, v),
-          decoration: const InputDecoration(border: InputBorder.none, counterText: ''),
-        ),
-        actions: [OgButton('ok', onTap: () => Navigator.pop(context, c.text), filled: true, minHeight: 40)],
+    final n = await ogDialog<String>(
+      context,
+      tr.name,
+      (context, set) => SizedBox(
+        width: 326,
+        child: OgInput(controller: c, autofocus: true, maxLength: 24, onSubmitted: (v) => Navigator.pop(context, v)),
       ),
+      actions: (context) => [OgButton('ok', bare: true, color: OgScope.of(context).accent, onTap: () => Navigator.pop(context, c.text))],
     );
-    if (n != null && n.trim().isNotEmpty) setState(() => _apply(name: n.trim()));
+    // das Logo bleibt, der Name geht per HELLO an die Nachbarn
+    if (n != null && n.trim().isNotEmpty) setState(() => widget.store.setProfile(n.trim(), me.logoStyle, me.logoVariant));
   }
 
   @override
   Widget build(BuildContext context) {
     final set = OgScope.of(context);
     final a = set.accent;
+    final s = widget.store, b = s.backend, ses = widget.session;
+    final logo = tr.logoNames[me.logoStyle];
+    final info = '${me.fingerprint} · ${tr.logoShort(logo)}';
+    final fp = [
+      for (final g in me.fingerprint.toUpperCase().split(' ')) ...[g.substring(0, g.length ~/ 2), g.substring(g.length ~/ 2)],
+    ].join(':');
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        OgHeader('${tr.meTitle}: ${me.handle}'),
+        OgHeader('${ogUpper(tr.meTitle.replaceFirst('> ', ''))}: ${me.handle}', sub: Text(info)),
         Expanded(
-          child: ListView(
-            padding: OgSp.page,
-            children: [
-              Center(child: LogoView(style: style, variant: variant, fontSize: 7)),
-              const SizedBox(height: 6),
-              Center(
-                child: Semantics(
-                  button: true,
-                  label: tr.renameSem,
-                  child: InkWell(
-                    onTap: () => _rename(a),
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: DecodeText('${me.handle} ~', style: ogStyle(16, Og.bright, bold: true)),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(OgSp.lg, 22, OgSp.lg, OgSp.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wordmark(logo),
+                const SizedBox(height: 16),
+                Text(info, textAlign: TextAlign.center, style: ogStyle(13, Og.mid)),
+                HatchPanel(
+                  title: tr.protectTitle,
+                  top: 34,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                  child: ProtectPanel(store: s),
+                ),
+                if (ses != null)
+                  HatchPanel(
+                    title: tr.quickCmds,
+                    upper: false,
+                    top: 32,
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 7),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        OgButton(tr.shakeBtn, selected: ses.shakeWipe, onTap: () => ses.setShakeWipe(!ses.shakeWipe)),
+                        if (ses.shakeWipe) Text(tr.wipeInfo, style: ogMeta(Og.red)),
+                        CalcStart(session: ses),
+                      ],
                     ),
                   ),
-                ),
-              ),
-              Center(child: Text(me.fingerprint, style: ogStyle(11, Og.dim))),
-              const SizedBox(height: 4),
-              Center(
-                child: Text(
-                    techInfo
-                        ? tr.logoInfo(tr.logoNames[style], variant.toRadixString(16))
-                        : tr.logoShort(tr.logoNames[style]),
-                    style: ogStyle(10, Og.faint)),
-              ),
-              HatchPanel(
-                title: tr.logoStyle,
-                child: GridView.count(
-                  crossAxisCount: 4,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  childAspectRatio: 1.1,
-                  children: [
-                    for (var k = 0; k < logoStyles.length; k++)
-                      Semantics(
-                        button: true,
-                        selected: k == style,
-                        label: '${tr.logoStyle} ${tr.logoNames[k]}',
-                        child: InkWell(
-                          onTap: () => setState(() {
-                            style = k;
-                            _apply();
-                          }),
-                          child: Container(
-                            margin: const EdgeInsets.all(2),
-                            decoration: BoxDecoration(
-                              color: k == style ? a.o(.08) : null,
-                              border: Border.all(color: k == style ? a : a.o(.15)),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Expanded(child: FittedBox(child: LogoView(style: k, variant: variant, cols: 25, rows: 15, fontSize: 5))),
-                                Text(tr.logoNames[k], style: ogStyle(9, k == style ? Og.bright : Og.mid)),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Row(children: [
-                Expanded(
-                  child: OgButton(tr.newVariant,
-                      onTap: () => setState(() {
-                        variant = (variant * 2654435761 + 12345) & 0xfff;
-                        _apply();
-                      })),
-                ),
-              ]),
-              HatchPanel(
-                title: tr.appearance,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(spacing: 6, runSpacing: 6, children: [
-                      for (final (i, e) in Og.accents.entries.indexed)
-                        Semantics(
-                          button: true,
-                          selected: e.value == a,
-                          label: tr.accentSem(tr.accentNames[i]),
-                          child: InkWell(
-                            onTap: () => set.accent = e.value,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                              decoration: BoxDecoration(border: Border.all(color: e.value.o(e.value == a ? 1 : .35))),
-                              child: Text(tr.accentNames[i], style: ogStyle(11, e.value)),
-                            ),
-                          ),
-                        ),
-                    ]),
-                    const SizedBox(height: 6),
-                    _Toggle(tr.animation, set.animate, (v) => set.animate = v),
-                    _Toggle(tr.scanlines, set.scanlines, (v) => set.scanlines = v),
-                    if (widget.session case final ses?) ...[
-                      _Toggle(tr.bigText, ses.bigText, ses.setBigText),
-                      _Toggle(tr.normalCaseToggle, ses.cased, ses.setCased),
-                      _Toggle(tr.techToggle, ses.tech, ses.setTech),
-                    ],
-                  ],
-                ),
-              ),
-              if (widget.session case final ses?)
                 HatchPanel(
-                  title: tr.language,
-                  child: LangPicker(lang: ses.lang, onPick: ses.setLanguage),
-                ),
-              HatchPanel(
-                title: tr.helpTitle,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final e in tr.help.entries)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text.rich(
-                          TextSpan(children: [
-                            TextSpan(text: '${e.key}  ', style: ogStyle(12, a, bold: true)),
-                            TextSpan(text: e.value, style: ogStyle(11, Og.mid)),
-                          ]),
-                          style: const TextStyle(height: 1.35),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (widget.session case final ses? when ses.background.supported)
-                HatchPanel(
-                  title: tr.bgTitle,
+                  title: tr.identityTitle,
+                  upper: false,
+                  top: 30,
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _Toggle(tr.bgToggle, ses.bgFunk, ses.setBgFunk),
-                      Text(tr.bgInfo, style: ogStyle(10, Og.dim)),
+                      TransportLine(transportsOf(b), offline: true),
+                      const SizedBox(height: 5),
+                      Text('Fingerprint: $fp', style: ogStyle(13, Og.text)),
                     ],
                   ),
                 ),
-              if (widget.store.backend.netState != null)
                 HatchPanel(
-                  title: tr.netTitle,
+                  title: tr.moreTitle,
+                  upper: false,
+                  top: 30,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _Toggle(tr.netToggle, widget.store.netOn, widget.store.setNetOn),
-                      if (widget.store.netOn) _Toggle(tr.netMobileToggle, widget.store.netMobile, widget.store.setNetMobile),
-                      Text(tr.netInfo, style: ogStyle(10, Og.dim)),
-                      if (widget.store.netOn && widget.store.protect != Protect.normal) ...[
-                        const SizedBox(height: 4),
-                        Text(tr.netProtectOff, style: ogStyle(10, Og.amber)),
+                      Semantics(
+                        label: tr.renameSem,
+                        child: OgLink('${tr.nameLabel} ${me.name}', onTap: _rename),
+                      ),
+                      if (ses != null) ...[
+                        OgLink(tr.pageLogo, onTap: () => Shell.open(context, SubPage.audio)),
+                        OgLink(tr.pagePower, onTap: () => Shell.open(context, SubPage.power)),
+                        OgLink(tr.pageLora, onTap: () => Shell.open(context, SubPage.lora)),
+                        OgLink(tr.pageMaps, onTap: () => Shell.open(context, SubPage.maps)),
+                        if (!kIsWeb) OgLink(tr.pageShare, onTap: () => Shell.open(context, SubPage.share)),
                       ],
                     ],
                   ),
                 ),
-              HatchPanel(
-                title: tr.enduranceTitle,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _Toggle(tr.enduranceToggle, widget.store.endurance, widget.store.setEndurance),
-                    Text(tr.enduranceInfo, style: ogStyle(10, Og.dim)),
-                  ],
+                HatchPanel(
+                  title: tr.appearance,
+                  upper: false,
+                  top: 30,
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 14,
+                        children: [
+                          for (final (i, e) in Og.accents.entries.indexed)
+                            Semantics(
+                              button: true,
+                              selected: e.value == a,
+                              label: tr.accentSem(tr.accentNames[i]),
+                              child: InkWell(
+                                onTap: () => set.accent = e.value,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(minHeight: 40),
+                                  child: Align(
+                                    widthFactor: 1,
+                                    heightFactor: 1,
+                                    child: Text('[${e.value == a ? '■' : ' '}] ${tr.accentNames[i]}', style: ogStyle(13, e.value)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      OgTick(tr.animation, set.animate, onTap: () => set.animate = !set.animate),
+                      OgTick(tr.scanlines, set.scanlines, onTap: () => set.scanlines = !set.scanlines),
+                      if (ses != null) ...[
+                        OgTick(tr.bigText, ses.bigText, onTap: () => ses.setBigText(!ses.bigText)),
+                        OgTick(tr.normalCaseToggle, ses.cased, onTap: () => ses.setCased(!ses.cased)),
+                        OgTick(tr.techToggle, ses.tech, onTap: () => ses.setTech(!ses.tech)),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
-              HatchPanel(
-                title: tr.protectTitle,
-                child: ProtectPanel(store: widget.store, session: widget.session),
-              ),
-            ],
+                if (b.netState != null)
+                  HatchPanel(
+                    title: tr.netTitle,
+                    upper: false,
+                    top: 30,
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        OgTick(tr.netToggle, s.netOn, onTap: () => s.setNetOn(!s.netOn)),
+                        if (s.netOn) OgTick(tr.netMobileToggle, s.netMobile, onTap: () => s.setNetMobile(!s.netMobile)),
+                        Text(tr.netInfo, style: ogMeta(Og.mid)),
+                        if (s.netOn && s.protect != Protect.normal) Text(tr.netProtectOff, style: ogMeta(Og.amber)),
+                      ],
+                    ),
+                  ),
+                HatchPanel(
+                  title: tr.helpTitle,
+                  upper: false,
+                  top: 30,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final e in tr.help.entries)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: '${e.key}  ',
+                                  style: const TextStyle(color: Og.text),
+                                ),
+                                TextSpan(text: e.value),
+                              ],
+                            ),
+                            style: ogMeta(Og.mid),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (ses != null) ...[
+                  const SizedBox(height: 20),
+                  OgHoldButton(tr.wipeBtn, onHold: ses.wipe),
+                  Text(tr.wipeInfo, style: ogMeta(Og.mid)),
+                ],
+              ],
+            ),
           ),
         ),
       ],
@@ -238,81 +220,67 @@ class _MeScreenState extends State<MeScreen> {
   }
 }
 
-class _Toggle extends StatelessWidget {
-  const _Toggle(this.label, this.value, this.onChanged);
-  final String label;
-  final bool value;
-  final ValueChanged<bool> onChanged;
+/// Name des Logo-Stils als grosser Schriftzug aus Textzeichen (gruen).
+class Wordmark extends StatelessWidget {
+  const Wordmark(this.name, {super.key});
+  final String name;
 
   @override
   Widget build(BuildContext context) {
-    final a = OgScope.of(context).accent;
+    final art = wordmarks[wordKey(name)];
+    final style = ogStyle(13, OgScope.of(context).accent, height: 1.13);
+    // ohne Schriftzug (unbekannter Name) der Name selbst
     return Semantics(
-      toggled: value,
-      label: label,
-      child: InkWell(
-        onTap: () => onChanged(!value),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          alignment: Alignment.centerLeft,
-          child: Text('[${value ? 'x' : ' '}] $label', style: ogStyle(12, value ? a : Og.mid)),
+      label: name,
+      image: true,
+      excludeSemantics: true,
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: art == null ? Text(name, style: ogHero(style.color!)) : Text(art, softWrap: false, style: style),
         ),
       ),
     );
   }
 }
 
-/// Schutzmodus: normal / leise / unsichtbar, dazu Schnell-Loeschen.
+/// Schutzmodus: normal / leise / unsichtbar und was das heisst.
 class ProtectPanel extends StatelessWidget {
-  const ProtectPanel({super.key, required this.store, this.session});
+  const ProtectPanel({super.key, required this.store});
   final ChatStore store;
-  final Session? session;
 
   @override
   Widget build(BuildContext context) {
     final a = OgScope.of(context).accent;
     final mode = store.protect;
-    const colors = [null, Og.amber, Og.red];
-    final ses = session;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
             for (var i = 0; i < 3; i++) ...[
-              if (i > 0) const SizedBox(width: 6),
+              if (i > 0) const SizedBox(width: 13),
               Expanded(
-                child: OgButton(tr.protectModes[i],
-                    color: mode == i ? colors[i] ?? a : Og.text, selected: mode == i, minHeight: 34, fontSize: 11, onTap: () => store.setProtect(i)),
+                flex: tr.protectModes[i].length + 4,
+                // ruhende Tasten wie in der Vorlage: `[ NORMAL`
+                child: OgButton(
+                  mode == i ? tr.protectModes[i] : '[ ${tr.protectModes[i]}',
+                  bare: mode != i,
+                  color: mode == i ? a : Og.mid,
+                  selected: mode == i,
+                  onTap: () => store.setProtect(i),
+                ),
               ),
             ],
           ],
         ),
+        const SizedBox(height: 10),
+        Text('▶ ${ogUpper(tr.modeActive(tr.protectModes[mode]))}', style: ogStyle(13, a)),
+        const SizedBox(height: 2),
+        for (final p in tr.protectPoints[mode]) OgBullet(p),
+        if (mode == Protect.quiet) OgTick(tr.protectBlink, store.quietBlink, onTap: () => store.setQuietBlink(!store.quietBlink)),
         const SizedBox(height: 6),
-        Text(tr.protectInfo[mode], style: ogStyle(11, Og.text)),
-        const SizedBox(height: 4),
-        Text(tr.protectWarn, style: ogStyle(10, Og.dim)),
-        if (mode == Protect.quiet) ...[
-          _Toggle(tr.protectBlink, store.quietBlink, store.setQuietBlink),
-          Text(tr.protectBlinkInfo, style: ogStyle(10, Og.dim)),
-        ],
-        if (ses != null) ...[
-          const SizedBox(height: 10),
-          CalcStart(session: ses),
-          const SizedBox(height: 8),
-          _Toggle(tr.wipeShake, ses.shakeWipe, ses.setShakeWipe),
-          Semantics(
-            button: true,
-            label: tr.wipeBtn,
-            child: GestureDetector(
-              onLongPress: ses.wipe,
-              child: OgButton(tr.wipeBtn, color: Og.red, minHeight: 40, onTap: () {}),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(tr.wipeInfo, style: ogStyle(10, Og.dim)),
-        ],
+        Text(tr.protectWarn, style: ogMeta(Og.mid)),
       ],
     );
   }
@@ -340,39 +308,31 @@ class _CalcStartState extends State<CalcStart> {
 
   @override
   Widget build(BuildContext context) {
-    final a = OgScope.of(context).accent;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        OgButton(tr.calcBtn, color: a, minHeight: 38, selected: open, onTap: () => setState(() => open = !open)),
+        OgButton(tr.calcBtn, selected: open, onTap: () => setState(() => open = !open)),
         if (open) ...[
-          const SizedBox(height: 6),
-          Text(tr.calcInfo, style: ogStyle(10, Og.dim)),
-          TextField(
+          Text(tr.calcInfo, style: ogMeta(Og.mid)),
+          OgInput(
             controller: code,
+            hint: tr.calcCodeHint,
             maxLength: 8,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            style: ogStyle(14, Og.bright),
-            cursorColor: a,
-            decoration: InputDecoration(
-              isDense: true,
-              prefixText: '> ',
-              prefixStyle: ogStyle(14, a),
-              hintText: tr.calcCodeHint,
-              hintStyle: ogStyle(12, Og.faint),
-              border: InputBorder.none,
-              counterText: '',
-            ),
           ),
-          if (error != null) Text(error!, style: ogStyle(11, Og.red)),
-          OgButton(tr.calcStart, color: a, minHeight: 38, onTap: () {
-            if (!Session.validCode(code.text)) {
-              setState(() => error = tr.calcBadCode);
-              return;
-            }
-            widget.session.startCalc(code.text);
-          }),
+          if (error != null) Text(error!, style: ogMeta(Og.red)),
+          OgButton(
+            tr.calcStart,
+            color: OgScope.of(context).accent,
+            onTap: () {
+              if (!Session.validCode(code.text)) {
+                setState(() => error = tr.calcBadCode);
+                return;
+              }
+              widget.session.startCalc(code.text);
+            },
+          ),
         ],
       ],
     );

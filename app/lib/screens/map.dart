@@ -34,48 +34,65 @@ List<MapMarker> markersOf(ChatStore s) {
       final a = m.attach;
       if (a?.kind != AttachKind.meet || a!.time.isBefore(now.subtract(meetKeep))) continue;
       out.add(MapMarker(
-          lat: a.lat, lon: a.lon, kind: MarkerKind.meet, label: '${a.text.isEmpty ? tr.meetDefault : a.text} ${hhmm(a.time)}', id: 'm${c.index}:${m.msgId}'));
+          lat: a.lat, lon: a.lon, kind: MarkerKind.meet, label: ogUpper(tr.meetDefault), sub: '${a.text.isEmpty ? '' : '${a.text} '}${hhmm(a.time)}', id: 'm${c.index}:${m.msgId}'));
     }
   }
   for (var i = 0; i < s.sos.length; i++) {
     final al = s.sos[i];
     if (al.mine || al.attach.accM >= sosNoFixAcc * .9) continue;
-    out.add(MapMarker(lat: al.attach.lat, lon: al.attach.lon, kind: MarkerKind.sos, label: sosWho(al, s), id: 's$i'));
+    out.add(MapMarker(lat: al.attach.lat, lon: al.attach.lon, kind: MarkerKind.sos, label: 'SOS', sub: sosWho(al, s), id: 's$i'));
   }
   final nowS = now.millisecondsSinceEpoch ~/ 1000;
   for (final p in s.points) {
+    final k = p.kind.clamp(0, MarkKinds.count - 1);
+    // Feuer, Flut, Einsturz: `(!) GEFAHR` und darunter, was es ist
+    final special = k > MarkKinds.blocked;
     out.add(MapMarker(
       lat: p.lat,
       lon: p.lon,
       kind: MarkerKind.point,
-      label: ogUpper(tr.markKinds[p.kind.clamp(0, MarkKinds.count - 1)]),
+      label: ogUpper(tr.markKinds[special ? MarkKinds.danger : k]),
+      sub: special ? tr.markKinds[k] : '',
       id: 'p${p.id}',
-      sym: MarkKinds.symbols[p.kind.clamp(0, MarkKinds.count - 1)],
+      sym: markSymbol(k),
       color: pointColor(p.kind),
       fade: pointFade(p, nowS),
       areaM: MarkKinds.area(p.kind),
     ));
   }
   final h = s.here;
-  if (h != null) out.add(MapMarker(lat: h.lat, lon: h.lon, kind: MarkerKind.me, label: tr.you, id: 'me'));
+  if (h != null) out.add(MapMarker(lat: h.lat, lon: h.lon, kind: MarkerKind.me, label: ogUpper(tr.youHere), id: 'me'));
   return out;
 }
 
-/// Gefahren rot, Sammelpunkte gelb, Versorgung gruen.
+/// Zeichen auf der Karte: Gefahr `(!)`, Sperrung `[x]`, Sammelpunkt `(+)`,
+/// Wasser `(~)`, alles andere `(zeichen)`.
+String markSymbol(int k) => switch (k) {
+      MarkKinds.blocked => '[x]',
+      MarkKinds.meeting => '(+)',
+      MarkKinds.doctor => '(H)',
+      MarkKinds.network => '(i)',
+      _ when MarkKinds.hazard(k) => '(!)',
+      _ => '(${MarkKinds.symbols[k]})',
+    };
+
+/// Gefahren rot, Sammelpunkte gelb, Wasser blau, andere Versorgung gruen.
 Color pointColor(int kind) => MarkKinds.hazard(kind)
     ? Og.red
     : kind == MarkKinds.meeting
         ? Og.amber
-        : safeGreen;
+        : kind == MarkKinds.water
+            ? Og.water
+            : safeGreen;
 
 /// Verblassen: mit dem Alter seit der letzten Bestaetigung und wenn mehr
-/// widersprechen als bestaetigen (0,3 .. 1).
+/// widersprechen als bestaetigen (0,6 .. 1, damit es lesbar bleibt).
 double pointFade(MapPoint p, int nowS) {
   final life = MarkKinds.lifeH(p.kind) * 3600;
   final age = (nowS - p.lastYesS).clamp(0, life) / life;
   var f = 1 - .6 * age;
   if (p.no >= p.yes) f *= .5;
-  return f.clamp(.3, 1.0);
+  return f.clamp(.6, 1.0);
 }
 
 final _none = Msg(out: false, text: '', at: DateTime(2000));
@@ -175,13 +192,29 @@ class _MapScreenState extends State<MapScreen> {
     if (s.mapFocus != null) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _focus() : null);
     final markers = markersOf(s);
     final sel = ctl.selected;
+    final sc = scaleOf(ctl.lat, ctl.zoom);
+    final town = _town();
+    Widget tap(String t, String sem, VoidCallback on, {double w = 34}) => Semantics(
+          button: true,
+          label: sem,
+          child: InkWell(
+            onTap: on,
+            child: Container(width: w, height: 48, alignment: Alignment.center, child: Text(t, style: ogMeta(Og.mid))),
+          ),
+        );
+    final hint = MediaQuery.textScalerOf(context).scale(OgType.body) * 1.27 * 2 + 18;
+    final plain = pick == null && sel == null;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        OgHeader(tr.mapTitle,
-            right: Text('z ${ctl.zoom.toStringAsFixed(0)}', style: ogStyle(12, a, bold: true)),
-            sub: Text(
-                '${ctl.lat.abs().toStringAsFixed(4)} ${ctl.lat >= 0 ? tr.compass[0] : tr.compass[4]}  '
-                '${ctl.lon.abs().toStringAsFixed(4)} ${ctl.lon >= 0 ? tr.compass[2] : tr.compass[6]}')),
+        OgHeader(town == null ? tr.mapTitle.replaceFirst('> ', '') : '${tr.mapTitle.replaceFirst('> ', '')}: $town',
+            right: 'z${ctl.zoom.toStringAsFixed(0)}',
+            action: Row(mainAxisSize: MainAxisSize.min, children: [
+              tap('[+]', tr.zoomIn, () => ctl.zoomBy(1)),
+              tap('[-]', tr.zoomOut, () => ctl.zoomBy(-1)),
+            ]),
+            sub: Text('${ctl.lat.abs().toStringAsFixed(4)} ${ogUpper(ctl.lat >= 0 ? tr.compass[0] : tr.compass[4])}  '
+                '${ctl.lon.abs().toStringAsFixed(4)} ${ogUpper(ctl.lon >= 0 ? tr.compass[2] : tr.compass[6])} · |── ${sc.label} ──|')),
         Expanded(
           child: Stack(children: [
             Positioned.fill(
@@ -190,44 +223,49 @@ class _MapScreenState extends State<MapScreen> {
                 packs: packs,
                 markers: markers,
                 controller: ctl,
+                foot: plain ? hint + 20 : 0,
                 onLongPress: (lat, lon) => setState(() {
                   ctl.select(null);
                   pick = (lat: lat, lon: lon);
                 }),
               ),
             ),
-            if (base == null) Center(child: DecodeText(tr.loadingMap, style: ogStyle(12, a))),
+            if (base == null) Center(child: DecodeText(tr.loadingMap, style: ogStyle(13, a))),
+            if (note != null)
+              Positioned(
+                left: 16,
+                right: 16,
+                top: 10,
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: Container(color: Og.bg.o(.8), padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(note!, style: ogStyle(13, Og.amber))),
+                ),
+              ),
+            // zu mir / Offline-Karten: klein, unten rechts auf Hoehe des Massstabs
             Positioned(
-              right: 8,
-              top: 8,
-              child: Column(children: [
-                for (final (l, sem, f) in [
-                  ('+', tr.zoomIn, () => ctl.zoomBy(1)),
-                  ('-', tr.zoomOut, () => ctl.zoomBy(-1)),
-                  ('@', tr.toMe, () => s.here == null ? _locate() : ctl.moveTo(s.here!.lat, s.here!.lon, zoom: 12)),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Container(
-                      color: Og.bg,
-                      width: 44,
-                      child: OgButton(l, onTap: f, minHeight: 40, fontSize: 15, semantic: sem),
-                    ),
-                  ),
+              right: 14,
+              bottom: plain ? hint + 14 : 0,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                _MapWord('[*]', tr.toMe, () => s.here == null ? _locate() : ctl.moveTo(s.here!.lat, s.here!.lon, zoom: 12)),
+                if (widget.session != null) _MapWord(ogUpper(tr.mapsBtn), null, () => Shell.open(context, SubPage.maps)),
               ]),
             ),
-            if (note != null) Positioned(left: 8, top: 8, child: Text(note!, style: ogStyle(11, Og.amber))),
-            if (widget.session case final se?)
+            if (plain)
               Positioned(
-                right: 8,
-                bottom: 26,
-                child: Container(
-                  color: Og.bg,
-                  child: OgButton(tr.mapsBtn,
-                      minHeight: 36,
-                      fontSize: 11,
-                      onTap: () => MapsScreen.open(context, se.maps, widget.device,
-                          onSend: (ctx, p) => sendMapDialog(ctx, se, p), hosts: se.mapHosts)),
+                left: 14,
+                right: 14,
+                bottom: 18,
+                child: IgnorePointer(
+                  child: Container(
+                    alignment: Alignment.center,
+                    height: hint,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    decoration: BoxDecoration(color: Og.panelActive, border: Border.all(color: Og.frame, width: 1.4)),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(tr.markHint, textAlign: TextAlign.center, style: ogStyle(13, Og.text, height: 1.27)),
+                    ),
+                  ),
                 ),
               ),
           ]),
@@ -244,18 +282,49 @@ class _MapScreenState extends State<MapScreen> {
             onClose: () => setState(() => pick = null),
           )
         else if (sel != null)
-          _Info(m: sel, store: s, onClose: () => ctl.select(null))
-        else
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.fromLTRB(10, 4, 10, 6),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(color: Og.panel, border: Border.all(color: Og.frame)),
-            child: Text(tr.markHint, textAlign: TextAlign.center, style: ogStyle(11, Og.text)),
-          ),
+          _Info(m: sel, store: s, onClose: () => ctl.select(null)),
       ],
     );
   }
+
+  /// Naechster groesserer Ort zur Kartenmitte (erst ab Stadt-Massstab).
+  String? _town() {
+    final b = base;
+    if (b == null || ctl.zoom < 8) return null;
+    var best = double.infinity;
+    String? name;
+    for (final p in b.places) {
+      final dx = p.x - ctl.cx, dy = p.y - ctl.cy, d = dx * dx + dy * dy;
+      if (d < best) {
+        best = d;
+        name = p.name;
+      }
+    }
+    // weiter weg als etwa ein halber Bildschirm bei Zoom 9: lieber kein Name
+    return best < .0012 * .0012 ? name : null;
+  }
+}
+
+class _MapWord extends StatelessWidget {
+  const _MapWord(this.text, this.sem, this.onTap);
+  final String text;
+  final String? sem;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: sem,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 44),
+            height: 44,
+            alignment: Alignment.center,
+            child: Container(color: Og.bg.o(.8), padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(text, style: ogStyle(13, Og.text))),
+          ),
+        ),
+      );
 }
 
 class _Info extends StatelessWidget {
@@ -279,8 +348,8 @@ class _Info extends StatelessWidget {
     final title = switch (m.kind) {
       MarkerKind.me => tr.you,
       MarkerKind.contact => m.label,
-      MarkerKind.meet => '>> ${m.label}',
-      MarkerKind.sos => '!! sos ${m.label}',
+      MarkerKind.meet => '(+) ${m.label} · ${m.sub}',
+      MarkerKind.sos => '!! SOS ${m.sub}',
       MarkerKind.point => '${m.symbol} ${m.label}',
     };
     final peer = switch (m.kind) {
@@ -291,21 +360,21 @@ class _Info extends StatelessWidget {
     final d = m.kind == MarkerKind.me ? '' : distanceFrom(store, m.lat, m.lon);
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      decoration: BoxDecoration(border: Border(top: BorderSide(color: color.o(.5)))),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: color, width: 1.2))),
       child: Row(children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: ogStyle(13, color, bold: true)),
+            Text(title, style: ogTitle(color)),
             Text(
                 coordText(m.lat, m.lon),
-                style: ogStyle(11, Og.text)),
-            if (d.isNotEmpty) Text(d, style: ogStyle(11, Og.mid)),
+                style: ogStyle(13, Og.text)),
+            if (d.isNotEmpty) Text(d, style: ogMeta(Og.mid)),
           ]),
         ),
-        if (peer != null) OgButton(tr.chat, onTap: () => store.openChat(peer), minHeight: 36),
+        if (peer != null) OgButton(tr.chat, onTap: () => store.openChat(peer),),
         const SizedBox(width: 6),
-        OgButton('x', onTap: onClose, minHeight: 36, semantic: tr.close),
+        OgButton('x', onTap: onClose, semantic: tr.close),
       ]),
     );
   }
@@ -328,29 +397,29 @@ class _PointInfo extends StatelessWidget {
     final d = distanceFrom(store, p.lat, p.lon);
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      decoration: BoxDecoration(border: Border(top: BorderSide(color: color.o(.5)))),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: color, width: 1.2))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          Expanded(child: Text('${MarkKinds.symbols[k]} ${tr.markKinds[k]}', style: ogStyle(13, color, bold: true))),
-          OgButton('x', onTap: onClose, minHeight: 32, semantic: tr.close),
+          Expanded(child: Text('${markSymbol(k)} ${tr.markKinds[k]}', style: ogTitle(color))),
+          OgButton('x', onTap: onClose, semantic: tr.close),
         ]),
-        Text(tr.markInfo(p.yes, p.no, inMinutes(at, now)), style: ogStyle(11, Og.text)),
+        Text(tr.markInfo(p.yes, p.no, inMinutes(at, now)), style: ogStyle(13, Og.text)),
         Text(
             [
               if (d.isNotEmpty) d,
               tr.markLeft(tr.duration(left.inHours ~/ 24, left.inHours % 24)),
             ].join(' · '),
-            style: ogStyle(10, Og.mid)),
+            style: ogMeta(Og.mid)),
         const SizedBox(height: 6),
         Row(children: [
           Expanded(
               child: OgButton(tr.markYes,
-                  color: safeGreen, filled: p.mine == 1, minHeight: 34, fontSize: 11, onTap: () => store.votePoint(p, true))),
+                  color: safeGreen, selected: p.mine == 1, onTap: () => store.votePoint(p, true))),
           const SizedBox(width: 6),
           Expanded(
               child: OgButton(tr.markNo,
-                  color: Og.red, filled: p.mine == 0, minHeight: 34, fontSize: 11, onTap: () => store.votePoint(p, false))),
+                  color: Og.red, selected: p.mine == 0, onTap: () => store.votePoint(p, false))),
         ]),
       ]),
     );
@@ -366,23 +435,23 @@ class _AddPoint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = OgScope.of(context).accent;
-    final w = (MediaQuery.sizeOf(context).width - 24 - 12) / 3;
+    final w = (MediaQuery.sizeOf(context).width - 32 - 12) / 3;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      decoration: BoxDecoration(border: Border(top: BorderSide(color: a.o(.5)))),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: a, width: 1.2))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          Expanded(child: Text(tr.markAddTitle, style: ogStyle(12, a, bold: true))),
-          OgButton('x', onTap: onClose, minHeight: 30, semantic: tr.close),
+          Expanded(child: Text(tr.markAddTitle, style: ogTitle(Og.text))),
+          OgButton('x', onTap: onClose, semantic: tr.close),
         ]),
         const SizedBox(height: 4),
-        Wrap(spacing: 6, runSpacing: 6, children: [
+        Wrap(spacing: 6, children: [
           for (var k = 0; k < MarkKinds.count; k++)
             SizedBox(
               width: w,
-              child: OgButton('${MarkKinds.symbols[k]} ${tr.markKinds[k]}',
-                  color: pointColor(k), minHeight: 32, fontSize: 10, onTap: () => onPick(k)),
+              child: OgButton('${markSymbol(k)} ${tr.markKinds[k]}',
+                  color: pointColor(k), onTap: () => onPick(k)),
             ),
         ]),
       ]),
@@ -394,30 +463,16 @@ class _AddPoint extends StatelessWidget {
 Future<void> sendMapDialog(BuildContext context, Session session, MapPack p) async {
   final urls = await session.offerMap(p, standOf(p));
   if (!context.mounted) return;
-  await showDialog<void>(
-    context: context,
-    builder: (ctx) {
-      final a = OgScope.of(context).accent;
-      return Dialog(
-        backgroundColor: Og.bg,
-        shape: RoundedRectangleBorder(side: BorderSide(color: a)),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(tr.mapsSendTitle, style: ogStyle(13, a, bold: true)),
-            const SizedBox(height: 4),
-            Text(packLabel(p), style: ogStyle(11, Og.text)),
-            const SizedBox(height: 8),
-            Text(tr.mapsSendInfo, style: ogStyle(11, Og.dim)),
-            if (urls.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              for (final u in urls.take(3)) Text(u, style: ogStyle(10, Og.mid)),
-            ],
-            const SizedBox(height: 10),
-            OgButton(tr.mapsStop, minHeight: 36, onTap: () => Navigator.of(ctx).pop()),
-          ]),
-        ),
-      );
-    },
+  await ogDialog<void>(
+    context,
+    tr.mapsSendTitle,
+    (context, set) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(packLabel(p), style: ogStyle(13, Og.text)),
+      const SizedBox(height: 8),
+      Text(tr.mapsSendInfo, style: ogMeta(Og.mid)),
+      const SizedBox(height: 6),
+      for (final u in urls.take(3)) Text(u, style: ogStyle(13, Og.text)),
+    ]),
+    actions: (context) => [OgButton(tr.mapsStop, onTap: () => Navigator.of(context).pop())],
   );
 }

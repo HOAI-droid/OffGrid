@@ -73,7 +73,7 @@ class _LagePanelState extends State<LagePanel> {
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(width: 22, child: Text(mark, style: ogStyle(12, c, bold: true))),
-          Expanded(child: Text(text, style: ogStyle(12, c, bold: bold, height: 1.3))),
+          Expanded(child: Text(text, style: ogStyle(13, c == Og.red || c == Og.amber ? c : Og.text, bold: bold))),
         ]),
       );
       if (onTap == null) return row;
@@ -94,17 +94,16 @@ class _LagePanelState extends State<LagePanel> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 40),
           child: Row(children: [
-            Text('${s.lageOpen ? 'v' : '>'} ${tr.lageTitle}',
-                style: s.lageOpen ? ogStyle(13, a, bold: true) : ogStyle(11, Og.mid)),
+            Text('${s.lageOpen ? 'v' : '>'} ${s.lageOpen ? ogUpper(tr.lageTitle) : tr.lageTitle}', style: s.lageOpen ? ogTitle(Og.text) : ogMeta(Og.mid)),
             const SizedBox(width: 10),
             // zugeklappt: leise, das Wichtigste in einer Zeile; nur "!!" ist rot
             if (!s.lageOpen) ...[
-              if (sos > 0 || help > 0) Text('!! ', style: ogStyle(11, Og.red, bold: true)),
+              if (sos > 0 || help > 0) Text('!! ', style: ogMeta(Og.red)),
               Expanded(
                 child: Text(
                   sos > 0 ? tr.lageSos(sos).split(' · ').first : help > 0 ? tr.lageHelp(help) : people,
                   overflow: TextOverflow.ellipsis,
-                  style: ogStyle(11, Og.dim),
+                  style: ogMeta(Og.mid),
                 ),
               ),
             ],
@@ -116,10 +115,10 @@ class _LagePanelState extends State<LagePanel> {
     final hot = s.lageOpen && (sos > 0 || help > 0);
     return Container(
       decoration: BoxDecoration(
-        color: s.lageOpen ? (hot ? Og.red : a).o(.05) : null,
-        border: Border(bottom: BorderSide(color: s.lageOpen ? (hot ? Og.red : a).o(.35) : a.o(.12))),
+        color: hot ? Og.tint(Og.red).o(.45) : null,
+        border: Border(bottom: BorderSide(color: hot ? Og.red.o(.7) : Og.line, width: 1.2)),
       ),
-      padding: EdgeInsets.fromLTRB(12, 0, 12, s.lageOpen ? 8 : 0),
+      padding: EdgeInsets.fromLTRB(16, 0, 16, s.lageOpen ? 8 : 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -147,8 +146,7 @@ class _LagePanelState extends State<LagePanel> {
               mine == null
                   ? '[ ${tr.safeTitle} ]'
                   : tr.lageSafeDone(hhmm(DateTime.fromMillisecondsSinceEpoch(mine.timeS * 1000))),
-              filled: mine == null,
-              minHeight: 48,
+              color: a,
               onTap: () => widget.onNotfall(1),
             ),
           ],

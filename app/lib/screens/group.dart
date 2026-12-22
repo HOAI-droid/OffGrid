@@ -61,8 +61,8 @@ Future<int?> createGroupDialog(BuildContext context, ChatStore store) {
       ],
     ),
     actions: (context) => [
-      OgButton(tr.cancel, color: Og.mid, minHeight: 40, onTap: () => Navigator.pop(context)),
-      OgButton(tr.groupCreate, filled: true, minHeight: 40, onTap: () {
+      OgButton(tr.cancel, color: Og.mid, onTap: () => Navigator.pop(context)),
+      OgButton(tr.groupCreate, filled: true, onTap: () {
         final p = store.createGroup(name.text, pick);
         Navigator.pop(context, p);
       }),
@@ -122,8 +122,8 @@ Future<bool?> _ask(BuildContext context, String title, String body) => ogDialog<
       title,
       (context, _) => Text(body, style: ogStyle(12, Og.text, height: 1.4)),
       actions: (context) => [
-        OgButton(tr.cancel, color: Og.mid, minHeight: 40, onTap: () => Navigator.pop(context, false)),
-        OgButton(title, filled: true, minHeight: 40, onTap: () => Navigator.pop(context, true)),
+        OgButton(tr.cancel, color: Og.mid, onTap: () => Navigator.pop(context, false)),
+        OgButton(title, filled: true, onTap: () => Navigator.pop(context, true)),
       ],
     );
 
@@ -193,8 +193,8 @@ Future<void> _inviteDialog(BuildContext context, ChatStore store, int peer) {
                 (context, _) => Text(tr.addBody(n.fingerprint, n.name, b.contacts.first.fingerprint),
                     style: ogStyle(12, Og.text, height: 1.4)),
                 actions: (context) => [
-                  OgButton(tr.cancel, onTap: () => Navigator.pop(context, false), color: Og.mid, minHeight: 40),
-                  OgButton(tr.matches, onTap: () => Navigator.pop(context, true), filled: true, minHeight: 40),
+                  OgButton(tr.cancel, onTap: () => Navigator.pop(context, false), color: Og.mid,),
+                  OgButton(tr.matches, onTap: () => Navigator.pop(context, true), filled: true,),
                 ],
               );
               if (ok != true || !context.mounted) return;

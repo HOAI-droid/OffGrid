@@ -5,10 +5,14 @@ import 'package:material_ui/material_ui.dart' show Text, Widget;
 /// unabhaengig von der Schreibung finden.
 String _norm(String s) {
   var t = s.replaceAll('İ', 'i').toLowerCase().trim();
+  // Haken- und Auswahlzeilen: "> [x] text" ist "text"
+  t = t.replaceFirst(RegExp(r'^(?:> )?\[[x■ ]\]\s+(?=\S)'), '');
   // Knoepfe stehen in Klammern ("[ ■ senden ]"): Klammern und Wahlzeichen ignorieren
   final m = RegExp(r'^\[\s*(?:■\s*)?(.*?)\s*\]$').firstMatch(t);
   if (m != null) t = m.group(1)!;
-  return t;
+  // `[ NORMAL`: ruhende Taste ohne schliessende Klammer
+  if (t.startsWith('[ ') && !t.contains(']')) t = t.substring(2);
+  return t.startsWith('■ ') ? t.substring(2) : t;
 }
 
 String? _textOf(Widget w) => w is Text ? (w.data ?? w.textSpan?.toPlainText()) : null;

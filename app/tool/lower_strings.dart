@@ -8,7 +8,7 @@
 //
 // Klein geschrieben wird nur der Text in Zeichenketten, nie Code: Namen in
 // `$name` und `${...}` bleiben, wie sie sind. Ausnahmen, die immer so bleiben:
-// "S O S", "dBm", der Kanalname OffGrid in Anfuehrungszeichen oder nach
+// "S O S", "dBm", Eigennamen wie OpenStreetMap, die Texte in [asWritten], der Kanalname OffGrid in Anfuehrungszeichen oder nach
 // "Kanal" und Texte ganz in Grossbuchstaben (z. B. VERSCHUETTET).
 import 'dart:io';
 
@@ -33,7 +33,14 @@ String lowerFile(String src, String lang) {
       '// ignore_for_file: type=lint\n$out';
 }
 
-final _keep = RegExp(r'S O S|dBm|(?<=[„"«] ?)OffGrid|(?<=(?:kanal|channel|canal) )OffGrid', caseSensitive: false);
+/// Texte, die in den Bildvorlagen normal geschrieben sind und so bleiben;
+/// nur ein Zusatz in Klammern (`(+ wasser, ! gefahr)`) wird klein.
+const asWritten = {'quickCmds', 'identityTitle', 'phrasesTitle', 'markHint', 'protectPoints'};
+
+/// Eigennamen und Einheiten.
+const _names = r'\b1 Byte\b|\bBLE\b|\b[KM]B\b|\bRSSI\b|\bbps\b|OpenStreetMap|OpenFreeMap|Ed25519|X25519|ChaCha20-Poly1305|Codec2|Heltec V3|XIAO S3';
+
+final _keep = RegExp('$_names|' r'S O S|dBm|(?<=[„"«] ?)OffGrid|(?<=(?:kanal|channel|canal) )OffGrid', caseSensitive: false);
 
 String lowerText(String s, String lang) {
   // ganz in Grossbuchstaben (Banner wie VERSCHUETTET) bleibt
@@ -71,6 +78,10 @@ class _Lexer {
   final out = StringBuffer();
   var i = 0;
 
+  /// Name des Textes, der gerade kommt (`String get name`).
+  String _name = '';
+  static final _getter = RegExp(r'get (\w+)');
+
   /// Code bis zum Ende, in `${...}` bis zur schliessenden Klammer.
   void code({bool interp = false}) {
     var depth = 0;
@@ -88,6 +99,7 @@ class _Lexer {
       } else if (interp && c == '}' && depth == 0) {
         return;
       } else {
+        if (!interp) _name = _getter.matchAsPrefix(src, i)?.group(1) ?? _name;
         if (interp && c == '{') depth++;
         if (interp && c == '}') depth--;
         _copy(i + 1);
@@ -104,7 +116,8 @@ class _Lexer {
     _copy(i + 1);
     final text = StringBuffer();
     void flush() {
-      out.write(lowerText(text.toString(), lang));
+      final t = text.toString();
+      out.write(asWritten.contains(_name) && !t.startsWith('(') ? t : lowerText(t, lang));
       text.clear();
     }
 

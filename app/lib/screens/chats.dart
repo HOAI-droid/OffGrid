@@ -34,12 +34,12 @@ class ChatsScreen extends StatelessWidget {
     final chats = [...store.groupChats, for (final p in peers) p.index];
     return Column(
       children: [
-        OgHeader('> ${tr.tabs[0].substring(2)}',
-            right: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(tr.contacts(peers.length), style: ogStyle(11, Og.dim)),
-              if (peers.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                Semantics(
+        OgHeader(
+          tr.tabs[0].substring(2),
+          sub: Text(tr.contacts(peers.length)),
+          action: peers.isEmpty
+              ? null
+              : Semantics(
                   button: true,
                   label: tr.newGroup,
                   child: InkWell(
@@ -50,12 +50,12 @@ class ChatsScreen extends StatelessWidget {
                     child: Container(
                       constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
                       alignment: Alignment.center,
-                      child: Text('+${tr.groupTag}', style: ogStyle(11, a, bold: true)),
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Text('[+${tr.groupTag}]', style: ogMeta(a)),
                     ),
                   ),
                 ),
-              ],
-            ])),
+        ),
         // nur wenn etwas los ist; im Alltag bleibt die Chatliste wie sie ist
         if (store.crisis) LagePanel(store: store, onNotfall: onNotfall ?? (_) {}),
         if (chats.isEmpty)
@@ -73,7 +73,7 @@ class ChatsScreen extends StatelessWidget {
                   Text(tr.noContacts, style: ogStyle(13, Og.bright)),
                   const SizedBox(height: 6),
                   Text(tr.noContactsHint,
-                      textAlign: TextAlign.center, style: ogStyle(11, Og.dim, height: 1.4)),
+                      textAlign: TextAlign.center, style: ogStyle(13, Og.mid)),
                   const SizedBox(height: 16),
                   if (onFindPeople != null) OgButton(tr.whoNearby, onTap: onFindPeople),
                 ],
@@ -84,7 +84,8 @@ class ChatsScreen extends StatelessWidget {
         Expanded(
           child: ListView.separated(
             itemCount: chats.length,
-            separatorBuilder: (_, _) => Divider(height: 1, color: a.o(.12)),
+            padding: const EdgeInsets.only(top: 8),
+            separatorBuilder: (_, _) => const Divider(height: 1, color: Og.line),
             itemBuilder: (context, i) {
               if (ChatStore.isGroup(chats[i])) return _GroupRow(store: store, peer: chats[i]);
               final p = store.backend.contacts[chats[i]];
@@ -112,24 +113,19 @@ class ChatsScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(children: [
-                                Text(p.handle, style: ogStyle(13, Og.bright, bold: true)),
-                                const SizedBox(width: 8),
-                                Text(tr.hops(p.hops), style: ogStyle(10, Og.dim)),
+                                Flexible(child: Text(p.handle, maxLines: 1, overflow: TextOverflow.ellipsis, style: ogStyle(13, Og.text))),
+                                Text(' · ${tr.hops(p.hops)}', style: ogMeta(Og.mid)),
                               ]),
                               const SizedBox(height: 3),
                               Text(preview,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: ogStyle(11, typing ? a : Og.mid)),
+                                  style: ogMeta(typing ? a : Og.mid)),
                             ],
                           ),
                         ),
                         if (un > 0)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            color: a,
-                            child: Text('$un', style: ogStyle(11, Og.bg, bold: true)),
-                          ),
+                          Text('[$un]', style: ogStyle(13, a, bold: true)),
                       ],
                     ),
                   ),
@@ -139,8 +135,8 @@ class ChatsScreen extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.all(8),
-          child: Text(tr.receiptLegend, style: ogStyle(10, Og.faint)),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Text(tr.receiptLegend, style: ogMeta(Og.mid)),
         ),
       ],
     );
@@ -195,22 +191,18 @@ class _GroupRow extends StatelessWidget {
                     Row(children: [
                       Flexible(
                           child: Text(name,
-                              maxLines: 1, overflow: TextOverflow.ellipsis, style: ogStyle(13, Og.bright, bold: true))),
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: ogStyle(13, Og.text))),
                       const SizedBox(width: 8),
                       Text(g == null ? '[${tr.groupTag}]' : '[${tr.groupTag}] ${tr.members(g.members.length)}',
-                          style: ogStyle(10, g == null ? Og.faint : Og.dim)),
+                          style: ogMeta(Og.mid)),
                     ]),
                     const SizedBox(height: 3),
-                    Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis, style: ogStyle(11, Og.mid)),
+                    Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis, style: ogMeta(Og.mid)),
                   ],
                 ),
               ),
               if (un > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  color: a,
-                  child: Text('$un', style: ogStyle(11, Og.bg, bold: true)),
-                ),
+                Text('[$un]', style: ogStyle(13, a, bold: true)),
             ],
           ),
         ),

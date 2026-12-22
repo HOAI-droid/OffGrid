@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../ascii/theme.dart';
 import '../ascii/widgets.dart';
 import '../l10n/strings.dart';
+import '../version.dart';
 
 const _logo = r'''
   ___  ___ ___  ___     _    _
@@ -52,17 +53,20 @@ class _BootScreenState extends State<BootScreen> {
               Text(decode(_logo, f, _start, speed: 6, animate: anim),
                   style: ogStyle(13, a, bold: true, height: 1.1).copyWith(shadows: [Shadow(color: a, blurRadius: 8)])),
               const SizedBox(height: 8),
-              Text(tr.tagline, style: ogStyle(11, Og.dim)),
+              Text('${tr.tagline} · v$appVersion', style: ogStyle(13, Og.mid)),
               const SizedBox(height: 24),
               for (var i = 0; i < shown; i++)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 3),
-                  child: Text('> ${lines[i]}', style: ogStyle(11, i == lines.length - 1 ? a : Og.mid)),
+                  child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text('> ${lines[i]}', maxLines: 1, softWrap: false, style: ogStyle(13, i == lines.length - 1 ? a : Og.text))),
                 ),
               if (shown < lines.length) Text(f % 6 < 3 ? '_' : ' ', style: ogStyle(11, a)),
               const Spacer(),
               if (shown == lines.length)
-                OgButton('[ enter ]', onTap: widget.onEnter, filled: true, semantic: tr.startApp),
+                OgButton('[ enter ]', onTap: widget.onEnter, filled: true, minHeight: 37, semantic: tr.startApp),
             ],
           ),
         ),

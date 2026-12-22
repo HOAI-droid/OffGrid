@@ -13,53 +13,26 @@ import '../map/maps.dart';
 import '../map/pack.dart';
 import '../map/regions.dart';
 import '../net/relays.dart' show NetLink;
-import 'shell.dart';
+import 'pages.dart' show SubScreen;
 import 'sos.dart' show safeGreen;
 
 int _mb(int bytes) => (bytes / (1 << 20)).ceil().clamp(1, 1 << 20);
 
-/// Haken-Zeile im Terminal-Stil.
-class OgCheck extends StatelessWidget {
-  const OgCheck(this.label, this.value, this.onChanged, {super.key, this.sub});
-  final String label;
-  final String? sub;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final a = OgScope.of(context).accent;
-    return Semantics(
-      toggled: value,
-      label: label,
-      child: InkWell(
-        onTap: () => onChanged(!value),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          alignment: Alignment.centerLeft,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('[${value ? 'x' : ' '}] $label', style: ogStyle(12, value ? a : Og.text)),
-            if (sub != null) Padding(padding: const EdgeInsets.only(left: 36), child: Text(sub!, style: ogStyle(10, Og.dim))),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
 /// Auswahl der Stufen am eigenen Ort; startet die Downloads.
 class MapChooser extends StatefulWidget {
-  const MapChooser({super.key, required this.maps, required this.device, this.onStarted});
+  const MapChooser({super.key, required this.maps, required this.device, this.embedded = false});
   final MapsService maps;
   final Device device;
-  final VoidCallback? onStarted;
+
+  /// In der Einrichtung: ohne eigenen Lade-Knopf, [MapChooserState.start] ruft
+  /// die Seite selbst auf.
+  final bool embedded;
 
   @override
-  State<MapChooser> createState() => _MapChooserState();
+  State<MapChooser> createState() => MapChooserState();
 }
 
-class _MapChooserState extends State<MapChooser> {
+class MapChooserState extends State<MapChooser> {
   BaseMap? base;
   Regions? regions;
   Place3? place;
@@ -129,19 +102,19 @@ class _MapChooserState extends State<MapChooser> {
         }
       });
 
-  Future<void> _start() async {
-    for (final id in picked) {
+  /// Laedt, was angehakt ist.
+  Future<void> start() async {
+    for (final id in picked.toList()) {
       final r = req[id];
       if (r != null) await widget.maps.start(r);
     }
-    setState(picked.clear);
-    widget.onStarted?.call();
+    if (mounted) setState(picked.clear);
   }
 
   @override
   Widget build(BuildContext context) {
     final m = widget.maps;
-    if (!m.available) return Text(tr.mapsNoWeb, style: ogStyle(11, Og.dim));
+    if (!m.available) return Text(tr.mapsNoWeb, style: ogMeta(Og.mid));
     final p = place;
     final total = picked.fold<int>(0, (s, id) => s + (est[id]?.$1 ?? 0));
     String size(String id) {
@@ -152,24 +125,24 @@ class _MapChooserState extends State<MapChooser> {
     final countries = cont == null || regions == null ? const <Country>[] : regions!.of(cont!);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (p == null && !noGps) ...[
-        OgButton(locating ? tr.searchingGps : tr.mapsWhere, onTap: locating ? null : _locate),
+        OgLeft([OgButton(locating ? tr.searchingGps : tr.mapsWhere, upper: false, onTap: locating ? null : _locate)]),
       ],
       if (p != null) ...[
         Text('@ ${[p.town, p.state?.name, p.country?.name].whereType<String>().join(' · ')}', style: ogStyle(11, Og.mid)),
         const SizedBox(height: 4),
-        OgCheck(tr.stageArea(p.town), picked.contains('area'), (v) => _toggle('area', v),
+        OgTick(tr.stageArea(p.town), picked.contains('area'), mark: widget.embedded ? 'X' : 'x', onTap: () => _toggle('area', !picked.contains('area')),
             sub: '${tr.stageInfo['area']} · ${size('area')}'),
         if (p.state != null)
-          OgCheck(p.state!.name, picked.contains('state'), (v) => _toggle('state', v),
+          OgTick(p.state!.name, picked.contains('state'), onTap: () => _toggle('state', !picked.contains('state')),
               sub: '${tr.stageInfo['state']} · ${size('state')}'),
         if (p.country != null)
-          OgCheck(p.country!.name, picked.contains('country'), (v) => _toggle('country', v),
+          OgTick(p.country!.name, picked.contains('country'), onTap: () => _toggle('country', !picked.contains('country')),
               sub: '${tr.stageInfo['country']} · ${size('country')}'),
       ],
       if (noGps) ...[
         Text(tr.mapsNoGps, style: ogStyle(11, Og.amber)),
         const SizedBox(height: 6),
-        Wrap(spacing: 6, runSpacing: 6, children: [
+        Wrap(spacing: 14, children: [
           for (final k in Continent.values)
             if (k != Continent.antarctica && k != Continent.seas)
               _Chip(tr.continents[k.name.toLowerCase()] ?? k.name, k == cont, () => setState(() => cont = k)),
@@ -177,11 +150,11 @@ class _MapChooserState extends State<MapChooser> {
       ],
       if (cont != null && (p != null || noGps)) ...[
         if (p != null)
-          OgCheck(tr.stageCoarse(tr.continents[cont!.name.toLowerCase()] ?? ''), showCountries, (v) => setState(() => showCountries = v),
+          OgTick(tr.stageCoarse(tr.continents[cont!.name.toLowerCase()] ?? ''), showCountries, onTap: () => setState(() => showCountries = !showCountries),
               sub: tr.stageInfo['coarse']),
         if (showCountries || noGps) ...[
           const SizedBox(height: 4),
-          Wrap(spacing: 6, runSpacing: 6, children: [
+          Wrap(spacing: 14, children: [
             _Chip(tr.mapsAll, countries.isNotEmpty && countries.every((c) => picked.contains('c:${c.index}')), () {
               final all = countries.every((c) => picked.contains('c:${c.index}'));
               for (final c in countries) {
@@ -193,13 +166,12 @@ class _MapChooserState extends State<MapChooser> {
         ],
       ],
       if (picked.isNotEmpty) ...[
-        const SizedBox(height: 10),
-        OgButton(tr.mapsLoadBtn(_mb(total)), filled: true, onTap: _start),
+        if (!widget.embedded) OgLeft([OgButton(tr.mapsLoadBtn(_mb(total)), color: Og.amber, upper: false, onTap: start)]),
         if (m.link != NetLink.wifi && !(m.link == NetLink.mobile && m.mobile))
           Padding(padding: const EdgeInsets.only(top: 4), child: Text(tr.mapsWaitWifi, style: ogStyle(10, Og.amber))),
       ],
       if (p != null || noGps)
-        Padding(padding: const EdgeInsets.only(top: 6), child: Text(tr.mapsPrivacy, style: ogStyle(9.5, Og.dim))),
+        Padding(padding: const EdgeInsets.only(top: 6), child: Text(tr.mapsPrivacy, style: ogMeta(Og.mid))),
     ]);
   }
 }
@@ -211,25 +183,24 @@ class _Chip extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final a = OgScope.of(context).accent;
-    return Semantics(
-      button: true,
-      selected: on,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-          decoration: BoxDecoration(color: on ? a.o(.14) : null, border: Border.all(color: on ? a : a.o(.25))),
-          child: Text(on ? '> $label' : label, style: ogStyle(12, on ? Og.bright : Og.mid)),
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: on,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Align(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Text('[${on ? 'x' : ' '}] $label', style: ogStyle(13, on ? OgScope.of(context).accent : Og.text)),
+            ),
+          ),
         ),
-      ),
-    );
-  }
+      );
 }
 
-String get _unit => normalCase ? 'MB' : 'mb';
+String get _unit => 'MB';
 
 String _date(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
@@ -259,51 +230,61 @@ class MapsScreen extends StatelessWidget {
   /// Paket an einen Kontakt in der Naehe schicken (null: nicht moeglich).
   final void Function(BuildContext, MapPack)? onSend;
 
-  static Future<void> open(BuildContext context, MapsService maps, Device device,
-          {void Function(BuildContext, MapPack)? onSend, List<String> Function()? hosts}) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => Scaffold(backgroundColor: Og.bg, body: MapsScreen(maps: maps, device: device, onSend: onSend, hosts: hosts))));
-
   @override
-  Widget build(BuildContext context) {
-    final a = OgScope.of(context).accent;
-    return ListenableBuilder(
+  Widget build(BuildContext context) => ListenableBuilder(
       listenable: maps,
-      builder: (context, _) => Column(children: [
-        OgHeader(tr.mapsTitle,
-            leading: Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: InkWell(
-                onTap: () => Navigator.of(context).maybePop(),
-                child: Semantics(button: true, label: tr.back, child: Text('<', style: ogStyle(16, a, bold: true))),
-              ),
-            )),
-        Expanded(
-          child: ListView(padding: OgSp.page, children: [
-            Text(tr.mapsInfo, style: ogStyle(11, Og.dim)),
-            const SizedBox(height: 10),
-            if (maps.jobs.isNotEmpty)
+      builder: (context, _) => SubScreen(title: tr.pageMaps, children: [
+            Text(tr.mapsSource, style: ogStyle(13, Og.text)),
+            for (final j in maps.jobs) _JobRow(j: j, maps: maps),
+            for (final p in maps.packs) _PackRow(p: p, maps: maps, onSend: onSend),
+            if (maps.packs.isEmpty && maps.jobs.isEmpty) ...[
+              const SizedBox(height: 8),
+              Text(tr.mapsNone, style: ogStyle(13, Og.mid)),
+            ],
+            HatchPanel(
+              title: tr.mapsNewHead,
+              upper: false,
+              padding: const EdgeInsets.fromLTRB(14, 5, 14, 9),
+              child: MapChooser(maps: maps, device: device),
+            ),
+            if (maps.available)
               HatchPanel(
-                title: tr.mapsLoadingHead,
+                title: tr.mapTransfer,
+                upper: false,
+                padding: const EdgeInsets.fromLTRB(14, 5, 14, 9),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  for (final j in maps.jobs) _JobRow(j: j, maps: maps),
+                  OgTick(tr.wifiOnly, !maps.mobile, onTap: () => maps.setMobile(!maps.mobile)),
+                  if (hosts != null) _Nearby(maps: maps, hosts: hosts!),
                 ]),
               ),
-            HatchPanel(
-              title: tr.mapsLoadedHead,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                if (maps.packs.isEmpty) Text(tr.mapsNone, style: ogStyle(11, Og.dim)),
-                for (final p in maps.packs) _PackRow(p: p, maps: maps, onSend: onSend),
-              ]),
-            ),
-            HatchPanel(title: tr.mapsNewHead, child: MapChooser(maps: maps, device: device)),
-            if (maps.available && hosts != null) HatchPanel(title: tr.mapsNearbyHead, child: _Nearby(maps: maps, hosts: hosts!)),
-            if (maps.available) OgCheck(tr.mapsMobileToggle, maps.mobile, maps.setMobile),
-          ]),
-        ),
-      ]),
-    );
-  }
+            const SizedBox(height: 8),
+            Text(tr.mapsInfo, style: ogMeta(Og.mid)),
+          ]));
+}
+
+/// Kasten einer Karte: `groesse: 2.1 MB · status: installiert [ok]`.
+class _MapBox extends StatelessWidget {
+  const _MapBox({required this.title, required this.size, required this.state, required this.color, required this.children});
+  final String title, size, state;
+  final Color color;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => HatchPanel(
+        title: title,
+        upper: false,
+        padding: const EdgeInsets.fromLTRB(14, 6, 12, 7),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(text: '${tr.sizeLabel} $size · ${tr.statusLabel} '),
+              TextSpan(text: state, style: TextStyle(color: color)),
+            ]),
+            style: ogStyle(13, Og.text),
+          ),
+          ...children,
+        ]),
+      );
 }
 
 class _JobRow extends StatelessWidget {
@@ -313,31 +294,28 @@ class _JobRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final a = OgScope.of(context).accent;
-    final pct = (j.progress * 100).floor();
-    final bar = (j.progress * 24).round();
-    final color = switch (j.state) {
-      JobState.running => a,
-      JobState.failed => Og.red,
-      _ => Og.amber,
-    };
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(jobLabel(j), style: ogStyle(12, Og.text)),
-        Row(children: [OgMeter(value: bar / 24, cells: 24, color: color, size: 11), Text(' $pct%', style: ogMeta(color))]),
-        Text('${tr.jobStates[j.state.name.toLowerCase()]} · ${j.done.length}/${j.tiles.length} · ${(j.bytes / (1 << 20)).toStringAsFixed(1)} $_unit',
-            style: ogStyle(10, Og.dim)),
-        const SizedBox(height: 4),
-        Row(children: [
+    final color = j.state == JobState.failed ? Og.red : Og.amber;
+    return _MapBox(
+      title: jobLabel(j),
+      size: '${(j.bytes / (1 << 20)).toStringAsFixed(1)} $_unit',
+      state: tr.jobStates[j.state.name.toLowerCase()] ?? '',
+      color: color,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            OgMeter(value: j.progress, cells: 21, color: color, dither: true),
+            Text(' ${(j.progress * 100).floor()}% · ${j.done.length}/${j.tiles.length}', style: ogStyle(13, color)),
+          ]),
+        ),
+        OgLeft([
           if (j.state == JobState.running)
-            OgButton(tr.mapsPause, minHeight: 36, fontSize: 11, onTap: () => maps.pause(j))
+            OgButton(tr.mapsPause, upper: false, onTap: () => maps.pause(j))
           else
-            OgButton(tr.mapsResume, minHeight: 36, fontSize: 11, onTap: () => maps.resume(j)),
-          const SizedBox(width: 6),
-          OgButton(tr.mapsCancel, minHeight: 36, fontSize: 11, color: Og.mid, onTap: () => maps.cancel(j)),
+            OgButton(tr.mapsResume, upper: false, color: Og.amber, onTap: () => maps.resume(j)),
+          OgButton(tr.mapsCancel, upper: false, onTap: () => maps.cancel(j)),
         ]),
-      ]),
+      ],
     );
   }
 }
@@ -349,20 +327,24 @@ class _PackRow extends StatelessWidget {
   final void Function(BuildContext, MapPack)? onSend;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(packLabel(p), style: ogStyle(12, Og.text)),
-          Text('${(p.size / (1 << 20)).toStringAsFixed(1)} $_unit · ${tr.mapsStand(standOf(p))}', style: ogStyle(10, Og.dim)),
-          const SizedBox(height: 4),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            if (onSend != null) OgButton(tr.mapsSend, minHeight: 36, fontSize: 11, onTap: () => onSend!(context, p)),
-            if (maps.available)
-              OgButton(tr.mapsRefresh, minHeight: 36, fontSize: 11, onTap: () async => maps.refresh(p, regions: await Regions.load())),
-            OgButton(tr.mapsDelete, minHeight: 36, fontSize: 11, color: Og.red, onTap: () => maps.remove(p)),
-          ]),
+  Widget build(BuildContext context) {
+    final a = OgScope.of(context).accent;
+    return _MapBox(
+      title: packLabel(p),
+      size: '${(p.size / (1 << 20)).toStringAsFixed(1)} $_unit',
+      state: tr.installed,
+      color: a,
+      children: [
+        Text(tr.mapsStand(standOf(p)), style: ogMeta(Og.mid)),
+        OgLeft([
+          if (maps.available)
+            OgButton(tr.mapsRefresh, upper: false, color: a, onTap: () async => maps.refresh(p, regions: await Regions.load())),
+          if (onSend != null) OgButton(tr.mapsSend, upper: false, onTap: () => onSend!(context, p)),
+          OgButton(tr.mapsDelete, upper: false, color: Og.red, onTap: () => maps.remove(p)),
         ]),
-      );
+      ],
+    );
+  }
 }
 
 /// Karten von Handys in der Naehe (selbes WLAN oder deren Hotspot).
@@ -407,9 +389,9 @@ class _NearbyState extends State<_Nearby> {
   Widget build(BuildContext context) {
     final o = offers;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(tr.mapsNearbyInfo, style: ogStyle(10.5, Og.dim)),
+      Text(tr.mapsNearbyInfo, style: ogMeta(Og.mid)),
       const SizedBox(height: 6),
-      OgButton(searching ? tr.mapsSearching : tr.mapsSearch, onTap: searching ? null : _search),
+      OgLeft([OgButton(searching ? tr.mapsSearching : tr.mapsSearch, upper: false, onTap: searching ? null : _search)]),
       if (o != null && o.isEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(tr.mapsNoneNearby, style: ogStyle(11, Og.amber))),
       if (o != null)
         for (final x in o)
@@ -425,7 +407,7 @@ class _NearbyState extends State<_Nearby> {
               if (got.contains(x.url))
                 Text(tr.mapsGot, style: ogStyle(11, safeGreen))
               else
-                OgButton(loading.contains(x.url) ? '...' : tr.mapsGet, minHeight: 36, fontSize: 11, onTap: loading.contains(x.url) ? null : () => _load(x)),
+                OgButton(loading.contains(x.url) ? '...' : tr.mapsGet, onTap: loading.contains(x.url) ? null : () => _load(x)),
             ]),
           ),
     ]);

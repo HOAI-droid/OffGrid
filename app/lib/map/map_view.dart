@@ -23,10 +23,14 @@ class MapMarker {
     this.color,
     this.fade = 1,
     this.areaM = 0,
+    this.sub = '',
   });
   final double lat, lon;
   final MarkerKind kind;
   final String label;
+
+  /// Zweite Zeile in Klammern (`(Nordtor 14:30)`).
+  final String sub;
 
   /// Lagekarte: eigenes Zeichen und eigene Farbe.
   final String? sym;
@@ -45,9 +49,9 @@ class MapMarker {
   double get y => mercY(lat);
 
   String get symbol => switch (kind) {
-        MarkerKind.me => '@',
-        MarkerKind.contact => label.isEmpty ? '?' : label[0],
-        MarkerKind.meet => '>>',
+        MarkerKind.me => '[*]',
+        MarkerKind.contact => '[${label.isEmpty ? '?' : label[0]}]',
+        MarkerKind.meet => '(+)',
         MarkerKind.sos => '!!',
         MarkerKind.point => sym ?? '*',
       };
@@ -60,6 +64,16 @@ const dotPitch = 3.0;
 
 /// Groesse der Welt in Rasterpunkten bei [zoom].
 double worldDots(double zoom) => 256 * math.pow(2, zoom).toDouble();
+
+/// Runde Strecke fuer den Massstab: Beschriftung und Laenge in Pixeln.
+({String label, double px}) scaleOf(double lat, double zoom) {
+  final mpd = metersPerDot(lat, zoom);
+  final target = mpd * 24;
+  final p10 = math.pow(10, (math.log(target) / math.ln10).floor()).toDouble();
+  final nice = [1, 2, 5, 10].map((f) => f * p10).firstWhere((v) => v >= target * .7, orElse: () => 10 * p10);
+  final label = nice >= 1000 ? '${(nice / 1000).toStringAsFixed(nice < 10000 && nice % 1000 != 0 ? 1 : 0)} km' : '${nice.round()} m';
+  return (label: label, px: nice / mpd * dotPitch);
+}
 
 /// Meter pro Rasterpunkt am Breitengrad.
 double metersPerDot(double lat, double zoom) => 40075016 * math.cos(lat * math.pi / 180) / worldDots(zoom);
@@ -75,7 +89,11 @@ class MapPainter extends CustomPainter {
     required this.frame,
     this.selected,
     this.packs = const [],
+    this.foot = 0,
   });
+
+  /// Unten verdeckte Hoehe (Hinweiskasten): der Massstab steht darueber.
+  final double foot;
 
   final BaseMap? base;
 
@@ -87,7 +105,11 @@ class MapPainter extends CustomPainter {
   final int frame;
   final MapMarker? selected;
 
-  static const _river = Color(0xFF5FD7FF);
+  static const _river = Color(0xFF6FA0C0);
+  static const _road = Color(0xFFB9C0BC);
+  static const _small = Color(0xFF7C8580);
+  static const _wood = Color(0xFF86AE86);
+  static const _field = Color(0xFF5E7A64);
   static const _bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
   /// Bildschirmposition eines Mercator-Punkts.
@@ -108,6 +130,7 @@ class MapPainter extends CustomPainter {
     // feines Hintergrundraster: Laengen- und Breitengrade alle 10° bzw. 1°
     final step = zoom < 4 ? 10.0 : zoom < 7 ? 1.0 : 0.1;
     final graticule = <double>[];
+    if (zoom < 9) {
     for (var lon = (lonOf(vx0) / step).floor() * step; lon <= lonOf(vx1); lon += step) {
       final gx = (mercX(lon) * wd + ox).round();
       for (var gy = 0; gy < gh; gy += 3) {
@@ -120,7 +143,19 @@ class MapPainter extends CustomPainter {
         graticule.addAll([(gx + .5) * dotPitch, (gy + .5) * dotPitch]);
       }
     }
+    }
     _dots(canvas, graticule, 1, Og.line.o(.5));
+
+    // Kartenpakete im Ausschnitt; genauer als die Grundkarte
+    final tiles = <(MapPack, PackTile, int)>[];
+    for (final pk in packs) {
+      if (zoom < _packMin(pk.stage)) continue;
+      for (final i in pk.visible(vx0, vy0, vx1, vy1)) {
+        tiles.add((pk, pk.tile(i), i));
+      }
+    }
+    final osm = tiles.isNotEmpty;
+    if (zoom >= PK.minZoom(PK.wood)) _areas(canvas, size, tiles);
 
     final b = base;
     if (b != null) {
@@ -131,7 +166,7 @@ class MapPainter extends CustomPainter {
           LayerKind.state => zoom >= 3.5,
           LayerKind.river => zoom >= 3.5,
         };
-        if (!show) continue;
+        if (!show || (osm && zoom >= 9 && layer.kind != LayerKind.border)) continue;
         final code = layer.kind.index + 1;
         for (var i = 0; i < layer.lines.length; i++) {
           final bx = layer.boxes;
@@ -149,34 +184,37 @@ class MapPainter extends CustomPainter {
         }
       }
     }
-    // Kartenpakete: Strassen, Wege, Bahn, Wasser
-    var osm = false;
+    // Kartenpakete: Strassen, Wege, Bahn, Wasser als Strichzeichnung
     final packPts = <PackPoint>[];
-    for (final pk in packs) {
-      if (zoom < _packMin(pk.stage)) continue;
-      for (final i in pk.visible(vx0, vy0, vx1, vy1)) {
-        final t = pk.tile(i);
-        osm = true;
-        for (final l in t.lines) {
-          if (zoom < PK.minZoom(l.kind)) continue;
-          final (bx0, by0, bx1, by1) = l.box;
-          if (bx1 < vx0 || bx0 > vx1 || by1 < vy0 || by0 > vy1) continue;
-          final code = _code(l.kind);
-          final pts = l.pts;
-          var px = (pts[0] * wd + ox).round(), py = (pts[1] * wd + oy).round();
-          for (var j = 2; j < pts.length; j += 2) {
-            final qx = (pts[j] * wd + ox).round(), qy = (pts[j + 1] * wd + oy).round();
-            if (!((px < 0 && qx < 0) || (py < 0 && qy < 0) || (px >= gw && qx >= gw) || (py >= gh && qy >= gh))) {
-              _line(grid, gw, gh, px, py, qx, qy, code, dash: l.kind == PK.path);
-            }
-            px = qx;
-            py = qy;
-          }
-        }
-        for (final q in t.points) {
-          if (zoom >= PK.minZoom(q.kind) && q.x >= vx0 && q.x <= vx1 && q.y >= vy0 && q.y <= vy1) packPts.add(q);
-        }
+    final strokes = {for (final k in _order) k: Path()};
+    final w = wd * dotPitch, sx = size.width / 2 - cx * w, sy = size.height / 2 - cy * w;
+    final view = (Offset.zero & size).inflate(12);
+    for (final (_, t, _) in tiles) {
+      for (final l in t.lines) {
+        if (PK.isArea(l.kind) || zoom < PK.minZoom(l.kind)) continue;
+        final (bx0, by0, bx1, by1) = l.box;
+        if (bx1 < vx0 || bx0 > vx1 || by1 < vy0 || by0 > vy1) continue;
+        final path = strokes[l.kind];
+        if (path == null) continue;
+        final (dash, gap, side) = _pattern(l.kind, zoom);
+        _stroke(path, l.pts, w, sx, sy, view, dash, gap, side);
       }
+      for (final q in t.points) {
+        if (zoom >= PK.minZoom(q.kind) && q.x >= vx0 && q.x <= vx1 && q.y >= vy0 && q.y <= vy1) packPts.add(q);
+      }
+    }
+    for (final k in _order) {
+      canvas.drawPath(
+          strokes[k]!,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = k <= PK.secondary || k == PK.river || k == PK.water ? 1.3 : 1
+            ..color = switch (k) {
+              PK.motorway || PK.primary => _road,
+              PK.secondary => _road.o(.8),
+              PK.river || PK.stream || PK.water => _river,
+              _ => _small.o(.8),
+            });
     }
     final buckets = List.generate(_codes, (_) => <double>[]);
     for (var i = 0; i < grid.length; i++) {
@@ -190,20 +228,13 @@ class MapPainter extends CustomPainter {
       final pts = buckets[k];
       if (pts.isEmpty) continue;
       final color = switch (k + 1) {
-        1 => accent.o(.9),
-        2 => accent.o(.55),
-        3 => accent.o(.28),
-        4 => _river.o(.5),
-        5 => _river.o(.32),
-        6 => Og.amber.o(.85),
-        7 => accent.o(.75),
-        8 => accent.o(.5),
-        9 => Og.mid.o(.55),
-        10 => Og.text.o(.4),
-        11 => Og.mid.o(.45),
-        _ => _river.o(.45),
+        1 => _road,
+        2 => Og.mid.o(.75),
+        3 => Og.mid.o(.4),
+        4 => _river,
+        _ => _river.o(.6),
       };
-      _dots(canvas, pts, dotPitch * (k + 1 == 11 ? .5 : .62), color);
+      _dots(canvas, pts, dotPitch * .62, color);
     }
 
     // Gefahrenflaechen: geordnetes Raster (Bayer 4x4), innen dichter
@@ -242,7 +273,8 @@ class MapPainter extends CustomPainter {
         continue;
       }
       placed.add((m, o, 0));
-      taken.add(Rect.fromCenter(center: o, width: 22, height: 16));
+      final tw = OgType.body * Og.charWidth * (math.max(m.label.length, m.sub.length + 2) + 4);
+      taken.add(Rect.fromLTWH(o.dx - 14, o.dy - 11, tw + 14, m.sub.isEmpty ? 22 : 40));
     }
 
     // Orte und wichtige Stellen aus den Kartenpaketen (genauer als die Grundkarte)
@@ -253,7 +285,7 @@ class MapPainter extends CustomPainter {
       final o = toScreen(q.x, q.y, cx, cy, zoom, size);
       if (q.kind >= PK.hospital) {
         final (sym, color) = _poi(q.kind);
-        final tp = _text(sym, ogStyle(10, color, bold: true));
+        final tp = _text(sym, ogStyle(13, color, bold: true));
         final r = Rect.fromCenter(center: o, width: tp.width + 4, height: tp.height);
         if (taken.any((t) => t.overlaps(r))) continue;
         taken.add(r);
@@ -264,7 +296,7 @@ class MapPainter extends CustomPainter {
       final name = normalCase ? q.name : q.name.toLowerCase();
       if (named.contains(name.toLowerCase()) || n >= 45) continue;
       final big = q.kind == PK.city || (q.kind == PK.town && zoom >= 11);
-      final tp = _text(name, ogStyle(big ? 10.5 : 9.5, big ? Og.text : Og.mid));
+      final tp = _text(name, ogStyle(big ? 13 : 9.5, big ? Og.text : Og.mid));
       final r = Rect.fromLTWH(o.dx - 2, o.dy - tp.height / 2, tp.width + 8, tp.height);
       if (r.right > size.width || r.bottom > size.height || taken.any((t) => t.overlaps(r))) continue;
       taken.add(r);
@@ -294,62 +326,174 @@ class MapPainter extends CustomPainter {
     for (final (m, o, more) in placed) {
       final blink = m.kind == MarkerKind.sos && frame % 10 >= 5;
       final color = switch (m.kind) {
-        MarkerKind.me => Og.bright,
-        MarkerKind.contact => accent,
+        MarkerKind.me || MarkerKind.contact => accent,
         MarkerKind.meet => Og.amber,
         MarkerKind.sos => Og.red,
         MarkerKind.point => (m.color ?? accent).o(m.fade),
       };
       final sel = identical(m, selected) || (selected != null && selected!.id == m.id && selected!.kind == m.kind);
-      final sym = _text(m.kind == MarkerKind.contact ? '[${m.symbol}]' : m.symbol,
-          ogStyle(13, blink ? Og.bg : color, bold: true).copyWith(shadows: [Shadow(color: color, blurRadius: 8)]));
-      final box = Rect.fromCenter(center: o, width: sym.width + 6, height: sym.height + 2);
-      canvas.drawRect(box, Paint()..color = blink ? Og.red : Og.bg.o(.85));
+      // `(+) SAMMELPUNKT` und darunter `(Nordtor)`; das Zeichen sitzt auf dem Ort
+      final sym = _text(m.symbol, ogStyle(13, blink ? Og.bg : color, height: 1.15));
+      final lt = _text([m.label, if (more > 0) '+$more'].join(' '), ogStyle(13, color, height: 1.15));
+      final st = m.sub.isEmpty ? null : _text('(${m.sub})', ogStyle(13, color, height: 1.15));
+      final box = Rect.fromCenter(center: o, width: sym.width + 4, height: sym.height);
+      final all = Rect.fromLTRB(box.left, box.top, box.right + 5 + math.max(lt.width, st == null ? 0 : st.width + 2), box.bottom + (st == null ? 0 : st.height - 2));
+      canvas.drawRect(all, Paint()..color = Og.bg.o(.72));
+      if (blink) canvas.drawRect(box, Paint()..color = Og.red);
       if (sel) {
         canvas.drawRect(
-            box.inflate(2),
+            all.inflate(3),
             Paint()
               ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.2
               ..color = color);
       }
-      sym.paint(canvas, Offset(o.dx - sym.width / 2, o.dy - sym.height / 2));
-      final label = [if (m.kind != MarkerKind.me) m.label, if (more > 0) '+$more'].join(' ');
-      if (label.isNotEmpty) {
-        final lt = _text(label, ogStyle(10, color));
-        final lo = Offset(box.right + 4, o.dy - lt.height / 2);
-        canvas.drawRect(Rect.fromLTWH(lo.dx - 2, lo.dy, lt.width + 4, lt.height), Paint()..color = Og.bg.o(.8));
-        lt.paint(canvas, lo);
-      }
+      sym.paint(canvas, Offset(o.dx - sym.width / 2, box.top));
+      lt.paint(canvas, Offset(box.right + 5, box.top));
+      st?.paint(canvas, Offset(box.right + 7, box.bottom - 2));
     }
 
-    // Massstab
-    final mpd = metersPerDot(latOf(cy), zoom);
-    final target = mpd * 30;
-    final p10 = math.pow(10, (math.log(target) / math.ln10).floor()).toDouble();
-    final nice = [1, 2, 5, 10].map((f) => f * p10).firstWhere((v) => v >= target * .7, orElse: () => 10 * p10);
-    final dots = (nice / mpd).round();
-    final label = nice >= 1000 ? '${(nice / 1000).toStringAsFixed(nice < 10000 && nice % 1000 != 0 ? 1 : 0)} km' : '${nice.round()} m';
-    final bar = '|${'_' * math.max(1, (dots * dotPitch / (9 * Og.charWidth)).round() - 2)}| $label';
-    final st = _text(bar, ogStyle(9, Og.dim));
-    st.paint(canvas, Offset(8, size.height - st.height - 6));
+    // Massstab: Doppellinie mit Enden, `|═════| 1 km`
+    final sc = scaleOf(latOf(cy), zoom);
+    final by = size.height - foot - 18;
+    final line = Paint()
+      ..color = Og.text
+      ..strokeWidth = 1.3;
+    final lt = _text(sc.label, ogStyle(13, Og.text));
+    canvas
+      ..drawRect(Rect.fromLTWH(12, by - 12, sc.px + lt.width + 20, 24), Paint()..color = Og.bg.o(.72))
+      ..drawLine(Offset(16, by - 2.2), Offset(16 + sc.px, by - 2.2), line)
+      ..drawLine(Offset(16, by + 2.2), Offset(16 + sc.px, by + 2.2), line)
+      ..drawLine(Offset(16, by - 8), Offset(16, by + 8), line)
+      ..drawLine(Offset(16 + sc.px, by - 8), Offset(16 + sc.px, by + 8), line);
+    lt.paint(canvas, Offset(16 + sc.px + 10, by - lt.height / 2));
     if (osm) {
-      final at = _text('© openstreetmap', ogStyle(8.5, Og.dim));
-      at.paint(canvas, Offset(size.width - at.width - 6, size.height - at.height - 6));
+      final at = _text('© OpenStreetMap', ogStyle(7.9, Og.mid).copyWith(fontSize: 10));
+      canvas.drawRect(Rect.fromLTWH(size.width - at.width - 8, 2, at.width + 6, at.height + 2), Paint()..color = Og.bg.o(.72));
+      at.paint(canvas, Offset(size.width - at.width - 5, 3));
     }
   }
 
-  /// Rastercodes: 1-5 Grundkarte, 6-12 Kartenpakete (kleiner gewinnt).
-  static const _codes = 12;
+  /// Rastercodes der Grundkarte (kleiner gewinnt).
+  static const _codes = 5;
 
-  static int _code(int kind) => switch (kind) {
-        PK.motorway => 6,
-        PK.primary => 7,
-        PK.secondary => 8,
-        PK.rail => 9,
-        PK.minor => 10,
-        PK.path => 11,
-        _ => 12,
+  /// Zeichenreihenfolge der Linien, wichtigste zuletzt.
+  static const _order = [PK.stream, PK.water, PK.river, PK.path, PK.minor, PK.rail, PK.secondary, PK.primary, PK.motorway];
+
+  /// Strich, Luecke und halber Abstand der Doppellinie. Hauptstrassen und
+  /// Fluesse gestrichelt, Nebenstrassen duenn durchgezogen.
+  static (double, double, double) _pattern(int k, double zoom) => switch (k) {
+        PK.motorway || PK.primary => (11, 5, zoom >= 10 ? 2.4 : 0),
+        PK.secondary => (10, 5, 0),
+        PK.river || PK.water => (11, 5, 0),
+        PK.stream => (6, 5, 0),
+        PK.rail => (3, 3, 0),
+        PK.path => (4, 4, 0),
+        _ => (0, 0, 0),
       };
+
+  /// Linienzug mit Strichmuster an [out] anhaengen; [side] > 0: Doppellinie.
+  static void _stroke(Path out, Float32List pts, double w, double ox, double oy, Rect view, double dash, double gap, double side) {
+    var x0 = pts[0] * w + ox, y0 = pts[1] * w + oy, pos = 0.0;
+    for (var j = 2; j < pts.length; j += 2) {
+      final x1 = pts[j] * w + ox, y1 = pts[j + 1] * w + oy;
+      final dx = x1 - x0, dy = y1 - y0, len = math.sqrt(dx * dx + dy * dy);
+      final seen = !((x0 < view.left && x1 < view.left) || (x0 > view.right && x1 > view.right) || (y0 < view.top && y1 < view.top) || (y0 > view.bottom && y1 > view.bottom));
+      if (len > 0 && seen) {
+        final ux = dx / len, uy = dy / len;
+        void seg(double a, double b) {
+          if (side == 0) {
+            out
+              ..moveTo(x0 + ux * a, y0 + uy * a)
+              ..lineTo(x0 + ux * b, y0 + uy * b);
+          } else {
+            for (final s in [side, -side]) {
+              out
+                ..moveTo(x0 + ux * a - uy * s, y0 + uy * a + ux * s)
+                ..lineTo(x0 + ux * b - uy * s, y0 + uy * b + ux * s);
+            }
+          }
+        }
+
+        if (dash == 0 || len > 6000) {
+          seg(0, len);
+        } else {
+          final cyc = dash + gap;
+          for (var a = -(pos % cyc); a < len; a += cyc) {
+            final s = math.max(0.0, a), e = math.min(len, a + dash);
+            if (e > s) seg(s, e);
+          }
+        }
+      }
+      pos += len;
+      x0 = x1;
+      y0 = y1;
+    }
+  }
+
+  /// Wald, Felder und Siedlungen als Zeichenmuster: `x+x+`, `....`, Punktraster.
+  void _areas(Canvas canvas, Size size, List<(MapPack, PackTile, int)> tiles) {
+    final w = worldDots(zoom) * dotPitch;
+    final ox = size.width / 2 - cx * w, oy = size.height / 2 - cy * w;
+    // Raster haengt an der Karte, nicht am Bildschirm: beim Verschieben ruhig
+    void fill(int kind, double px, double py, void Function(int gx, int gy, double x, double y) dot) {
+      for (final (pk, t, i) in tiles) {
+        final (tx, ty) = pk.tileAt(i);
+        final n = (1 << pk.zoom).toDouble();
+        final l = tx / n * w + ox, r = (tx + 1) / n * w + ox, top = ty / n * w + oy, bot = (ty + 1) / n * w + oy;
+        final gy0 = ((math.max(0, top) - oy) / py).ceil(), gy1 = ((math.min(size.height, bot) - oy) / py).ceil();
+        if (gy1 <= gy0) continue;
+        final cross = List.generate(gy1 - gy0, (_) => <double>[]);
+        for (final a in t.lines) {
+          if (a.kind != kind) continue;
+          final p = a.pts;
+          var xa = p[p.length - 2] * w + ox, ya = p[p.length - 1] * w + oy;
+          for (var j = 0; j < p.length; j += 2) {
+            final xb = p[j] * w + ox, yb = p[j + 1] * w + oy;
+            if (ya != yb) {
+              final lo = math.min(ya, yb), hi = math.max(ya, yb);
+              final g0 = math.max(gy0, ((lo - oy) / py).ceil()), g1 = math.min(gy1, ((hi - oy) / py).ceil());
+              for (var g = g0; g < g1; g++) {
+                cross[g - gy0].add(xa + (g * py + oy - ya) / (yb - ya) * (xb - xa));
+              }
+            }
+            xa = xb;
+            ya = yb;
+          }
+        }
+        for (var g = gy0; g < gy1; g++) {
+          final c = cross[g - gy0]..sort();
+          for (var k = 0; k + 1 < c.length; k += 2) {
+            final a = math.max(math.max(c[k], l), 0), b = math.min(math.min(c[k + 1], r), size.width);
+            for (var gx = ((a - ox) / px).ceil(); gx * px + ox < b; gx++) {
+              dot(gx, g, gx * px + ox, g * py + oy);
+            }
+          }
+        }
+      }
+    }
+
+    final built = <double>[];
+    fill(PK.built, 4, 4, (gx, gy, x, y) {
+      if ((gx + gy).isEven) built..add(x)..add(y);
+    });
+    _dots(canvas, built, 1.5, Og.faint.o(.55));
+
+    final glyphs = {for (final (c, col) in const [('x', _wood), ('+', _wood), (':', _wood), ('.', _field)]) c: _text(c, ogStyle(13, col, height: 1))};
+    void glyph(String c, double x, double y) {
+      final tp = glyphs[c]!;
+      tp.paint(canvas, Offset(x - tp.width / 2, y - tp.height / 2));
+    }
+
+    fill(PK.field, 8.2, 19, (gx, gy, x, y) => glyph('.', x, y));
+    final trees = <(int, int), Offset>{};
+    fill(PK.wood, 8.2, 19, (gx, gy, x, y) => trees[(gx, gy)] = Offset(x, y));
+    for (final MapEntry(key: (gx, gy), value: o) in trees.entries) {
+      // am Rand lichter: `:` und `+`, innen `x`
+      final near = [(gx - 1, gy), (gx + 1, gy), (gx, gy - 1), (gx, gy + 1), (gx - 2, gy), (gx + 2, gy)].where(trees.containsKey).length;
+      glyph(near <= 2 ? ':' : near <= 5 || (gx * 7 + gy * 13) % 5 == 0 ? '+' : 'x', o.dx, o.dy);
+    }
+  }
 
   /// Ab welchem Zoom ein Paket der Stufe gezeichnet wird.
   static double _packMin(PackStage s) => switch (s) {
@@ -361,8 +505,8 @@ class MapPainter extends CustomPainter {
 
   static (String, Color) _poi(int k) => switch (k) {
         PK.hospital => ('H', Og.red),
-        PK.pharmacy => ('+', Color(0xFF5FFFA0)),
-        PK.police => ('P', Color(0xFF5FD7FF)),
+        PK.pharmacy => ('+', _wood),
+        PK.police => ('P', _river),
         PK.fire => ('F', Og.amber),
         _ => ('w', _river),
       };
@@ -415,6 +559,7 @@ class MapPainter extends CustomPainter {
       o.markers != markers ||
       o.accent != accent ||
       o.selected != selected ||
+      o.foot != foot ||
       (o.frame != frame && markers.any((m) => m.kind == MarkerKind.sos));
 }
 
@@ -428,7 +573,9 @@ class MapView extends StatefulWidget {
     this.onTapMarker,
     this.onLongPress,
     this.packs = const [],
+    this.foot = 0,
   });
+  final double foot;
   final BaseMap? base;
   final List<MapPack> packs;
   final List<MapMarker> markers;
@@ -536,7 +683,9 @@ class _MapViewState extends State<MapView> {
         },
         child: ListenableBuilder(
           listenable: c,
-          builder: (context, _) => Frames(
+          // Takt nur, wenn ein Notruf blinkt; sonst steht die Karte still
+          builder: (context, _) => _Blink(
+            on: widget.markers.any((m) => m.kind == MarkerKind.sos),
             builder: (context, f) => CustomPaint(
               size: size,
               painter: MapPainter(
@@ -549,6 +698,7 @@ class _MapViewState extends State<MapView> {
                 frame: f,
                 selected: c.selected,
                 packs: widget.packs,
+                foot: widget.foot,
               ),
             ),
           ),
@@ -556,4 +706,13 @@ class _MapViewState extends State<MapView> {
       );
     });
   }
+}
+
+class _Blink extends StatelessWidget {
+  const _Blink({required this.on, required this.builder});
+  final bool on;
+  final Widget Function(BuildContext, int) builder;
+
+  @override
+  Widget build(BuildContext context) => on ? Frames(builder: builder) : builder(context, 0);
 }

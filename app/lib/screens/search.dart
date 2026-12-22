@@ -10,6 +10,7 @@ import '../backend/backend.dart';
 import '../backend/device.dart';
 import '../backend/direction.dart';
 import '../l10n/strings.dart';
+import 'shell.dart' show OgHeader, HeaderStyle;
 import 'sos.dart';
 
 /// Suchmodus fuer Retter: verschuettete Handys in der Naehe nach
@@ -20,9 +21,10 @@ import 'sos.dart';
 /// Richtung ([DirectionFinder]); wird das Signal beim Gehen schwaecher, soll
 /// man die Richtung nochmal pruefen. Darunter immer die Signalstaerke.
 class SearchPage extends StatefulWidget {
-  const SearchPage({super.key, required this.store, required this.device});
+  const SearchPage({super.key, required this.store, required this.device, required this.onBack});
   final ChatStore store;
   final Device device;
+  final VoidCallback onBack;
 
   @override
   State<SearchPage> createState() => _SearchPageState();
@@ -118,55 +120,57 @@ class _SearchPageState extends State<SearchPage> {
         if (!open.contains(x)) x,
     ];
     final target = _pick(open);
+    final key = target == null ? null : s.keyOf(target);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        HatchPanel(
-          title: tr.searchTitle,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(tr.searchInfo, style: ogStyle(11, Og.mid)),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Expanded(child: Text(tr.searchCount(open.length), style: ogStyle(11, Og.dim))),
-                  OgButton(
-                    sound ? tr.searchSoundOn : tr.searchSoundOff,
-                    color: Og.amber,
-                    selected: sound,
-                    minHeight: 30,
-                    fontSize: 11,
-                    onTap: () => setState(() => sound = !sound),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+        OgHeader(tr.pageSearch, style: HeaderStyle.big),
         Expanded(
-          child: ListView(
-            children: [
-              if (all.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(tr.searchNone, style: ogStyle(12, Og.faint)),
-                ),
-              if (target != null)
-                _Peiler(
-                  signal: target,
-                  who: _who(target, s),
-                  finder: _finder!,
-                  heading: _heading,
-                  onTurn: () => setState(() => _finder!.startTurn()),
-                ),
-              for (final x in [...open, ...done])
-                SignalTile(
-                  signal: x,
-                  store: s,
-                  onPick: open.length > 1 && x != target && open.contains(x) ? () => setState(() => _target = x.adv) : null,
-                ),
-            ],
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(OgSp.lg, 24, OgSp.lg, OgSp.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TitleLine(ogUpper(tr.searchTitle)),
+                const SizedBox(height: 8),
+                Text(tr.searchShort, style: ogStyle(13, Og.mid)),
+                if (all.isEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(tr.searchNone, style: ogStyle(13, Og.text)),
+                  const SizedBox(height: 8),
+                  Text(tr.searchInfo, style: ogMeta(Og.mid)),
+                ],
+                if (target != null)
+                  _Peiler(
+                    signal: target,
+                    who: _who(target, s),
+                    finder: _finder!,
+                    heading: _heading,
+                    onTurn: () => setState(() => _finder!.startTurn()),
+                  ),
+                const SizedBox(height: 25),
+                OgButton(sound ? tr.searchSoundOn : tr.searchSoundOff, onTap: () => setState(() => sound = !sound)),
+                if (all.isNotEmpty)
+                  HatchPanel(
+                    title: tr.detectedTitle,
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final x in [...open, ...done])
+                          SignalTile(
+                            signal: x,
+                            store: s,
+                            onPick: open.length > 1 && x != target && open.contains(x) ? () => setState(() => _target = x.adv) : null,
+                          ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 25),
+                if (key != null) OgButton(tr.searchFoundBtn, onTap: () => s.markFound(key)),
+                OgButton(tr.backBtn, upper: false, onTap: widget.onBack),
+              ],
+            ),
           ),
         ),
       ],
@@ -179,7 +183,15 @@ String _who(BuriedSignal x, ChatStore s) {
   return x.name ?? (al != null ? sosWho(al, s) : x.adv);
 }
 
-/// Pfeil zum angepeilten Signal, darunter die Signalstaerke und was zu tun ist.
+/// Trend als Wort: waermer, kaelter, gleich.
+String _trend(BuriedSignal x) => switch (x.trend) {
+  1 => tr.searchWarmer,
+  -1 => tr.searchColder,
+  _ => tr.searchSteady,
+};
+
+/// Das angepeilte Signal: Balken, Staerke, Entfernung, Trend; darunter auf
+/// Wunsch der Richtungspfeil und was zu tun ist.
 class _Peiler extends StatelessWidget {
   const _Peiler({required this.signal, required this.who, required this.finder, required this.heading, required this.onTurn});
   final BuriedSignal signal;
@@ -197,64 +209,87 @@ class _Peiler extends StatelessWidget {
     final say = !compass
         ? tr.peilNoCompass
         : switch (f.state) {
-            Peil.start => tr.peilStart,
+            Peil.start => '',
             Peil.turning => tr.peilTurning((f.progress * 360).round()),
             Peil.unclear => tr.peilUnclear,
             Peil.guiding => tr.peilGo,
             Peil.recheck => tr.peilRecheck,
           };
-    final trend = switch (x.trend) {
-      1 => tr.searchWarmer,
-      -1 => tr.searchColder,
-      _ => tr.searchSteady,
-    };
     final warn = f.state == Peil.recheck || f.state == Peil.unclear;
+    Widget row(String label, String v, {String mark = ''}) => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: '${ogUpper(label)}: '),
+            TextSpan(
+              text: mark,
+              style: const TextStyle(color: Og.amber),
+            ),
+            TextSpan(text: v),
+          ],
+        ),
+        style: ogStyle(13, Og.text, height: 1.27),
+      ),
+    );
     return HatchPanel(
       title: tr.peilTarget(who),
       color: Og.amber,
+      padding: const EdgeInsets.fromLTRB(16, 11, 16, 14),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (compass)
-            Semantics(
-              label: tr.peilSem,
-              value: arrow == null ? '' : '${arrow.round()}°',
-              child: SizedBox(
-                width: 160,
-                height: 160,
-                child: CustomPaint(
-                  painter: ArrowPainter(
-                    angle: arrow,
-                    progress: f.state == Peil.turning ? f.progress : null,
-                    color: Og.amber,
-                    dim: f.state == Peil.recheck,
+          OgMeter(value: ((x.rssi ?? -100) + 100) / 60, cells: 25, color: Og.amber, big: true, brackets: false),
+          row(tr.signalLabel, '${(x.rssi ?? -100).round()} dBm (${ogUpper(tr.strengthWords[x.strength])})'),
+          row(tr.distLabel, tr.searchDist(formatDistance(x.meters))),
+          row(
+            tr.trendLabel,
+            ogUpper(_trend(x)),
+            mark: x.trend > 0
+                ? '>>>> '
+                : x.trend < 0
+                ? '<<<< '
+                : '==== ',
+          ),
+          if (near)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(tr.peilNear, style: ogStyle(13, Og.text, bold: true)),
+            ),
+          if (compass && f.state != Peil.start)
+            Center(
+              child: Semantics(
+                label: tr.peilSem,
+                value: arrow == null ? '' : '${arrow.round()}°',
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: SizedBox(
+                    width: 150,
+                    height: 150,
+                    child: CustomPaint(
+                      painter: ArrowPainter(
+                        angle: arrow,
+                        progress: f.state == Peil.turning ? f.progress : null,
+                        color: Og.amber,
+                        dim: f.state == Peil.recheck,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-          // Signalstaerke immer direkt unter dem Pfeil
-          SizedBox(width: 160, height: 14, child: CustomPaint(painter: _Bars(x.level, Og.amber))),
-          const SizedBox(height: 4),
-          Text(
-            '${tr.signal(tr.strengthWords[x.strength])} · ${(x.rssi ?? -100).round()} dBm',
-            textAlign: TextAlign.center,
-            style: ogStyle(16, Og.bright, bold: true),
-          ),
-          Text('${tr.searchDist(formatDistance(x.meters))} · $trend', style: ogStyle(13, x.trend > 0 ? Og.bright : Og.mid)),
-          const SizedBox(height: 6),
-          Text(
-            say,
-            textAlign: TextAlign.center,
-            style: ogStyle(12, warn ? Og.amber : Og.mid, bold: warn),
-          ),
-          if (near) Text(tr.peilNear, textAlign: TextAlign.center, style: ogStyle(12, Og.bright, bold: true)),
-          if (compass && f.state != Peil.turning) ...[
-            const SizedBox(height: 8),
-            OgButton(
-              f.state == Peil.start ? tr.peilStartBtn : tr.peilAgainBtn,
-              color: Og.amber,
-              selected: f.state != Peil.guiding,
-              onTap: onTurn,
+          if (say.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(say, style: ogMeta(warn ? Og.amber : Og.text)),
             ),
+          if (compass && f.state != Peil.turning) ...[
+            if (f.state == Peil.start)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(tr.peilStart, style: ogMeta(Og.mid)),
+              ),
+            OgButton(f.state == Peil.start ? tr.peilStartBtn : tr.peilAgainBtn, color: Og.amber, onTap: onTurn),
           ],
         ],
       ),
@@ -316,7 +351,8 @@ class ArrowPainter extends CustomPainter {
   bool shouldRepaint(ArrowPainter o) => o.angle != angle || o.progress != progress || o.dim != dim || o.color != color;
 }
 
-/// Ein verschuettetes Handy: Balken, Verlauf, Trend, gefunden-Knopf.
+/// Ein verschuettetes Handy in der Liste: wer, Signal, Entfernung, Trend.
+/// Antippen peilt es an.
 class SignalTile extends StatelessWidget {
   const SignalTile({super.key, required this.signal, required this.store, this.onPick});
   final BuriedSignal signal;
@@ -331,127 +367,46 @@ class SignalTile extends StatelessWidget {
     final key = s.keyOf(x);
     final found = key == null ? null : s.foundOf(key);
     final al = s.sosFor(x);
-    final who = _who(x, s);
-    final color = found != null ? safeGreen : Og.red;
-    final lv = x.level;
-    final trend = switch (x.trend) {
-      1 => tr.searchWarmer,
-      -1 => tr.searchColder,
-      _ => tr.searchSteady,
-    };
     final ago = s.clock().difference(x.last!).inSeconds;
-    return Container(
-      margin: const EdgeInsets.only(top: 6),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(border: Border.all(color: color.o(found != null ? .4 : .8))),
-      child: Column(
+    final body = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('${found != null ? 'ok' : '!!'} $who · ${tr.sosCodes[sosBuriedCode]}', style: ogStyle(13, color, bold: true)),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              SizedBox(width: 120, height: 14, child: CustomPaint(painter: _Bars(lv, color))),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Text(
-                  '${tr.signal(tr.strengthWords[x.strength])}${techInfo ? ' · ${x.rssi!.round()} dBm' : ''}'
-                  '  ${tr.searchDist(formatDistance(x.meters))}',
-                  style: ogStyle(13, found != null ? Og.mid : Og.text),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(height: 18, child: CustomPaint(painter: _Spark(x.history, color.o(.8)))),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                trend,
-                style: ogStyle(
-                  12,
-                  x.trend > 0
-                      ? Og.bright
-                      : x.trend < 0
-                      ? Og.dim
-                      : Og.mid,
-                  bold: x.trend > 0,
-                ),
-              ),
-            ],
-          ),
-          Text(
-            [tr.searchSeen(ago), if (techInfo) x.adv, if (al != null && al.count > 1) tr.sosRepeats(al.count)].join(' · '),
-            style: ogStyle(10, Og.dim),
-          ),
-          const SizedBox(height: 6),
-          if (found != null)
-            Text(
-              tr.searchFoundBy(s.whoKey(found.finder), hhmm(DateTime.fromMillisecondsSinceEpoch(found.timeS * 1000))),
-              style: ogStyle(11, safeGreen),
-            )
-          else
-            Row(
+          Text(found != null ? 'ok ' : '!! ', style: ogStyle(13, found != null ? safeGreen : Og.red, bold: true)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (key != null)
-                  Expanded(
-                    child: OgButton(tr.searchFoundBtn, color: safeGreen, minHeight: 34, onTap: () => s.markFound(key)),
+                Text('${_who(x, s)} · ${tr.sosCodes[sosBuriedCode]}', style: ogStyle(13, Og.text, height: 1.4)),
+                Text(
+                  '${(x.rssi ?? -100).round()} dBm · ${tr.searchDist(formatDistance(x.meters))} · ${_trend(x)}',
+                  style: ogStyle(13, Og.text, height: 1.4),
+                ),
+                if (found != null)
+                  Text(
+                    tr.searchFoundBy(s.whoKey(found.finder), hhmm(DateTime.fromMillisecondsSinceEpoch(found.timeS * 1000))),
+                    style: ogMeta(safeGreen),
+                  )
+                else if (techInfo || ago > 10)
+                  Text(
+                    [tr.searchSeen(ago), if (techInfo) x.adv, if (al != null && al.count > 1) tr.sosRepeats(al.count)].join(' · '),
+                    style: ogMeta(Og.mid),
                   ),
-                if (key != null && onPick != null) const SizedBox(width: 6),
-                if (onPick != null)
-                  Expanded(
-                    child: OgButton(tr.peilPick, color: Og.amber, minHeight: 34, onTap: onPick),
-                  ),
+                if (onPick != null) Text(tr.peilPick, style: ogStyle(13, Og.amber)),
               ],
             ),
+          ),
         ],
       ),
     );
+    return onPick == null
+        ? body
+        : Semantics(
+            button: true,
+            child: InkWell(onTap: onPick, child: body),
+          );
   }
-}
-
-/// Signalstaerke als 10 Kaestchen.
-class _Bars extends CustomPainter {
-  _Bars(this.level, this.color);
-  final int level;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width / 10;
-    for (var i = 0; i < 10; i++) {
-      final r = Rect.fromLTWH(i * w + 1, 1, w - 2, size.height - 2);
-      canvas.drawRect(r, Paint()..color = i < level ? color : color.o(.15));
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Bars o) => o.level != level || o.color != color;
-}
-
-/// Verlauf der geglaetteten Signalstaerke (-100 dBm .. -40 dBm), neueste rechts.
-class _Spark extends CustomPainter {
-  _Spark(this.v, this.color);
-  final List<double> v;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const n = BuriedSignal.historyLen;
-    final w = size.width / n;
-    final p = Paint()..color = color;
-    for (var i = 0; i < v.length; i++) {
-      final f = ((v[i] + 100) / 60).clamp(.05, 1.0);
-      final x = size.width - (v.length - i) * w;
-      canvas.drawRect(Rect.fromLTWH(x + .5, size.height * (1 - f), w - 1, size.height * f), p);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Spark o) => true;
 }
 
 /// Kurzer Piepton als WAV (16 bit mono, 16 kHz, 70 ms).

@@ -7,7 +7,7 @@ import '../ascii/widgets.dart';
 import '../backend/backend.dart';
 import '../backend/device.dart';
 import '../l10n/strings.dart';
-import 'shell.dart' show OgHeader;
+import 'shell.dart' show OgHeader, HeaderStyle;
 
 /// Verschuettet-Modus: fast schwarzer Bildschirm ohne Animationen (OLED
 /// verbraucht fuer Schwarz kaum Strom), nur das Noetigste in gedaempften
@@ -50,64 +50,92 @@ class _BuriedScreenState extends State<BuriedScreen> {
     final s = widget.store;
     final b = s.buried;
     if (b == null) return const SizedBox();
-    const red = Color(0xFF8A2A2A), dim = Color(0xFF5A5A5A), text = Color(0xFF8C8C8C);
     final left = b.left;
-    final bat = left == null
-        ? tr.buriedNoBattery
-        : tr.buriedBattery(b.level!, tr.duration(left.inHours ~/ 24, left.inHours % 24), b.measuredDrain != null);
+    final bat = left == null ? tr.buriedNoBattery : tr.buriedBattery(b.level!, tr.duration(left.inHours ~/ 24, left.inHours % 24));
     return ColoredBox(
       color: const Color(0xFF000000),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          OgHeader('> ${tr.buriedTitle}', color: red),
+          OgHeader(tr.buriedTitle, style: HeaderStyle.big, color: Og.red),
           Expanded(
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-                      decoration: BoxDecoration(
-                        color: red.o(.12),
-                        border: Border.all(color: red, width: 1.5),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text('!! ${ogUpper(tr.buriedTitle)} !!', style: ogStyle(14, red, bold: true)),
+            child: LayoutBuilder(
+              builder: (context, box) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: box.maxHeight),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(OgSp.lg, 33, OgSp.lg, 14),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              constraints: const BoxConstraints(minHeight: 60),
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              decoration: BoxDecoration(
+                                color: Og.redBg,
+                                border: Border.all(color: Og.red, width: 1.4),
+                              ),
+                              alignment: Alignment.center,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '!! ${ogUpper(tr.buriedActive)} !!',
+                                  style: ogHead(Og.red).copyWith(fontSize: 23, fontWeight: FontWeight.w400),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            Text(tr.buriedBeacon, style: ogStyle(13, Og.mid)),
+                            const SizedBox(height: 26),
+                            Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: '${ogUpper(tr.buriedCall)} ',
+                                    style: const TextStyle(color: Og.text),
+                                  ),
+                                  TextSpan(text: tr.buriedCallInfo(b.sent, hhmm(b.next))),
+                                ],
+                              ),
+                              style: ogStyle(13, Og.mid),
+                            ),
+                            HatchPanel(
+                              title: tr.buriedEnergy,
+                              decode: false,
+                              top: 26,
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 15),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(bat, style: ogStyle(13, Og.text)),
+                                  const SizedBox(height: 6),
+                                  Text(tr.buriedEco, style: ogStyle(13, Og.mid)),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 32),
+                            Text(ogUpper(tr.tipsTitle), style: ogStyle(13, Og.text)),
+                            const SizedBox(height: 5),
+                            for (final t in tr.buriedTips)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 4),
+                                child: OgBullet(t, color: Og.mid),
+                              ),
+                          ],
+                        ),
+                        Column(
+                          children: [
+                            const SizedBox(height: 20),
+                            OgButton(tr.buriedSendNow, color: Og.red, outline: true, onTap: s.buriedSendNow),
+                            OgHoldButton(tr.buriedStop, plain: true, onHold: s.stopBuried),
+                          ],
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    Text(tr.buriedBeacon, style: ogStyle(12, text)),
-                    const SizedBox(height: 6),
-                    Text(tr.buriedSent(b.sent, b.last == null ? '--:--' : hhmm(b.last!)), style: ogStyle(12, text)),
-                    Text(tr.buriedNext(hhmm(b.next)), style: ogStyle(12, dim)),
-                    const SizedBox(height: 10),
-                    HatchPanel(
-                      title: tr.enduranceTitle,
-                      decode: false,
-                      variant: OgBox.neutral,
-                      child: Text(bat, style: ogStyle(12, text)),
-                    ),
-                    const SizedBox(height: 12),
-                    for (final t in tr.buriedTips)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Text('- $t', style: ogStyle(11, dim)),
-                      ),
-                    const Spacer(),
-                    OgButton(tr.buriedSendNow, color: red, minHeight: 40, onTap: s.buriedSendNow),
-                    const SizedBox(height: 10),
-                    Semantics(
-                      button: true,
-                      label: tr.buriedStop,
-                      child: GestureDetector(
-                        onLongPress: s.stopBuried,
-                        child: OgButton(tr.buriedStop, color: dim, minHeight: 40, onTap: () {}),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),

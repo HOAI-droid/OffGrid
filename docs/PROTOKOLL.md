@@ -942,8 +942,10 @@ Große Länder bekommen automatisch einen gröberen Zoom (höchstens 3 000 Kache
 und Land werden nur Kacheln geladen, die das Gebiet wirklich berühren.
 
 **Umwandlung** (`app/lib/map/pack.dart`): aus jeder Kachel bleiben nur Linien (Straßen nach Klasse, Wege,
-Bahn, Flüsse, Bäche, Wasserflächen als Umriss), Orte mit Name und Rang und wenige Notfall-Punkte. Linien
-werden mit Douglas-Peucker vereinfacht. Eine Kachel schrumpft so auf 7–15 % (z. B. 322 KB → 20 KB).
+Bahn, Flüsse, Bäche, Wasserflächen als Umriss), Flächen (Wald = Art 12, Bebauung = 13, Wiese und Feld = 14,
+als geschlossener Umriss; sehr kleine fallen weg), Orte mit Name und Rang und wenige Notfall-Punkte. Linien
+und Umrisse werden mit Douglas-Peucker vereinfacht. Pakete ohne Flächen (vor dem 22.12.2026) bleiben lesbar;
+mit *aktualisieren* kommen die Flächen dazu. Eine Kachel schrumpft so auf 7–15 % (z. B. 322 KB → 20 KB).
 
 **Format `OGK1`** (eine Datei je Paket):
 

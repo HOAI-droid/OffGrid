@@ -53,9 +53,7 @@ void main() {
     );
     await t.pump();
     await t.enterText(find.byType(EditableText), 'anna');
-    await t.tap(findText('[ fertig ]'));
-    await t.pump();
-    expect(findTextContaining('jederzeit später unter karte'), findsOneWidget);
+    await t.ensureVisible(findText('[ gps: wo bin ich? ]'));
     await t.tap(findText('[ gps: wo bin ich? ]'));
     // GPS + Gebiete erkennen + Ortsname aus der Kachel
     for (var i = 0; i < 20 && findTextContaining('umgebung darmstadt').evaluate().isEmpty; i++) {
@@ -67,8 +65,9 @@ void main() {
     expect(findTextContaining('deutschland'), findsWidgets);
     await frames(t, 24);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/setup_map.png'));
-    await t.ensureVisible(findText('überspringen'));
-    await t.tap(findText('überspringen'));
+    // nichts gewaehlt: ohne Karte fertig (spaeter unter karte > karten)
+    await t.ensureVisible(findText(tr.finish));
+    await t.tap(findText(tr.finish));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await frames(t, 3);
     expect(findText('[1:chats]'), findsOneWidget);
@@ -98,7 +97,7 @@ void main() {
 
     await t.tap(findText('[ karten ]'));
     await frames(t, 24);
-    expect(findText('karten'), findsOneWidget);
+    expect(findTextContaining('offline-karten'), findsWidgets);
     expect(findTextContaining('umgebung darmstadt'), findsOneWidget);
     expect(findText('[ weitergeben ]'), findsOneWidget);
     await expectLater(find.byType(OffGridApp), matchesGoldenFile('goldens/maps.png'));
