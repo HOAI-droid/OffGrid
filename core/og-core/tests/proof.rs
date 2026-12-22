@@ -199,8 +199,9 @@ fn votes_need_a_signature_and_contacts_are_counted_apart() {
     }
     s.run(5_000);
     let c = s.nodes[2].public();
-    for i in 0..4 {
-        let info = &s.nodes[i].marks(now)[0];
+    assert_eq!(s.nodes.len(), 4);
+    for (i, n) in s.nodes.iter().enumerate() {
+        let info = &n.marks(now)[0];
         assert_eq!((info.yes, info.no), (3, 0), "knoten {i}");
     }
     // in der Kette kennt jeder jeden; ohne 2 bleibt fuer 0 nur die Stimme von 3

@@ -1941,8 +1941,8 @@ mod tests {
         let g = air.r[0].group_create("festival".into(), now);
         join_via_invite(&mut air, &g, 0, 1);
         join_via_invite(&mut air, &g, 1, 2);
-        for i in 0..3 {
-            let gs = air.r[i].groups();
+        for (i, r) in air.r.iter().take(3).enumerate() {
+            let gs = r.groups();
             assert_eq!(gs.len(), 1, "radio {i}");
             assert_eq!(gs[0].members.len(), 3, "radio {i}");
         }
@@ -2399,9 +2399,9 @@ mod tests {
             let mut air = Air::new(&["ich", "anna"], 244);
             air.connect(0, 1);
             // bit 0: mein HELLO geht verloren, bit 1: ihres
-            for i in 0..2 {
+            for (i, r) in air.r.iter_mut().enumerate() {
                 if lost >> i & 1 == 1 {
-                    air.r[i].take_chunks();
+                    r.take_chunks();
                 }
             }
             let ev = air.run(7_000);

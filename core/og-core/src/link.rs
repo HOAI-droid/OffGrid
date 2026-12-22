@@ -311,8 +311,8 @@ impl Packet {
                 Ok(Packet::NetFrame(r.array()?, r.rest().to_vec()))
             }
             Some(&ty::NET_TAGS) => {
-                let t = buf[1..].chunks_exact(TAG_LEN).take(NET_TAGS_MAX);
-                Ok(Packet::NetTags(t.map(|c| c.try_into().expect("8 B")).collect()))
+                let (t, _) = buf[1..].as_chunks::<TAG_LEN>();
+                Ok(Packet::NetTags(t.iter().take(NET_TAGS_MAX).copied().collect()))
             }
             Some(&t) => Err(Error::Unknown(t)),
             None => Err(Error::Truncated),
